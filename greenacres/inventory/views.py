@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect
+from .forms import ShedForm
 
 
 # Create your views here.
@@ -15,7 +16,8 @@ def home(request):
                   {'serial_number': 'LS244251', 'size': '8x16', 'style': 'PM'},
                   {'serial_number': 'LS244252', 'size': '12x24', 'style': 'PAF'},
                   {'serial_number': 'LS244253', 'size': '6x8', 'style': 'PC'},
-                  ]
+                  ],
+        'form': ShedForm,
     }
     return render(request, 'inventory/home.html', context=context)
 
@@ -34,7 +36,8 @@ def wishlist(request):
     :return:
     """
     context = {
-        'title': 'Wish List'
+        'title': 'Wish List',
+        'form': ShedForm,
     }
     return render(request, 'inventory/wishlist.html', context=context)
 

@@ -15,14 +15,3 @@ class Shed(models.Model):
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
-
-
-    def __init__(self, serial: str, width: int, length: int, ned: bool) -> None:
-        self.serial = serial
-        self.width = width
-        self.length = length
-        self.customer = None
-        self.siding_color = None
-        self.trim_color = None
-        self.roofing_color = None
-        self.is_ned = ned
