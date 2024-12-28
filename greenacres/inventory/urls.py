@@ -7,4 +7,6 @@ urlpatterns = [
     path("add_shed", views.add_shed, name='add_shed'),
     path("wishlist", views.wishlist, name='wishlist'),
     path("loads", views.loads, name="loads"),
+    path('edit_shed', views.edit_shed, name='edit_shed'),
+    path('delete_shed', views.delete_shed, name='delete_shed'),
 ]
