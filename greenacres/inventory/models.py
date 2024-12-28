@@ -15,3 +15,6 @@ class Shed(models.Model):
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
+
+    def __str__(self):
+        return f"{self.serial}"
