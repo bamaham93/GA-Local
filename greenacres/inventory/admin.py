@@ -7,3 +7,4 @@ from .models import Shed
 class ShedAdmin(admin.ModelAdmin):
     """
     """
+    list_display = ['serial', 'width', 'length', 'style',]

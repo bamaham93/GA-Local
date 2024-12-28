@@ -1,27 +1,28 @@
 {% extends 'base.html' %}
 
 {% block section1 %}
-    <table class="table table-striped">
-        <tr>
-            <th>Serial</th>
-            <th>Size</th>
-            <th>Style</th>
-            <th></th>
-            <th></th>
-        </tr>
-        {% for shed in sheds %}
-        <tr>
-            <td>{{ shed.serial_number }}</td>
-            <td>{{ shed.size }}</td>
-            <td>{{ shed.style }}</td>
-            <td>
+<!--    <table class="table table-striped">-->
+<!--        <tr>-->
+<!--            <th>Serial</th>-->
+<!--            <th>Size</th>-->
+<!--            <th>Style</th>-->
+<!--            <th></th>-->
+<!--            <th></th>-->
+<!--        </tr>-->
+<!--        {% for shed in sheds %}-->
+<!--        <tr>-->
+<!--            <td>{{ shed.serial_number }}</td>-->
+<!--            <td>{{ shed.size }}</td>-->
+<!--            <td>{{ shed.style }}</td>-->
+<!--            <td>-->
+<!--            </td>-->
+<!--            <td>-->
+<!--                <a href="{% url 'delete_shed' %}"><button class="btn btn-danger">Delete</button></a>-->
+<!--            </td>-->
+<!--        </tr>-->
+<!--        {% endfor %}-->
 
-            </td>
-            <td>
-                <a href="{% url 'delete_shed' %}"><button class="btn btn-danger">Delete</button></a>
-            </td>
-        </tr>
-        {% endfor %}
+{% include 'inventory/shed_table.html' %}
 
 <!--        <tr>-->
 <!--            <td>LS244250</td>-->

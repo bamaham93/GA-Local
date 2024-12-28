@@ -1,0 +1,24 @@
+<table class="table table-striped table-hover">
+    <tr>
+        <th>Serial</th>
+        <th>Dimensions</th>
+        <th>Style</th>
+        <th></th>
+        <th></th>
+        <th></th>
+        <th></th>
+        <th></th>
+    </tr>
+    {% for shed in shed_list %}
+        <tr>
+            <td>{{ shed.serial }}</td>
+            <td> {{ shed.length }}x{{ shed.width }} </td>
+            <td>{{ shed.style }}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+        </tr>
+    {% endfor %}
+</table>
