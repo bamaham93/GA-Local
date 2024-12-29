@@ -1,37 +1,7 @@
 {% extends 'base.html' %}
 
 {% block section1 %}
-    <div>
-        <table class="table table-striped">
-            <tr>
-                <th>Size</th>
-                <th>Style</th>
-                <th>Colors</th>
-                <th></th>
-                <th></th>
-            </tr>
-            <tr>
-                <td>8x12</td>
-                <td>PM</td>
-                <td>Iron Ore/Iron Ore</td>
-                <th><button class="btn btn-success">Edit</button></th>
-                <th><button class="btn btn-danger">Delete</button></th>
-            </tr>
-            <tr>
-                <td>12x24</td>
-                <td>PAFG</td>
-                <td>Navajo White/Clay</td>
-                <th><button class="btn btn-success">Edit</button></th>
-                <th><button class="btn btn-danger">Delete</button></th>
-            </tr>
-            <tr>
-                <td>12x20</td>
-                <td>PQ</td>
-                <td>Wedgewood Blue/Beige</td>
-                <th><button class="btn btn-success">Edit</button></th>
-                <th><button class="btn btn-danger">Delete</button></th>
-            </tr>
-        </table>
+{% include 'inventory/shed_table.html' %}
 
 {% include 'inventory/shed_form.html' %}
 

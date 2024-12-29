@@ -1,32 +1,23 @@
 {% extends 'base.html' %}
 
 {% block section1 %}
+<hr>
 
-<h2>Load 70</h2>
-<ul class="list-group p-2 m-2">
-  <li class="list-group-item">An item</li>
-  <li class="list-group-item">A second item</li>
-  <li class="list-group-item">A third item</li>
-  <li class="list-group-item">A fourth item</li>
-  <li class="list-group-item">And a fifth one</li>
-</ul>
+<div class="p-2 m-2">
+  <h2>Ready to Load</h2>
+  <ul class="list-group">
+  {% for shed in read_to_load %}
+    <li class="list-group-item">{{ shed.serial }} {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}</li>
+  {% endfor %}
+  </ul>
 
-<h2>Load 71</h2>
-<ul class="list-group p-2 m-2">
-  <li class="list-group-item">An item</li>
-  <li class="list-group-item">A second item</li>
-  <li class="list-group-item">A third item</li>
-  <li class="list-group-item">A fourth item</li>
-  <li class="list-group-item">And a fifth one</li>
-</ul>
-
-<h2>Load 72</h2>
-<ul class="list-group p-2 m-2">
-  <li class="list-group-item">An item</li>
-  <li class="list-group-item">A second item</li>
-  <li class="list-group-item">A third item</li>
-  <li class="list-group-item">A fourth item</li>
-  <li class="list-group-item">And a fifth one</li>
-</ul>
-
+  <div class="p-2 m-2">
+    <h2>Loads</h2>
+    <ul class="list-group">
+      {% for load in loads %}
+        <li class="list-group-item">{{ load.load_number }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
 {% endblock %}
