@@ -16,6 +16,9 @@
     <ul class="list-group">
       {% for load in loads %}
         <li class="list-group-item">{{ load.load_number }}</li>
+        {% for shed in loads %}
+          {{ shed }}
+        {% endfor %}
       {% endfor %}
     </ul>
   </div>
