@@ -1,13 +1,19 @@
 from django.shortcuts import render
 from . import webtools_colab
+from .InventoryInterface import get_inventory, get_website_listings
 
-# Create your views here.
+
+
 def webtools_index(request):
     """
     :param request:
     :return:
     """
-    context = {'shed_list': webtools_colab.run()}
+    context = {
+        # 'shed_list': webtools_colab.run()
+        'shed_list': get_website_listings(),
+        'sheds_in_inventory': get_inventory(),
+        }
     return render(request, 'webtools/webtools_index.html', context=context)
 
 def calendar_formatter(request):

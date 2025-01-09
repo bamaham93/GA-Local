@@ -3,7 +3,25 @@
 {% block section1 %}
 
 <h1>Web Tools</h1>
+<h2>Shed Inventory</h2>
 
+<div class="row">
+    {% for shed in sheds_in_inventory %}
+        <div class="col-sm-6 mb-3 mb-sm-0">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">{{ shed.serial }}</h5>
+                    <h6 class="card-title">{{ shed.get_style_display }}</h6>
+                    <p class="card-body">{{ shed.description }}</p>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+
+<hr>
+
+<h2>Shed Listings</h2>
 <div class="row">
     {% for shed in shed_list %}
     <div class="col-sm-6 mb-3 mb-sm-0">
@@ -17,7 +35,6 @@
         </div>
     </div>
     {% endfor %}
-  </div>
 </div>
 
 {% endblock %}
