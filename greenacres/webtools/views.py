@@ -33,4 +33,4 @@ def calendar_formatter(request) -> render:
     :return:
     """
     context = {}
-    return render(request, 'webtools/calendar_formatter', context=context)
+    return render(request, 'webtools/calendar_formatter.html', context=context)

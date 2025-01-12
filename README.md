@@ -19,6 +19,9 @@ In the future, it may take the form of a [drag-and-drop UI](https://www.youtube.
 Compares the shed currently in stock with the sheds listed on the website. It will eventually compare the detail of each
 shed with it's listing, to confirm colors, style, and other things for review as necessary.
 
+Currently under development is a calendar formatter tool, to help with formatting calendar items per the requirements of
+each part of the operation, e.g. Elk, Marietta, etc.
+
 # Conditions
 This includes iframes of the NWS and other weather information that may be useful in less than ideal conditions. It may
 be eliminated, or changed greatly in subsequent revisions.
