@@ -35,6 +35,7 @@ class Shed(models.Model):
     serial = models.CharField(max_length=10)
     width = models.CharField(max_length=5, choices=width_dict)
     length = models.CharField(max_length=5, choices=length_dict)
+    siding_painted = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)

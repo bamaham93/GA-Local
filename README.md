@@ -35,3 +35,10 @@ to the forefront. It may be on the level of adding some threshold at which that 
 visibility if it's below 1sm, or it may be something more sophisticated.
 
 It will most likely display certain parts of the weather at all times, something like a 3-5 daty forecast.
+
+## Email DB Backup periodically
+I may use the [email system](https://docs.djangoproject.com/en/5.1/topics/email/) to email a backup of the sqlite DB
+file as a backup.
+
+## Release Notes
+
