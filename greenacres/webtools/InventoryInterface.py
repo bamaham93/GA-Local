@@ -22,7 +22,7 @@ def compare_shed_lists(web_list, inventory_list):
                 if shed in inventory_list:
                     pass
                 else:
-                    inventory_and_web.append(inv_shed)
+                    inventory_and_web.append(shed)
             else:
                 if shed in web_list_only:
                     pass
