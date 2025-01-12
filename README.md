@@ -1,2 +1,30 @@
 # GA-Local
 
+Tools and information storage for use in a local network server on prem for Green Acres Outdoor Living.
+
+# Inventory
+This tool helps track inventory of shed that are to be ordered, are in transit, or are on premises and in-stock.
+It will eventually include a calculator for putting together shed loads. In the meantime, it supplies the information
+required for the webtools section to compare the website with sheds that are in stock, so that sheds are not missed when
+listing them on the website. This section is at the heart of the application as it is currently configured.
+
+# Webtools
+Compares the shed currently in stock with the sheds listed on the website. It will eventually compare the detail of each
+shed with it's listing, to confirm colors, style, and other things for review as necessary.
+
+# Conditions
+This includes iframes of the NWS and other weather information that may be useful in less than ideal conditions. It may
+be eliminated, or changed greatly in subsequent revisions.
+
+# Road Map
+
+## Selenium
+At some point, I may add a section that runs Selenium to automatically run certain tests on the Georgia Green Acres
+website, or this may fit better as a stand-alone service.
+
+## Conditions
+It would make sense to me to add some feature to crunch numbers so that the important parts of the weather are brought
+to the forefront. It may be on the level of adding some threshold at which that information is displayed, e.g.
+visibility if it's below 1sm, or it may be something more sophisticated.
+
+It will most likely display certain parts of the weather at all times, something like a 3-5 daty forecast.
