@@ -1,8 +1,10 @@
 from django.shortcuts import render
 from . import webtools_colab
 from .InventoryInterface import get_inventory, get_website_listings, compare_shed_lists
+from django.contrib.auth.decorators import login_required
 
 
+@login_required
 def webtools_index(request) -> render:
     """
     :param request:
@@ -24,9 +26,11 @@ def webtools_index(request) -> render:
     return render(request, 'webtools/webtools_index.html', context=context)
 
 
+@login_required()
 def calendar_formatter(request) -> render:
     """
     :param request:
     :return:
     """
+    context = {}
     return render(request, 'webtools/calendar_formatter', context=context)

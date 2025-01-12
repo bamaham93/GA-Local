@@ -8,6 +8,13 @@ It will eventually include a calculator for putting together shed loads. In the 
 required for the webtools section to compare the website with sheds that are in stock, so that sheds are not missed when
 listing them on the website. This section is at the heart of the application as it is currently configured.
 
+## Loads Builder
+This tool resides within the Inventory app and is used to help put together truck loads that work well. It should be
+such that an employee with minimal training can put together a reasonable truck load, with appropriate warnings when
+things are not within normal limits. It will likely allow you to put together "impossible loads", so that any special
+conditions need not be accounted for with coding for every possible edge case.
+In the future, it may take the form of a [drag-and-drop UI](https://www.youtube.com/watch?v=V-f_yYKUJo8).
+
 # Webtools
 Compares the shed currently in stock with the sheds listed on the website. It will eventually compare the detail of each
 shed with it's listing, to confirm colors, style, and other things for review as necessary.

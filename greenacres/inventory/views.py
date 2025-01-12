@@ -1,9 +1,11 @@
 from django.shortcuts import render, redirect
+from django.contrib.auth.decorators import login_required
 from .forms import ShedForm
 from .models import Shed, TruckLoad
 
 
 # Create your views here.
+@login_required()
 def home(request):
     """
     :param request:
@@ -19,6 +21,7 @@ def home(request):
     return render(request, 'inventory/home.html', context=context)
 
 
+@login_required()
 def add_shed(request):
     """
     :param request:
@@ -34,6 +37,7 @@ def add_shed(request):
     return redirect('home')
 
 
+@login_required()
 def wishlist(request):
     """
     :param request:
@@ -47,6 +51,7 @@ def wishlist(request):
     return render(request, 'inventory/wishlist.html', context=context)
 
 
+@login_required()
 def loads(request):
     """
     :param request:
@@ -60,6 +65,7 @@ def loads(request):
     return render(request, 'inventory/loads.html', context=context)
 
 
+@login_required()
 def edit_shed(request, serial_number):
     """
     :param request:
@@ -73,6 +79,7 @@ def edit_shed(request, serial_number):
     return render(request, 'inventory/edit_shed.html', context=context)
 
 
+@login_required()
 def delete_shed(request):
     """
     :param request:
