@@ -2,53 +2,62 @@
 
 {% block section1 %}
 
-<h1>Web Tools</h1>
-<h2>Shed List Discrepancies</h2>
-<h3>Web Only</h3>
-{% for shed in web_only_sheds %}
-    {{ shed.serial }}
-{% endfor %}
-<h3>Inventory Only</h3>
-{% for shed in inventory_only_sheds %}
-    {{ shed }}
-{% endfor %}
+<h1>Shed Lists</h1>
+<div class="container">
+    <h2>Web Only</h2>
 
-<h3>Web and Inventory</h3>
-{% for shed in inventory_and_web_sheds %}
-    {{ shed }}
-{% endfor %}
+    <div class="row">
+        {% for shed in web_only_sheds %}
+            <div class="col-sm-6 mb-3 mb-sm-0">
+                <div class="card" style="width: 30rem;">
+                    <img src="{{ shed.img_link }}" alt="">
+                    <div class="card-body">
+                        <h5 class="card-title">{{ shed.serial }}</h5>
+                        <h6 class="card-title">{{ shed.get_style_display }}</h6>
+                        <p class="card-body">{{ shed.description }}</p>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
 
-<!--<h2>Shed Inventory</h2>-->
-<!--<div class="row">-->
-<!--    {% for shed in sheds_in_inventory %}-->
-<!--        <div class="col-sm-6 mb-3 mb-sm-0">-->
-<!--            <div class="card">-->
-<!--                <div class="card-body">-->
-<!--                    <h5 class="card-title">{{ shed.serial }}</h5>-->
-<!--                    <h6 class="card-title">{{ shed.get_style_display }}</h6>-->
-<!--                    <p class="card-body">{{ shed.description }}</p>-->
-<!--                </div>-->
-<!--            </div>-->
-<!--        </div>-->
-<!--    {% endfor %}-->
-<!--</div>-->
+    <h2>Inventory Only</h2>
 
-<!--<hr>-->
+    <div class="row">
+        {% for shed in inventory_only_sheds %}
+        <div class="col-sm-6 mb-3 mb-sm-0">
+            <div class="card">
+    <!--        <img src={{shed.img_link}} class="card-img-top" alt="...">-->
+              <div class="card-body">
+                <h5 class="card-title">{{ shed.serial }}</h5>
+                <h6 class="card-title"> {{ shed.get_status_display }}</h6>
+                <p class="card-text">{{ shed.description }}</p>
+                  <p> Siding: {{ shed.get_siding_color_display }}</p>
+                  <p>Trim: {{ shed.get_trim_color_display }}</p>
+                  <p>Roof: {{ shed.get_roofing_color_display }}</p>
+                  <p>{{ shed.load }}</p>
+              </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
 
-<!--<h2>Shed Listings</h2>-->
-<!--<div class="row">-->
-<!--    {% for shed in shed_list %}-->
-<!--    <div class="col-sm-6 mb-3 mb-sm-0">-->
-<!--        <div class="card">-->
-<!--        <img src={{shed.img_link}} class="card-img-top" alt="...">-->
-<!--          <div class="card-body">-->
-<!--            <h5 class="card-title">{{ shed.serial }}</h5>-->
-<!--            <h6 class="card-title"> {{ shed.status }}</h6>-->
-<!--            <p class="card-text">{{ shed.description }}</p>-->
-<!--          </div>-->
-<!--        </div>-->
-<!--    </div>-->
-<!--    {% endfor %}-->
-<!--</div>-->
+    <h2>Web and Inventory</h2>
+
+    <div class="row">
+        {% for shed in inventory_and_web_sheds %}
+        <div class="col-sm-6 mb-3 mb-sm-0">
+            <div class="card" style="width: 30rem;">
+            <img src="{{ shed.img_link }}" alt="">
+              <div class="card-body">
+                <h5 class="card-title">{{ shed.serial }}</h5>
+                <h6 class="card-title"> {{ shed.get_status_display }}</h6>
+                <p class="card-text">{{ shed.description }}</p>
+              </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
 
 {% endblock %}
