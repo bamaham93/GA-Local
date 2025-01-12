@@ -19,18 +19,26 @@
         <li class="nav-item">
           <a class="nav-link" href="{% url 'index' %}">Conditions</a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link disabled" aria-disabled="true">Disabled</a>
-        </li>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="{% url 'webtools_index' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">
             Web Tools
           </a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'webtools_index' %}">Shed List Tool</a></li>
-            <li><a class="dropdown-item" href="#">Another action</a></li>
+            <li><a class="dropdown-item disabled" href="#">Another action</a></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="#">Something else here</a></li>
+            <li><a class="dropdown-item disabled" href="#">Something else here</a></li>
+          </ul>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="{% url 'webtools_index' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Accounts
+          </a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
+            <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item disabled" href="{% url 'logout' %} method='POST'">Logout</a></li>
           </ul>
         </li>
       </ul>
