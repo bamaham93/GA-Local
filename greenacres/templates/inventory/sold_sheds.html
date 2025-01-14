@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+    <div>
+        {% for shed in sheds %}
+            {{ shed }}
+        {% endfor %}
+    </div>
+{% endblock %}

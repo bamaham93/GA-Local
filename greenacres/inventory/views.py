@@ -86,3 +86,8 @@ def delete_shed(request):
     :return:
     """
     return redirect('home')
+
+@login_required()
+def sold_sheds(request):
+    context = {"sheds": Shed.objects.all().filter(status="sold")}
+    return render(request, 'inventory/sold_sheds.html', context=context)
