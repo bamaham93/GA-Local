@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from .forms import ShedForm
 from .models import Shed, TruckLoad
+from django.db.models import Q
 
 
 # Create your views here.
@@ -58,9 +59,10 @@ def loads(request):
     :return:
     """
     context = {
-        'title': 'Truck Loads',
-        'read_to_load': Shed.objects.all().filter(status='tl-r'),
-        'loads': TruckLoad.objects.all(),
+        'ready_to_load': Shed.objects.all().filter(Q(status='tl-r')| Q(status='toord')),
+        'loaded_sheds': Shed.objects.all().filter(load__isnull=False),
+        # 'loads': TruckLoad.objects.all(),
+        'truck_loads': TruckLoad.objects.all()
     }
     return render(request, 'inventory/loads.html', context=context)
 
@@ -74,6 +76,7 @@ def edit_shed(request, serial_number):
     context = {
         'title': 'Edit Shed',
         'shed_serial': 'LS',
+        'form': ShedForm()
     }
     shed_serial_number = request.serial_number
     return render(request, 'inventory/edit_shed.html', context=context)

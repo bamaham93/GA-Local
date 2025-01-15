@@ -6,21 +6,40 @@
 <div class="p-2 m-2">
   <h2>Ready to Load</h2>
   <ul class="list-group">
-  {% for shed in read_to_load %}
+  {% for shed in ready_to_load %}
     <li class="list-group-item">{{ shed.serial }} {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}</li>
   {% endfor %}
   </ul>
 
-  <div class="p-2 m-2">
-    <h2>Loads</h2>
-    <ul class="list-group">
-      {% for load in loads %}
-        <li class="list-group-item">{{ load.load_number }}</li>
-        {% for shed in loads %}
-          {{ shed }}
-        {% endfor %}
-      {% endfor %}
-    </ul>
+  <hr>
+<!--  <h2>Sheds Loaded</h2>-->
+<!--  <div class="container">-->
+<!--    {% for shed in loaded_sheds %}-->
+<!--    <div class="card">-->
+<!--      <div class="card-title"><h2>{{ shed }}</h2></div>-->
+<!--      <div class="card-body">-->
+<!--          <div class="">{{ shed.load }}</div>-->
+<!--      </div>-->
+<!--    </div>-->
+<!--&lt;!&ndash;    <hr>&ndash;&gt;-->
+<!--    {% endfor %}-->
+<!--  </div>-->
+
+  <div class="container">
+    {% for load in truck_loads %}
+      <div class="card">
+        <h2 class="card-title">{{ load.year }} Load {{ load.load_number }}</h2>
+<!--        <p class="card-body">{{ load.shed_set.all }}</p>-->
+        <p>
+          <ul>
+            {% for shed in load.shed_set.all %}
+              <li>{{ shed }}
+              {{ shed.length }} ft.</li>
+            {% endfor %}
+          </ul>
+        </p>
+      </div>
+    {% endfor %}
   </div>
-</div>
+
 {% endblock %}

@@ -6,7 +6,8 @@ Tools and information storage for use in a local network server on prem for Gree
 This tool helps track inventory of shed that are to be ordered, are in transit, or are on premises and in-stock.
 It will eventually include a calculator for putting together shed loads. In the meantime, it supplies the information
 required for the webtools section to compare the website with sheds that are in stock, so that sheds are not missed when
-listing them on the website. This section is at the heart of the application as it is currently configured.
+listing them on the website. This section is at the heart of the application as it is currently configured. This section
+also includes record keep by way of a page for sold sheds.
 
 ## Loads Builder
 This tool resides within the Inventory app and is used to help put together truck loads that work well. It should be

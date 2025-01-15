@@ -13,8 +13,16 @@
         <li class="nav-item">
           <a class="nav-link" href="{% url 'loads' %}">Loads</a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link" aria-current="page" href="{% url 'home' %}">Inventory</a>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="{% url 'home' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Inventory
+          </a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{% url 'sold_sheds' %}">Sold Sheds</a></li>
+            <li><a class="dropdown-item" href="{% url 'home' %}">Inventory</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item disabled" href="#">Something else here</a></li>
+          </ul>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="{% url 'index' %}">Conditions</a>

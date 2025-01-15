@@ -35,7 +35,7 @@ class Shed(models.Model):
                   'Quak': 'Quaker', 'DBarn': 'Dutch Barn', 'MBarn': 'Mini Barn', 'AGar': 'A-Frame Garage',
                   'CGar': 'Cape Cod Garage', 'DBGar': 'Dutch Barn Garage', 'DWGar': 'Double-Wide Garage',
                   'stu': 'Studio'}
-    status_dict = {'wl': 'Wish List', 'tl-r': 'Ready for Truck', 'tl-i': 'In Truck Load',
+    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-r': 'Ready for Truck', 'tl-i': 'In Truck Load',
                    'tl-t': 'Truck Load - In Transit', 'inv': 'Inventory', 'sold': 'Sold'}
     siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
 
