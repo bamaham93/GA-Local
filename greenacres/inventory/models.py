@@ -47,16 +47,18 @@ class Shed(models.Model):
     status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-r': 'Ready for Truck', 'tl-i': 'In Truck Load',
                    'tl-t': 'Truck Load - In Transit', 'inv': 'Inventory', 'sold': 'Sold'}
     siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
+    door_location_choices = {'gable': 'Gable', 'end': 'End', 'both': 'Both'}
 
     serial = models.CharField(max_length=10)
     width = models.CharField(max_length=5, choices=width_dict)
     length = models.CharField(max_length=5, choices=length_dict)
+    style = models.CharField(max_length=10, choices=style_dict)
     ned = models.BooleanField(default=False)
     siding_painted = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
-    style = models.CharField(max_length=10, choices=style_dict)
+    door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
     status = models.CharField(max_length=10, choices=status_dict)
     load = models.ForeignKey(TruckLoad, on_delete=models.CASCADE, blank=True, null=True)
 
