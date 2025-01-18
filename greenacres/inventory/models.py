@@ -30,7 +30,16 @@ class Shed(models.Model):
                      "sblue": "Slate Blue", "sgreen": "Sage Green"}
     roofing_choices = {"DBla": "Dual Black", 'DBro': 'Dual Brown', 'CGray': 'Charcoal Gray', 'DGray': 'Dual Gray',
                        'Gree': 'Green', 'WWood': 'Weather Wood', 'Cedar': 'Cedar', 'dwood': 'Drift Wood',
-                       'mbla': 'Metal - Black', 'mbro': 'Metal - Bronze'}
+                       'mbla': 'Metal - Black', 'mbro': 'Metal - Bronze', 'msblu': 'Metal - Slate Blue',
+                       'mgblu': 'Metal - Gallery Blue', 'mdblu': 'Metal - Dark Blue', 'mbeig': 'Metal - Beige',
+                       'mgalv': 'Metal - Double-Dipped Galvanized', 'mgalvu': 'Metal - Galvalume',
+                       'mgal': 'Metal - G-90 Galvanized', 'mbwhi': 'Metal - Bright White', 'mtan': 'Metal - Tan',
+                       'mbowhi': 'Metal - Bone White', 'msred': 'Metal - Scarlet Red', 'mcred': 'Metal - Colonial Red',
+                       'mbred': 'Metal - Barn Red', 'mls': 'Metal - Light Stone', 'mpg': 'Metal - Patina Green',
+                       'mfg': 'Metal - Forest Green', 'meg': 'Metal - Evergreen', 'mag': 'Metal - Avocado Green',
+                       'mpgre': 'Metal - Pewter Gray', 'mchar': 'Metal - Charcoal', 'magray': 'Metal - Ash Gray',
+                       'mgold': 'Metal - Gold', 'mcp': 'Metal - Copper Penny', 'mcla': 'Metal - Clay',
+                       'mburg': 'Metal - Burgundy', 'mbrow': 'Metal - Brown',}
     style_dict = {'M': 'Monterey', 'CC': 'Cape Cod', 'AFram': 'A-Frame', 'Class': 'Classic', 'Prov': 'Provincial',
                   'Quak': 'Quaker', 'DBarn': 'Dutch Barn', 'MBarn': 'Mini Barn', 'AGar': 'A-Frame Garage',
                   'CGar': 'Cape Cod Garage', 'DBGar': 'Dutch Barn Garage', 'DWGar': 'Double-Wide Garage',
