@@ -1,6 +1,10 @@
 {% extends 'base.html' %}
 
 {% block section1 %}
+<h2>Ordered Sheds</h2>
+{% include 'inventory/ordered_sheds.html' %}
+
+<h2>Wish List</h2>
 {% include 'inventory/shed_table.html' %}
 
 {% include 'inventory/shed_form.html' %}

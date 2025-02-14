@@ -16,7 +16,8 @@ def home(request):
     """
     context = {
         'title': 'Inventory',
-        'shed_list': Shed.objects.all().filter(status='inv'),
+        'ordered_sheds': Shed.objects.filter(status='ordd'),
+        'shed_list': Shed.objects.all().filter(status='inv').order_by('serial'),
         'form': ShedForm,
     }
     return render(request, 'inventory/home.html', context=context)
@@ -45,9 +46,11 @@ def wishlist(request):
     :return:
     """
     context = {
-        'title': 'Wish List',
+        'title': 'Wish List Page',
         'form': ShedForm,
-        'shed_list': Shed.objects.all().filter(status='wl')
+        'shed_list': Shed.objects.all().filter(status='wl'),
+        'sheds_to_order': Shed.objects.all().filter(status='toord'),
+        'ordered_sheds': Shed.objects.all().filter(status='ordd'),
     }
     return render(request, 'inventory/wishlist.html', context=context)
 

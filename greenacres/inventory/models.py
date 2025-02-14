@@ -47,7 +47,7 @@ class Shed(models.Model):
     status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-r': 'Ready for Truck', 'tl-i': 'In Truck Load',
                    'tl-t': 'Truck Load - In Transit', 'inv': 'Inventory', 'sold': 'Sold'}
     siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
-    door_location_choices = {'gable': 'Gable', 'end': 'End', 'both': 'Both'}
+    door_location_choices = {'gable': 'Gable', 'side': 'Side', 'both': 'Both'}
 
     serial = models.CharField(max_length=10)
     width = models.CharField(max_length=5, choices=width_dict)
