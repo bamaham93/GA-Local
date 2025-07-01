@@ -12,7 +12,7 @@
     {% for shed in shed_list %}
         <tr>
             <td>{{ shed.serial }}</td>
-            <td> {{ shed.length }}x{{ shed.width }} </td>
+            <td> {{ shed.width }}x{{ shed.length }} </td>
             <td>{{ shed.get_style_display }}</td>
             <td>{{ shed.get_status_display }}</td>
             <td></td>
