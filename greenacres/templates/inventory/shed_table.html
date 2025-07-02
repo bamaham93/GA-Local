@@ -1,24 +1,28 @@
-<table class="table table-striped table-hover">
-    <tr>
-        <th>Serial</th>
-        <th>Dimensions</th>
-        <th>Style</th>
-        <th>Status</th>
-        <th></th>
-        <th></th>
-        <th></th>
-        <th></th>
-    </tr>
-    {% for shed in shed_list %}
+<table class="table table-striped table-hover sortable">
+    <thead>
         <tr>
-            <td>{{ shed.serial }}</td>
-            <td> {{ shed.width }}x{{ shed.length }} </td>
-            <td>{{ shed.get_style_display }}</td>
-            <td>{{ shed.get_status_display }}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td></td>
+            <th>Serial</th>
+            <th>Dimensions</th>
+            <th>Style</th>
+            <th>Status</th>
+            <th></th>
+            <th></th>
+            <th></th>
+            <th></th>
         </tr>
-    {% endfor %}
+    </thead>
+    <tbody>
+        {% for shed in shed_list %}
+                <tr>
+                    <td>{{ shed.serial }}</td>
+                    <td> {{ shed.width }}x{{ shed.length }} </td>
+                    <td>{{ shed.get_style_display }}</td>
+                    <td>{{ shed.get_status_display }}</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                </tr>
+        {% endfor %}
+    </tbody>
 </table>

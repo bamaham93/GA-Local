@@ -44,16 +44,17 @@ class Shed(models.Model):
                   'Quak': 'Quaker', 'DBarn': 'Dutch Barn', 'MBarn': 'Mini Barn', 'AGar': 'A-Frame Garage',
                   'CGar': 'Cape Cod Garage', 'DBGar': 'Dutch Barn Garage', 'DWGar': 'Double-Wide Garage',
                   'stu': 'Studio'}
-    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-r': 'Ready for Truck', 'tl-i': 'In Truck Load',
+    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-i': 'In Truck Load',
                    'tl-t': 'Truck Load - In Transit', 'inv': 'Inventory', 'sold': 'Sold'}
     siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
     door_location_choices = {'gable': 'Gable', 'side': 'Side', 'both': 'Both'}
 
     serial = models.CharField(max_length=10)
+    customer_code = models.CharField(null=True, blank=True, max_length=10)
     width = models.CharField(max_length=5, choices=width_dict)
     length = models.CharField(max_length=5, choices=length_dict)
     style = models.CharField(max_length=10, choices=style_dict)
-    ned = models.BooleanField(default=False)
+    ned = models.BooleanField(default=False, name="NED")
     siding_painted = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
@@ -61,6 +62,7 @@ class Shed(models.Model):
     door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
     status = models.CharField(max_length=10, choices=status_dict)
     load = models.ForeignKey(TruckLoad, on_delete=models.CASCADE, blank=True, null=True)
+    notes = models.TextField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.serial}"

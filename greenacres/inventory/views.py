@@ -18,6 +18,7 @@ def home(request):
         'title': 'Inventory',
         'ordered_sheds': Shed.objects.filter(status='ordd'),
         'shed_list': Shed.objects.all().filter(status='inv').order_by('serial'),
+        'inventory_count': Shed.objects.all().filter(status='inv').count(),
         'form': ShedForm,
     }
     return render(request, 'inventory/home.html', context=context)
@@ -34,7 +35,7 @@ def add_shed(request):
         form = ShedForm(request.POST)
         if form.is_valid():
             # print('VALIDATED!')
-            print(form.cleaned_data)
+            # print(form.cleaned_data)
             form.save()
     return redirect('home')
 
@@ -48,9 +49,13 @@ def wishlist(request):
     context = {
         'title': 'Wish List Page',
         'form': ShedForm,
+        'inventory_count': Shed.objects.all().filter(status='inv').count(),
         'shed_list': Shed.objects.all().filter(status='wl'),
+        'wishlist_count': Shed.objects.all().filter(status='wl').count(),
         'sheds_to_order': Shed.objects.all().filter(status='toord'),
+        'to_order_count': Shed.objects.all().filter(status='toord').count(),
         'ordered_sheds': Shed.objects.all().filter(status='ordd'),
+        'ordered_count': Shed.objects.all().filter(status='ordd').count(),
     }
     return render(request, 'inventory/wishlist.html', context=context)
 

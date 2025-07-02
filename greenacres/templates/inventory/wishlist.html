@@ -2,11 +2,18 @@
 
 {% block section1 %}
 <h2>Ordered Sheds</h2>
+<h3> Count: {{ ordered_count }}</h3>
 {% include 'inventory/ordered_sheds.html' %}
+<hr>
+<h2>To Order</h2>
+<h3>Count: {{ to_order_count }}</h3>
+{% include 'inventory/to_order_shed_table.html' %}
 
+<hr>
 <h2>Wish List</h2>
+<h3>Count: {{ wishlist_count }}</h3>
 {% include 'inventory/shed_table.html' %}
-
+hr
 {% include 'inventory/shed_form.html' %}
 
     </div>
