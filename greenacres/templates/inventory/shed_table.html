@@ -4,6 +4,9 @@
             <th>Serial</th>
             <th>Dimensions</th>
             <th>Style</th>
+            <th>Siding</th>
+            <th>Trim</th>
+            <th>Roof</th>
             <th>Status</th>
             <th></th>
             <th></th>
@@ -17,6 +20,9 @@
                     <td>{{ shed.serial }}</td>
                     <td> {{ shed.width }}x{{ shed.length }} </td>
                     <td>{{ shed.get_style_display }}</td>
+                    <td>{{ shed.get_siding_color_display }}</td>
+                    <td>{{ shed.get_trim_color_display }}</td>
+                    <td>{{ shed.get_roofing_color_display }}</td>
                     <td>{{ shed.get_status_display }}</td>
                     <td></td>
                     <td></td>
@@ -26,3 +32,6 @@
         {% endfor %}
     </tbody>
 </table>
+
+<link href="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.css" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
