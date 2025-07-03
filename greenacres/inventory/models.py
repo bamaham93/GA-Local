@@ -12,7 +12,7 @@ class TruckLoad(models.Model):
     received_date = models.DateField(null=True, blank=True)
 
     def __str__(self):
-        return f"{self.year} Load #: {self.load_number}"
+        return f"{self.year} Load #{self.load_number}"
 
     def __repr__(self):
         return f"{self.year}-{self.load_number}"
