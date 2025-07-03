@@ -38,7 +38,7 @@ def calendar_formatter(request) -> render:
     :return:
     """
     context = {'form': FormatterForms(),
-               'shed': {'customer':'RICMAT', 'size': '10x16', 'style': 'PM'},
+               'shed': {'customer': 'RICMAT', 'size': '10x16', 'style': 'PM'},
                'today': get_date_today(),
-            }
+               }
     return render(request, 'webtools/calendar_formatter.html', context=context)
