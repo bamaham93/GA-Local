@@ -67,7 +67,7 @@ def loads(request):
     :return:
     """
     context = {
-        'ready_to_load': Shed.objects.all().filter(Q(status='tl-r')| Q(status='toord')),
+        'ready_to_load': Shed.objects.all().filter(Q(status='tl-r') | Q(status='toord')),
         'loaded_sheds': Shed.objects.all().filter(load__isnull=False),
         # 'loads': TruckLoad.objects.all(),
         'truck_loads': TruckLoad.objects.all()
@@ -78,6 +78,7 @@ def loads(request):
 @login_required()
 def edit_shed(request, serial_number):
     """
+    :param serial_number:
     :param request:
     :return:
     """
@@ -97,6 +98,7 @@ def delete_shed(request):
     :return:
     """
     return redirect('home')
+
 
 @login_required()
 def sold_sheds(request):
