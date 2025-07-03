@@ -28,12 +28,13 @@
     <!--        <img src={{shed.img_link}} class="card-img-top" alt="...">-->
               <div class="card-body">
                 <h5 class="card-title">{{ shed.serial }}</h5>
-                <h6 class="card-title"> {{ shed.get_status_display }}</h6>
+                <h6>Customer: {{ shed.customer_code }}</h6>
+                <h6 class="card-title">Status: {{ shed.get_status_display }}</h6>
                 <p class="card-text">{{ shed.description }}</p>
                   <p> Siding: {{ shed.get_siding_color_display }}</p>
                   <p>Trim: {{ shed.get_trim_color_display }}</p>
                   <p>Roof: {{ shed.get_roofing_color_display }}</p>
-                  <p>{{ shed.load }}</p>
+                  {% if shed.load %}<p>{{ shed.load }}</p>{% endif %}
               </div>
             </div>
         </div>
