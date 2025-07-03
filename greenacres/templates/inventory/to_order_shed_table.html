@@ -5,13 +5,17 @@
             <tr>
                 <th>Serial</th>
                 <th>Dimensions</th>
+                <th>Style</th>
+                <th>Customer</th>
             </tr>
             </thead>
             <tbody>
                 {% for shed in sheds_to_order %}
                     <tr>
                         <td>{{ shed }}</td>
-                        <td>{{ shed.length }}x{{ shed.width }}</td>
+                        <td>{{ shed.width }}x{{ shed.length }}</td>
+                        <td>{{ shed.get_style_display }}</td>
+                        <td>{{ shed.customer_code }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
