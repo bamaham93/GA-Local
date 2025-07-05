@@ -10,4 +10,5 @@ urlpatterns = [
     path('edit_shed', views.edit_shed, name='edit_shed'),
     path('delete_shed', views.delete_shed, name='delete_shed'),
     path('sold_sheds', views.sold_sheds, name='sold_sheds'),
+    path('sell_shed', views.sell_shed, name='sell_sheds'),
 ]

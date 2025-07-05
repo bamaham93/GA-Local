@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from .forms import ShedForm
 from .models import Shed, TruckLoad
 from django.db.models import Q
+from django.core import mail
 
 
 # Create your views here.
@@ -104,3 +105,40 @@ def delete_shed(request):
 def sold_sheds(request):
     context = {"sheds": Shed.objects.all().filter(status="sold")}
     return render(request, 'inventory/sold_sheds.html', context=context)
+
+
+@login_required()
+def sell_shed(request):
+    """
+    :param request:
+    :return:
+
+    This view is to move a shed from some other status to being sold, and to automate any actions that need to happen,
+    e.g. send an email.
+    """
+    context = {}
+    with mail.get_connection() as connection:
+        mail.EmailMessage(
+            "Shed Sold!",
+            "$$$ We've sold this shed! $$$",
+            "jacob@greenacres.info",
+            "jacob@greenacres.info",
+            "",
+            "",
+            "",
+            "",
+            "",
+
+            "",
+        )
+
+
+
+        # send_mail(
+        #     "Shed Sold!",
+        #     "$$$ We've sold this shed! $$$",
+        #     "jacob@greenacres.info",
+        #     ["jacob@greenacres.info"],
+        #     False,
+        # )
+    return render(request, redirect('home'))
