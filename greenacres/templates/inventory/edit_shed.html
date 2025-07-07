@@ -1,6 +1,12 @@
 {% extends 'base.html' %}
 <h2>Hello!</h2>
 {% block section1 %}
-{{ shed.serial }}
-{{ shed_form }}
+
+    <h2>{{ shed.serial }}</h2>
+    <form action="{% url 'edit_shed' serial_number=shed.serial %}" method="POST">
+        {% csrf_token %}
+        {{ shed_form }}
+        <input class="button btn btn-secondary" type="submit" value="Save">
+    </form>
+
 {% endblock %}

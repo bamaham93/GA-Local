@@ -84,17 +84,26 @@ def edit_shed(request, serial_number):
     :param request:
     :return:
     """
-    # print("Hit!")
-    # print("Edit view hit: ", serial_number)
     shed = get_object_or_404(Shed, serial=serial_number)
 
     context = {
         'title': 'Edit Shed',
         'shed_serial': 'LS',
-        'form': ShedForm(),
+        # 'form': ShedForm(request.POST, instance=shed),
         'shed': shed,
-        'shed_form': ShedForm(instance=shed)
+        'shed_form': ShedForm(request.POST, instance=shed)
     }
+    print('test')
+    if request.method == "POST":
+        print('test POST')
+        form = ShedForm(request.POST, instance=shed)
+        form.is_valid()
+        form.save()
+        redirect(f'edit_shed/<str:{serial_number}>')
+    else:
+        shed_form = ShedForm(instance=shed)
+        context['shed_form'] = shed_form
+        print('Test not post')
     return render(request, 'inventory/edit_shed.html', context=context)
 
 
