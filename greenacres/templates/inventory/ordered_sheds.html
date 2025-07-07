@@ -2,7 +2,8 @@
     <thead>
     <tr>
         <th>Serial</th>
-        <th>Dimensions</th>
+        <th>Width</th>
+        <th>Length</th>
         <th>Style</th>
         <th>Customer</th>
         <th>Status</th>
@@ -16,7 +17,8 @@
         {% for shed in ordered_sheds %}
             <tr>
                 <td>{{ shed.serial }}</td>
-                <td> {{ shed.length }}x{{ shed.width }} </td>
+                <td>{{ shed.length }}</td>
+                <td>{{ shed.length }}</td>
                 <td>{{ shed.get_style_display }}</td>
                 <td>{{ shed.customer_code }}</td>
                 <td>{{ shed.get_status_display }}</td>

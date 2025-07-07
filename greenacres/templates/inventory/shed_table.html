@@ -2,7 +2,8 @@
     <thead>
         <tr>
             <th>Serial</th>
-            <th>Dimensions</th>
+            <th>Width</th>
+            <th>Length</th>
             <th>Style</th>
             <th>Siding</th>
             <th>Trim</th>
@@ -18,7 +19,8 @@
         {% for shed in shed_list %}
                 <tr>
                     <td>{{ shed.serial }}</td>
-                    <td> {{ shed.width }}x{{ shed.length }} </td>
+                    <td> {{ shed.width }} </td>
+                    <td>{{ shed.length }}</td>
                     <td>{{ shed.get_style_display }}</td>
                     <td>{{ shed.get_siding_color_display }}</td>
                     <td>{{ shed.get_trim_color_display }}</td>
