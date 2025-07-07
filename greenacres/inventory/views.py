@@ -198,6 +198,10 @@ def send_me_an_email(request, serial_number):
         to=["jacob@greenacres.info"],
     )
     msg.attach_alternative(html_content, "text/html")
+    msg.extra_headers = {
+        "X-PM-Message-Stream": "shed-updates"
+    }
+
     # msg.send()
 
     return render(request, 'inventory/send_email_test.html', context=context)
