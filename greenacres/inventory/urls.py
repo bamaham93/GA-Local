@@ -11,4 +11,5 @@ urlpatterns = [
     path('delete_shed', views.delete_shed, name='delete_shed'),
     path('sold_sheds', views.sold_sheds, name='sold_sheds'),
     path('sell_shed', views.sell_shed, name='sell_sheds'),
+    path('send_email_test/<str:serial_number>', views.send_me_an_email, name='send_email_test'),
 ]

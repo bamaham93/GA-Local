@@ -4,7 +4,13 @@ from .forms import ShedForm
 from .models import Shed, TruckLoad
 from django.db.models import Q
 from django.core import mail
+from django.core.mail import send_mail
 from .forms import ShedForm
+from datetime import datetime
+from django.core.mail import EmailMultiAlternatives
+from django.template.loader import render_to_string
+from django.utils.html import strip_tags
+
 
 
 # Create your views here.
@@ -159,3 +165,36 @@ def sell_shed(request):
             # )
         print("You've found the sold shed link!")
     return render(request, redirect('home'))
+
+@login_required()
+def send_me_an_email(request, serial_number):
+    """
+    :param serial_number: Shed serial number that is used to ID specific sheds.
+    :param request:
+    :return:
+    """
+    context = {
+        'serial_number': serial_number
+    }
+    # Send basic text email
+    # send_mail(
+    #     'Hello from Postmark!',
+    #     'This is a test email sent via Postmark.',
+    #     'jacob@greenacres.info',
+    #     ['jacob@greenacres.info'],
+    #     fail_silently=False,
+    # )
+
+    # Send HTML Email: Load your HTML template and context
+    html_content = render_to_string("emails/base_email.html", {"sender_name": "Jacob", "serial_number": serial_number, "year": f"{datetime.year}"})
+    text_content = strip_tags(html_content)  # Fallback plain-text version
+    msg = EmailMultiAlternatives(
+        subject=f"We've sold {serial_number}",
+        body=text_content,
+        from_email="jacob@greenacres.info",
+        to=["jacob@greenacres.info"],
+    )
+    msg.attach_alternative(html_content, "text/html")
+    # msg.send()
+
+    return render(request, 'inventory/send_email_test.html', context=context)

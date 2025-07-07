@@ -31,6 +31,7 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1', '10.1.10.146', '10.1.10.236']
 # Application definition
 
 INSTALLED_APPS = [
+    'anymail',
     'delivery',
     'accounts',
     'inventory',
@@ -129,3 +130,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_REDIRECT_URL = '/'
 # LOGOUT_REDIRECT_URL = "/"
+
+# Anymail/Postmark Email Config
+EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
+
+ANYMAIL = {
+    "POSTMARK_SERVER_TOKEN": "d6425123-b294-47e7-99a4-ffd34095a83d",
+    # "MessageStream": "shed-updates",
+}
+DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
