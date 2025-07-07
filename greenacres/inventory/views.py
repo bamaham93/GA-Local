@@ -1,9 +1,10 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from .forms import ShedForm
 from .models import Shed, TruckLoad
 from django.db.models import Q
 from django.core import mail
+from .forms import ShedForm
 
 
 # Create your views here.
@@ -83,12 +84,17 @@ def edit_shed(request, serial_number):
     :param request:
     :return:
     """
+    # print("Hit!")
+    # print("Edit view hit: ", serial_number)
+    shed = get_object_or_404(Shed, serial=serial_number)
+
     context = {
         'title': 'Edit Shed',
         'shed_serial': 'LS',
-        'form': ShedForm()
+        'form': ShedForm(),
+        'shed': shed,
+        'shed_form': ShedForm(instance=shed)
     }
-    shed_serial_number = request.serial_number
     return render(request, 'inventory/edit_shed.html', context=context)
 
 
@@ -117,28 +123,30 @@ def sell_shed(request):
     e.g. send an email.
     """
     context = {}
-    with mail.get_connection() as connection:
-        mail.EmailMessage(
-            "Shed Sold!",
-            "$$$ We've sold this shed! $$$",
-            "jacob@greenacres.info",
-            "jacob@greenacres.info",
-            "",
-            "",
-            "",
-            "",
-            "",
+    if request.method == "POST":
+        with mail.get_connection() as connection:
+            mail.EmailMessage(
+                "Shed Sold!",
+                "$$$ We've sold this shed! $$$",
+                "jacob@greenacres.info",
+                "jacob@greenacres.info",
+                "",
+                "",
+                "",
+                "",
+                "",
 
-            "",
-        )
+                "",
+            )
 
 
 
-        # send_mail(
-        #     "Shed Sold!",
-        #     "$$$ We've sold this shed! $$$",
-        #     "jacob@greenacres.info",
-        #     ["jacob@greenacres.info"],
-        #     False,
-        # )
+            # send_mail(
+            #     "Shed Sold!",
+            #     "$$$ We've sold this shed! $$$",
+            #     "jacob@greenacres.info",
+            #     ["jacob@greenacres.info"],
+            #     False,
+            # )
+        print("You've found the sold shed link!")
     return render(request, redirect('home'))
