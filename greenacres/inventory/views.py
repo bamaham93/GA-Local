@@ -173,6 +173,9 @@ def send_me_an_email(request, serial_number):
     :param request:
     :return:
     """
+    shed = get_object_or_404(Shed, serial=serial_number)
+    shed.status = "sold"
+    shed.save()
     context = {
         'serial_number': serial_number
     }
