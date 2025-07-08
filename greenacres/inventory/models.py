@@ -10,6 +10,7 @@ class TruckLoad(models.Model):
     load_number = models.IntegerField()
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.year} Load #{self.load_number}"

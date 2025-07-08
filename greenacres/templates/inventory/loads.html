@@ -30,11 +30,12 @@
       <div class="card">
         <h2 class="card-title">{{ load.year }} Load {{ load.load_number }}</h2>
 <!--        <p class="card-body">{{ load.shed_set.all }}</p>-->
+            {% if load.notes %}<p>{{ load.notes }}</p>{% endif %}
         <p>
           <ul>
             {% for shed in load.shed_set.all %}
               <li>{{ shed }}
-              {{ shed.length }} ft.</li>
+              {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} {% if shed.customer_code %}Customer: {{ shed.customer_code }}{% endif %}</li>
             {% endfor %}
           </ul>
         </p>

@@ -168,31 +168,7 @@ def sell_shed(request, serial_number):
     """
     context = {}
     if request.method == "POST":
-        print("You've POSTed this page!")
-        with mail.get_connection() as connection:
-            mail.EmailMessage(
-                "Shed Sold!",
-                "$$$ We've sold this shed! $$$",
-                "jacob@greenacres.info",
-                "jacob@greenacres.info",
-                "",
-                "",
-                "",
-                "",
-                "",
-
-                "",
-            )
-
-
-
-            # send_mail(
-            #     "Shed Sold!",
-            #     "$$$ We've sold this shed! $$$",
-            #     "jacob@greenacres.info",
-            #     ["jacob@greenacres.info"],
-            #     False,
-            # )
+        send_me_an_email(serial_number=serial_number)
     # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
     return render(request, 'inventory/sold_sheds.html')
 
