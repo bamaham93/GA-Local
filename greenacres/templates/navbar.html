@@ -44,7 +44,8 @@
           </a>
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
-              <li><a class="dropdown-item disabled" href="{% url 'logout' %} method='POST'">Logout</a></li>
+<!--          <li><a class="dropdown-item disabled" href="{% url 'logout' %} method='POST'">Logout</a></li>-->
+              <li><a class="dropdown-item" href="{% url 'logout' %}" onclick="document.getElementById('logout-form').submit(); return false;">Log out</a></li>
             {% else %}
               <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
               <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
@@ -66,4 +67,9 @@
       </ul>
   </div>
 </nav>
+
+<form id="logout-form" method="post" action="{% url 'logout' %}" style="display: none;">
+  {% csrf_token %}
+</form>
+
 {% endblock %}
