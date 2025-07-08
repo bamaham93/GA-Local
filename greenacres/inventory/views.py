@@ -317,3 +317,12 @@ def filled_form(request, serial_number):
     buffer.seek(0)
 
     return FileResponse(buffer, content_type='application/pdf')
+
+@login_required()
+def shed_report(request):
+    """
+    :param request:
+    :return:
+    """
+    context = {}
+    return render(request, 'inventory/shed_report.html', context)
