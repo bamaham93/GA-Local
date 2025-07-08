@@ -9,6 +9,7 @@ urlpatterns = [
     path("loads", views.loads, name="loads"),
     path('edit_shed/<str:serial_number>', views.edit_shed, name='edit_shed'),
     path('delete_shed', views.delete_shed, name='delete_shed'),
+    path('to_order/<str:serial_number>' , views.to_order, name='to_order'),
     path('ordered_shed/<str:serial_number>', views.ordered_shed, name='ordered_shed'),
     path('sold_sheds', views.sold_sheds, name='sold_sheds'),
     path('sell_shed/<str:serial_number>', views.sell_shed, name='sell_shed'),

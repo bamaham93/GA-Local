@@ -122,6 +122,19 @@ def delete_shed(request):
     return redirect('home')
 
 @login_required()
+def to_order(request, serial_number):
+    """
+    :param request:
+    :param serial_number:
+    :return:
+    """
+    shed = get_object_or_404(Shed, serial=serial_number)
+    shed.status = "toord"
+    shed.save()
+    print(f"{serial_number} has been marked 'to order'.")
+    return redirect('wishlist')
+
+@login_required()
 def ordered_shed(request, serial_number):
     """
     :return:
