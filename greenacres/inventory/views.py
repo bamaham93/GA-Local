@@ -11,7 +11,16 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.contrib import messages
-
+from io import BytesIO
+from .buildsheet_tool import Buildsheet
+from django.http import FileResponse
+import os
+from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
+from reportlab.lib.colors import red, blue, green, white, black, yellow, orange
+from PIL import Image
+from django.urls import path
+# from .views import filled_form_view
 
 
 # Create your views here.
@@ -118,6 +127,7 @@ def edit_shed(request, serial_number):
 @login_required()
 def delete_shed(request, serial_number):
     """
+    :param serial_number:
     :param request:
     :return:
     """
@@ -125,6 +135,7 @@ def delete_shed(request, serial_number):
     shed.delete()
     messages.success(request, f"You've deleted shed {serial_number}.")
     return redirect('home')
+
 
 @login_required()
 def to_order(request, serial_number):
@@ -138,6 +149,7 @@ def to_order(request, serial_number):
     shed.save()
     print(f"{serial_number} has been marked 'to order'.")
     return redirect('wishlist')
+
 
 @login_required()
 def ordered_shed(request, serial_number):
@@ -172,6 +184,7 @@ def sell_shed(request, serial_number):
     # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
     return render(request, 'inventory/sold_sheds.html')
 
+
 @login_required()
 def send_me_an_email(request, serial_number):
     """
@@ -195,7 +208,8 @@ def send_me_an_email(request, serial_number):
     # )
 
     # Send HTML Email: Load your HTML template and context
-    html_content = render_to_string("emails/base_email.html", {"sender_name": "Jacob", "serial_number": serial_number, "year": f"{datetime.year}"})
+    html_content = render_to_string("emails/base_email.html", {"sender_name": "Jacob", "serial_number": serial_number,
+                                                               "year": f"{datetime.year}"})
     text_content = strip_tags(html_content)  # Fallback plain-text version
     msg = EmailMultiAlternatives(
         subject=f"We've sold {serial_number}",
@@ -212,3 +226,103 @@ def send_me_an_email(request, serial_number):
     messages.success(request, f"The team has been emailed about your sale of {serial_number}!")
 
     return render(request, 'inventory/send_email_test.html', context=context)
+
+
+# @login_required()
+# def create_shed_buildsheet(request, serial_number):
+#     """
+#     :param serial_number:
+#     :param request:
+#     :return:
+#     """
+#     shed = get_object_or_404(Shed, serial=serial_number)
+#     bs = Buildsheet()
+#     buffer = bs._import_t111_buildsheet()
+#
+#     context = {
+#         'shed': shed,
+#         'sheet': bs,
+#         'buffer': buffer,
+#     }
+#
+#     # Automatically downloads a file
+#     # return FileResponse(buffer, as_attachment=True, filename="Buildsheet.pdf")
+#     return render(request, 'inventory/create_buildsheet.html', context=context)
+
+
+def draw_color(color, item):
+    color_y_values = {
+        "avocado": 2455,
+        "barn_red": 2385,
+        "black": 2315,
+        "buckskin": 2245,
+        "burnished_slate": 2175,
+        "brown": 2110,
+        "cape_cod_gray": 2045,
+        "clay": 1972,
+        "dawn_gray": 1905,
+        "iron_ore": 1830,
+        "navajo_white": 1760,
+        "sandstone": 1695,
+        "turf_green": 1625,
+        "wedgewood_blue": 1555,
+        "white": 1485,
+    }
+
+    item_x_values = {
+        "siding": 877,
+        "trim": 1001,
+        "shutters": 1125,
+        "doors": 1250,
+        "window_trim": 1375,
+    }
+
+    return item_x_values[item], color_y_values[color]
+
+
+def filled_form(request):
+    # Load your background JPG
+    image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
+    img = Image.open(image_path)
+    width, height = img.size  # Example: (2478, 3228)
+
+    buffer = BytesIO()
+    c = canvas.Canvas(buffer, pagesize=(width, height))
+
+    # Draw the scanned form as background
+    c.drawImage(ImageReader(image_path), 0, 0, width=width, height=height)
+
+    # Draw static values (this could be replaced with dynamic values from a form/model)
+    c.setFont("Helvetica", 50)
+    c.drawString(1450, 3025, "#50")  # Load Number
+    c.drawString(1900, 3025, "7/7/1899")  # Order Date
+    c.setFillColor(white)
+    c.rect(1802, 2922, 500, 75, 0, 1)
+    c.setFillColor(black)
+    c.drawString(1825, 2925, "Serial Number")
+    c.drawString(1175, 2930, "Pickup")
+    c.drawString(1175, 2840, "Sales Person")
+    c.drawString(1700, 2840, "Ordered By")
+    c.drawString(2200, 2840, "Checked By")
+    c.drawString(1175, 2760, "Customer ID")
+    c.drawString(1175, 2680, "Shed Size")
+    c.drawString(425, 2420, "12 in.")
+
+    # Rectangles for color selections
+    c.setFillColor(red)
+    c.rect(*draw_color('black', 'siding'), 125, 70, fill=1, stroke=1)
+    c.rect(*draw_color('buckskin', 'trim'), 125, 70, fill=1, stroke=1)
+    c.rect(*draw_color('burnished_slate', 'shutters'), 125, 70, fill=1, stroke=1)
+    c.rect(*draw_color('brown', 'doors'), 125, 70, fill=1, stroke=1)
+    c.rect(*draw_color('cape_cod_gray', 'window_trim'), 125, 70, fill=1, stroke=1)
+
+    # Misc sample rectangles
+    c.rect(877, 2455, 125, 70, fill=0, stroke=1)  # Avocado Siding
+    c.rect(1372, 1487, 125, 70, fill=0, stroke=1)  # White Window Trim
+    c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim?
+    c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
+
+    c.save()
+    buffer.seek(0)
+
+    return FileResponse(buffer, content_type='application/pdf')

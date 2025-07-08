@@ -14,4 +14,6 @@ urlpatterns = [
     path('sold_sheds', views.sold_sheds, name='sold_sheds'),
     path('sell_shed/<str:serial_number>', views.sell_shed, name='sell_shed'),
     path('send_email_test/<str:serial_number>', views.send_me_an_email, name='send_email_test'),
+    # path('create_buildsheet/<str:serial_number>', views.create_shed_buildsheet, name='create_buildsheet'),
+    path('filled_form', views.filled_form, name='filled_form'),
 ]
