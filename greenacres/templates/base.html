@@ -9,11 +9,6 @@
 <body>
 {% load static %}
 {% include 'navbar.html' %}
-<div class="container">
-    <h1 class="container">{{ title }}</h1>
-
-    {% block section1 %}
-    {% endblock %}
 
 {% if messages %}
   {% for message in messages %}
@@ -22,6 +17,18 @@
     </div>
   {% endfor %}
 {% endif %}
+
+<div class="container">
+    <h1 class="container">{{ title }}</h1>
+
+    {% block section1 %}
+    {% endblock %}
+
+    {% block section2 %}
+    {% endblock %}
+
+    {% block section3 %}
+    {% endblock %}
 
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>

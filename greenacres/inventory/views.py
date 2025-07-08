@@ -232,6 +232,7 @@ def send_me_an_email(request, serial_number):
         "X-PM-Message-Stream": "shed-updates"
     }
 
-    # msg.send()
+    msg.send()
+    messages.success(request, f"The team has been emailed about your sale of {serial_number}!")
 
     return render(request, 'inventory/send_email_test.html', context=context)
