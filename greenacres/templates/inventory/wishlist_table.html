@@ -13,6 +13,7 @@
             <th></th>
             <th></th>
             <th></th>
+            <th></th>
         </tr>
     </thead>
     <tbody>
@@ -28,8 +29,9 @@
                     <td>{{ shed.get_status_display }}</td>
                     <td></td>
                     <td></td>
-                    <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-warning">Edit</button></a></td>
                     <td><a href="{% url 'to_order' shed.serial %}"><button class="btn btn-info">To Order</button></a></td>
+                    <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-warning">Edit</button></a></td>
+                    <td><a href="{% url 'delete_shed' shed.serial %}"><button class="btn btn-danger">Delete</button></a></td>
                 </tr>
         {% endfor %}
     </tbody>

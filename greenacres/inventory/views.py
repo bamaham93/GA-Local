@@ -10,6 +10,7 @@ from datetime import datetime
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
+from django.contrib import messages
 
 
 
@@ -45,6 +46,7 @@ def add_shed(request):
             # print('VALIDATED!')
             # print(form.cleaned_data)
             form.save()
+            messages.success(request, "You have successfully created a shed!")
     return redirect('home')
 
 
@@ -114,11 +116,14 @@ def edit_shed(request, serial_number):
 
 
 @login_required()
-def delete_shed(request):
+def delete_shed(request, serial_number):
     """
     :param request:
     :return:
     """
+    shed = get_object_or_404(Shed, serial=serial_number)
+    shed.delete()
+    messages.success(request, f"You've deleted shed {serial_number}.")
     return redirect('home')
 
 @login_required()
