@@ -12,7 +12,7 @@ from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.contrib import messages
 from io import BytesIO
-from .buildsheet_tool import Buildsheet
+from .buildsheet_tool import Buildsheet, item_x_values, color_y_values, draw_color, format_dates
 from django.http import FileResponse
 import os
 from reportlab.pdfgen import canvas
@@ -20,7 +20,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.lib.colors import red, blue, green, white, black, yellow, orange
 from PIL import Image
 from django.urls import path
-# from .views import filled_form_view
+from django.http import Http404
 
 
 # Create your views here.
@@ -250,37 +250,9 @@ def send_me_an_email(request, serial_number):
 #     return render(request, 'inventory/create_buildsheet.html', context=context)
 
 
-def draw_color(color, item):
-    color_y_values = {
-        "avocado": 2455,
-        "barn_red": 2385,
-        "black": 2315,
-        "buckskin": 2245,
-        "burnished_slate": 2175,
-        "brown": 2110,
-        "cape_cod_gray": 2045,
-        "clay": 1972,
-        "dawn_gray": 1905,
-        "iron_ore": 1830,
-        "navajo_white": 1760,
-        "sandstone": 1695,
-        "turf_green": 1625,
-        "wedgewood_blue": 1555,
-        "white": 1485,
-    }
+def filled_form(request, serial_number):
+    shed = get_object_or_404(Shed, serial=serial_number)
 
-    item_x_values = {
-        "siding": 877,
-        "trim": 1001,
-        "shutters": 1125,
-        "doors": 1250,
-        "window_trim": 1375,
-    }
-
-    return item_x_values[item], color_y_values[color]
-
-
-def filled_form(request):
     # Load your background JPG
     image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
     img = Image.open(image_path)
@@ -294,19 +266,38 @@ def filled_form(request):
 
     # Draw static values (this could be replaced with dynamic values from a form/model)
     c.setFont("Helvetica", 50)
-    c.drawString(1450, 3025, "#50")  # Load Number
-    c.drawString(1900, 3025, "7/7/1899")  # Order Date
+
+    if shed.load:
+        c.drawString(1420, 3025, f"{shed.load.load_number}")
+
+    # c.drawString(1420, 3025, "#50")  # Load Number
+    # c.drawString(1900, 3025, "7/7/1899")  # Order Date
+    if shed.order_date:
+        c.drawString(1900, 3025, f"{format_dates(shed.order_date)}")
+
     c.setFillColor(white)
     c.rect(1802, 2922, 500, 75, 0, 1)
     c.setFillColor(black)
-    c.drawString(1825, 2925, "Serial Number")
-    c.drawString(1175, 2930, "Pickup")
-    c.drawString(1175, 2840, "Sales Person")
-    c.drawString(1700, 2840, "Ordered By")
-    c.drawString(2200, 2840, "Checked By")
-    c.drawString(1175, 2760, "Customer ID")
-    c.drawString(1175, 2680, "Shed Size")
-    c.drawString(425, 2420, "12 in.")
+    # c.drawString(1825, 2925, "Serial Number")
+    # c.drawString(1175, 2930, "Pickup")
+
+    if shed.pickup_date:
+        c.drawString(1175, 2930, f"{format_dates(shed.pickup_date)}")
+
+    c.drawString(1825, 2925, f"{shed.serial}")
+
+    # These will likely remain manual for now.
+    # c.drawString(1175, 2840, "Sales Person")
+    # c.drawString(1700, 2840, "Ordered By")
+    # c.drawString(2165, 2840, "Checked By")
+
+
+    # c.drawString(1175, 2760, "Customer ID")
+    c.drawString(1175, 2760, f"{shed.customer_code}")
+    # c.drawString(1175, 2680, "Shed Size")
+    c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
+
+    # c.drawString(365, 2410, "12 in.") # Shed Wall Raise
 
     # Rectangles for color selections
     c.setFillColor(red)
@@ -319,7 +310,7 @@ def filled_form(request):
     # Misc sample rectangles
     c.rect(877, 2455, 125, 70, fill=0, stroke=1)  # Avocado Siding
     c.rect(1372, 1487, 125, 70, fill=0, stroke=1)  # White Window Trim
-    c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim?
+    c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim
     c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
 
     c.save()

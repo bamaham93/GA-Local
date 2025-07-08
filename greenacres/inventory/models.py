@@ -66,6 +66,9 @@ class Shed(models.Model):
     status = models.CharField(max_length=10, choices=status_dict)
     load = models.ForeignKey(TruckLoad, on_delete=models.CASCADE, blank=True, null=True)
     notes = models.TextField(null=True, blank=True)
+    order_date = models.DateField(blank=True, null=True)
+    pickup_date = models.DateField(blank=True, null=True)
+
 
     def __str__(self):
         return f"{self.serial}"
