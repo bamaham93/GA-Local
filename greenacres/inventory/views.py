@@ -121,6 +121,17 @@ def delete_shed(request):
     """
     return redirect('home')
 
+@login_required()
+def ordered_shed(request, serial_number):
+    """
+    :return:
+    """
+    shed = get_object_or_404(Shed, serial=serial_number)
+    shed.status = "ordd"
+    shed.save()
+    print(f'Ordered {serial_number}')
+    return redirect('wishlist')
+
 
 @login_required()
 def sold_sheds(request):
@@ -129,7 +140,7 @@ def sold_sheds(request):
 
 
 @login_required()
-def sell_shed(request):
+def sell_shed(request, serial_number):
     """
     :param request:
     :return:
@@ -139,6 +150,7 @@ def sell_shed(request):
     """
     context = {}
     if request.method == "POST":
+        print("You've POSTed this page!")
         with mail.get_connection() as connection:
             mail.EmailMessage(
                 "Shed Sold!",
@@ -163,8 +175,8 @@ def sell_shed(request):
             #     ["jacob@greenacres.info"],
             #     False,
             # )
-        print("You've found the sold shed link!")
-    return render(request, redirect('home'))
+    # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
+    return render(request, 'inventory/sold_sheds.html')
 
 @login_required()
 def send_me_an_email(request, serial_number):

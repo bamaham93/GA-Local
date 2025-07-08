@@ -43,17 +43,25 @@
             Accounts
           </a>
           <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
-            <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
-            <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item disabled" href="{% url 'logout' %} method='POST'">Logout</a></li>
+            {% if user.is_authenticated %}
+              <li><a class="dropdown-item disabled" href="{% url 'logout' %} method='POST'">Logout</a></li>
+            {% else %}
+              <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
+              <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
+            {% endif %}
           </ul>
         </li>
       </ul>
     </div>
       <ul class="navbar-nav">
         <li class="nav-item">
-          <h3>{{ user }}</h3>
+          {% if user.first_name %}
+            <h3>{{ user.first_name }}</h3>
+          {% elif user %}
+            <h3>{{ user }}</h3>
+          {% else %}
+            <h3>Hello!</h3>
+          {% endif %}
         </li>
       </ul>
   </div>

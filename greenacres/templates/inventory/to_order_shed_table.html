@@ -8,6 +8,7 @@
                 <th>Length</th>
                 <th>Style</th>
                 <th>Customer</th>
+                <th></th>
             </tr>
             </thead>
             <tbody>
@@ -18,6 +19,7 @@
                         <td>{{ shed.length }}</td>
                         <td>{{ shed.get_style_display }}</td>
                         <td>{{ shed.customer_code }}</td>
+                        <td><a href="{% url 'ordered_shed' shed.serial %}"><button class="btn btn-primary" >Ordered</button></a></td>
                     </tr>
                 {% endfor %}
             </tbody>
