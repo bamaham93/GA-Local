@@ -6,7 +6,8 @@
             <thead>
             <tr>
                 <th>Serial</th>
-                <th>Dimensions</th>
+                <th>Width</th>
+                <th>Length</th>
                 <th class="disable">Sold To:</th>
             </tr>
             </thead>
@@ -14,7 +15,8 @@
                 {% for shed in sheds %}
                     <tr>
                         <td>{{ shed }}</td>
-                        <td>{{ shed.length }}x{{ shed.width }}</td>
+                        <td>{{ shed.width }}</td>
+                        <td>{{ shed.length }}</td>
                         <td>{% if shed.customer_code %}{{ shed.customer_code }}{% endif %}</td>
                     </tr>
                 {% endfor %}
