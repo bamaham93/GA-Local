@@ -228,28 +228,6 @@ def send_me_an_email(request, serial_number):
     return render(request, 'inventory/send_email_test.html', context=context)
 
 
-# @login_required()
-# def create_shed_buildsheet(request, serial_number):
-#     """
-#     :param serial_number:
-#     :param request:
-#     :return:
-#     """
-#     shed = get_object_or_404(Shed, serial=serial_number)
-#     bs = Buildsheet()
-#     buffer = bs._import_t111_buildsheet()
-#
-#     context = {
-#         'shed': shed,
-#         'sheet': bs,
-#         'buffer': buffer,
-#     }
-#
-#     # Automatically downloads a file
-#     # return FileResponse(buffer, as_attachment=True, filename="Buildsheet.pdf")
-#     return render(request, 'inventory/create_buildsheet.html', context=context)
-
-
 def filled_form(request, serial_number):
     shed = get_object_or_404(Shed, serial=serial_number)
 
@@ -270,16 +248,12 @@ def filled_form(request, serial_number):
     if shed.load:
         c.drawString(1420, 3025, f"{shed.load.load_number}")
 
-    # c.drawString(1420, 3025, "#50")  # Load Number
-    # c.drawString(1900, 3025, "7/7/1899")  # Order Date
     if shed.order_date:
         c.drawString(1900, 3025, f"{format_dates(shed.order_date)}")
 
     c.setFillColor(white)
     c.rect(1802, 2922, 500, 75, 0, 1)
     c.setFillColor(black)
-    # c.drawString(1825, 2925, "Serial Number")
-    # c.drawString(1175, 2930, "Pickup")
 
     if shed.pickup_date:
         c.drawString(1175, 2930, f"{format_dates(shed.pickup_date)}")
