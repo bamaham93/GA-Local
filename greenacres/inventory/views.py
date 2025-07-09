@@ -112,7 +112,7 @@ def edit_shed(request, serial_number):
     }
     print('test')
     if request.method == "POST":
-        print('test POST')
+        # print('test POST')
         form = ShedForm(request.POST, instance=shed)
         form.is_valid()
         form.save()
@@ -120,7 +120,7 @@ def edit_shed(request, serial_number):
     else:
         shed_form = ShedForm(instance=shed)
         context['shed_form'] = shed_form
-        print('Test not post')
+        # print('Test not post')
     return render(request, 'inventory/edit_shed.html', context=context)
 
 
