@@ -274,18 +274,27 @@ def filled_form(request, serial_number):
     # c.drawString(365, 2410, "12 in.") # Shed Wall Raise
 
     # Rectangles for color selections
-    c.setFillColor(red)
-    c.rect(*draw_color('black', 'siding'), 125, 70, fill=1, stroke=1)
-    c.rect(*draw_color('buckskin', 'trim'), 125, 70, fill=1, stroke=1)
-    c.rect(*draw_color('burnished_slate', 'shutters'), 125, 70, fill=1, stroke=1)
-    c.rect(*draw_color('brown', 'doors'), 125, 70, fill=1, stroke=1)
-    c.rect(*draw_color('cape_cod_gray', 'window_trim'), 125, 70, fill=1, stroke=1)
+    # c.setFillColor(red)
+    # c.rect(*draw_color('black', 'siding'), 125, 70, fill=1, stroke=1)
+    # c.rect(*draw_color('buckskin', 'trim'), 125, 70, fill=1, stroke=1)
+    # c.rect(*draw_color('burnished_slate', 'shutters'), 125, 70, fill=1, stroke=1)
+    # c.rect(*draw_color('brown', 'doors'), 125, 70, fill=1, stroke=1)
+    # c.rect(*draw_color('cape_cod_gray', 'window_trim'), 125, 70, fill=1, stroke=1)
 
     # Misc sample rectangles
-    c.rect(877, 2455, 125, 70, fill=0, stroke=1)  # Avocado Siding
-    c.rect(1372, 1487, 125, 70, fill=0, stroke=1)  # White Window Trim
-    c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim
-    c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
+    # c.rect(877, 2455, 125, 70, fill=0, stroke=1)  # Avocado Siding
+    # c.rect(1372, 1487, 125, 70, fill=0, stroke=1)  # White Window Trim
+    # c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim
+    # c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
+
+
+    # siding_x, siding_y = shed.siding_color
+    c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
+    c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
+    c.rect(*draw_color(shed.trim_color, 'shutters'), 120, 70, 0, 1)
+    c.rect(*draw_color(shed.trim_color, 'doors'), 120, 70, 0, 1)
+    c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
+
 
     c.save()
     buffer.seek(0)

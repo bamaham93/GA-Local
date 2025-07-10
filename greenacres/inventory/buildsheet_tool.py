@@ -13,21 +13,21 @@ item_x_values = {
 }
 
 color_y_values = {
-    "avocado": 2455,
-    "barn_red": 2385,
-    "black": 2315,
-    "buckskin": 2245,
-    "burnished_slate": 2175,
-    "brown": 2110,
-    "cape_cod_gray": 2045,
-    "clay": 1972,
-    "dawn_gray": 1905,
-    "iron_ore": 1830,
-    "navajo_white": 1760,
-    "sandstone": 1695,
-    "turf_green": 1625,
+    "Avoc": 2455,
+    "BRed": 2385,
+    "Black": 2315,
+    "BSkin": 2245,
+    "BuSla": 2175,
+    "Brown": 2110,
+    "LGray": 2045,
+    "Clay": 1972,
+    "DGray": 1905,
+    "IrOre": 1830,
+    "NWhi": 1760,
+    "SStne": 1695,
+    "TGree": 1625,
     "wedgewood_blue": 1555,
-    "white": 1485,
+    "Whi": 1485,
 }
 
 def draw_color(color, item):
@@ -38,6 +38,8 @@ def draw_color(color, item):
 
     Converts names of colors and items into coordinates to draw in the table.
     """
+    print("X Value: ", item_x_values[item])
+    print("Y Value", color_y_values[color])
     return item_x_values[item], color_y_values[color]
 
 class Buildsheet:

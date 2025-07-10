@@ -61,6 +61,8 @@ class Shed(models.Model):
     siding_painted = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=color_choices)
     trim_color = models.CharField(max_length=10, choices=color_choices)
+    shutter_color = models.CharField(max_length=10, choices=color_choices, blank=True, null=True)
+    door_color = models.CharField(max_length=10, choices=color_choices, blank=True, null=True)
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
     door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
     status = models.CharField(max_length=10, choices=status_dict)
