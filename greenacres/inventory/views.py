@@ -289,11 +289,19 @@ def filled_form(request, serial_number):
 
 
     # siding_x, siding_y = shed.siding_color
-    c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
-    c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
-    c.rect(*draw_color(shed.shutter_color, 'shutters'), 120, 70, 0, 1)
-    c.rect(*draw_color(shed.door_color, 'doors'), 120, 70, 0, 1)
-    c.rect(*draw_color(shed.window_trim_color, 'window_trim'), 120, 70, 0, 1)
+    if shed.siding_color:
+        c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
+
+    if shed.trim_color:
+        c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
+
+    if shed.shutter_color:
+        c.rect(*draw_color(shed.shutter_color, 'shutters'), 120, 70, 0, 1)
+
+    if shed.door_color:
+        c.rect(*draw_color(shed.door_color, 'doors'), 120, 70, 0, 1)
+
+    c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
 
 
     c.save()
