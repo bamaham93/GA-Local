@@ -12,18 +12,7 @@
   </ul>
 
   <hr>
-<!--  <h2>Sheds Loaded</h2>-->
-<!--  <div class="container">-->
-<!--    {% for shed in loaded_sheds %}-->
-<!--    <div class="card">-->
-<!--      <div class="card-title"><h2>{{ shed }}</h2></div>-->
-<!--      <div class="card-body">-->
-<!--          <div class="">{{ shed.load }}</div>-->
-<!--      </div>-->
-<!--    </div>-->
-<!--&lt;!&ndash;    <hr>&ndash;&gt;-->
-<!--    {% endfor %}-->
-<!--  </div>-->
+
 
   <div class="container">
     {% for load in truck_loads %}
@@ -35,8 +24,10 @@
           <ul>
             {% for shed in load.shed_set.all %}
               <li>{{ shed }}
-              {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} {% if shed.customer_code %}Customer: {{ shed.customer_code }}{% endif %}</li>
-            {% endfor %}
+<!--              {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} {% if shed.customer_code %}Customer: {{ shed.customer_code }}{% endif %}-->
+                <p>{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}~{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% endif %}{{ shed.style }}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</p>
+              </li>
+              {% endfor %}
           </ul>
         </p>
       </div>
