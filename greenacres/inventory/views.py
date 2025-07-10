@@ -265,7 +265,6 @@ def filled_form(request, serial_number):
     # c.drawString(1700, 2840, "Ordered By")
     # c.drawString(2165, 2840, "Checked By")
 
-
     # c.drawString(1175, 2760, "Customer ID")
     c.drawString(1175, 2760, f"{shed.customer_code}")
     # c.drawString(1175, 2680, "Shed Size")
@@ -287,7 +286,6 @@ def filled_form(request, serial_number):
     # c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim
     # c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
 
-
     # siding_x, siding_y = shed.siding_color
     if shed.siding_color:
         c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
@@ -303,11 +301,11 @@ def filled_form(request, serial_number):
 
     c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
 
-
     c.save()
     buffer.seek(0)
 
     return FileResponse(buffer, content_type='application/pdf')
+
 
 @login_required()
 def shed_report(request):
