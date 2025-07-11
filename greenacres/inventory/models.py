@@ -23,7 +23,8 @@ class Shed(models.Model):
     """
     """
     width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14}
-    length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18':18, '20': 20, '24': 24, '28': 28, '32': 32,
+    length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18': 18, '20': 20, '24': 24, '28': 28,
+                   '32': 32,
                    '36': 36}
     color_choices = {"IrOre": "Iron Ore", "BuSla": " Burnished Slate", "BRed": "Barn Red", "Blue": "Blue",
                      "Brown": "Brown", "Avoc": "Avocado", "BSkin": "Buckskin", "TGree": "Turf Green", "Clay": "Clay",
@@ -42,13 +43,12 @@ class Shed(models.Model):
                        'mfg': 'Metal - Forest Green', 'meg': 'Metal - Evergreen', 'mag': 'Metal - Avocado Green',
                        'mpgre': 'Metal - Pewter Gray', 'mchar': 'Metal - Charcoal', 'magray': 'Metal - Ash Gray',
                        'mgold': 'Metal - Gold', 'mcp': 'Metal - Copper Penny', 'mcla': 'Metal - Clay',
-                       'mburg': 'Metal - Burgundy', 'mbrow': 'Metal - Brown',}
+                       'mburg': 'Metal - Burgundy', 'mbrow': 'Metal - Brown', }
     style_dict = {'M': 'Monterey', 'CC': 'Cape Cod', 'AFram': 'A-Frame', 'Class': 'Classic', 'Prov': 'Provincial',
                   'Quak': 'Quaker', 'DBarn': 'Dutch Barn', 'MBarn': 'Mini Barn', 'AGar': 'A-Frame Garage',
                   'CGar': 'Cape Cod Garage', 'DBGar': 'Dutch Barn Garage', 'DWGar': 'Double-Wide Garage',
                   'stu': 'Studio'}
-    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'tl-i': 'In Truck Load',
-                   'tl-t': 'Truck Load - In Transit', 'inv': 'Inventory', 'sold': 'Sold'}
+    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'inv': 'Inventory', 'sold': 'Sold'}
     siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
     door_location_choices = {'gable': 'Gable', 'side': 'Side', 'both': 'Both'}
 
@@ -70,7 +70,6 @@ class Shed(models.Model):
     notes = models.TextField(null=True, blank=True)
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
-
 
     def __str__(self):
         return f"{self.serial}"
