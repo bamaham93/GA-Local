@@ -198,14 +198,6 @@ def send_me_an_email(request, serial_number):
     context = {
         'serial_number': serial_number
     }
-    # Send basic text email
-    # send_mail(
-    #     'Hello from Postmark!',
-    #     'This is a test email sent via Postmark.',
-    #     'jacob@greenacres.info',
-    #     ['jacob@greenacres.info'],
-    #     fail_silently=False,
-    # )
 
     # Send HTML Email: Load your HTML template and context
     html_content = render_to_string("emails/base_email.html", {"sender_name": "Jacob", "serial_number": serial_number,
@@ -215,7 +207,7 @@ def send_me_an_email(request, serial_number):
         subject=f"We've sold {serial_number}",
         body=text_content,
         from_email="jacob@greenacres.info",
-        to=["jacob@greenacres.info"],
+        to=["jacob@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
     )
     msg.attach_alternative(html_content, "text/html")
     msg.extra_headers = {
