@@ -5,34 +5,38 @@
 <div class="container">
     <div class="card m-2" style="width: 18rem;">
       <div class="card-body">
-        <h4 class="card-title">{{ BERGAR.get_vendor_display }}</h4>
-        <p class="card-text">Some quick example text to build on the card title and make up the bulk of the card's content.</p>
+        <h4 class="card-title">Berlin Gardens</h4>
+        <p class="card-text">Lorem ipsum.</p>
       </div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item"><h5>{{ BERGAR.product_line }}</h5> {{ BERGAR.lead_time }} {{ BERGAR.get_leadtime_units_display }}</li>
-        <li class="list-group-item">A second item</li>
-        <li class="list-group-item">A third item</li>
+        {% for product_line in BERGAR %}
+        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
+        {% endfor %}
       </ul>
-      <div class="card-body">
-        <a href="#" class="card-link">Card link</a>
-        <a href="#" class="card-link">Another link</a>
-      </div>
     </div>
 
     <div class="card m-2" style="width: 18rem;">
       <div class="card-body">
-        <h4 class="card-title">{{ COULAN.get_vendor_display }}</h4>
-        <p class="card-text">Some quick example text to build on the card title and make up the bulk of the card's content.</p>
+        <h4 class="card-title">Country Lane</h4>
+        <p class="card-text">Lorem ipsum.</p>
       </div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item"><h5>{{ COULAN.product_line }}</h5> {{ COULAN.lead_time }} {{ BERGAR.get_leadtime_units_display }}</li>
-        <li class="list-group-item">A second item</li>
-        <li class="list-group-item">A third item</li>
+        {% for product_line in COULAN %}
+        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
+        {% endfor %}
       </ul>
+    </div>
+
+    <div class="card m-2" style="width: 18rem;">
       <div class="card-body">
-        <a href="#" class="card-link">Card link</a>
-        <a href="#" class="card-link">Another link</a>
+        <h4 class="card-title">Lantz Structures</h4>
+        <p class="card-text">Lorem ipsum.</p>
       </div>
+      <ul class="list-group list-group-flush">
+        {% for product_line in LANSTR %}
+        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
+        {% endfor %}
+      </ul>
     </div>
 </div>
 {% endblock %}

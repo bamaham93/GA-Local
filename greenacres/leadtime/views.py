@@ -8,14 +8,12 @@ def leadtime_index(request):
     :param request:
     :return:
     """
-    # print(type(LeadTime))
-    # print(LeadTime)
-    print("About to run vendor query...")
-    exists = LeadTime.objects.filter(vendor="BERGAR").exists()
-    print("Exists?", exists)
     context = {
-        "BERGAR": get_object_or_404(LeadTime, vendor="BERGAR"),
-        "COULAN": get_object_or_404(LeadTime, vendor="COULAN"),
+        # "BERGAR": get_object_or_404(LeadTime, vendor="BERGAR"),
+        "BERGAR": LeadTime.objects.filter(vendor="BERGAR"),
+        # "COULAN": get_object_or_404(LeadTime, vendor="COULAN"),
+        "COULAN": LeadTime.objects.filter(vendor="COULAN"),
         # "LANSTR": get_object_or_404(LeadTime, vendor="LANSTR"),
+        "LANSTR": LeadTime.objects.filter(vendor="LANSTR"),
     }
     return render(request, 'leadtime/leadtime_index.html', context=context)
