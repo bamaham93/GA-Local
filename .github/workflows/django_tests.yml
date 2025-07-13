@@ -1,4 +1,4 @@
-name: Django Tests
+name: 🧪 Django Tests
 
 on:
   push:
@@ -29,12 +29,13 @@ jobs:
           echo "PYTHONPATH=$GITHUB_WORKSPACE" >> $GITHUB_ENV
           echo "DJANGO_SETTINGS_MODULE=greenacres.settings" >> $GITHUB_ENV
 
+      - name: 🪄 Check Python Path
+        run: python -c "import sys; print('\\n'.join(sys.path))"
+
       - name: 🛠 Run migrations
         working-directory: greenacres
-        run: |
-          python manage.py migrate
+        run: python manage.py migrate
 
       - name: 🧪 Run tests
         working-directory: greenacres
-        run: |
-          python manage.py test
+        run: python manage.py test
