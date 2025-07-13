@@ -220,85 +220,76 @@ def send_me_an_email(request, serial_number):
     return render(request, 'inventory/send_email_test.html', context=context)
 
 
+# def filled_form(request, serial_number):
+#     shed = get_object_or_404(Shed, serial=serial_number)
+#
+#     # Load your background JPG
+#     image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
+#     img = Image.open(image_path)
+#     width, height = img.size  # Example: (2478, 3228)
+#
+#     buffer = BytesIO()
+#     c = canvas.Canvas(buffer, pagesize=(width, height))
+#
+#     # Draw the scanned form as background
+#     c.drawImage(ImageReader(image_path), 0, 0, width=width, height=height)
+#
+#     # Draw static values (this could be replaced with dynamic values from a form/model)
+#     c.setFont("Helvetica", 50)
+#
+#     if shed.load:
+#         c.drawString(1420, 3025, f"{shed.load.load_number}")
+#
+#     if shed.order_date:
+#         c.drawString(1900, 3025, f"{format_dates(shed.order_date)}")
+#
+#     c.setFillColor(white)
+#     c.rect(1802, 2922, 500, 75, 0, 1)
+#     c.setFillColor(black)
+#
+#     if shed.pickup_date:
+#         c.drawString(1175, 2930, f"{format_dates(shed.pickup_date)}")
+#
+#     c.drawString(1825, 2925, f"{shed.serial}")
+#
+#     # These will likely remain manual for now.
+#     # c.drawString(1175, 2840, "Sales Person")
+#     # c.drawString(1700, 2840, "Ordered By")
+#     # c.drawString(2165, 2840, "Checked By")
+#
+#     c.drawString(1175, 2760, f"{shed.customer_code}")
+#     c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
+#
+#     # c.drawString(365, 2410, "12 in.") # Shed Wall Raise
+#
+#
+#     # siding_x, siding_y = shed.siding_color
+#     if shed.siding_color:
+#         c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
+#
+#     if shed.trim_color:
+#         c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
+#
+#     if shed.shutter_color:
+#         c.rect(*draw_color(shed.shutter_color, 'shutters'), 120, 70, 0, 1)
+#
+#     if shed.door_color:
+#         c.rect(*draw_color(shed.door_color, 'doors'), 120, 70, 0, 1)
+#
+#     c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
+#
+#     c.save()
+#     buffer.seek(0)
+#
+#     return FileResponse(buffer, content_type='application/pdf')
+
+
+@login_required()
 def filled_form(request, serial_number):
     shed = get_object_or_404(Shed, serial=serial_number)
-
-    # Load your background JPG
-    image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
-    img = Image.open(image_path)
-    width, height = img.size  # Example: (2478, 3228)
-
-    buffer = BytesIO()
-    c = canvas.Canvas(buffer, pagesize=(width, height))
-
-    # Draw the scanned form as background
-    c.drawImage(ImageReader(image_path), 0, 0, width=width, height=height)
-
-    # Draw static values (this could be replaced with dynamic values from a form/model)
-    c.setFont("Helvetica", 50)
-
-    if shed.load:
-        c.drawString(1420, 3025, f"{shed.load.load_number}")
-
-    if shed.order_date:
-        c.drawString(1900, 3025, f"{format_dates(shed.order_date)}")
-
-    c.setFillColor(white)
-    c.rect(1802, 2922, 500, 75, 0, 1)
-    c.setFillColor(black)
-
-    if shed.pickup_date:
-        c.drawString(1175, 2930, f"{format_dates(shed.pickup_date)}")
-
-    c.drawString(1825, 2925, f"{shed.serial}")
-
-    # These will likely remain manual for now.
-    # c.drawString(1175, 2840, "Sales Person")
-    # c.drawString(1700, 2840, "Ordered By")
-    # c.drawString(2165, 2840, "Checked By")
-
-    # c.drawString(1175, 2760, "Customer ID")
-    c.drawString(1175, 2760, f"{shed.customer_code}")
-    # c.drawString(1175, 2680, "Shed Size")
-    c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
-
-    # c.drawString(365, 2410, "12 in.") # Shed Wall Raise
-
-    # Rectangles for color selections
-    # c.setFillColor(red)
-    # c.rect(*draw_color('black', 'siding'), 125, 70, fill=1, stroke=1)
-    # c.rect(*draw_color('buckskin', 'trim'), 125, 70, fill=1, stroke=1)
-    # c.rect(*draw_color('burnished_slate', 'shutters'), 125, 70, fill=1, stroke=1)
-    # c.rect(*draw_color('brown', 'doors'), 125, 70, fill=1, stroke=1)
-    # c.rect(*draw_color('cape_cod_gray', 'window_trim'), 125, 70, fill=1, stroke=1)
-
-    # Misc sample rectangles
-    # c.rect(877, 2455, 125, 70, fill=0, stroke=1)  # Avocado Siding
-    # c.rect(1372, 1487, 125, 70, fill=0, stroke=1)  # White Window Trim
-    # c.rect(877, 1487, 125, 70, fill=0, stroke=1)  # White Trim
-    # c.rect(1372, 2455, 125, 70, fill=0, stroke=1)  # Avocado Window Trim
-
-    # siding_x, siding_y = shed.siding_color
-    if shed.siding_color:
-        c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
-
-    if shed.trim_color:
-        c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
-
-    if shed.shutter_color:
-        c.rect(*draw_color(shed.shutter_color, 'shutters'), 120, 70, 0, 1)
-
-    if shed.door_color:
-        c.rect(*draw_color(shed.door_color, 'doors'), 120, 70, 0, 1)
-
-    c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
-
-    c.save()
-    buffer.seek(0)
-
-    return FileResponse(buffer, content_type='application/pdf')
-
-
+    buildsheet = Buildsheet(shed)
+    pdf = buildsheet.generate()
+    return FileResponse(pdf, content_type='application/pdf')
 @login_required()
 def shed_report(request):
     """
