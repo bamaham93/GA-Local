@@ -1,5 +1,4 @@
 from django.urls import path
-
 from . import views
 
 urlpatterns = [
@@ -18,4 +17,5 @@ urlpatterns = [
     path('filled_form/<str:serial_number>', views.filled_form, name='filled_form'),
     # path('filled_form', views.filled_form, name='filled_form')
     path('shed_report', views.shed_report, name='shed_report'),
+    path('inventory/review/<str:serial>/', views.mark_shed_reviewed, name='mark_shed_reviewed'),
 ]

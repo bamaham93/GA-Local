@@ -8,6 +8,8 @@ class ShedAdmin(admin.ModelAdmin):
     """
     """
     list_display = ['serial', 'width', 'length', 'style', 'status']
+    exclude = ('reviewed_at_1', 'reviewed_at_2')
+    readonly_fields = ('reviewed_by_1', 'reviewed_at_1', 'reviewed_by_2', 'reviewed_at_2')
 
 
 @admin.register(TruckLoad)

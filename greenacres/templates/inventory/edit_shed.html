@@ -9,6 +9,22 @@
         <input class="button btn btn-secondary" type="submit" value="Save">
     </form>
 
+{% if user.is_authenticated %}
+      <form method="post" action="{% url 'mark_shed_reviewed' shed.serial %}" class="p-3">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-soft-success"
+          {% if shed.is_fully_reviewed %}disabled{% endif %}>
+          {% if shed.reviewed_by_1 and not shed.reviewed_by_2 %}
+            Mark Second Review Complete
+          {% elif not shed.reviewed_by_1 %}
+            Mark Reviewed
+          {% else %}
+            Already Reviewed
+          {% endif %}
+        </button>
+      </form>
+    {% endif %}
+
 <div class="container py-2 my-2">
     <div class="card">
       <div class="card-header">

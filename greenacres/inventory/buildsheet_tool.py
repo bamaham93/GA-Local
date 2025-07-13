@@ -43,7 +43,6 @@ option_coords_painted = {
 }
 
 
-
 def draw_color(color, item):
     """
     :param color: e.g. white, avocado, or black
@@ -55,6 +54,7 @@ def draw_color(color, item):
     # print("X Value: ", item_x_values[item])
     # print("Y Value", color_y_values[color])
     return item_x_values[item], color_y_values[color]
+
 
 class Buildsheet:
     option_coords_painted = {
@@ -68,7 +68,7 @@ class Buildsheet:
         "DBGar": (185, 2365, 150, 65),
         "Class": (185, 2310, 150, 65),
         "Prov": (200, 2255, 200, 65),
-        "M":(200, 2200, 200, 65),
+        "M": (200, 2200, 200, 65),
         "DWGar": (220, 2150, 250, 65),
         "stu": (),
         "NED": (240, 2000, 400, 125),
@@ -152,7 +152,6 @@ class Buildsheet:
         # self.debug_dot(c, 2180, 1620, label="sor8")
         # self.debug_dot(c, 2180, 1135, label="ned_door")
 
-
         c.setFont("Helvetica", 50)
 
         if shed.load:
@@ -171,6 +170,11 @@ class Buildsheet:
         c.drawString(1825, 2925, shed.serial)
         c.drawString(1175, 2760, shed.customer_code or "")
         c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
+
+        if shed.reviewer_1_initials:
+            c.drawString(1700, 2840, f"{shed.reviewer_1_initials}")
+        if shed.reviewer_2_initials:
+            c.drawString(2175, 2840, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
         if shed.siding_color:

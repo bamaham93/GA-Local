@@ -1,5 +1,5 @@
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
 
 
 # Create your models here.
@@ -71,6 +71,33 @@ class Shed(models.Model):
     notes = models.TextField(null=True, blank=True)
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
+
+    # Review system
+    reviewed_by_1 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_1",
+                                      on_delete=models.SET_NULL)
+    reviewed_at_1 = models.DateTimeField(null=True, blank=True, editable=False)
+
+    reviewed_by_2 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_2",
+                                      on_delete=models.SET_NULL)
+    reviewed_at_2 = models.DateTimeField(null=True, blank=True, editable=False)
+
+    # Optional helpers for PDF or UI
+    @property
+    def reviewer_1_initials(self):
+        if self.reviewed_by_1:
+            name = self.reviewed_by_1.get_full_name() or self.reviewed_by_1.username
+            return ''.join([part[0].upper() for part in name.split() if part])
+        return ""
+
+    @property
+    def reviewer_2_initials(self):
+        if self.reviewed_by_2:
+            name = self.reviewed_by_2.get_full_name() or self.reviewed_by_2.username
+            return ''.join([part[0].upper() for part in name.split() if part])
+        return ""
+
+    def is_fully_reviewed(self):
+        return self.reviewed_by_1 and self.reviewed_by_2
 
     def __str__(self):
         return f"{self.serial}"

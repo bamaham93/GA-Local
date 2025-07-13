@@ -1,26 +1,18 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from .forms import ShedForm
-from .models import Shed, TruckLoad
-from django.db.models import Q
-from django.core import mail
-from django.core.mail import send_mail
-from .forms import ShedForm
 from datetime import datetime
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
+from django.db.models import Q
+from django.http import FileResponse
+from django.shortcuts import render, redirect, get_object_or_404
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
-from django.contrib import messages
-from io import BytesIO
-from .buildsheet_tool import Buildsheet, item_x_values, color_y_values, draw_color, format_dates
-from django.http import FileResponse
-import os
-from reportlab.pdfgen import canvas
-from reportlab.lib.utils import ImageReader
-from reportlab.lib.colors import red, blue, green, white, black, yellow, orange
-from PIL import Image
-from django.urls import path
-from django.http import Http404
+from django.utils import timezone
+
+from .buildsheet_tool import Buildsheet
+from .forms import ShedForm
+from .models import Shed, TruckLoad
 
 
 # Create your views here.
@@ -293,6 +285,8 @@ def filled_form(request, serial_number):
     buildsheet = Buildsheet(shed)
     pdf = buildsheet.generate()
     return FileResponse(pdf, content_type='application/pdf')
+
+
 @login_required()
 def shed_report(request):
     """
@@ -301,3 +295,29 @@ def shed_report(request):
     """
     context = {}
     return render(request, 'inventory/shed_report.html', context)
+
+
+@login_required
+def mark_shed_reviewed(request, serial):
+    shed = get_object_or_404(Shed, serial=serial)
+
+    if shed.reviewed_by_1 is None:
+        shed.reviewed_by_1 = request.user
+        shed.reviewed_at_1 = timezone.now()
+        shed.save()
+        messages.success(request, f"✅ First review recorded by {request.user.get_full_name()}.")
+        return redirect('edit_shed', serial_number=serial)
+
+    elif shed.reviewed_by_2 is None:
+        if shed.reviewed_by_1 == request.user:
+            messages.warning(request, "⚠️ You cannot complete the second review on your own shed entry.")
+        else:
+            shed.reviewed_by_2 = request.user
+            shed.reviewed_at_2 = timezone.now()
+            shed.save()
+            messages.success(request, f"✅ Second review completed by {request.user.get_full_name()}.")
+        return redirect('edit_shed', serial_number=serial)
+
+    else:
+        messages.info(request, "ℹ️ This shed has already been fully reviewed.")
+        return redirect('edit_shed', serial_number=serial)
