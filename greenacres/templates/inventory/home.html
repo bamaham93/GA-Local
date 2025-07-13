@@ -3,9 +3,10 @@
 {% block section1 %}
 {% load static %}
 <h3>Shed Count: {{ inventory_count }}</h3>
-{% include 'inventory/shed_table.html' %}
-{% include 'inventory/shed_form.html' %}
-
+<div class="container m-4">
+    {% include 'inventory/shed_table.html' %}
+    {% include 'inventory/shed_form.html' %}
+</div>
 
 <!--Example of Sortable Table-->
 

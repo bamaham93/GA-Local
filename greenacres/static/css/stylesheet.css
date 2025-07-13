@@ -63,3 +63,32 @@ footer a {
   background-color: #3c702e;
   border-color: #3c702e;
 }
+
+/* Round corners for striped tables */
+.table-striped tbody tr:first-child td:first-child {
+  border-top-left-radius: 0.5rem;
+}
+
+.table-striped tbody tr:first-child td:last-child {
+  border-top-right-radius: 0.5rem;
+}
+
+.table-striped tbody tr:last-child td:first-child {
+  border-bottom-left-radius: 0.5rem;
+}
+
+.table-striped tbody tr:last-child td:last-child {
+  border-bottom-right-radius: 0.5rem;
+}
+
+.table-striped tbody tr {
+  border-bottom: 1px solid #ddd;
+}
+
+.table-striped tbody tr + tr td {
+  border-top: 4px solid transparent;
+}
+
+.card-title {
+  color: var(--bs-primary);
+}
