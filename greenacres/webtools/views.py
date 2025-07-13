@@ -7,6 +7,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.contrib import messages
+from django.core.cache import cache
+from django.views.decorators.cache import cache_page
 
 
 def get_date_today() -> str:
@@ -14,9 +16,15 @@ def get_date_today() -> str:
     return f"{today.month}/{today.day}/{today.year}"
 
 
+@cache_page(60 * 30)  # Caches the entire view output for 5 minutes
 @login_required
 def webtools_index(request):
-    website_data = get_website_listings()
+    # Get website listing (scraped) from cache
+    website_data = cache.get('website_data')
+    if not website_data:
+        website_data = get_website_listings()  # Run scraper
+        cache.set('website_data', website_data, timeout=60 * 5)  # Cache for 5 minutes
+
     inventory = get_inventory()
 
     # Standard listing comparison
