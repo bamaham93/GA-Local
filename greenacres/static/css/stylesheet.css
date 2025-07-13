@@ -1,4 +1,65 @@
+/* Color Palette */
 :root {
-  --bs-primary: #4B8B3B;  /* A warm, earthy green */
-  --bs-secondary: #5E5E5E;
+  --bs-primary: #4B8B3B; /* CrossCut Green */
+  --bs-secondary: #7A5C3E; /* Wood-brown tone */
+  --bs-light-bg: #F5F5F0;
+  --bs-dark: #1E1E1E;
+}
+
+/* Typography */
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: var(--bs-light-bg);
+  color: #2B2B2B;
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4, h5 {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Navbar */
+.navbar {
+  background-color: #fff !important;
+  border-bottom: 1px solid #e5e5e5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.navbar-brand {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: var(--bs-primary) !important;
+}
+
+/* Cards */
+.card {
+  border: none;
+  border-radius: 0.75rem;
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.05);
+  background-color: #fff;
+}
+
+/* Footer */
+footer {
+  background-color: var(--bs-primary);
+  color: white;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+footer a {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* Buttons */
+.btn-primary {
+  background-color: var(--bs-primary);
+  border-color: var(--bs-primary);
+}
+
+.btn-primary:hover {
+  background-color: #3c702e;
+  border-color: #3c702e;
 }
