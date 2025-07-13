@@ -33,9 +33,7 @@ jobs:
         run: python -c "import sys; print('\\n'.join(sys.path))"
 
       - name: 🛠 Run migrations
-        working-directory: greenacres
-        run: python manage.py migrate
+        run: python greenacres/manage.py migrate
 
       - name: 🧪 Run tests
-        working-directory: greenacres
-        run: python manage.py test
+        run: python greenacres/manage.py test
