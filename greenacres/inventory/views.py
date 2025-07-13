@@ -132,6 +132,7 @@ def delete_shed(request, serial_number):
     :return:
     """
     shed = get_object_or_404(Shed, serial=serial_number)
+    shed._status_changed_by = request.user
     shed.delete()
     messages.success(request, f"You've deleted shed {serial_number}.")
     return redirect('home')
@@ -146,6 +147,7 @@ def to_order(request, serial_number):
     """
     shed = get_object_or_404(Shed, serial=serial_number)
     shed.status = "toord"
+    shed._status_changed_by = request.user
     shed.save()
     print(f"{serial_number} has been marked 'to order'.")
     return redirect('wishlist')
@@ -158,6 +160,7 @@ def ordered_shed(request, serial_number):
     """
     shed = get_object_or_404(Shed, serial=serial_number)
     shed.status = "ordd"
+    shed._status_changed_by = request.user
     shed.save()
     print(f'Ordered {serial_number}')
     return redirect('wishlist')

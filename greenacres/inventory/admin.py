@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Shed, TruckLoad
+from .models import Shed, TruckLoad, ShedStatusLog
 
 
 # Register your models here.
@@ -9,8 +9,23 @@ class ShedAdmin(admin.ModelAdmin):
     """
     list_display = ['serial', 'width', 'length', 'style', 'status']
 
+
 @admin.register(TruckLoad)
 class AdminTruckLoad(admin.ModelAdmin):
     """
     """
     list_display = ['year', 'load_number']
+
+
+class ShedStatusLogInline(admin.TabularInline):
+    model = ShedStatusLog
+    extra = 0
+    readonly_fields = ('old_status', 'new_status', 'changed_by', 'timestamp')
+    can_delete = False
+
+
+@admin.register(ShedStatusLog)
+class ShedStatusLogAdmin(admin.ModelAdmin):
+    list_display = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
+    readonly_fields = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
+

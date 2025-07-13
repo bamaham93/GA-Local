@@ -1,4 +1,5 @@
 from django.db import models
+from django.contrib.auth.models import User
 
 
 # Create your models here.
@@ -73,3 +74,20 @@ class Shed(models.Model):
 
     def __str__(self):
         return f"{self.serial}"
+
+
+class ShedStatusLog(models.Model):
+    shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
+    changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+
+    # Use Shed.STATUS_DICT as choices
+    old_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
+    new_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
+
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-timestamp']
+
+    def __str__(self):
+        return f"{self.shed} changed from {self.old_status} to {self.new_status} by {self.changed_by} on {self.timestamp}"
