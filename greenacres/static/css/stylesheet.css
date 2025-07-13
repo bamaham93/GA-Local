@@ -145,3 +145,14 @@ footer a {
   background-color: #e7d4c2;
   color: #5e442d;
 }
+
+.btn-soft-success {
+  background-color: #e6f4e9;  /* soft mint green background */
+  color: #2e7d32;             /* deep success green (accessible) */
+  border: 1px solid #cfe9d4;
+}
+
+.btn-soft-success:hover {
+  background-color: #d0ebd8;
+  color: #205c24;
+}
