@@ -1,42 +1,66 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block section1 %}
-<h1>Lead Times</h1>
-<div class="container">
-    <div class="card m-2" style="width: 18rem;">
-      <div class="card-body">
-        <h4 class="card-title">Berlin Gardens</h4>
-        <p class="card-text">Lorem ipsum.</p>
+<h1 class="mb-4 text-center">Lead Times</h1>
+
+<div class="container m-2">
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+
+    <!-- Berlin Gardens -->
+    <div class="col">
+      <div class="card h-100 shadow-sm rounded-4">
+        <div class="card-body">
+          <h4 class="card-title">Berlin Gardens</h4>
+          <p class="card-text text-muted">Lead times for furniture and accessories.</p>
+        </div>
+        <ul class="list-group list-group-flush">
+          {% for item in BERGAR %}
+          <li class="list-group-item">
+            <h6 class="mb-1">{{ item.product_line }}</h6>
+            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
+          </li>
+          {% endfor %}
+        </ul>
       </div>
-      <ul class="list-group list-group-flush">
-        {% for product_line in BERGAR %}
-        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
-        {% endfor %}
-      </ul>
     </div>
 
-    <div class="card m-2" style="width: 18rem;">
-      <div class="card-body">
-        <h4 class="card-title">Country Lane</h4>
-        <p class="card-text">Lorem ipsum.</p>
+    <!-- Country Lane -->
+    <div class="col">
+      <div class="card h-100 shadow-sm rounded-4">
+        <div class="card-body">
+          <h4 class="card-title">Country Lane</h4>
+          <p class="card-text text-muted">Lead times for gazebos, pavilions, and pergolas.</p>
+        </div>
+        <ul class="list-group list-group-flush">
+          {% for item in COULAN %}
+          <li class="list-group-item">
+            <h6 class="mb-1">{{ item.product_line }}</h6>
+            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
+          </li>
+          {% endfor %}
+        </ul>
       </div>
-      <ul class="list-group list-group-flush">
-        {% for product_line in COULAN %}
-        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
-        {% endfor %}
-      </ul>
     </div>
 
-    <div class="card m-2" style="width: 18rem;">
-      <div class="card-body">
-        <h4 class="card-title">Lantz Structures</h4>
-        <p class="card-text">Lorem ipsum.</p>
+    <!-- Lantz Structures -->
+    <div class="col">
+      <div class="card h-100 shadow-sm rounded-4">
+        <div class="card-body">
+          <h4 class="card-title">Lantz Structures</h4>
+          <p class="card-text text-muted">Lead times for sheds and garages.</p>
+        </div>
+        <ul class="list-group list-group-flush">
+          {% for item in LANSTR %}
+          <li class="list-group-item">
+            <h6 class="mb-1">{{ item.product_line }}</h6>
+            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
+          </li>
+          {% endfor %}
+        </ul>
       </div>
-      <ul class="list-group list-group-flush">
-        {% for product_line in LANSTR %}
-        <li class="list-group-item"><h5>{{ product_line.product_line }}</h5> {{ product_line.lead_time }} {{ product_line.get_leadtime_units_display }}</li>
-        {% endfor %}
-      </ul>
     </div>
+
+  </div>
 </div>
 {% endblock %}

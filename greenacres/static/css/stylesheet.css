@@ -92,3 +92,56 @@ footer a {
 .card-title {
   color: var(--bs-primary);
 }
+
+/* Softer tone versions of Bootstrap buttons */
+.btn-soft-info {
+  background-color: #e0f0ff;
+  color: #0d6efd;
+  border: 1px solid #b6daff;
+}
+
+.btn-soft-info:hover {
+  background-color: #c9e6ff;
+}
+
+.btn-soft-warning {
+  background-color: #fff4db;
+  color: #b07600;
+  border: 1px solid #ffd59f;
+}
+
+.btn-soft-warning:hover {
+  background-color: #ffe8b3;
+}
+
+.btn-soft-danger {
+  background-color: #fde4e4;
+  color: #dc3545;
+  border: 1px solid #f5b5b5;
+}
+
+.btn-soft-danger:hover {
+  background-color: #fbc5c5;
+}
+
+.btn-soft-primary {
+  background-color: #e5f3e1; /* Soft light green tint */
+  color: var(--bs-primary);
+  border: 1px solid #d0e8ce;
+}
+
+.btn-soft-primary:hover {
+  background-color: #d4ebce;
+  color: #326629;
+}
+
+.btn-soft-secondary {
+  background-color: #f2e6dc; /* Soft light brown */
+  color: var(--bs-secondary);
+  border: 1px solid #e5d6c9;
+}
+
+.btn-soft-secondary:hover {
+  background-color: #e7d4c2;
+  color: #5e442d;
+}

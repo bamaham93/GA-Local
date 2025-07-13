@@ -2,66 +2,96 @@
 {% load static %}
 
 {% block section1 %}
-<div class="container my-5">
-  <h1 class="mb-5 text-center">Shed Listing Comparison</h1>
 
-  <!-- Web Only Section -->
-  <h2 class="mb-4 mt-5 border-bottom pb-2">🛒 Web-Only Sheds</h2>
-  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-    {% for shed in web_only_sheds %}
-      <div class="col">
-        <div class="card h-100 shadow rounded-4">
-          <img src="{{ shed.img_link }}" class="card-img-top rounded-top-4" alt="{{ shed.description }}">
-          <div class="card-body">
-            <h5 class="card-title">{{ shed.serial }}</h5>
-            <p class="card-text">{{ shed.description }}</p>
-            {% if shed.status %}
-              <span class="badge bg-primary">{{ shed.status }}</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    {% endfor %}
+<!-- Nav Tabs -->
+<ul class="nav nav-tabs mb-3" id="shedTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link show active" id="web-tab" data-bs-toggle="tab" data-bs-target="#web-only" type="button" role="tab" aria-controls="web-only" aria-selected="true">Web Only</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="inventory-tab" data-bs-toggle="tab" data-bs-target="#inventory-only" type="button" role="tab" aria-controls="inventory-only" aria-selected="false">Inventory Only</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="both-tab" data-bs-toggle="tab" data-bs-target="#both" type="button" role="tab" aria-controls="both" aria-selected="false">Web & Inventory</button>
+  </li>
+</ul>
+
+<!-- Tab Panes -->
+<div class="tab-content" id="shedTabsContent">
+  <div class="tab-pane fade show active" id="web-only" role="tabpanel" aria-labelledby="web-tab">
+    {% include 'webtools/web_only_cards.html' %}
   </div>
-
-  <!-- Inventory Only Section -->
-  <h2 class="mb-4 mt-5 border-bottom pb-2">🛒 Inventory-Only Sheds</h2>
-  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-    {% for shed in inventory_only_sheds %}
-      <div class="col">
-        <div class="card h-100 shadow-sm rounded-4">
-          <div class="card-body">
-            <h5 class="card-title">{{ shed.serial }}</h5>
-            {% if shed.customer_code %}
-              <p class="text-muted">Customer: <strong>{{ shed.customer_code }}</strong></p>
-            {% endif %}
-            <span class="badge bg-success">Inventory</span>
-            <ul class="list-unstyled mt-2 mb-0">
-              <li>Siding: {{ shed.siding_color }}</li>
-              <li>Trim: {{ shed.trim_color }}</li>
-              <li>Roof: {{ shed.roof_color }}</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    {% endfor %}
+  <div class="tab-pane fade" id="inventory-only" role="tabpanel" aria-labelledby="inventory-tab">
+    {% include 'webtools/inventory_only_cards.html' %}
   </div>
-
-  <!-- Web + Inventory Section -->
-  <h2 class="mb-4 mt-5 border-bottom pb-2">🤝 On Website & Inventory</h2>
-  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-    {% for shed in inventory_and_web_sheds %}
-      <div class="col">
-        <div class="card h-100 shadow rounded-4">
-          <img src="{{ shed.img_link }}" class="card-img-top rounded-top-4" alt="{{ shed.description }}">
-          <div class="card-body">
-            <h5 class="card-title">{{ shed.serial }}</h5>
-            <p class="card-text">{{ shed.description }}</p>
-            <span class="badge bg-warning text-dark">Inventory + Web</span>
-          </div>
-        </div>
-      </div>
-    {% endfor %}
+  <div class="tab-pane fade" id="both" role="tabpanel" aria-labelledby="both-tab">
+    {% include 'webtools/web_and_inventory_cards.html' %}
   </div>
 </div>
+
+
+
+
+<!--<div class="container my-5">-->
+<!--  <h1 class="mb-5 text-center">Shed Listing Comparison</h1>-->
+
+<!--  &lt;!&ndash; Web Only Section &ndash;&gt;-->
+<!--  <h2 class="mb-4 mt-5 border-bottom pb-2">🛒 Web-Only Sheds</h2>-->
+<!--  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">-->
+<!--    {% for shed in web_only_sheds %}-->
+<!--      <div class="col">-->
+<!--        <div class="card h-100 shadow rounded-4">-->
+<!--          <img src="{{ shed.img_link }}" class="card-img-top rounded-top-4" alt="{{ shed.description }}">-->
+<!--          <div class="card-body">-->
+<!--            <h5 class="card-title">{{ shed.serial }}</h5>-->
+<!--            <p class="card-text">{{ shed.description }}</p>-->
+<!--            {% if shed.status %}-->
+<!--              <span class="badge bg-primary">{{ shed.status }}</span>-->
+<!--            {% endif %}-->
+<!--          </div>-->
+<!--        </div>-->
+<!--      </div>-->
+<!--    {% endfor %}-->
+<!--  </div>-->
+
+<!--  &lt;!&ndash; Inventory Only Section &ndash;&gt;-->
+<!--  <h2 class="mb-4 mt-5 border-bottom pb-2">🛒 Inventory-Only Sheds</h2>-->
+<!--  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">-->
+<!--    {% for shed in inventory_only_sheds %}-->
+<!--      <div class="col">-->
+<!--        <div class="card h-100 shadow-sm rounded-4">-->
+<!--          <div class="card-body">-->
+<!--            <h5 class="card-title">{{ shed.serial }}</h5>-->
+<!--            {% if shed.customer_code %}-->
+<!--              <p class="text-muted">Customer: <strong>{{ shed.customer_code }}</strong></p>-->
+<!--            {% endif %}-->
+<!--            <span class="badge bg-success">Inventory</span>-->
+<!--            <ul class="list-unstyled mt-2 mb-0">-->
+<!--              <li>Siding: {{ shed.siding_color }}</li>-->
+<!--              <li>Trim: {{ shed.trim_color }}</li>-->
+<!--              <li>Roof: {{ shed.roof_color }}</li>-->
+<!--            </ul>-->
+<!--          </div>-->
+<!--        </div>-->
+<!--      </div>-->
+<!--    {% endfor %}-->
+<!--  </div>-->
+
+<!--  &lt;!&ndash; Web + Inventory Section &ndash;&gt;-->
+<!--  <h2 class="mb-4 mt-5 border-bottom pb-2">🤝 On Website & Inventory</h2>-->
+<!--  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">-->
+<!--    {% for shed in inventory_and_web_sheds %}-->
+<!--      <div class="col">-->
+<!--        <div class="card h-100 shadow rounded-4">-->
+<!--          <img src="{{ shed.img_link }}" class="card-img-top rounded-top-4" alt="{{ shed.description }}">-->
+<!--          <div class="card-body">-->
+<!--            <h5 class="card-title">{{ shed.serial }}</h5>-->
+<!--            <p class="card-text">{{ shed.description }}</p>-->
+<!--            <span class="badge bg-warning text-dark">Inventory + Web</span>-->
+<!--          </div>-->
+<!--        </div>-->
+<!--      </div>-->
+<!--    {% endfor %}-->
+<!--  </div>-->
+<!--</div>-->
 {% endblock %}

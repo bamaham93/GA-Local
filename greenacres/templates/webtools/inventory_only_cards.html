@@ -1,0 +1,17 @@
+<div class="row">
+  {% for shed in inventory_only %}
+  <div class="col-sm-6 mb-3 mb-sm-0">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">{{ shed.serial }}</h5>
+        <h6>Customer: {{ shed.customer_code }}</h6>
+        <h6 class="card-title">Status: Inventory</h6>
+        <p> Siding: {{ shed.get_siding_color_display }}</p>
+        <p> Trim: {{ shed.get_trim_color_display }}</p>
+        <p> Roof: {{ shed.get_roof_color_display }}</p>
+        {% if shed.load %}<p>{{ shed.load }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>

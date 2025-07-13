@@ -1,0 +1,13 @@
+<div class="row">
+  {% for shed in inventory_and_web %}
+  <div class="col-sm-6 mb-3 mb-sm-0">
+    <div class="card" style="width: 30rem;">
+      <img src="{{ shed.img_link }}" alt="{{ shed.description }}">
+      <div class="card-body">
+        <h5 class="card-title">{{ shed.serial }}</h5>
+        <p class="card-text">{{ shed.description }}</p>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>

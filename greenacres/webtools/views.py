@@ -34,9 +34,9 @@ def webtools_index(request):
             clearance_only.append(shed)
 
     context = {
-        'web_only_sheds': web_only,
-        'inventory_only_sheds': inventory_only,
-        'inventory_and_web_sheds': inventory_and_web,
+        'web_only': web_only,
+        'inventory_only': inventory_only,
+        'inventory_and_web': inventory_and_web,
         'clearance_matches': clearance_and_inventory,
         'clearance_unmatched': clearance_only,
     }
