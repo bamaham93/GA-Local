@@ -1,0 +1,17 @@
+#!/bin/bash
+
+echo "🧪 Running Django tests before push..."
+
+# Activate your virtual environment if needed
+source .venv/Scripts/activate  # Adjust path if you're on macOS/Linux
+
+python manage.py test
+
+RESULT=$?
+if [ $RESULT -ne 0 ]; then
+  echo "❌ Tests failed. Push aborted."
+  exit 1
+fi
+
+echo "✅ Tests passed. Proceeding with push."
+exit 0
