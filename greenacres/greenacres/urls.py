@@ -21,6 +21,7 @@ from inventory import views
 urlpatterns = [
     path("", views.home, name="home"),
     path('admin/', admin.site.urls),
+    path("reports/", include("reports.urls")),
     path("leadtime/", include("leadtime.urls")),
     path("accounts/", include("accounts.urls")),
     path("accounts/", include("django.contrib.auth.urls")),
