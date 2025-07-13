@@ -23,13 +23,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Set PYTHONPATH so Django can find 'greenacres'
+      - name: Set PYTHONPATH
         run: echo "PYTHONPATH=$GITHUB_WORKSPACE/greenacres" >> $GITHUB_ENV
 
       - name: Run migrations
         working-directory: greenacres
-        run: python manage.py migrate
+        run: |
+          python manage.py migrate
 
       - name: Run tests
         working-directory: greenacres
-        run: python manage.py test
+        run: |
+          python manage.py test
