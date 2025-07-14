@@ -1,6 +1,6 @@
 # GA-Local: Shed Inventory Management System
 
-![Python](https://img.shields.io/badge/python-3.11-blue)
+![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Django](https://img.shields.io/badge/django-5.1.2-success)
 
 [//]: # (![Build]&#40;https://img.shields.io/github/actions/workflow/status/bamaham93/GA-Local/django.yml?branch=main&#41;)
