@@ -150,3 +150,7 @@ ANYMAIL = {
     # "MessageStream": "shed-updates",
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
+
+TEST_RUNNER = 'greenacres.runner.DiscoverOnlyInstalledAppsTestRunner'
+
+

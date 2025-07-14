@@ -1,0 +1,23 @@
+# greenacres/runner.py
+
+from django.test.runner import DiscoverRunner
+from django.conf import settings
+
+
+class DiscoverOnlyInstalledAppsTestRunner(DiscoverRunner):
+    def build_suite(self, test_labels=None, extra_tests=None, **kwargs):
+        from django.apps import apps
+
+        # Only include test labels from installed apps
+        apps_to_test = [
+            'accounts',
+            'conditions',
+            'delivery',
+            'inventory',
+            'leadtime',
+            'reports',
+            'webtools',
+        ]
+        filtered_labels = [app for app in apps_to_test if app in settings.INSTALLED_APPS]
+
+        return super().build_suite(filtered_labels if not test_labels else test_labels, extra_tests=extra_tests, **kwargs)
