@@ -5,6 +5,9 @@ class LeadTime(models.Model):
         "COULAN": "Country Lane",
         "BERGAR": "Berlin Gardens",
         "LANSTR": "Lantz Structures",
+        "COLROA": "Leisure Lawns",
+        "KINCAS": "King Casual",
+        "WINVAL": "Finch",
     }
 
     time_unit_choices = {
