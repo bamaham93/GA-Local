@@ -102,7 +102,7 @@ def edit_shed(request, serial_number):
         'shed': shed,
         'shed_form': ShedForm(request.POST, instance=shed)
     }
-    print('test')
+    # print('test')
     if request.method == "POST":
         # print('test POST')
         form = ShedForm(request.POST, instance=shed)

@@ -80,6 +80,13 @@ class Shed(models.Model):
     reviewed_by_2 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_2",
                                       on_delete=models.SET_NULL)
     reviewed_at_2 = models.DateTimeField(null=True, blank=True, editable=False)
+    planner_assigned_deck = models.CharField(
+        max_length=5,
+        choices=[("top", "Top"), ("lower", "Lower")],
+        blank=True,
+        null=True,
+        help_text="Manual override for load planning"
+    )
 
     # Optional helpers for PDF or UI
     @property

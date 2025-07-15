@@ -14,9 +14,13 @@ class ShedAdmin(admin.ModelAdmin):
 
 @admin.register(TruckLoad)
 class AdminTruckLoad(admin.ModelAdmin):
-    """
-    """
-    list_display = ['year', 'load_number']
+    list_display = ['__str__', 'year', 'load_number', 'pickup_date', 'received_date', 'shed_count']
+    readonly_fields = []
+
+    def shed_count(self, obj):
+        return obj.shed_set.count()
+
+    shed_count.short_description = "Shed Count"
 
 
 class ShedStatusLogInline(admin.TabularInline):

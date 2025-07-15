@@ -51,3 +51,107 @@
 </div>
 
 {% endblock %}
+
+{% block section2 %}
+<div class="container py-4">
+  <h2 class="mb-4 text-primary">Buildsheet Review – Shed #{{ shed.serial }}</h2>
+
+  <!-- Header Section -->
+  <div class="row mb-4 small">
+    <div class="col-md-6"><strong>Customer Code:</strong> {{ shed.customer_code|default:"(Not Provided)" }}</div>
+    <div class="col-md-6"><strong>Status:</strong> {{ shed.get_status_display }}</div>
+    <div class="col-md-6"><strong>Order Date:</strong> {{ shed.order_date|date:"F j, Y" }}</div>
+    <div class="col-md-6"><strong>Pickup Date:</strong> {{ shed.pickup_date|date:"F j, Y" }}</div>
+    <div class="col-md-6">
+      <strong>Load Group:</strong>
+      {% if shed.load %}{{ shed.load.name }}{% else %}(None){% endif %}
+    </div>
+    <div class="col-md-6">
+      <strong>Review Status:</strong>
+      {% if shed.is_fully_reviewed %}
+        {{ shed.reviewer_1_initials }} @ {{ shed.reviewed_at_1|date:"n/j/y H:i" }},
+        {{ shed.reviewer_2_initials }} @ {{ shed.reviewed_at_2|date:"n/j/y H:i" }}
+      {% else %}
+        (Incomplete)
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Main Shed Info -->
+  <div class="card mb-4">
+    <div class="card-header bg-light"><strong>Main Structure</strong></div>
+    <div class="card-body p-0">
+      <table class="table table-striped mb-0 small">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Code</th>
+            <th scope="col">Description</th>
+            <th scope="col">Qty</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>{{ shed.style }}</td>
+            <td>
+              {{ shed.width }}' x {{ shed.length }}' {{ shed.get_style_display }}<br>
+              {% if shed.siding_painted %}Painted{% else %}Vinyl{% endif %} siding<br>
+              Arch. Shingles<br>
+              Siding: {{ shed.color_choices.shed.siding_color }}<br>
+              Trim: {{ shed.color_choices.shed.trim_color }}<br>
+              Roof: {{ shed.roofing_choices.shed.roofing_color }}<br>
+              Door Location: {{ shed.get_door_location_display }}
+            </td>
+            <td>1</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Options Table -->
+  {% if shed.options.exists %}
+    <div class="card mb-4">
+      <div class="card-header bg-light"><strong>Options & Add-ons</strong></div>
+      <div class="card-body p-0">
+        <table class="table table-striped mb-0 small">
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Code</th>
+              <th scope="col">Description</th>
+              <th scope="col">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for option in shed.options.all %}
+              <tr>
+                <td>{{ option.code }}</td>
+                <td>{{ option.description }}</td>
+                <td>{{ option.quantity }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Notes Section -->
+  {% if shed.notes %}
+    <div class="alert alert-warning small mb-4">
+      <strong>Internal Notes:</strong><br>
+      {{ shed.notes }}
+    </div>
+  {% endif %}
+
+<!-- Single Review Button -->
+<form method="post" action="{% url 'mark_shed_reviewed' shed.serial %}" class="mt-4">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-soft-primary">
+    Mark as Reviewed
+  </button>
+</form>
+
+</div>
+{% endblock %}
+
+

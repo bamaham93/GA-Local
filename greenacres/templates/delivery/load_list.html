@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-4">
+  <h2 class="text-primary mb-4">Truck Loads</h2>
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Load</th>
+        <th>Year</th>
+        <th>Load #</th>
+        <th>Pickup Date</th>
+        <th>Received Date</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for load in loads %}
+      <tr>
+        <td>{{ load }}</td>
+        <td>{{ load.year }}</td>
+        <td>{{ load.load_number }}</td>
+        <td>{{ load.pickup_date|default:'—' }}</td>
+        <td>{{ load.received_date|default:'—' }}</td>
+        <td>
+          <a href="{% url 'review_load' load.id %}" class="btn btn-soft-primary btn-sm">
+            Review Load
+          </a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="6">No truck loads found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+  {% for load in loads %}
+    {{ load.year }} {{ load.load_number }}
+  {% endfor %}
+{% endblock %}
