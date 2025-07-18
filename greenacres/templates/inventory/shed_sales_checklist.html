@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="checklist">
+  <h2>Shed Sales Checklist</h2>
+
+  <h3>Step 1: Qualify the Customer</h3>
+  <ul>
+    <li><input type="checkbox"> What will the shed be used for?</li>
+    <li><input type="checkbox"> Determine size, style, siding, and trim preferences</li>
+    <li><input type="checkbox"> Ask about delivery access (tight spaces, fences, slopes, etc.)</li>
+    <li><input type="checkbox"> Identify urgency: In-stock vs. Custom order?</li>
+  </ul>
+
+  <h3>Step 2: Choose Shed Type</h3>
+
+  <h4>🟢 In-Stock Shed</h4>
+  <ul>
+    <li><input type="checkbox"> Show available sheds that match needs</li>
+    <li><input type="checkbox"> Confirm style, size, colors, doors/windows</li>
+    <li><input type="checkbox"> Ensure Mule access or delivery concerns are addressed</li>
+  </ul>
+
+  <h4>🔧 Custom Shed</h4>
+  <ul>
+    <li><input type="checkbox"> Help customer design: style, size, trim package, siding type</li>
+    <li><input type="checkbox"> Select colors: siding, trim, shutter, shingles</li>
+    <li><input type="checkbox"> Plan layout: door/window placement, lofts, ramps, options</li>
+    <li><input type="checkbox"> Confirm lead time expectations</li>
+    <li><input type="checkbox"> Ensure delivery access is noted or site check scheduled</li>
+  </ul>
+
+  <h3>Step 3: Complete Sales Invoice</h3>
+  <ul>
+    <li><input type="checkbox"> Fill out sales invoice with shed details and pricing</li>
+    <li><input type="checkbox"> Add all accessories and delivery fees</li>
+    <li><input type="checkbox"> Draw layout/floorplan on both customer and office copies</li>
+  </ul>
+
+  <h3>Step 4: Take Payment</h3>
+  <ul>
+    <li><input type="checkbox"> Collect required deposit</li>
+    <li><input type="checkbox"> Issue receipt to customer</li>
+  </ul>
+
+  <h3>Step 5: Enter into CrossCut</h3>
+
+  <h4>🟢 In-Stock Shed</h4>
+  <ul>
+    <li><input type="checkbox"> Locate shed by serial number</li>
+    <li><input type="checkbox"> Mark status as "Sold"</li>
+    <li><input type="checkbox"> Assign customer code</li>
+    <li><input type="checkbox"> Enter delivery notes and access instructions</li>
+  </ul>
+
+  <h4>🔧 Custom Shed</h4>
+  <ul>
+    <li><input type="checkbox"> Create new shed record in CrossCut</li>
+    <li><input type="checkbox"> Enter all specs from invoice</li>
+    <li><input type="checkbox"> Print pre-filled buildsheet</li>
+  </ul>
+
+  <h3>Step 6: Finalize Order Form (Custom Only)</h3>
+  <ul>
+    <li><input type="checkbox"> Use buildsheet to complete builder’s order form</li>
+    <li><input type="checkbox"> Double-check layout, options, colors, and notes</li>
+  </ul>
+
+  <h3>Step 7: Hand Off to Back Office</h3>
+  <ul>
+    <li><input type="checkbox"> Submit sales invoice (with sketch)</li>
+    <li><input type="checkbox"> Submit builder order form (custom only)</li>
+    <li><input type="checkbox"> Ensure CrossCut record is complete</li>
+  </ul>
+</div>
+{% endblock %}
