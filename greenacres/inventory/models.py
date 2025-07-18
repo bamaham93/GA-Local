@@ -108,6 +108,28 @@ class Shed(models.Model):
     def __str__(self):
         return f"{self.serial}"
 
+    def display_abbreviation(self):
+        """
+        :return:
+        """
+        _styles = {
+            "M": "M",
+            "CC": "CC",
+            "AFram": "AF",
+            "Class": "C",
+            "Prov": "P",
+            "Quak": "Q",
+            "DBarn": "DHB",
+            "DBGar": "DHBG",
+            "MBarn": "MB",
+            "AGar": "AFG",
+            "CGar": "CCG",
+            "DWGar": "DWG",
+            "stu": "S"
+        }
+
+        return f"{_styles[self.style]}"
+
 
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
