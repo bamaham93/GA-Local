@@ -175,11 +175,12 @@ def sell_shed(request, serial_number):
     """
     context = {}
     # if request.method == "POST":
-    redirect(send_me_an_email(request, serial_number=serial_number))
+    return redirect("send_email_test", serial_number=serial_number)
     # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
     # return render(request, 'inventory/sold_sheds.html')
 
     # render(redirect('send_email_test', serial_number=serial_number))
+    # return redirect('home')
 
 
 @login_required()
@@ -204,7 +205,8 @@ def send_me_an_email(request, serial_number):
         subject=f"We've sold {serial_number}",
         body=text_content,
         from_email="jacob@greenacres.info",
-        to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
+        # to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
+        to=["jacob@greenacres.info"]
     )
     msg.attach_alternative(html_content, "text/html")
     msg.extra_headers = {
@@ -215,7 +217,7 @@ def send_me_an_email(request, serial_number):
     messages.success(request, f"The team has been emailed about your sale of {serial_number}!")
 
     # return render(request, 'inventory/send_email_test.html', context=context)
-    redirect('home')
+    return redirect('home')
 
 # def filled_form(request, serial_number):
 #     shed = get_object_or_404(Shed, serial=serial_number)
