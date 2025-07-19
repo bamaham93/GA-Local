@@ -7,6 +7,7 @@
         <th>Style</th>
         <th>Customer</th>
         <th>Status</th>
+        <th>Load</th>
         <th></th>
         <th></th>
         <th></th>
@@ -22,6 +23,7 @@
                 <td>{{ shed.get_style_display }}</td>
                 <td>{{ shed.customer_code }}</td>
                 <td>{{ shed.get_status_display }}</td>
+                <td>{% if shed.load %}{{ shed.load }}{% endif %}</td>
                 <td></td>
                 <td><a href="{% url 'filled_form' shed.serial %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                 <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-soft-warning">Edit</button></a></td>
