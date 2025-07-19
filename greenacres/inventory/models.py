@@ -24,8 +24,8 @@ class Shed(models.Model):
     """
     """
     width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '20': 20, '24': 24}
-    length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18': 18, '20': 20, '24': 24, '28': 28,
-                   '32': 32, '34': 34, '36': 36}
+    length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18': 18, '20': 20, '24': 24,
+                   '28': 28, '30': 30, '32': 32, '34': 34, '36': 36}
     color_choices = {"IrOre": "Iron Ore", "BuSla": " Burnished Slate", "BRed": "Barn Red", "Blue": "Blue",
                      "Brown": "Brown", "Avoc": "Avocado", "BSkin": "Buckskin", "TGree": "Turf Green", "Clay": "Clay",
                      "LGray": "Light Gray", "SStne": "Sandstone", "DGray": "Dawn Gray", "NWhi": "Navajo White",
