@@ -40,6 +40,10 @@
                     </span>
                   </li>
                 {% endfor %}
+                <p><strong>Notes:</strong></p>
+                {% if load.notes %}
+                <li>{{ load.notes }}</li>
+                {% endif %}
               </ul>
             </div>
           </div>
