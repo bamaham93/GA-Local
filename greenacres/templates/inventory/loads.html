@@ -25,9 +25,6 @@
           <div class="card shadow-sm h-100">
             <div class="card-body">
               <h5 class="card-title">{{ load.year }} Load {{ load.load_number }}</h5>
-              {% if load.notes %}
-                <p class="text-muted small">{{ load.notes }}</p>
-              {% endif %}
               <ul class="list-unstyled small">
                 {% for shed in load.shed_set.all %}
                   <li>
