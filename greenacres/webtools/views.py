@@ -78,3 +78,13 @@ def calendar_formatter(request) -> render:
     return render(request, 'webtools/calendar_formatter.html', context=context)
 
 
+@login_required()
+def shed_calculations(request):
+    """
+    :param request:
+    :return:
+
+    Calculates linear, perimeter, and area for sheds.
+    """
+    context = {}
+    return render(request, 'webtools/shed_calculations.html', context=context)

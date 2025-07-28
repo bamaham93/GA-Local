@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+    <div class="container my-4">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="card-title mb-3">Shed Size Calculator</h5>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="shed-width" class="form-label">Width (ft)</label>
+              <select id="shed-width" class="form-select" onchange="calculateShedStats()">
+                <option value="">Select Width</option>
+                <option value="6">6'</option>
+                <option value="8">8'</option>
+                <option value="10">10'</option>
+                <option value="12">12'</option>
+                <option value="14">14'</option>
+                <option value="20">20'</option>
+                <option value="24">24'</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label for="shed-length" class="form-label">Length (ft)</label>
+              <select id="shed-length" class="form-select" onchange="calculateShedStats()">
+                <option value="">Select Length</option>
+                <option value="6">6'</option>
+                <option value="8">8'</option>
+                <option value="10">10'</option>
+                <option value="12">12'</option>
+                <option value="14">14'</option>
+                <option value="16">16'</option>
+                <option value="18">18'</option>
+                <option value="20">20'</option>
+                <option value="24">24'</option>
+                <option value="28">28'</option>
+                <option value="30">30'</option>
+                <option value="32">32'</option>
+                <option value="36">36'</option>
+              </select>
+            </div>
+          </div>
+
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Linear Feet</td><td id="lf">—</td></tr>
+              <tr><td>Perimeter</td><td id="perim">—</td></tr>
+              <tr><td>Square Footage</td><td id="area">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    function calculateShedStats() {
+      const width = parseFloat(document.getElementById('shed-width').value);
+      const length = parseFloat(document.getElementById('shed-length').value);
+
+      const lf = document.getElementById('lf');
+      const perim = document.getElementById('perim');
+      const area = document.getElementById('area');
+
+      if (!width || !length) {
+        lf.innerText = perim.innerText = area.innerText = '—';
+        return;
+      }
+
+  lf.innerText = `${length} ft`;
+  perim.innerText = `${2 * (length + width)} ft`;
+  area.innerText = `${length * width} sq ft`;
+}
+</script>
+
+{% endblock %}
