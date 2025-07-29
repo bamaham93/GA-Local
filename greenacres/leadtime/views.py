@@ -1,19 +1,16 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from .models import LeadTime
+from collections import defaultdict
 
-@login_required()
 def leadtime_index(request):
-    """
-    :param request:
-    :return:
-    """
-    context = {
-        # "BERGAR": get_object_or_404(LeadTime, vendor="BERGAR"),
-        "BERGAR": LeadTime.objects.filter(vendor="BERGAR"),
-        # "COULAN": get_object_or_404(LeadTime, vendor="COULAN"),
-        "COULAN": LeadTime.objects.filter(vendor="COULAN"),
-        # "LANSTR": get_object_or_404(LeadTime, vendor="LANSTR"),
-        "LANSTR": LeadTime.objects.filter(vendor="LANSTR"),
-    }
-    return render(request, 'leadtime/leadtime_index.html', context=context)
+    lead_times = LeadTime.objects.all().order_by("vendor", "product_line")
+
+    # Group in backend to keep the template clean
+    grouped = defaultdict(list)
+    for item in lead_times:
+        grouped[item.get_vendor_display()].append(item)
+
+    return render(request, "leadtime/leadtime_index.html", {
+        "grouped_lead_times": dict(grouped),
+    })

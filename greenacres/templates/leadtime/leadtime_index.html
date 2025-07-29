@@ -7,15 +7,24 @@
 <div class="container m-2">
   <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
 
-    <!-- Berlin Gardens -->
+    {% for vendor_name, items in grouped_lead_times.items %}
     <div class="col">
       <div class="card h-100 shadow-sm rounded-4">
         <div class="card-body">
-          <h4 class="card-title">Berlin Gardens</h4>
-          <p class="card-text text-muted">Lead times for furniture and accessories.</p>
+          <h4 class="card-title">{{ vendor_name }}</h4>
+          <p class="card-text text-muted">
+            {% if "Berlin" in vendor_name %}Lead times for furniture and accessories.
+            {% elif "Country Lane" in vendor_name %}Lead times for gazebos, pavilions, and pergolas.
+            {% elif "Lantz" in vendor_name %}Lead times for sheds and garages.
+            {% elif "Leisure" in vendor_name %}Lead times for poly furniture.
+            {% elif "King" in vendor_name %}Lead times for custom casual furniture.
+            {% elif "Finch" in vendor_name %}Lead times for poly furniture collections.
+            {% else %}Lead times by product line.
+            {% endif %}
+          </p>
         </div>
         <ul class="list-group list-group-flush">
-          {% for item in BERGAR %}
+          {% for item in items %}
           <li class="list-group-item">
             <h6 class="mb-1">{{ item.product_line }}</h6>
             <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
@@ -24,42 +33,7 @@
         </ul>
       </div>
     </div>
-
-    <!-- Country Lane -->
-    <div class="col">
-      <div class="card h-100 shadow-sm rounded-4">
-        <div class="card-body">
-          <h4 class="card-title">Country Lane</h4>
-          <p class="card-text text-muted">Lead times for gazebos, pavilions, and pergolas.</p>
-        </div>
-        <ul class="list-group list-group-flush">
-          {% for item in COULAN %}
-          <li class="list-group-item">
-            <h6 class="mb-1">{{ item.product_line }}</h6>
-            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
-
-    <!-- Lantz Structures -->
-    <div class="col">
-      <div class="card h-100 shadow-sm rounded-4">
-        <div class="card-body">
-          <h4 class="card-title">Lantz Structures</h4>
-          <p class="card-text text-muted">Lead times for sheds and garages.</p>
-        </div>
-        <ul class="list-group list-group-flush">
-          {% for item in LANSTR %}
-          <li class="list-group-item">
-            <h6 class="mb-1">{{ item.product_line }}</h6>
-            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
+    {% endfor %}
 
   </div>
 </div>
