@@ -81,7 +81,7 @@ def loads(request):
         'ready_to_load': Shed.objects.all().filter(Q(status='tl-r') | Q(status='toord')),
         'loaded_sheds': Shed.objects.all().filter(load__isnull=False),
         # 'loads': TruckLoad.objects.all(),
-        'truck_loads': TruckLoad.objects.all()
+        'truck_loads': TruckLoad.objects.all().filter(pickup_date__isnull=False).filter(pickup_date__isnull=False, received_date__isnull=True).order_by('year', 'load_number')
     }
     return render(request, 'inventory/loads.html', context=context)
 

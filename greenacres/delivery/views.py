@@ -4,6 +4,7 @@ from django.shortcuts import render, get_object_or_404
 from django.views.decorators.http import require_POST
 from django.http import HttpResponse, HttpResponseBadRequest
 from decimal import Decimal
+from django.db.models import Q
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
@@ -21,8 +22,12 @@ def make_load(request):
     return render(request, 'delivery/make_load.html', context=context)
 
 def load_list(request):
-    loads = TruckLoad.objects.order_by("-year", "-load_number")
-    return render(request, "delivery/load_list.html", {"loads": loads})
+    loads = (
+        TruckLoad.objects
+        .filter(pickup_date__isnull=False)
+        .order_by('year', 'load_number')
+    )
+    return render(request, 'delivery/load_list.html', {'loads': loads})
 
 def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
