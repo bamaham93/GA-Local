@@ -29,4 +29,5 @@ urlpatterns = [
     path("conditions/", include("conditions.urls")),
     path("webtools/", include("webtools.urls")),
     path('delivery/', include('delivery.urls')),
+    path("todo/", include("todo.urls")),
 ]

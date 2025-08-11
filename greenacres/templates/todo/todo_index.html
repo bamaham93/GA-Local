@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+<div class="container py-4">
+    <h1 class="mb-4">Operations Tools</h1>
+    <p class="text-muted">Choose a tool below.</p>
+
+    <ul class="list-group">
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>💵 Cash Drawer Audit</span>
+            <a href="{% url 'todo:cash_audit' %}" class="btn btn-primary btn-sm">Open</a>
+        </li>
+        <!-- Add more tools here later -->
+    </ul>
+</div>
+{% endblock %}
