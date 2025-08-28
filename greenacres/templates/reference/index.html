@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-end mb-3">
+    <div>
+      <h1 class="mb-1">Reference Library</h1>
+      <div class="text-muted">Training + quick-look material for the team</div>
+    </div>
+    <div style="max-width: 20rem;">
+      <input id="ref-search" type="search" class="form-control" placeholder="Filter topics…">
+    </div>
+  </div>
+
+  <div id="ref-grid" class="row g-3">
+    {% for s in sections %}
+      <div class="col-md-6 col-lg-4 ref-card">
+        <a href="{{ s.href }}" class="text-decoration-none">
+          <div class="card h-100 shadow-sm">
+            <div class="card-body">
+              <h5 class="card-title mb-2">{{ s.title }}</h5>
+              <p class="card-text text-muted mb-0">{{ s.desc }}</p>
+            </div>
+          </div>
+        </a>
+      </div>
+    {% empty %}
+      <div class="col">
+        <div class="alert alert-info">No reference items yet. Add some in <code>reference/views.py</code>.</div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+  (function () {
+    const input = document.getElementById('ref-search');
+    const cards = document.querySelectorAll('.ref-card');
+
+    input?.addEventListener('input', function () {
+      const q = this.value.toLowerCase().trim();
+      cards.forEach(card => {
+        const text = card.textContent.toLowerCase();
+        card.style.display = text.includes(q) ? '' : 'none';
+      });
+    });
+  })();
+</script>
+{% endblock %}

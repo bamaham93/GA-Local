@@ -31,6 +31,7 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1', '10.1.10.146', '10.1.10.236']
 # Application definition
 
 INSTALLED_APPS = [
+    'reference',
     'todo',
     'reports',
     'leadtime',

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-4">
+  <h1 class="mb-3">EBMS Reference</h1>
+  <p class="text-muted">Point-of-sale, quoting, and invoicing quick reference for our team.</p>
+
+  <!-- Topic list -->
+  <div class="list-group mb-4">
+    {% for t in topics %}
+      {% if t.href %}
+        <a class="list-group-item list-group-item-action" href="{{ t.href }}">
+          <h5 class="mb-1">{{ t.title }}</h5>
+          <p class="mb-0 text-muted">{{ t.desc }}</p>
+        </a>
+      {% else %}
+        <div class="list-group-item">
+          <h5 class="mb-1">{{ t.title }}</h5>
+          <p class="mb-0 text-muted">{{ t.desc }}</p>
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs" id="ebmsTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="product-tab" data-bs-toggle="tab" data-bs-target="#product-pane"
+              type="button" role="tab" aria-controls="product-pane" aria-selected="true">
+        Product Code
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="vendors-tab" data-bs-toggle="tab" data-bs-target="#vendors-pane"
+              type="button" role="tab" aria-controls="vendors-pane" aria-selected="false">
+        Vendor Code Formats
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content border border-top-0 rounded-bottom p-3" id="ebmsTabsContent">
+    <!-- Product Code tab -->
+    <div class="tab-pane fade show active" id="product-pane" role="tabpanel" aria-labelledby="product-tab">
+      <section id="product-code">
+        <h2 class="h4 mb-3">Product Code</h2>
+        <p class="text-muted mb-3">Draft convention for training. Update to match the live EBMS item codes.</p>
+
+        <div class="card mb-3">
+          <div class="card-body">
+            <h6 class="text-uppercase text-muted mb-2">Pattern (example)</h6>
+            <code class="d-block mb-2">[TYPE]-[STYLE]-[WIDTH][LENGTH]-[TRIM]-[SIDING][-EXTRA...]</code>
+            <ul class="mb-0">
+              <li><strong>TYPE</strong>: <span class="text-muted">SHD</span> (shed), <span class="text-muted">GAR</span> (garage)</li>
+              <li><strong>STYLE</strong>: <span class="text-muted">AF</span> (A‑Frame), <span class="text-muted">CC</span> (Cape Cod), <span class="text-muted">CL</span> (Classic), <span class="text-muted">PR</span> (Provincial), <span class="text-muted">MN</span> (Monterey), <span class="text-muted">QK</span> (Quaker), <span class="text-muted">DB</span> (Dutch Barn), <span class="text-muted">MB</span> (Mini Barn)</li>
+              <li><strong>SIZE</strong>: <span class="text-muted">1016</span> → 10×16, <span class="text-muted">1220</span> → 12×20</li>
+              <li><strong>TRIM</strong>: <span class="text-muted">SIG</span> (Signature), <span class="text-muted">DLX</span> (Deluxe)</li>
+              <li><strong>SIDING</strong>: <span class="text-muted">PNT</span> (Painted), <span class="text-muted">VNL</span> (Vinyl)</li>
+              <li><strong>EXTRA</strong> (optional): common add‑ons (e.g., <span class="text-muted">DR907</span> = 9×7 OH door, <span class="text-muted">CUP</span> = cupola, <span class="text-muted">RV</span> = ridge vent).</li>
+            </ul>
+          </div>
+        </div>
+
+        <h6 class="text-uppercase text-muted">Examples</h6>
+        <div class="row g-3">
+          {% for ex in product_code_examples %}
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="d-flex justify-content-between">
+                  <code class="me-2">{{ ex.code }}</code>
+                  <button class="btn btn-sm btn-outline-secondary copy-btn" data-code="{{ ex.code }}">Copy</button>
+                </div>
+                <p class="mb-0 mt-2 text-muted">{{ ex.explainer }}</p>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+ <div class="alert alert-warning mt-3" role="alert">
+  <strong>Note:</strong> For <em>all structures</em> — including sheds and CLW pavilions, pergolas, and gazebos —
+  the <em>SKU</em> equals the structure’s serial number. This is separate from the EBMS product code.
+</div>
+      </section>
+    </div>
+
+    <!-- Vendor Code Formats tab -->
+    <div class="tab-pane fade" id="vendors-pane" role="tabpanel" aria-labelledby="vendors-tab">
+      <section id="vendor-codes">
+        <h2 class="h4 mb-3">Vendor Code Formats</h2>
+
+        <!-- Accordion for vendors -->
+        <div class="accordion" id="vendorAccordion">
+          {% for vc in vendor_codes %}
+          <div class="accordion-item">
+            <h2 class="accordion-header" id="acc{{ forloop.counter }}-hdr">
+              <button class="accordion-button {% if not forloop.first %}collapsed{% endif %}" type="button"
+                      data-bs-toggle="collapse" data-bs-target="#acc{{ forloop.counter }}-col"
+                      aria-expanded="{{ forloop.first|yesno:'true,false' }}"
+                      aria-controls="acc{{ forloop.counter }}-col">
+                {{ vc.vendor }}
+              </button>
+            </h2>
+            <div id="acc{{ forloop.counter }}-col"
+                 class="accordion-collapse collapse {% if forloop.first %}show{% endif %}"
+                 aria-labelledby="acc{{ forloop.counter }}-hdr"
+                 data-bs-parent="#vendorAccordion">
+              <div class="accordion-body">
+                <p class="text-muted mb-2">Pattern: <code>{{ vc.pattern }}</code></p>
+
+                <h6 class="text-uppercase text-muted">Segments</h6>
+                <ul>
+                  {% for seg, desc in vc.details %}
+                    <li><strong>{{ seg }}</strong>: {{ desc }}</li>
+                  {% endfor %}
+                </ul>
+
+                <h6 class="text-uppercase text-muted">Examples</h6>
+                <ul class="mb-0">
+                  {% for code, desc in vc.examples %}
+                    <li><code>{{ code }}</code> — {{ desc }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <a href="{% url 'reference:index' %}" class="btn btn-link mt-3">&larr; Back to Reference Index</a>
+</div>
+
+<script>
+  // Copy-to-clipboard for example codes
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    const text = btn.getAttribute('data-code');
+    navigator.clipboard.writeText(text).then(() => {
+      const original = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = original, 1200);
+    });
+  });
+
+  // Deep-link support via #product-code or #vendor-codes
+  (function () {
+    const hash = location.hash;
+    if (!hash) return;
+    const productTab = document.getElementById('product-tab');
+    const vendorTab  = document.getElementById('vendors-tab');
+    if (hash === '#vendor-codes') {
+      vendorTab?.click();
+    } else if (hash === '#product-code') {
+      productTab?.click();
+    }
+  })();
+</script>
+{% endblock %}

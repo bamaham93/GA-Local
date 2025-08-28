@@ -30,4 +30,5 @@ urlpatterns = [
     path("webtools/", include("webtools.urls")),
     path('delivery/', include('delivery.urls')),
     path("todo/", include("todo.urls")),
+    path("reference/", include("reference.urls")),
 ]
