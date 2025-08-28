@@ -1,31 +1,36 @@
-from django.contrib.auth.models import User
+# file: inventory/tests/test_views.py
+from datetime import date
+
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed
+
+from inventory.models import Shed, TruckLoad
+
+User = get_user_model()
 
 
-class ShedReviewViewTest(TestCase):
+class ShedReviewViewTests(TestCase):
     def setUp(self):
-        self.reviewer1 = User.objects.create_user(username="reviewer1", password="pass1", first_name="Alice",
-                                                  last_name="Smith")
-        self.reviewer2 = User.objects.create_user(username="reviewer2", password="pass2", first_name="Bob",
-                                                  last_name="Jones")
-
+        self.reviewer1 = User.objects.create_user(
+            username="reviewer1", password="pass1",
+            first_name="Alice", last_name="Smith"
+        )
+        self.reviewer2 = User.objects.create_user(
+            username="reviewer2", password="pass2",
+            first_name="Bob", last_name="Jones"
+        )
         self.shed = Shed.objects.create(
             serial="LS000001",
-            width="10",
-            length="16",
-            style="M",
+            width="10", length="16", style="M",
             siding_painted=True,
-            siding_color="Whi",
-            trim_color="Black",
-            roofing_color="DBla",
+            siding_color="Whi", trim_color="Black", roofing_color="DBla",
             status="inv",
         )
 
     def test_first_review_marks_correct_user(self):
         self.client.login(username="reviewer1", password="pass1")
-        response = self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_1, self.reviewer1)
         self.assertIsNotNone(self.shed.reviewed_at_1)
@@ -33,9 +38,8 @@ class ShedReviewViewTest(TestCase):
     def test_second_review_works_only_for_other_user(self):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
-
         self.client.login(username="reviewer2", password="pass2")
-        response = self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_2, self.reviewer2)
         self.assertIsNotNone(self.shed.reviewed_at_2)
@@ -44,6 +48,72 @@ class ShedReviewViewTest(TestCase):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
         self.client.login(username="reviewer1", password="pass1")
-        response = self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.reviewed_by_2)
+
+
+class InventoryAuthAndParamsTests(TestCase):
+    def test_loads_requires_login(self):
+        resp = self.client.get(reverse("loads"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+
+    def test_unknown_scope_falls_back_to_scheduled(self):
+        self.client.force_login(User.objects.create_user(username="u", password="p"))
+        # ensure there's at least one scheduled load in the list
+        TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 1, 1))
+        resp = self.client.get(reverse("loads"), {"scope": "wat"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["scope"], "scheduled")
+
+
+class InventoryLoadsViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="vis", password="pw")
+        self.client.force_login(self.user)
+
+    def test_default_shows_only_pickup_set_and_not_received(self):
+        scheduled = TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 8, 1))
+        received = TruckLoad.objects.create(
+            year=2025, load_number=2,
+            pickup_date=date(2025, 8, 2), received_date=date(2025, 8, 5)
+        )
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
+        self.assertIn(scheduled, loads)
+        self.assertNotIn(received, loads)
+
+    def test_scope_all_and_received(self):
+        scheduled = TruckLoad.objects.create(year=2025, load_number=3, pickup_date=date(2025, 8, 10))
+        received = TruckLoad.objects.create(
+            year=2025, load_number=4,
+            pickup_date=date(2025, 8, 11), received_date=date(2025, 8, 15)
+        )
+
+        resp_all = self.client.get(reverse("loads"), {"scope": "all"})
+        self.assertCountEqual(list(resp_all.context["truck_loads"]), [scheduled, received])
+
+        resp_recv = self.client.get(reverse("loads"), {"scope": "received"})
+        self.assertEqual(list(resp_recv.context["truck_loads"]), [received])
+
+    def test_year_filter(self):
+        l2024 = TruckLoad.objects.create(year=2024, load_number=1, pickup_date=date(2024, 1, 1))
+        l2025 = TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 1, 1))
+        resp = self.client.get(reverse("loads"), {"year": "2024", "scope": "all"})
+        loads = list(resp.context["truck_loads"])
+        self.assertIn(l2024, loads)
+        self.assertNotIn(l2025, loads)
+
+    def test_load_without_sheds_still_visible(self):
+        no_sheds = TruckLoad.objects.create(year=2025, load_number=10, pickup_date=date(2025, 8, 10))
+        with_shed = TruckLoad.objects.create(year=2025, load_number=11, pickup_date=date(2025, 8, 11))
+        Shed.objects.create(
+            serial="S001", width="10", length="10", style="M", siding_painted=True,
+            siding_color="Black", trim_color="Black", roofing_color="DBla",
+            status="ordd", load=with_shed,
+        )
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
+        self.assertIn(no_sheds, loads)
+        self.assertIn(with_shed, loads)
