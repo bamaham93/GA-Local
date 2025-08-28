@@ -17,25 +17,27 @@ class TruckLoad(models.Model):
         return f"{self.year}-{self.load_number}"
 
     class Meta:
-        # keep a deterministic default ordering for lists
+        # Keep lists deterministic and aligned with UI expectations
         ordering = ["-year", "-load_number"]
-        # DB-level protections
+        # Enforce integrity at the DB level
         constraints = [
-            # Prevent duplicate load numbers within a year
+            # 1) Unique per year
             models.UniqueConstraint(
                 fields=["year", "load_number"],
                 name="uniq_truckload_year_number",
             ),
-            # If received is set, pickup must be set and pickup <= received
+            # 2) If received is set, pickup must be set and pickup <= received
             models.CheckConstraint(
                 name="chk_received_after_pickup",
                 check=(
                     models.Q(received_date__isnull=True)
-                    | models.Q(pickup_date__lte=models.F("received_date"))
+                    | (
+                        models.Q(pickup_date__isnull=False)
+                        & models.Q(pickup_date__lte=models.F("received_date"))
+                    )
                 ),
             ),
         ]
-
 
 class Shed(models.Model):
     width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '20': 20, '24': 24}
