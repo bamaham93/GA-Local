@@ -1,12 +1,9 @@
+# file: inventory/models.py (patched)
 from django.contrib.auth.models import User
 from django.db import models
 
 
-# Create your models here.
-
 class TruckLoad(models.Model):
-    """
-    """
     year = models.IntegerField()
     load_number = models.IntegerField()
     pickup_date = models.DateField(null=True, blank=True)
@@ -19,10 +16,28 @@ class TruckLoad(models.Model):
     def __repr__(self):
         return f"{self.year}-{self.load_number}"
 
+    class Meta:
+        # keep a deterministic default ordering for lists
+        ordering = ["-year", "-load_number"]
+        # DB-level protections
+        constraints = [
+            # Prevent duplicate load numbers within a year
+            models.UniqueConstraint(
+                fields=["year", "load_number"],
+                name="uniq_truckload_year_number",
+            ),
+            # If received is set, pickup must be set and pickup <= received
+            models.CheckConstraint(
+                name="chk_received_after_pickup",
+                check=(
+                    models.Q(received_date__isnull=True)
+                    | models.Q(pickup_date__lte=models.F("received_date"))
+                ),
+            ),
+        ]
+
 
 class Shed(models.Model):
-    """
-    """
     width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '20': 20, '24': 24}
     length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18': 18, '20': 20, '24': 24,
                    '28': 28, '30': 30, '32': 32, '34': 34, '36': 36}
@@ -66,7 +81,13 @@ class Shed(models.Model):
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
     door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
     status = models.CharField(max_length=10, choices=status_dict)
-    load = models.ForeignKey(TruckLoad, on_delete=models.CASCADE, blank=True, null=True)
+    # CHANGED: avoid cascading shed deletes when deleting a TruckLoad
+    load = models.ForeignKey(
+        TruckLoad,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+    )
     notes = models.TextField(null=True, blank=True)
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
@@ -87,7 +108,6 @@ class Shed(models.Model):
         help_text="Manual override for load planning"
     )
 
-    # Optional helpers for PDF or UI
     @property
     def reviewer_1_initials(self):
         if self.reviewed_by_1:
@@ -109,9 +129,6 @@ class Shed(models.Model):
         return f"{self.serial}"
 
     def display_abbreviation(self):
-        """
-        :return:
-        """
         _styles = {
             "M": "M",
             "CC": "CC",
@@ -127,18 +144,14 @@ class Shed(models.Model):
             "DWGar": "DWG",
             "stu": "S"
         }
-
         return f"{_styles[self.style]}"
 
 
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
     changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
-
-    # Use Shed.STATUS_DICT as choices
     old_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
     new_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
-
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -146,3 +159,6 @@ class ShedStatusLog(models.Model):
 
     def __str__(self):
         return f"{self.shed} changed from {self.old_status} to {self.new_status} by {self.changed_by} on {self.timestamp}"
+
+
+# file: inventory/tests/test_constraints.py

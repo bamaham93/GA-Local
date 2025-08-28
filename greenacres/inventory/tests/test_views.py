@@ -1,13 +1,15 @@
-from django.test import TestCase
 from django.contrib.auth.models import User
+from django.test import TestCase
 from django.urls import reverse
 from inventory.models import Shed
 
 
 class ShedReviewViewTest(TestCase):
     def setUp(self):
-        self.reviewer1 = User.objects.create_user(username="reviewer1", password="pass1", first_name="Alice", last_name="Smith")
-        self.reviewer2 = User.objects.create_user(username="reviewer2", password="pass2", first_name="Bob", last_name="Jones")
+        self.reviewer1 = User.objects.create_user(username="reviewer1", password="pass1", first_name="Alice",
+                                                  last_name="Smith")
+        self.reviewer2 = User.objects.create_user(username="reviewer2", password="pass2", first_name="Bob",
+                                                  last_name="Jones")
 
         self.shed = Shed.objects.create(
             serial="LS000001",

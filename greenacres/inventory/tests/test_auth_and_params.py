@@ -2,6 +2,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
+
 class InventoryAuthAndParamsTests(TestCase):
     def test_loads_requires_login(self):
         resp = self.client.get(reverse('loads'))

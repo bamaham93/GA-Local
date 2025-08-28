@@ -1,7 +1,8 @@
-from django.test import TestCase
-from django.contrib.auth.models import User
-from inventory.models import Shed, TruckLoad
 from datetime import date
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from inventory.models import Shed, TruckLoad
 
 
 class ShedModelTest(TestCase):

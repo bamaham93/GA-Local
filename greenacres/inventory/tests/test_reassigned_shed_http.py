@@ -1,21 +1,23 @@
 from django.test import TestCase
-from django.urls import reverse
+
 
 class ReassignShedHttpTests(TestCase):
     def test_get_not_allowed(self):
-        resp = self.client.get(reverse('reassign_shed', args=['S1','top']))
+        resp = self.client.get(reverse('reassign_shed', args=['S1', 'top']))
         self.assertEqual(resp.status_code, 405)
 
     def test_missing_referer_returns_400(self):
         from datetime import date
         from django.contrib.auth import get_user_model
         from inventory.models import TruckLoad, Shed
-        u = get_user_model().objects.create_user(username='p', password='p'); self.client.force_login(u)
-        TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025,1,1))
+        u = get_user_model().objects.create_user(username='p', password='p');
+        self.client.force_login(u)
+        TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 1, 1))
         Shed.objects.create(serial='S1', width='10', length='10', style='M', siding_painted=True,
                             siding_color='Black', trim_color='Black', roofing_color='DBla', status='ordd')
-        resp = self.client.post(reverse('reassign_shed', args=['S1','top']))  # no HTTP_REFERER
+        resp = self.client.post(reverse('reassign_shed', args=['S1', 'top']))  # no HTTP_REFERER
         self.assertEqual(resp.status_code, 400)
+
 
 from datetime import date
 from django.contrib.auth import get_user_model
@@ -24,6 +26,7 @@ from django.urls import reverse
 from inventory.models import TruckLoad, Shed
 
 User = get_user_model()
+
 
 class ReassignShedHttpTests(TestCase):
     def setUp(self):

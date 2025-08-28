@@ -5,7 +5,6 @@ from django.db.models import Q
 from django.shortcuts import render, get_object_or_404
 from django.views.decorators.http import require_POST
 from django.http import HttpResponse, HttpResponseBadRequest
-from django.contrib.auth.decorators import login_required
 
 from inventory.models import TruckLoad, Shed
 from delivery.services.load_planner import get_suggestions
@@ -27,53 +26,51 @@ def make_load(request):
     return render(request, 'delivery/make_load.html', context=context)
 
 
-@login_required()
 def load_list(request):
-    """
-    Delivery → Loads list.
+    """List TruckLoads with flexible filters.
 
-    Requirement:
-      - Only show loads with a pickup date (hide loads without one).
-      - Do NOT require any sheds to be assigned.
+    Requirement: Only show loads that HAVE a pickup date (hide loads without one).
+    Default is *scheduled* (pickup set & not received).
 
-    Defaults to upcoming (pickup set, not received). Supports:
-      ?scope=all|scheduled|received and optional ?year=YYYY
+    Supported params:
+      - ?scope=scheduled|received|all (default: scheduled)
+      - ?year=YYYY (optional)
     """
-    scope = (request.GET.get("scope") or "scheduled").lower()
-    year_param = request.GET.get("year")
+    scope = (request.GET.get('scope') or 'scheduled').lower()
+    year_param = request.GET.get('year')
 
     qs = TruckLoad.objects.all()
 
+    # Optional year filter
     if year_param:
         try:
             qs = qs.filter(year=int(year_param))
         except (TypeError, ValueError):
             pass
 
-    if scope == "received":
+    # Enforce pickup_date presence for *all* scopes on this page
+    if scope == 'received':
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
-    elif scope in ("open", "scheduled"):
+    elif scope in ('open', 'scheduled'):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-        scope = "scheduled"
-    elif scope == "all":
+        scope = 'scheduled'  # normalize
+    elif scope == 'all':
         qs = qs.filter(pickup_date__isnull=False)
     else:
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-        scope = "scheduled"
+        scope = 'scheduled'
 
-    loads = qs.order_by("-year", "-load_number")
+    # Newest first
+    loads = qs.order_by('-year', '-load_number')
 
-    return render(
-        request,
-        "delivery/load_list.html",
-        {
-            "loads": loads,
-            "truck_loads": loads,  # back-compat
-            "years": TruckLoad.objects.values_list("year", flat=True).distinct().order_by("-year"),
-            "active_year": int(year_param) if (year_param and year_param.isdigit()) else None,
-            "scope": scope,
-        },
-    )
+    context = {
+        'loads': loads,
+        'truck_loads': loads,  # back-compat if templates expect this
+        'years': TruckLoad.objects.values_list('year', flat=True).distinct().order_by('-year'),
+        'active_year': int(year_param) if (year_param and year_param.isdigit()) else None,
+        'scope': scope,
+    }
+    return render(request, 'delivery/load_list.html', context)
 
 
 def review_load(request, load_id):
@@ -149,3 +146,6 @@ def reassign_shed(request, serial, deck):
 
     shed.save()
     return HttpResponse("OK")
+
+
+

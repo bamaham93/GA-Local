@@ -1,11 +1,7 @@
-from datetime import date
-
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
 
-from inventory.models import TruckLoad, Shed
-
+from inventory.models import Shed
 
 User = get_user_model()
 
@@ -116,3 +112,47 @@ class DeliveryReassignShedTests(TestCase):
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.planner_assigned_deck)
         self.assertIsNone(self.shed.load)
+
+
+# file: delivery/tests/test_delivery_load_list_extras.py
+from datetime import date
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from inventory.models import TruckLoad
+
+
+class DeliveryLoadListOrderingTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="planner2", password="pw")
+        self.client.force_login(self.user)
+
+    def _load(self, year, num, pickup=None, received=None):
+        return TruckLoad.objects.create(year=year, load_number=num, pickup_date=pickup, received_date=received)
+
+    def test_ordering_newest_first(self):
+        l1 = self._load(2024, 1, pickup=date(2024, 1, 1))
+        l2 = self._load(2025, 2, pickup=date(2025, 1, 1))
+        l3 = self._load(2025, 3, pickup=date(2025, 2, 1))
+        resp = self.client.get(reverse('load_list'))
+        loads = list(resp.context['loads'])
+        self.assertEqual(loads, [l3, l2, l1])
+
+
+class DeliveryLoadListOrderingTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="planner2", password="pw")
+        self.client.force_login(self.user)
+
+    def _load(self, year, num, pickup=None, received=None):
+        return TruckLoad.objects.create(year=year, load_number=num, pickup_date=pickup, received_date=received)
+
+    def test_ordering_newest_first(self):
+        l1 = self._load(2024, 1, pickup=date(2024, 1, 1))
+        l2 = self._load(2025, 2, pickup=date(2025, 1, 1))
+        l3 = self._load(2025, 3, pickup=date(2025, 2, 1))
+        resp = self.client.get(reverse('load_list'))
+        loads = list(resp.context['loads'])
+        self.assertEqual(loads, [l3, l2, l1])
