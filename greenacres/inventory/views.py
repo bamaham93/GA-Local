@@ -74,18 +74,9 @@ def wishlist(request):
 @login_required()
 def loads(request):
     """
-    Truck Loads list + helper context.
-
-    Requirement:
-      - Only show loads that HAVE a pickup date (hide loads with pickup_date is NULL).
-      - Show them whether or not any sheds are assigned.
-    Defaults to upcoming loads (pickup set AND not received).
-
-    URL examples:
-      /loads                                -> scheduled (default)
-      /loads?scope=all                      -> any with pickup set
-      /loads?scope=received                 -> delivered/received (pickup set)
-      /loads?year=2025&scope=all            -> all loads in 2025 with pickup set
+    Show only loads with a pickup date.
+    Default: scheduled (pickup set AND not received).
+    Supports ?scope=all|scheduled|received and optional ?year=YYYY.
     """
     scope = (request.GET.get("scope") or "scheduled").lower()
     year_param = request.GET.get("year")
@@ -96,32 +87,27 @@ def loads(request):
         try:
             qs = qs.filter(year=int(year_param))
         except (TypeError, ValueError):
-            pass  # ignore bad year
+            pass
 
-    # Enforce pickup_date presence for this page
     if scope == "received":
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
     elif scope in ("open", "scheduled"):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-        scope = "scheduled"  # normalize
+        scope = "scheduled"
     elif scope == "all":
         qs = qs.filter(pickup_date__isnull=False)
     else:
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    qs = qs.order_by("-year", "-load_number")
+    # Order newest first; prefetch sheds for template loop
+    qs = qs.order_by("-year", "-load_number").prefetch_related("shed_set")
 
     context = {
-        # valid statuses only
         "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]),
         "loaded_sheds": Shed.objects.filter(load__isnull=False),
-
-        # primary queryset
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
-
-        # simple filter UI helpers
         "years": TruckLoad.objects.values_list("year", flat=True).distinct().order_by("-year"),
         "active_year": int(year_param) if (year_param and year_param.isdigit()) else None,
         "scope": scope,
