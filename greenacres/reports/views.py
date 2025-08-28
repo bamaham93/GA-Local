@@ -1,24 +1,42 @@
-from django.db.models import IntegerField
-from django.db.models.functions import Cast
-from django.shortcuts import render
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-from django.http import HttpResponse
-from django.db.models import IntegerField
-from django.db.models.functions import Cast
-from inventory.models import Shed
-from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib import colors
-from datetime import date
 from datetime import datetime
+from io import BytesIO
+
+from django.http import HttpResponse
+from django.shortcuts import render
+from inventory.inventory_report import InventoryReport
+from inventory.models import Shed
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+# ReportLab imports
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
 
 
+class NumberedCanvas(canvas.Canvas):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._saved_page_states = []
 
-# from weasyprint import HTML
+    def showPage(self):
+        self._saved_page_states.append(dict(self.__dict__))
+        super().showPage()
+
+    def save(self):
+        # Add page numbers to each page
+        num_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self.draw_page_number(num_pages)
+            super().showPage()
+        super().save()
+
+    def draw_page_number(self, page_count):
+        self.setFont("Helvetica", 9)
+        self.drawRightString(
+            200 * mm, 15 * mm, f"Page {self._pageNumber} of {page_count}"
+        )
 
 
 def sold_shed_report(request):
@@ -46,72 +64,63 @@ def inventory_report(request):
 
 
 def inventory_report_pdf(request):
-    # Query sheds currently in inventory, with width/length cast to integers for proper sorting
-    sheds = (
-        Shed.objects.filter(status="inv")
-        .annotate(width_int=Cast("width", IntegerField()), length_int=Cast("length", IntegerField()))
-        .order_by("width_int", "length_int", "style", "serial")
-    )
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
 
-    # Create PDF response
-    response = HttpResponse(content_type="application/pdf")
-    response["Content-Disposition"] = "inline; filename=inventory_report.pdf"
+    sheds = Shed.objects.filter(status="inv").order_by("width", "length")
+    shed_count = sheds.count()
 
-    # Document setup
-    doc = SimpleDocTemplate(response, pagesize=letter)
-    elements = []
     styles = getSampleStyleSheet()
+    story = []
 
-    # Title + Date
-    elements.append(Paragraph("Current Inventory Report", styles["Title"]))
-    elements.append(
-        Paragraph(f"Generated on {datetime.now().strftime('%B %d, %Y %I:%M %p')}", styles["Normal"])
-    )
-    elements.append(Spacer(1, 12))
-    # elements.append(Paragraph("Current Inventory Report", styles["Title"]))
-    # elements.append(Paragraph(f"Generated on {date.today().strftime('%B %d, %Y')}", styles["Normal"]))
-    # elements.append(Spacer(1, 12))
+    # Title
+    story.append(Paragraph("Inventory Report", styles["Title"]))
 
-    # Table header + rows
-    data = [["Width", "Length", "Serial", "Style", "Siding", "Trim", "Door Location"]]
+    # Subtitle: timestamp + shed count
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    subtitle_text = f"Generated {timestamp} — Total Sheds in Inventory: {shed_count}"
+    story.append(Paragraph(subtitle_text, styles["Normal"]))
+
+    # Add some spacing
+    story.append(Paragraph("<br/><br/>", styles["Normal"]))
+
+    # Table header and rows
+    data = [["Serial", "Width", "Length", "Siding Color", "Trim Color", "Door Location"]]
     for shed in sheds:
         data.append([
-            shed.width,
-            shed.length,
             shed.serial,
-            shed.get_style_display(),
+            shed.get_width_display(),
+            shed.get_length_display(),
             shed.get_siding_color_display(),
             shed.get_trim_color_display(),
             shed.get_door_location_display() if shed.door_location else "",
         ])
 
-    # Create table
     table = Table(data, repeatRows=1)
-    style = TableStyle([
+    table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 12),
+        ("FONTSIZE", (0, 0), (-1, 0), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-    ])
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.whitesmoke, colors.lightgrey]),
+    ]))
 
-    # Add striped row backgrounds
-    for i, _ in enumerate(data[1:], start=1):  # skip header row
-        bg_color = colors.whitesmoke if i % 2 == 0 else colors.lightgrey
-        style.add("BACKGROUND", (0, i), (-1, i), bg_color)
+    story.append(table)
 
-    table.setStyle(style)
-    elements.append(table)
+    # Page number callback
+    def draw_page_number(canvas, doc):
+        page_num = canvas.getPageNumber()
+        text = f"Page {page_num}"
+        canvas.setFont("Helvetica", 9)
+        canvas.drawRightString(200 * mm, 15 * mm, text)
 
-    # Build PDF
-    doc.build(elements)
-    return response
+    doc.build(story, onLaterPages=draw_page_number, onFirstPage=draw_page_number)
 
-
-from django.http import HttpResponse
-from inventory.models import Shed
-from inventory.inventory_report import InventoryReport
+    buffer.seek(0)
+    return HttpResponse(buffer, content_type="application/pdf")
 
 
 def inventory_report(request):
