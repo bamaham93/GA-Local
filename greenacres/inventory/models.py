@@ -1,4 +1,3 @@
-# file: inventory/models.py (patched)
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -17,16 +16,14 @@ class TruckLoad(models.Model):
         return f"{self.year}-{self.load_number}"
 
     class Meta:
-        # Keep lists deterministic and aligned with UI expectations
+        # Deterministic ordering in lists/UI
         ordering = ["-year", "-load_number"]
-        # Enforce integrity at the DB level
+        # DB-level integrity
         constraints = [
-            # 1) Unique per year
             models.UniqueConstraint(
                 fields=["year", "load_number"],
                 name="uniq_truckload_year_number",
             ),
-            # 2) If received is set, pickup must be set and pickup <= received
             models.CheckConstraint(
                 name="chk_received_after_pickup",
                 check=(
@@ -38,6 +35,7 @@ class TruckLoad(models.Model):
                 ),
             ),
         ]
+
 
 class Shed(models.Model):
     width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '20': 20, '24': 24}
@@ -83,7 +81,7 @@ class Shed(models.Model):
     roofing_color = models.CharField(max_length=10, choices=roofing_choices)
     door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
     status = models.CharField(max_length=10, choices=status_dict)
-    # CHANGED: avoid cascading shed deletes when deleting a TruckLoad
+    # Avoid cascading shed deletes when a TruckLoad is deleted
     load = models.ForeignKey(
         TruckLoad,
         on_delete=models.SET_NULL,
@@ -161,6 +159,3 @@ class ShedStatusLog(models.Model):
 
     def __str__(self):
         return f"{self.shed} changed from {self.old_status} to {self.new_status} by {self.changed_by} on {self.timestamp}"
-
-
-# file: inventory/tests/test_constraints.py

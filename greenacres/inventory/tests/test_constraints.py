@@ -1,7 +1,9 @@
+# file: inventory/tests/test_constraints.py
 from datetime import date
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, skipUnlessDBFeature
+
 from inventory.models import TruckLoad, Shed
 
 
@@ -12,6 +14,7 @@ class TruckLoadConstraintsTests(TestCase):
             with transaction.atomic():
                 TruckLoad.objects.create(year=2025, load_number=1)
 
+    @skipUnlessDBFeature('supports_table_check_constraints')
     def test_received_requires_pickup_and_not_before(self):
         # received without pickup should fail
         with self.assertRaises(IntegrityError):
