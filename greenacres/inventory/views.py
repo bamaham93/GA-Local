@@ -74,16 +74,59 @@ def wishlist(request):
 @login_required()
 def loads(request):
     """
-    :param request:
-    :return:
+    Truck Loads list + helper context.
+
+    Requirement:
+      - Only show loads that HAVE a pickup date (hide loads with pickup_date is NULL).
+      - Show them whether or not any sheds are assigned.
+    Defaults to upcoming loads (pickup set AND not received).
+
+    URL examples:
+      /loads                                -> scheduled (default)
+      /loads?scope=all                      -> any with pickup set
+      /loads?scope=received                 -> delivered/received (pickup set)
+      /loads?year=2025&scope=all            -> all loads in 2025 with pickup set
     """
+    scope = (request.GET.get("scope") or "scheduled").lower()
+    year_param = request.GET.get("year")
+
+    qs = TruckLoad.objects.all()
+
+    if year_param:
+        try:
+            qs = qs.filter(year=int(year_param))
+        except (TypeError, ValueError):
+            pass  # ignore bad year
+
+    # Enforce pickup_date presence for this page
+    if scope == "received":
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
+    elif scope in ("open", "scheduled"):
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
+        scope = "scheduled"  # normalize
+    elif scope == "all":
+        qs = qs.filter(pickup_date__isnull=False)
+    else:
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
+        scope = "scheduled"
+
+    qs = qs.order_by("-year", "-load_number")
+
     context = {
-        'ready_to_load': Shed.objects.all().filter(Q(status='tl-r') | Q(status='toord')),
-        'loaded_sheds': Shed.objects.all().filter(load__isnull=False),
-        # 'loads': TruckLoad.objects.all(),
-        'truck_loads': TruckLoad.objects.all().filter(pickup_date__isnull=False).filter(pickup_date__isnull=False, received_date__isnull=True).order_by('year', 'load_number')
+        # valid statuses only
+        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False),
+
+        # primary queryset
+        "truck_loads": qs,
+        "loads": qs,  # back-compat if template uses 'loads'
+
+        # simple filter UI helpers
+        "years": TruckLoad.objects.values_list("year", flat=True).distinct().order_by("-year"),
+        "active_year": int(year_param) if (year_param and year_param.isdigit()) else None,
+        "scope": scope,
     }
-    return render(request, 'inventory/loads.html', context=context)
+    return render(request, "inventory/loads.html", context=context)
 
 
 @login_required()
