@@ -5,6 +5,17 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from django.http import HttpResponse
+from django.db.models import IntegerField
+from django.db.models.functions import Cast
+from inventory.models import Shed
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib import colors
+from datetime import date
+from datetime import datetime
+
 
 
 # from weasyprint import HTML
@@ -51,9 +62,15 @@ def inventory_report_pdf(request):
     elements = []
     styles = getSampleStyleSheet()
 
-    # Title
+    # Title + Date
     elements.append(Paragraph("Current Inventory Report", styles["Title"]))
+    elements.append(
+        Paragraph(f"Generated on {datetime.now().strftime('%B %d, %Y %I:%M %p')}", styles["Normal"])
+    )
     elements.append(Spacer(1, 12))
+    # elements.append(Paragraph("Current Inventory Report", styles["Title"]))
+    # elements.append(Paragraph(f"Generated on {date.today().strftime('%B %d, %Y')}", styles["Normal"]))
+    # elements.append(Spacer(1, 12))
 
     # Table header + rows
     data = [["Width", "Length", "Serial", "Style", "Siding", "Trim", "Door Location"]]
@@ -70,15 +87,21 @@ def inventory_report_pdf(request):
 
     # Create table
     table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
+    style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("BOTTOMPADDING", (0, 0), (-1, 0), 12),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-    ]))
+    ])
 
+    # Add striped row backgrounds
+    for i, _ in enumerate(data[1:], start=1):  # skip header row
+        bg_color = colors.whitesmoke if i % 2 == 0 else colors.lightgrey
+        style.add("BACKGROUND", (0, i), (-1, i), bg_color)
+
+    table.setStyle(style)
     elements.append(table)
 
     # Build PDF
