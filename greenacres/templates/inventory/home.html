@@ -4,6 +4,10 @@
 {% block section1 %}
 <h3 class="text-muted">Shed Count: {{ inventory_count }}</h3>
 
+<a href="{% url 'inventory_report_pdf' %}" target="_blank" class="btn btn-primary">
+    Download Inventory Report (PDF)
+</a>
+
 <div class="container m-4">
   <div class="table-responsive mb-4">
     {% include 'inventory/shed_table.html' %}

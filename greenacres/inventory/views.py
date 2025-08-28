@@ -221,6 +221,7 @@ def send_me_an_email(request, serial_number):
     """
     shed = get_object_or_404(Shed, serial=serial_number)
     shed.status = "sold"
+    shed._status_changed_by = request.user
     shed.save()
     context = {
         'serial_number': serial_number
