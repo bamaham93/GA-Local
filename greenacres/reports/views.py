@@ -1,8 +1,11 @@
+# file: reports/views.py
 from datetime import datetime
 from io import BytesIO
 
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.db.models import IntegerField
+from django.db.models.functions import Cast
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed
 from reportlab.lib import colors
@@ -10,7 +13,6 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-# ReportLab imports
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
 
 
@@ -59,15 +61,34 @@ def sold_shed_report(request):
 
 def inventory_report(request):
     """Printable inventory report (HTML)."""
-    sheds = Shed.objects.filter(status="inv").order_by("width", "length", "style")
+    sheds = (
+        Shed.objects.filter(status="inv")
+        .annotate(
+            width_i=Cast("width", IntegerField()),
+            length_i=Cast("length", IntegerField()),
+        )
+        .order_by("-width_i", "-length_i", "style")
+    )
     return render(request, "reports/inventory_report.html", {"sheds": sheds})
 
 
 def inventory_report_pdf(request):
+    """
+    Inventory PDF with a 'Style' column.
+    - ?style=full (default) shows full text via get_style_display()
+    - ?style=abbr shows model's display_abbreviation()
+    """
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter)
 
-    sheds = Shed.objects.filter(status="inv").order_by("width", "length")
+    sheds = (
+        Shed.objects.filter(status="inv")
+        .annotate(
+            width_i=Cast("width", IntegerField()),
+            length_i=Cast("length", IntegerField()),
+        )
+        .order_by("-width_i", "-length_i", "style")
+    )
     shed_count = sheds.count()
 
     styles = getSampleStyleSheet()
@@ -81,14 +102,24 @@ def inventory_report_pdf(request):
     subtitle_text = f"Generated {timestamp} — Total Sheds in Inventory: {shed_count}"
     story.append(Paragraph(subtitle_text, styles["Normal"]))
 
-    # Add some spacing
+    # spacing
     story.append(Paragraph("<br/><br/>", styles["Normal"]))
 
+    # Style format toggle
+    style_format = (request.GET.get("style", "full") or "full").lower()
+
     # Table header and rows
-    data = [["Serial", "Width", "Length", "Siding Color", "Trim Color", "Door Location"]]
+    data = [["Serial", "Style", "Width", "Length", "Siding Color", "Trim Color", "Door Location"]]
     for shed in sheds:
+        if style_format == "abbr":
+            style_value = shed.display_abbreviation()
+        else:
+            get_style_display = getattr(shed, "get_style_display", None)
+            style_value = get_style_display() if callable(get_style_display) else (shed.style or "")
+
         data.append([
             shed.serial,
+            style_value,
             shed.get_width_display(),
             shed.get_length_display(),
             shed.get_siding_color_display(),
@@ -110,21 +141,26 @@ def inventory_report_pdf(request):
 
     story.append(table)
 
-    # Page number callback
-    def draw_page_number(canvas, doc):
-        page_num = canvas.getPageNumber()
-        text = f"Page {page_num}"
-        canvas.setFont("Helvetica", 9)
-        canvas.drawRightString(200 * mm, 15 * mm, text)
+    # page number
+    def draw_page_number(c, _doc):
+        c.setFont("Helvetica", 9)
+        c.drawRightString(200 * mm, 15 * mm, f"Page {c.getPageNumber()}")
 
     doc.build(story, onLaterPages=draw_page_number, onFirstPage=draw_page_number)
-
     buffer.seek(0)
     return HttpResponse(buffer, content_type="application/pdf")
 
 
+# If you also generate via InventoryReport(...).generate(), pass a numerically sorted queryset:
 def inventory_report(request):
-    sheds = Shed.objects.filter(status="inv")
+    sheds = (
+        Shed.objects.filter(status="inv")
+        .annotate(
+            width_i=Cast("width", IntegerField()),
+            length_i=Cast("length", IntegerField()),
+        )
+        .order_by("-width_i", "-length_i", "style")
+    )
     report = InventoryReport(sheds)
     buffer = report.generate()
 
