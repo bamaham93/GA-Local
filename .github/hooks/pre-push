@@ -1,17 +1,86 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Runs Django tests before allowing pushes to protected branches.
+# Configure once per clone:
+#   git config core.hooksPath githooks
+# Make sure this file is executable:
+#   chmod +x githooks/pre-push
 
-echo "🧪 Running Django tests before push..."
+set -euo pipefail
 
-# Activate your virtual environment if needed
-source .venv/Scripts/activate  # Adjust path if you're on macOS/Linux
+REMOTE_NAME=${1:-}
+REMOTE_URL=${2:-}
 
-python manage.py test
+# Protected branches (edit as needed)
+PROTECTED_REFS_REGEX='^refs/heads/(main|master|prod|production)$'
 
-RESULT=$?
-if [ $RESULT -ne 0 ]; then
-  echo "❌ Tests failed. Push aborted."
-  exit 1
+run_tests() {
+  # Why: ensure we execute from repo root regardless of where Git invokes the hook
+  REPO_ROOT=$(git rev-parse --show-toplevel)
+  cd "$REPO_ROOT"
+
+  # Pick a Python interpreter (prefer local venv)
+  if [[ -x .venv/bin/python ]]; then PY=.venv/bin/python
+  elif [[ -x .venv/Scripts/python.exe ]]; then PY=.venv/Scripts/python.exe
+  elif command -v python >/dev/null 2>&1; then PY=python
+  elif command -v python3 >/dev/null 2>&1; then PY=python3
+  else
+    echo "[pre-push] ✖ No Python interpreter found; aborting push." >&2
+    return 2
+  fi
+
+  # Find manage.py (repo might have a nested Django project dir)
+  DJANGO_DIR=""
+  if [[ -f manage.py ]]; then
+    DJANGO_DIR="."
+  elif [[ -f greenacres/manage.py ]]; then
+    DJANGO_DIR="greenacres"
+  else
+    # fallback: search shallowly to avoid slow scans
+    CANDIDATE=$(git ls-files | awk -F/ '$NF=="manage.py"{print $0; exit}')
+    if [[ -n "${CANDIDATE}" ]]; then
+      DJANGO_DIR=$(dirname "$CANDIDATE")
+    fi
+  fi
+
+  if [[ -z "${DJANGO_DIR}" ]]; then
+    echo "[pre-push] ✖ Could not locate manage.py; aborting push." >&2
+    return 3
+  fi
+
+  echo "[pre-push] ▶ Running Django test suite..."
+  ( cd "$DJANGO_DIR" && "$PY" manage.py test )
+  echo "[pre-push] ✔ Tests passed. Proceeding with push."
+}
+
+should_run=false
+
+# Read refs from stdin: "<local_ref> <local_sha> <remote_ref> <remote_sha>"
+while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
+  # If no lines are piped, break (some Git versions)
+  [[ -z "${LOCAL_REF:-}" && -z "${REMOTE_REF:-}" ]] && break
+
+  if [[ "${REMOTE_REF}" =~ ${PROTECTED_REFS_REGEX} ]]; then
+    should_run=true
+  fi
+
+done
+
+# Allow env override to force/skip tests (useful for hotfixes or CI mirroring)
+FORCE=${GA_FORCE_TESTS:-}
+SKIP=${GA_SKIP_TESTS:-}
+
+if [[ -n "$SKIP" && -z "$FORCE" ]]; then
+  echo "[pre-push] ⚠ GA_SKIP_TESTS set; skipping tests."
+  exit 0
 fi
 
-echo "✅ Tests passed. Proceeding with push."
+if [[ "$should_run" == true || -n "$FORCE" ]]; then
+  if ! run_tests; then
+    echo "[pre-push] ✖ Push blocked due to failing tests." >&2
+    exit 1
+  fi
+else
+  echo "[pre-push] (Non-protected branch) Skipping tests."
+fi
+
 exit 0
