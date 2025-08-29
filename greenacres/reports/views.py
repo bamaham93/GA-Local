@@ -16,6 +16,18 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
 
 
+def _to_int(value, min_value=None, max_value=None):
+    """Return int(value) or None if invalid/out of range."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    if min_value is not None and n < min_value:
+        return None
+    if max_value is not None and n > max_value:
+        return None
+    return n
+
 class NumberedCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -42,13 +54,14 @@ class NumberedCanvas(canvas.Canvas):
 
 
 def sold_shed_report(request):
-    year = request.GET.get("year")
-    month = request.GET.get("month")
+    # Parse & validate; ignore bad inputs
+    year = _to_int(request.GET.get("year"), 1900, 9999)
+    month = _to_int(request.GET.get("month"), 1, 12)
 
     sheds = Shed.objects.filter(status="sold")
-    if year:
+    if year is not None:
         sheds = sheds.filter(pickup_date__year=year)
-    if month:
+    if month is not None:
         sheds = sheds.filter(pickup_date__month=month)
 
     context = {
@@ -59,17 +72,17 @@ def sold_shed_report(request):
     return render(request, "reports/sold_report.html", context)
 
 
-def inventory_report(request):
-    """Printable inventory report (HTML)."""
-    sheds = (
-        Shed.objects.filter(status="inv")
-        .annotate(
-            width_i=Cast("width", IntegerField()),
-            length_i=Cast("length", IntegerField()),
-        )
-        .order_by("-width_i", "-length_i", "style")
-    )
-    return render(request, "reports/inventory_report.html", {"sheds": sheds})
+# def inventory_report(request):
+#     """Printable inventory report (HTML)."""
+#     sheds = (
+#         Shed.objects.filter(status="inv")
+#         .annotate(
+#             width_i=Cast("width", IntegerField()),
+#             length_i=Cast("length", IntegerField()),
+#         )
+#         .order_by("-width_i", "-length_i", "style")
+#     )
+#     return render(request, "reports/inventory_report.html", {"sheds": sheds})
 
 
 def inventory_report_pdf(request):
