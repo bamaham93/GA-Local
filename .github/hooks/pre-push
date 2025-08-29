@@ -11,7 +11,7 @@ REMOTE_NAME=${1:-}
 REMOTE_URL=${2:-}
 
 # Protected branches (edit as needed)
-PROTECTED_REFS_REGEX='^refs/heads/(main|master|prod|production)$'
+PROTECTED_REFS_REGEX='.*'  # unused now; we run tests on all branches
 
 run_tests() {
   # Why: ensure we execute from repo root regardless of where Git invokes the hook
@@ -52,17 +52,13 @@ run_tests() {
   echo "[pre-push] ✔ Tests passed. Proceeding with push."
 }
 
-should_run=false
+should_run=true  # run on all pushes by default
 
 # Read refs from stdin: "<local_ref> <local_sha> <remote_ref> <remote_sha>"
-while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
-  # If no lines are piped, break (some Git versions)
-  [[ -z "${LOCAL_REF:-}" && -z "${REMOTE_REF:-}" ]] && break
-
-  if [[ "${REMOTE_REF}" =~ ${PROTECTED_REFS_REGEX} ]]; then
-    should_run=true
-  fi
-
+# Read and ignore refs from stdin to drain the pipe (needed by Git)
+while read -r _LOCAL_REF _LOCAL_SHA _REMOTE_REF _REMOTE_SHA; do
+  # no-op; we run tests on every push
+  :
 done
 
 # Allow env override to force/skip tests (useful for hotfixes or CI mirroring)
@@ -74,13 +70,10 @@ if [[ -n "$SKIP" && -z "$FORCE" ]]; then
   exit 0
 fi
 
-if [[ "$should_run" == true || -n "$FORCE" ]]; then
-  if ! run_tests; then
-    echo "[pre-push] ✖ Push blocked due to failing tests." >&2
-    exit 1
-  fi
-else
-  echo "[pre-push] (Non-protected branch) Skipping tests."
+# Always run tests unless explicitly skipped
+if ! run_tests; then
+  echo "[pre-push] ✖ Push blocked due to failing tests." >&2
+  exit 1
 fi
 
 exit 0

@@ -1,5 +1,26 @@
+# file: inventory/models.py
+"""
+Refactor: dict-based choices → Django TextChoices / IntegerChoices
+
+Benefits:
+- Safer comparisons: use Shed.Style.DBARN instead of magic strings.
+- Autocomplete + static checking in IDEs.
+- get_FOO_display() keeps working, labels defined in one place.
+- Backward-compatible: stored values are identical to prior keys.
+
+Migration plan:
+1) Replace old dict `choices` with enums below (values unchanged).
+2) Run:  python manage.py makemigrations && python manage.py migrate
+3) Update code to compare using enums, e.g., Shed.objects.filter(status=Shed.Status.INVENTORY)
+
+NOTE: Width/Length remain CharField with TextChoices for a minimal migration.
+      If/when you want true numeric fields, we can switch to PositiveSmallIntegerField + IntegerChoices in a follow-up.
+"""
+from __future__ import annotations
+
 from django.contrib.auth.models import User
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class TruckLoad(models.Model):
@@ -9,20 +30,17 @@ class TruckLoad(models.Model):
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
 
-    def __str__(self):
+    def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.year} Load #{self.load_number}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:  # pragma: no cover - trivial
         return f"{self.year}-{self.load_number}"
 
     class Meta:
-        # Deterministic ordering in lists/UI
         ordering = ["-year", "-load_number"]
-        # DB-level integrity
         constraints = [
             models.UniqueConstraint(
-                fields=["year", "load_number"],
-                name="uniq_truckload_year_number",
+                fields=["year", "load_number"], name="uniq_truckload_year_number"
             ),
             models.CheckConstraint(
                 name="chk_received_after_pickup",
@@ -38,52 +56,149 @@ class TruckLoad(models.Model):
 
 
 class Shed(models.Model):
-    width_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '20': 20, '24': 24}
-    length_dict = {'6': 6, '8': 8, '10': 10, '12': 12, '14': 14, '16': 16, '18': 18, '20': 20, '24': 24,
-                   '28': 28, '30': 30, '32': 32, '34': 34, '36': 36}
-    color_choices = {"IrOre": "Iron Ore", "BuSla": " Burnished Slate", "BRed": "Barn Red", "Blue": "Blue",
-                     "Brown": "Brown", "Avoc": "Avocado", "BSkin": "Buckskin", "TGree": "Turf Green", "Clay": "Clay",
-                     "LGray": "Light Gray", "SStne": "Sandstone", "DGray": "Dawn Gray", "NWhi": "Navajo White",
-                     "Black": "Black", "Whi": "White", "beig": "Beige", "Khaki": "Khaki", "aivory": "Antique Ivory",
-                     "pwheat": "Prairie Wheat", "clinen": "Classic Linen", "slate": "Slate", "hgray": "Heritatge Gray",
-                     "sblue": "Slate Blue", "sgreen": "Sage Green"}
-    roofing_choices = {"DBla": "Dual Black", 'DBro': 'Dual Brown', 'CGray': 'Charcoal Gray', 'DGray': 'Dual Gray',
-                       'Gree': 'Green', 'WWood': 'Weather Wood', 'Cedar': 'Cedar', 'dwood': 'Drift Wood',
-                       'mbla': 'Metal - Black', 'mbro': 'Metal - Bronze', 'msblu': 'Metal - Slate Blue',
-                       'mgblu': 'Metal - Gallery Blue', 'mdblu': 'Metal - Dark Blue', 'mbeig': 'Metal - Beige',
-                       'mgalv': 'Metal - Double-Dipped Galvanized', 'mgalvu': 'Metal - Galvalume',
-                       'mgal': 'Metal - G-90 Galvanized', 'mbwhi': 'Metal - Bright White', 'mtan': 'Metal - Tan',
-                       'mbowhi': 'Metal - Bone White', 'msred': 'Metal - Scarlet Red', 'mcred': 'Metal - Colonial Red',
-                       'mbred': 'Metal - Barn Red', 'mls': 'Metal - Light Stone', 'mpg': 'Metal - Patina Green',
-                       'mfg': 'Metal - Forest Green', 'meg': 'Metal - Evergreen', 'mag': 'Metal - Avocado Green',
-                       'mpgre': 'Metal - Pewter Gray', 'mchar': 'Metal - Charcoal', 'magray': 'Metal - Ash Gray',
-                       'mgold': 'Metal - Gold', 'mcp': 'Metal - Copper Penny', 'mcla': 'Metal - Clay',
-                       'mburg': 'Metal - Burgundy', 'mbrow': 'Metal - Brown', }
-    style_dict = {'M': 'Monterey', 'CC': 'Cape Cod', 'AFram': 'A-Frame', 'Class': 'Classic', 'Prov': 'Provincial',
-                  'Quak': 'Quaker', 'DBarn': 'Dutch Barn', 'MBarn': 'Mini Barn', 'AGar': 'A-Frame Garage',
-                  'CGar': 'Cape Cod Garage', 'DBGar': 'Dutch Barn Garage', 'DWGar': 'Double-Wide Garage',
-                  'stu': 'Studio'}
-    status_dict = {'wl': 'Wish List', 'toord': 'To Order', 'ordd': 'Ordered', 'inv': 'Inventory', 'sold': 'Sold'}
-    siding_choices = {'v': 'Vinyl', 'p': 'Painted'}
-    door_location_choices = {'gable': 'Gable', 'side': 'Side', 'both': 'Both'}
+    # === Choices as enums ====================================================
+    class Width(models.TextChoices):
+        W6 = "6", "6"
+        W8 = "8", "8"
+        W10 = "10", "10"
+        W12 = "12", "12"
+        W14 = "14", "14"
+        W20 = "20", "20"
+        W24 = "24", "24"
 
+    class Length(models.TextChoices):
+        L6 = "6", "6"
+        L8 = "8", "8"
+        L10 = "10", "10"
+        L12 = "12", "12"
+        L14 = "14", "14"
+        L16 = "16", "16"
+        L18 = "18", "18"
+        L20 = "20", "20"
+        L24 = "24", "24"
+        L28 = "28", "28"
+        L30 = "30", "30"
+        L32 = "32", "32"
+        L34 = "34", "34"
+        L36 = "36", "36"
+
+    class Style(models.TextChoices):
+        MONTEREY = "M", _("Monterey")
+        CAPE_COD = "CC", _("Cape Cod")
+        A_FRAME = "AFram", _("A-Frame")
+        CLASSIC = "Class", _("Classic")
+        PROVINCIAL = "Prov", _("Provincial")
+        QUAKER = "Quak", _("Quaker")
+        DUTCH_BARN = "DBarn", _("Dutch Barn")
+        MINI_BARN = "MBarn", _("Mini Barn")
+        A_FRAME_GARAGE = "AGar", _("A-Frame Garage")
+        CAPE_COD_GARAGE = "CGar", _("Cape Cod Garage")
+        DUTCH_BARN_GARAGE = "DBGar", _("Dutch Barn Garage")
+        DOUBLE_WIDE_GARAGE = "DWGar", _("Double-Wide Garage")
+        STUDIO = "stu", _("Studio")
+
+    class Status(models.TextChoices):
+        WISH_LIST = "wl", _("Wish List")
+        TO_ORDER = "toord", _("To Order")
+        ORDERED = "ordd", _("Ordered")
+        INVENTORY = "inv", _("Inventory")
+        SOLD = "sold", _("Sold")
+
+    class Siding(models.TextChoices):
+        VINYL = "v", _("Vinyl")
+        PAINTED = "p", _("Painted")
+
+    class DoorLocation(models.TextChoices):
+        GABLE = "gable", _("Gable")
+        SIDE = "side", _("Side")
+        BOTH = "both", _("Both")
+
+    class Color(models.TextChoices):
+        IRON_ORE = "IrOre", _("Iron Ore")
+        BURNISHED_SLATE = "BuSla", _(" Burnished Slate")  # label kept as-is
+        BARN_RED = "BRed", _("Barn Red")
+        BLUE = "Blue", _("Blue")
+        BROWN = "Brown", _("Brown")
+        AVOCADO = "Avoc", _("Avocado")
+        BUCKSKIN = "BSkin", _("Buckskin")
+        TURF_GREEN = "TGree", _("Turf Green")
+        CLAY = "Clay", _("Clay")
+        LIGHT_GRAY = "LGray", _("Light Gray")
+        SANDSTONE = "SStne", _("Sandstone")
+        DAWN_GRAY = "DGray", _("Dawn Gray")
+        NAVAJO_WHITE = "NWhi", _("Navajo White")
+        BLACK = "Black", _("Black")
+        WHITE = "Whi", _("White")
+        BEIGE = "beig", _("Beige")
+        KHAKI = "Khaki", _("Khaki")
+        ANTIQUE_IVORY = "aivory", _("Antique Ivory")
+        PRAIRIE_WHEAT = "pwheat", _("Prairie Wheat")
+        CLASSIC_LINEN = "clinen", _("Classic Linen")
+        SLATE = "slate", _("Slate")
+        HERITATGE_GRAY = "hgray", _("Heritatge Gray")
+        SLATE_BLUE = "sblue", _("Slate Blue")
+        SAGE_GREEN = "sgreen", _("Sage Green")
+
+    class RoofingColor(models.TextChoices):
+        DUAL_BLACK = "DBla", _("Dual Black")
+        DUAL_BROWN = "DBro", _("Dual Brown")
+        CHARCOAL_GRAY = "CGray", _("Charcoal Gray")
+        DUAL_GRAY = "DGray", _("Dual Gray")
+        GREEN = "Gree", _("Green")
+        WEATHER_WOOD = "WWood", _("Weather Wood")
+        CEDAR = "Cedar", _("Cedar")
+        DRIFT_WOOD = "dwood", _("Drift Wood")
+        METAL_BLACK = "mbla", _("Metal - Black")
+        METAL_BRONZE = "mbro", _("Metal - Bronze")
+        METAL_SLATE_BLUE = "msblu", _("Metal - Slate Blue")
+        METAL_GALLERY_BLUE = "mgblu", _("Metal - Gallery Blue")
+        METAL_DARK_BLUE = "mdblu", _("Metal - Dark Blue")
+        METAL_BEIGE = "mbeig", _("Metal - Beige")
+        METAL_DOUBLE_DIPPED_GALVANIZED = "mgalv", _("Metal - Double-Dipped Galvanized")
+        METAL_GALVALUME = "mgalvu", _("Metal - Galvalume")
+        METAL_G90_GALVANIZED = "mgal", _("Metal - G-90 Galvanized")
+        METAL_BRIGHT_WHITE = "mbwhi", _("Metal - Bright White")
+        METAL_TAN = "mtan", _("Metal - Tan")
+        METAL_BONE_WHITE = "mbowhi", _("Metal - Bone White")
+        METAL_SCARLET_RED = "msred", _("Metal - Scarlet Red")
+        METAL_COLONIAL_RED = "mcred", _("Metal - Colonial Red")
+        METAL_BARN_RED = "mbred", _("Metal - Barn Red")
+        METAL_LIGHT_STONE = "mls", _("Metal - Light Stone")
+        METAL_PATINA_GREEN = "mpg", _("Metal - Patina Green")
+        METAL_FOREST_GREEN = "mfg", _("Metal - Forest Green")
+        METAL_EVERGREEN = "meg", _("Metal - Evergreen")
+        METAL_AVOCADO_GREEN = "mag", _("Metal - Avocado Green")
+        METAL_PEWTER_GRAY = "mpgre", _("Metal - Pewter Gray")
+        METAL_CHARCOAL = "mchar", _("Metal - Charcoal")
+        METAL_ASH_GRAY = "magray", _("Metal - Ash Gray")
+        METAL_GOLD = "mgold", _("Metal - Gold")
+        METAL_COPPER_PENNY = "mcp", _("Metal - Copper Penny")
+        METAL_CLAY = "mcla", _("Metal - Clay")
+        METAL_BURGUNDY = "mburg", _("Metal - Burgundy")
+        METAL_BROWN = "mbrow", _("Metal - Brown")
+
+    # === Fields ==============================================================
     serial = models.CharField(max_length=10)
     customer_code = models.CharField(null=True, blank=True, max_length=10)
-    width = models.CharField(max_length=5, choices=width_dict)
-    length = models.CharField(max_length=5, choices=length_dict)
-    style = models.CharField(max_length=10, choices=style_dict)
-    ned = models.BooleanField(default=False, name="NED")
+
+    width = models.CharField(max_length=5, choices=Width.choices)
+    length = models.CharField(max_length=5, choices=Length.choices)
+    style = models.CharField(max_length=10, choices=Style.choices)
+
+    ned = models.BooleanField(default=False, name="NED")  # keep as-is for now
+
     siding_painted = models.BooleanField(default=True)
-    siding_color = models.CharField(max_length=10, choices=color_choices)
-    trim_color = models.CharField(max_length=10, choices=color_choices)
-    shutter_color = models.CharField(max_length=10, choices=color_choices, blank=True, null=True)
-    door_color = models.CharField(max_length=10, choices=color_choices, blank=True, null=True)
-    roofing_color = models.CharField(max_length=10, choices=roofing_choices)
-    door_location = models.CharField(max_length=10, choices=door_location_choices, blank=True, null=True)
-    status = models.CharField(max_length=10, choices=status_dict)
-    # Avoid cascading shed deletes when a TruckLoad is deleted
+    siding_color = models.CharField(max_length=10, choices=Color.choices)
+    trim_color = models.CharField(max_length=10, choices=Color.choices)
+    shutter_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
+    door_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
+    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices)
+    door_location = models.CharField(max_length=10, choices=DoorLocation.choices, blank=True, null=True)
+
+    status = models.CharField(max_length=10, choices=Status.choices)
+
     load = models.ForeignKey(
-        TruckLoad,
+        'TruckLoad',
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
@@ -93,42 +208,41 @@ class Shed(models.Model):
     pickup_date = models.DateField(blank=True, null=True)
 
     # Review system
-    reviewed_by_1 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_1",
-                                      on_delete=models.SET_NULL)
+    reviewed_by_1 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_1", on_delete=models.SET_NULL)
     reviewed_at_1 = models.DateTimeField(null=True, blank=True, editable=False)
 
-    reviewed_by_2 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_2",
-                                      on_delete=models.SET_NULL)
+    reviewed_by_2 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_2", on_delete=models.SET_NULL)
     reviewed_at_2 = models.DateTimeField(null=True, blank=True, editable=False)
+
     planner_assigned_deck = models.CharField(
         max_length=5,
         choices=[("top", "Top"), ("lower", "Lower")],
         blank=True,
         null=True,
-        help_text="Manual override for load planning"
+        help_text="Manual override for load planning",
     )
 
     @property
-    def reviewer_1_initials(self):
+    def reviewer_1_initials(self) -> str:
         if self.reviewed_by_1:
             name = self.reviewed_by_1.get_full_name() or self.reviewed_by_1.username
             return ''.join([part[0].upper() for part in name.split() if part])
         return ""
 
     @property
-    def reviewer_2_initials(self):
+    def reviewer_2_initials(self) -> str:
         if self.reviewed_by_2:
             name = self.reviewed_by_2.get_full_name() or self.reviewed_by_2.username
             return ''.join([part[0].upper() for part in name.split() if part])
         return ""
 
-    def is_fully_reviewed(self):
-        return self.reviewed_by_1 and self.reviewed_by_2
+    def is_fully_reviewed(self) -> bool:
+        return bool(self.reviewed_by_1 and self.reviewed_by_2)
 
-    def __str__(self):
+    def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"
 
-    def display_abbreviation(self):
+    def display_abbreviation(self) -> str:
         _styles = {
             "M": "M",
             "CC": "CC",
@@ -142,20 +256,23 @@ class Shed(models.Model):
             "AGar": "AFG",
             "CGar": "CCG",
             "DWGar": "DWG",
-            "stu": "S"
+            "stu": "S",
         }
-        return f"{_styles[self.style]}"
+        return _styles.get(self.style, self.style)
 
 
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
     changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
-    old_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
-    new_status = models.CharField(max_length=10, choices=Shed._meta.get_field('status').choices)
+    old_status = models.CharField(max_length=10, choices=Shed.Status.choices)
+    new_status = models.CharField(max_length=10, choices=Shed.Status.choices)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-timestamp']
 
-    def __str__(self):
-        return f"{self.shed} changed from {self.old_status} to {self.new_status} by {self.changed_by} on {self.timestamp}"
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return (
+            f"{self.shed} changed from {self.old_status} to {self.new_status} "
+            f"by {self.changed_by} on {self.timestamp}"
+        )
