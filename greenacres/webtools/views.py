@@ -1,9 +1,9 @@
-from datetime import date
-
 from django.contrib.auth.decorators import login_required
-from django.core.cache import cache
 from django.shortcuts import render
+from datetime import date
+from django.core.cache import cache
 from django.views.decorators.cache import cache_page
+from django.db.utils import OperationalError, ProgrammingError
 
 from .InventoryInterface import get_inventory, get_website_listings, compare_shed_lists
 from .forms import FormatterForms
@@ -15,41 +15,59 @@ def get_date_today() -> str:
     return f"{today.month}/{today.day}/{today.year}"
 
 
-@cache_page(60 * 30)
+@cache_page(60 * 30)  # 30 minutes
 @login_required
 def webtools_index(request):
+    # 1) Get (or build) website data
     website_data = cache.get('website_data')
     if not website_data:
         website_data = get_website_listings()
-        cache.set('website_data', website_data, timeout=60 * 5)
+        cache.set('website_data', website_data, timeout=60 * 5)  # 5 minutes
 
+    # 2) Inventory from DB
     inventory = get_inventory()
 
-    # Build alias map from DB (active only)
-    alias_map = dict(
-        SerialAlias.objects.filter(active=True)
-        .values_list("photo_serial", "actual_serial")
-    )
+    # 3) Build alias map safely (don’t crash if the table doesn’t exist yet)
+    try:
+        alias_map = dict(
+            SerialAlias.objects.filter(active=True).values_list("photo_serial", "actual_serial")
+        )
+    except (OperationalError, ProgrammingError):
+        alias_map = {}
 
-    # Standard listing comparison with alias resolution
+    # 4) Compare FIRST so variables exist
     web_only, inventory_only, inventory_and_web = compare_shed_lists(
-        web_list=website_data["standard"],
+        web_list=website_data.get("standard", []),
         inventory_list=inventory,
         alias_map=alias_map,
     )
 
-    # Clearance comparison by serial (clearance already scrapes SKU; alias typically unnecessary,
-    # but you can apply it too by resolving serials here if you wish)
+    # 5) Now annotate (optional visual hint when an alias was applied)
+    def annotate_aliases(items):
+        out = []
+        for w in items:
+            orig = w.get("serial")
+            resolved = alias_map.get(orig, orig)
+            if resolved != orig:
+                w = {**w, "photo_serial": orig, "resolved_serial": resolved}
+            out.append(w)
+        return out
+
+    inventory_and_web = annotate_aliases(inventory_and_web)
+    web_only = annotate_aliases(web_only)
+
+    # 6) Clearance comparison (unchanged)
     clearance_and_inventory = []
     clearance_only = []
     inventory_serials = {shed.serial for shed in inventory}
 
-    for shed in website_data["clearance"]:
-        if shed["serial"] in inventory_serials:
+    for shed in website_data.get("clearance", []):
+        if shed.get("serial") in inventory_serials:
             clearance_and_inventory.append(shed)
         else:
             clearance_only.append(shed)
 
+    # 7) Render
     context = {
         'web_only': web_only,
         'inventory_only': inventory_only,
@@ -59,34 +77,6 @@ def webtools_index(request):
     }
     return render(request, 'webtools/webtools_index.html', context)
 
-    inventory = get_inventory()
-
-    # Standard listing comparison
-    web_only, inventory_only, inventory_and_web = compare_shed_lists(
-        web_list=website_data["standard"],
-        inventory_list=inventory,
-    )
-
-    # Clearance comparison by serial
-    clearance_and_inventory = []
-    clearance_only = []
-    inventory_serials = {shed.serial for shed in inventory}
-
-    for shed in website_data["clearance"]:
-        if shed["serial"] in inventory_serials:
-            clearance_and_inventory.append(shed)
-        else:
-            clearance_only.append(shed)
-
-    context = {
-        'web_only': web_only,
-        'inventory_only': inventory_only,
-        'inventory_and_web': inventory_and_web,
-        'clearance_matches': clearance_and_inventory,
-        'clearance_unmatched': clearance_only,
-    }
-
-    return render(request, 'webtools/webtools_index.html', context)
 
 
 @login_required
