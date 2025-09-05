@@ -6,28 +6,54 @@ import json
 from . import webtools_colab
 
 
-def compare_shed_lists(web_list, inventory_list):
+def compare_shed_lists(web_list, inventory_list, alias_map=None):
+    """
+    Compare website sheds (dicts with 'serial') to inventory sheds (Django objects).
+    - Resolves web serials through alias_map (photo_serial -> actual_serial) if provided.
+    - Prefers an explicit .serial on inventory objects; falls back to str(obj).
+    - Keeps duplicate web entries in the 'both' bucket (preserves current behavior).
+    - O(n + m).
+
+    Returns: (web_list_only, inventory_list_only, inventory_and_web)
+    """
+    # Normalize inventory serials
+    def inv_serial(obj):
+        return getattr(obj, "serial", str(obj))
+
+    def resolve_web_serial(s):
+        if not s:
+            return s
+        return alias_map.get(s, s) if alias_map else s
+
     inventory_list = list(inventory_list)
-    web_list_only = []
-    inventory_list_only = []
-    inventory_and_web = []
-    inventory_and_web_serial_list = []
+    inv_serials_list = [inv_serial(i) for i in inventory_list]
+    inv_serials_set = set(inv_serials_list)
 
-    for web_shed in web_list:
-        for inv_shed in inventory_list:
-            if inv_shed.__str__() == web_shed['serial']:
-                inventory_and_web.append(web_shed)
-                inventory_and_web_serial_list.append(inv_shed.__str__())
+    # Compute resolved web serials once
+    resolved_web_serials = [resolve_web_serial(w.get("serial")) for w in web_list if w.get("serial")]
+    resolved_web_serial_set = set(resolved_web_serials)
 
-    for inv_shed in inventory_list:
-        if inv_shed.__str__() not in inventory_and_web_serial_list:
-            inventory_list_only.append(inv_shed)
+    # both: preserve duplicates from the web side
+    inventory_and_web = [
+        w for w in web_list
+        if resolve_web_serial(w.get("serial")) in inv_serials_set
+    ]
 
-    for web_shed in web_list:
-        if web_shed['serial'] not in inventory_and_web_serial_list:
-            web_list_only.append(web_shed)
+    # inventory only: serials absent from the web entirely (after resolution)
+    inventory_list_only = [
+        i for i in inventory_list
+        if inv_serial(i) not in resolved_web_serial_set
+    ]
+
+    # web only: serials absent from inventory entirely (after resolution)
+    web_list_only = [
+        w for w in web_list
+        if resolve_web_serial(w.get("serial")) not in inv_serials_set
+    ]
 
     return web_list_only, inventory_list_only, inventory_and_web
+
+
 
 
 def get_website_listings():
