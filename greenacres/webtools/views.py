@@ -1,9 +1,10 @@
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
 from datetime import date
+
+from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.views.decorators.cache import cache_page
 from django.db.utils import OperationalError, ProgrammingError
+from django.shortcuts import render
+from django.views.decorators.cache import cache_page
 
 from .InventoryInterface import get_inventory, get_website_listings, compare_shed_lists
 from .forms import FormatterForms
@@ -18,37 +19,40 @@ def get_date_today() -> str:
 @cache_page(60 * 30)  # 30 minutes
 @login_required
 def webtools_index(request):
-    # 1) Get (or build) website data
-    website_data = cache.get('website_data')
+    # 1) Website data (short-lived cache)
+    website_data = cache.get("website_data")
     if not website_data:
         website_data = get_website_listings()
-        cache.set('website_data', website_data, timeout=60 * 5)  # 5 minutes
+        cache.set("website_data", website_data, timeout=60 * 5)  # 5 minutes
 
     # 2) Inventory from DB
     inventory = get_inventory()
 
-    # 3) Build alias map safely (don’t crash if the table doesn’t exist yet)
+    # 3) Build alias map safely
     try:
+        # Map: photo_serial -> actual_serial
         alias_map = dict(
-            SerialAlias.objects.filter(active=True).values_list("photo_serial", "actual_serial")
+            SerialAlias.objects.filter(active=True).values_list(
+                "photo_serial", "actual_serial"
+            )
         )
     except (OperationalError, ProgrammingError):
         alias_map = {}
 
-    # 4) Compare FIRST so variables exist
+    # 4) Compare (alias-aware)
     web_only, inventory_only, inventory_and_web = compare_shed_lists(
         web_list=website_data.get("standard", []),
         inventory_list=inventory,
         alias_map=alias_map,
     )
 
-    # 5) Now annotate (optional visual hint when an alias was applied)
+    # 5) Annotate (adds display hint for alias matches)
     def annotate_aliases(items):
         out = []
         for w in items:
-            orig = w.get("serial")
+            orig = (w.get("serial") or "").strip()
             resolved = alias_map.get(orig, orig)
-            if resolved != orig:
+            if resolved and resolved != orig:
                 w = {**w, "photo_serial": orig, "resolved_serial": resolved}
             out.append(w)
         return out
@@ -69,46 +73,29 @@ def webtools_index(request):
 
     # 7) Render
     context = {
-        'web_only': web_only,
-        'inventory_only': inventory_only,
-        'inventory_and_web': inventory_and_web,
-        'clearance_matches': clearance_and_inventory,
-        'clearance_unmatched': clearance_only,
+        "web_only": web_only,
+        "inventory_only": inventory_only,
+        "inventory_and_web": inventory_and_web,  # ✅ fixed: no stray colon / walrus here
+        "clearance_matches": clearance_and_inventory,
+        "clearance_unmatched": clearance_only,
     }
-    return render(request, 'webtools/webtools_index.html', context)
-
+    return render(request, "webtools/webtools_index.html", context)
 
 
 @login_required
 def calendar_formatter(request):
     context = {
-        'form': FormatterForms(),
-        'shed': {'customer': 'RICMAT', 'size': '10x16', 'style': 'PM'},
-        'today': get_date_today(),
+        "form": FormatterForms(),
+        "shed": {"customer": "RICMAT", "size": "10x16", "style": "PM"},
+        "today": get_date_today(),
     }
-    return render(request, 'webtools/calendar_formatter.html', context)
+    return render(request, "webtools/calendar_formatter.html", context)
 
 
-@login_required()
-def calendar_formatter(request) -> render:
-    """
-    :param request:
-    :return:
-    """
-    context = {'form': FormatterForms(),
-               'shed': {'customer': 'RICMAT', 'size': '10x16', 'style': 'PM'},
-               'today': get_date_today(),
-               }
-    return render(request, 'webtools/calendar_formatter.html', context=context)
-
-
-@login_required()
+@login_required
 def shed_calculations(request):
     """
-    :param request:
-    :return:
-
     Calculates linear, perimeter, and area for sheds.
+    (UI lives in the template.)
     """
-    context = {}
-    return render(request, 'webtools/shed_calculations.html', context=context)
+    return render(request, "webtools/shed_calculations.html", context={})

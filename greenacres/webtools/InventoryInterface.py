@@ -1,65 +1,84 @@
-from inventory.models import Shed
-from . import webtools_colab
+# file: webtools/InventoryInterface.py
+from typing import Dict, Iterable, List, Tuple, Any
+
+import json
 import requests
 from bs4 import BeautifulSoup
-import json
+
+from inventory.models import Shed
 from . import webtools_colab
 
 
-def compare_shed_lists(web_list, inventory_list, alias_map=None):
+def compare_shed_lists(
+    web_list: Iterable[dict],
+    inventory_list: Iterable[Any],
+    alias_map: Dict[str, str] | None = None,
+) -> Tuple[List[dict], List[Any], List[dict]]:
     """
     Compare website sheds (dicts with 'serial') to inventory sheds (Django objects).
-    - Resolves web serials through alias_map (photo_serial -> actual_serial) if provided.
-    - Prefers an explicit .serial on inventory objects; falls back to str(obj).
-    - Keeps duplicate web entries in the 'both' bucket (preserves current behavior).
-    - O(n + m).
+
+    Alias behavior (photo_serial -> actual_inventory_serial):
+      - If a web serial is an alias whose canonical exists in inventory,
+        treat it as matched and include it in `inventory_and_web`.
+      - Remove the matching inventory item from `inventory_list_only`.
+      - Resulting "matched" items stay as web dicts so your templates keep working.
 
     Returns: (web_list_only, inventory_list_only, inventory_and_web)
     """
-    # Normalize inventory serials
-    def inv_serial(obj):
+    alias_map = alias_map or {}
+
+    # Normalize accessors
+    def inv_serial(obj: Any) -> str:
         return getattr(obj, "serial", str(obj))
 
-    def resolve_web_serial(s):
+    def resolve_web_serial(s: str | None) -> str | None:
         if not s:
             return s
-        return alias_map.get(s, s) if alias_map else s
+        return alias_map.get(s, s)
 
     inventory_list = list(inventory_list)
     inv_serials_list = [inv_serial(i) for i in inventory_list]
     inv_serials_set = set(inv_serials_list)
 
     # Compute resolved web serials once
-    resolved_web_serials = [resolve_web_serial(w.get("serial")) for w in web_list if w.get("serial")]
+    resolved_web_serials = [
+        resolve_web_serial(w.get("serial"))
+        for w in web_list
+        if w.get("serial")
+    ]
     resolved_web_serial_set = set(resolved_web_serials)
 
-    # both: preserve duplicates from the web side
-    inventory_and_web = [
+    # Matched (Web & Inventory): keep web dicts (preserves fields like img_link/description)
+    inventory_and_web: List[dict] = [
         w for w in web_list
         if resolve_web_serial(w.get("serial")) in inv_serials_set
     ]
 
-    # inventory only: serials absent from the web entirely (after resolution)
-    inventory_list_only = [
+    # Inventory Only: anything not seen among resolved web serials
+    inventory_list_only: List[Any] = [
         i for i in inventory_list
         if inv_serial(i) not in resolved_web_serial_set
     ]
 
-    # web only: serials absent from inventory entirely (after resolution)
-    web_list_only = [
+    # Web Only: anything whose resolved serial not present in inventory
+    web_list_only: List[dict] = [
         w for w in web_list
         if resolve_web_serial(w.get("serial")) not in inv_serials_set
     ]
 
+    # Optional: stable ordering helps keep cards steady
+    inventory_and_web.sort(key=lambda d: (alias_map.get(d.get("serial", ""), d.get("serial", "")) or ""))
+    web_list_only.sort(key=lambda d: d.get("serial", "") or "")
+    inventory_list_only.sort(key=lambda inv: inv_serial(inv))
+
     return web_list_only, inventory_list_only, inventory_and_web
 
 
-
-
 def get_website_listings():
+    # Your colab scraper should already return dicts with keys like:
+    # serial, img_link, description, status, title, url (varies by your scraper)
     standard_listings = webtools_colab.run()
     clearance_listings = get_clearance_sheds()
-
     return {
         "standard": standard_listings,
         "clearance": clearance_listings,
@@ -67,10 +86,16 @@ def get_website_listings():
 
 
 def get_clearance_sheds():
+    """
+    Scrape clearance sheds. (Note: keeps keys as 'image' to avoid touching existing templates
+    that might expect it for the clearance view. The standard listings use 'img_link'.)
+    """
     url = "https://www.greenacresoutdoor.com/clearance/"
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                      '(KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36'
+        'User-Agent': (
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36'
+        )
     }
 
     response = requests.get(url, headers=headers)
@@ -79,8 +104,7 @@ def get_clearance_sheds():
     soup = BeautifulSoup(response.text, "html.parser")
     shed_cards = soup.select('li.product_cat-clearance-sheds')
 
-    clearance_sheds = []
-
+    clearance_sheds: List[dict] = []
     for card in shed_cards:
         title_elem = card.select_one('h2.woocommerce-loop-product__title')
         sku_data = card.select_one('.gtm4wp_productdata')
@@ -101,9 +125,9 @@ def get_clearance_sheds():
 
         clearance_sheds.append({
             "title": title,
-            "serial": sku,
+            "serial": sku,     # SKU equals serial for clearance items
             "url": link,
-            "image": image,
+            "image": image,    # (Different key than standard; used by your clearance template)
             "is_clearance": True,
         })
 
@@ -111,4 +135,5 @@ def get_clearance_sheds():
 
 
 def get_inventory():
+    # Only current inventory items
     return Shed.objects.all().filter(status='inv')
