@@ -151,6 +151,96 @@ class Buildsheet:
         # self.debug_dot(c, 2150, 1695, label="sor6")
         # self.debug_dot(c, 2180, 1620, label="sor8")
         # self.debug_dot(c, 2180, 1135, label="ned_door")
+        self.debug_dot(c, 240, 1800, label="KIT")
+        self.debug_dot(c, 210, 1500, label="PT Floor")
+        self.debug_dot(c, 210, 1425, label="12OC")
+        self.debug_dot(c, 210, 1350, label="8OC")
+        self.debug_dot(c, 210, 1270, label="X-Skid")
+        self.debug_dot(c, 240, 1200, label="Diamond Plate Sill")
+
+        self.debug_dot(c, 260, 1005, label="Reverse Gable Dormer")
+        self.debug_dot(c, 260, 925, label="Shed Dormer")
+        self.debug_dot(c, 400, 925, label="Shed Dormer Windows Qty")
+        self.debug_dot(c, 260, 840, label="Country Dormer")
+        self.debug_dot(c, 450, 840, label="Country Dormer Window Quantity")
+        self.debug_dot(c, 260, 750, label="Country Dormer with Doors")
+        self.debug_dot(c, 500, 750, label="Country Dormer with Doors Window Qty")
+
+        self.debug_dot(c, 1050, 1270, label="Perma Corners")
+        self.debug_dot(c, 985, 1040, label="Louvered Shutter Style")
+        self.debug_dot(c, 1380, 1040, label="Raised Panel Shutter Style")
+
+        self.debug_dot(c, 1075, 925, label="Flower Box Text")
+
+        self.debug_dot(c, 1125, 820, label="Shelf")
+        self.debug_dot(c, 1400, 820, label="Loft")
+
+        self.debug_dot(c, 1800, 2610, label="Medium Cupola")
+        self.debug_dot(c, 1800, 2540, label="Large Cupola")
+        self.debug_dot(c, 1800, 2460, label="Cupola - Copper Roof")
+        self.debug_dot(c, 1800, 2380, label="Cupola Clear Coat")
+
+        self.debug_dot(c, 1750, 2210, label="Eagle Weather Vane")
+        self.debug_dot(c, 1750, 2140, label="Horse Weather Vane")
+        self.debug_dot(c, 1750, 2070, label="Rooster Weather Vane")
+
+        self.debug_dot(c, 1800, 1870, label="Gable Vent")
+        self.debug_dot(c, 1800, 1780, label="Deluxe Vent - Half Moon")
+        self.debug_dot(c, 1800, 1700, label="Garden Gable Vent")
+        self.debug_dot(c, 1800, 1620, label="Ridge Vent")
+        self.debug_dot(c, 1800, 1540, label="Roll Vent")
+
+        self.debug_dot(c, 2150, 1870, label="SOR4")
+        self.debug_dot(c, 2150, 1780, label="SOR5")
+        self.debug_dot(c, 2150, 1700, label="SOR6")
+        self.debug_dot(c, 2200, 1620, label="SOR8")
+
+        self.debug_dot(c, 1775, 1350, label="White Windows")
+        self.debug_dot(c, 1775, 1270, label="Brown Windows")
+        self.debug_dot(c, 1775, 1200, label="Black Windows")
+
+        self.debug_dot(c, 1775, 1120, label="18x27 Windows")
+        self.debug_dot(c, 1940, 1120, label="24x36 Windows")
+        self.debug_dot(c, 1775, 1040, label="18x36 Windows")
+        self.debug_dot(c, 1940, 1040, label="30x36 Windows")
+        self.debug_dot(c, 1785, 950, label="Other Windows")
+
+        self.debug_dot(c, 2150, 1365, label="Standard Door")
+        self.debug_dot(c, 2300, 1365, label="No X")
+
+        self.debug_dot(c, 2150, 1305, label="Raised Panel Door")
+        # self.debug_dot(c, 2150, 1245, label="Standard Door")
+        self.debug_dot(c, 2140, 1245, label="4L Door")
+        self.debug_dot(c, 2280, 1245, label="9L Door")
+        self.debug_dot(c, 2140, 1185, label="11L Door")
+        self.debug_dot(c, 2280, 1185, label="15L Door")
+        self.debug_dot(c, 2150, 1120, label="NED Door")
+        # self.debug_dot(c, 2150, 1060, label="6L Door")
+        self.debug_dot(c, 2220, 1080, label="TWID")
+        self.debug_dot(c, 2220, 1020, label="TWAD")
+        self.debug_dot(c, 2120, 960, label="TAD")
+        self.debug_dot(c, 2230, 900, label="12In Deco Hinge")
+
+        self.debug_dot(c, 1800, 670, label="Garage Door Height")
+        self.debug_dot(c, 1900, 670, label="Garage Door Width")
+
+        self.debug_dot(c, 1850, 520, label="Garage Door 45")
+        self.debug_dot(c, 1850, 445, label="Garage Door Square")
+
+        self.debug_dot(c, 1850, 300, label="Garage Door Standard")
+        self.debug_dot(c, 1850, 220, label="Garage Door Advantage")
+        self.debug_dot(c, 1850, 160, label="Garage Door Homestead")
+
+        self.debug_dot(c, 2200, 680, label="Garage Door Arctic White")
+        self.debug_dot(c, 2200, 610, label="Garage Door Almond")
+        self.debug_dot(c, 2150, 550, label="Garage Door Barn Red")
+        self.debug_dot(c, 2150, 490, label="Garage Door Black")
+        self.debug_dot(c, 2175, 430, label="Garage Door Sandstone")
+        self.debug_dot(c, 2215, 370, label="Garage Door Deep Brown")
+
+        self.debug_dot(c, 2150, 210, label="Garage Door Window Style Text")
+        self.debug_dot(c, 2150, 140, label="Garage Door No Windows")
+
 
         c.setFont("Helvetica", 50)
 
@@ -167,9 +257,11 @@ class Buildsheet:
         if shed.pickup_date:
             c.drawString(1175, 2930, shed.pickup_date.strftime("%m/%d/%Y"))
 
+        c.setFont("Helvetica", 75)
         c.drawString(1825, 2925, shed.serial)
         c.drawString(1175, 2760, shed.customer_code or "")
         c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
+        c.setFont("Helvetica", 50)
 
         if shed.reviewer_1_initials:
             c.drawString(1700, 2840, f"{shed.reviewer_1_initials}")
