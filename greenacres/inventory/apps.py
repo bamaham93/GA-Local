@@ -8,3 +8,11 @@ class InventoryConfig(AppConfig):
 
     def ready(self):
         import inventory.signals
+
+
+class InventoryConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "inventory"
+
+    def ready(self):
+        from . import signals  # noqa: F401

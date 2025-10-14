@@ -31,6 +31,18 @@
                     —
                   {% endif %}
                 </td>
+                <td>
+                  {% if shed.status == "ordd" %}
+                    <form method="post" action="{% url 'receive_shed' shed.serial %}" class="d-inline">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-soft-success btn-sm">Receive</button>
+                    </form>
+                  {% endif %}
+
+                  <a href="{% url 'filled_form' shed.serial %}">
+                    <button class="btn btn-soft-primary btn-sm">Buildsheet</button>
+                  </a>
+                </td>
                 <td><a href="{% url 'filled_form' shed.serial %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                 <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-soft-warning">Edit</button></a></td>
                 <td><a href="{% url 'delete_shed' shed.serial %}"><button class="btn btn-soft-danger">Delete</button></a></td>

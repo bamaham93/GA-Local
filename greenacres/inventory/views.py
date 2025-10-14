@@ -9,10 +9,12 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
 from .forms import ShedForm
-from .models import Shed, TruckLoad
+from .models import Shed, TruckLoad, ShedStatusLog
+from django.utils import timezone
 
 
 # Create your views here.
@@ -355,3 +357,57 @@ def mark_shed_reviewed(request, serial):
     else:
         messages.info(request, "ℹ️ This shed has already been fully reviewed.")
         return redirect('edit_shed', serial_number=serial)
+
+
+@login_required()
+@require_POST
+def receive_shed(request, serial_number):
+    """
+    Receive a shed that has arrived.
+    Rule: GAGA -> Inventory; any other/blank code -> Sold.
+    Currently treats ORDERED as receivable (easy to expand later).
+    """
+    shed = get_object_or_404(Shed, serial=serial_number)
+    old_status = shed.status
+
+    # Treat only ORDERED as receivable for now.
+    if old_status != Shed.Status.ORDERED:
+        messages.info(request, f"{shed.serial} is already '{shed.get_status_display()}'; nothing to do.")
+        return redirect(request.META.get("HTTP_REFERER", "wishlist"))
+
+    code = (shed.customer_code or "").strip().upper()
+    dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+    shed.status = dest_status
+    shed._status_changed_by = request.user  # keep your convention
+    shed.save(update_fields=["status"])
+
+    if shed.load_id and not shed.load.received_date:
+        # Consider a shed “outstanding” if it’s still ORDERED (add TO_ORDER if your process needs it)
+        outstanding_exists = Shed.objects.filter(
+            load_id=shed.load_id,
+            status__in=[Shed.Status.ORDERED]  # or [Shed.Status.ORDERED, Shed.Status.TO_ORDER]
+        ).exists()
+
+        if not outstanding_exists:
+            # Do an atomic update so we don’t race on stale objects
+            TruckLoad.objects.filter(
+                pk=shed.load_id,
+                received_date__isnull=True
+            ).update(received_date=timezone.now().date())
+            # (optional) message:
+            # messages.success(request, f"Load {shed.load} marked received.")
+
+    # Log the change
+    ShedStatusLog.objects.create(
+        shed=shed,
+        changed_by=request.user,
+        old_status=old_status,
+        new_status=dest_status,
+    )
+
+    messages.success(
+        request,
+        f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}."
+    )
+    return redirect(request.META.get("HTTP_REFERER", "wishlist"))

@@ -18,4 +18,5 @@ urlpatterns = [
     # path('filled_form', views.filled_form, name='filled_form')
     path('shed_report', views.shed_report, name='shed_report'),
     path('inventory/review/<str:serial>/', views.mark_shed_reviewed, name='mark_shed_reviewed'),
+    path("sheds/<str:serial_number>/receive/", views.receive_shed, name="receive_shed"),
 ]

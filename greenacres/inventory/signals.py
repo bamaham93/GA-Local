@@ -1,7 +1,10 @@
-from django.db.models.signals import pre_save
+
+from django.db.models.signals import pre_save, post_save
+from django.db import models
 from django.dispatch import receiver
-from django.utils.timezone import now
-from .models import Shed, ShedStatusLog
+
+from .models import Shed, TruckLoad, ShedStatusLog
+
 
 @receiver(pre_save, sender=Shed)
 def log_status_change(sender, instance, **kwargs):
@@ -21,3 +24,40 @@ def log_status_change(sender, instance, **kwargs):
             old_status=old_instance.status,
             new_status=instance.status,
         )
+
+
+@receiver(pre_save, sender=TruckLoad)
+def _capture_old_pickup_date(sender, instance: TruckLoad, **kwargs):
+    """
+    Store the prior pickup_date on the instance so post_save can compare.
+    """
+    if not instance.pk:
+        instance.__old_pickup_date = None
+        return
+    try:
+        old = sender.objects.only("pickup_date").get(pk=instance.pk)
+        instance.__old_pickup_date = old.pickup_date
+    except sender.DoesNotExist:
+        instance.__old_pickup_date = None
+
+
+@receiver(post_save, sender=TruckLoad)
+def _propagate_pickup_date(sender, instance: TruckLoad, created, **kwargs):
+    """
+    When a TruckLoad's pickup_date is set/changed, push it to its sheds:
+    - If load date is set/changed: update sheds whose pickup_date is NULL or equals the old load date.
+    - If load date is cleared: clear sheds that exactly matched the old load date (don’t touch custom dates).
+    """
+    new_date = instance.pickup_date
+    old_date = getattr(instance, "__old_pickup_date", None)
+
+    # load date set or changed
+    if new_date and new_date != old_date:
+        (Shed.objects.filter(load=instance)
+         .filter(models.Q(pickup_date__isnull=True) | models.Q(pickup_date=old_date))
+         .update(pickup_date=new_date))
+        return
+
+    # load date cleared
+    if new_date is None and old_date is not None:
+        Shed.objects.filter(load=instance, pickup_date=old_date).update(pickup_date=None)
