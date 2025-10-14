@@ -21,7 +21,12 @@ from __future__ import annotations
 from django.contrib.auth.models import User
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from django.db import models
+from django.db.models.functions import Lower
 
+
+def _proper_case(s: str) -> str:
+    return " ".join(w.capitalize() for w in s.strip().split())
 
 class TruckLoad(models.Model):
     year = models.IntegerField()
@@ -197,6 +202,13 @@ class Shed(models.Model):
 
     status = models.CharField(max_length=10, choices=Status.choices)
 
+    options = models.ManyToManyField(
+        "inventory.ShedOption",
+        through="inventory.ShedOptionAssignment",
+        related_name="sheds",
+        blank=True,
+    )
+
     load = models.ForeignKey(
         'TruckLoad',
         on_delete=models.SET_NULL,
@@ -276,3 +288,47 @@ class ShedStatusLog(models.Model):
             f"{self.shed} changed from {self.old_status} to {self.new_status} "
             f"by {self.changed_by} on {self.timestamp}"
         )
+
+
+class ShedOption(models.Model):
+    """
+    Global catalog of shed options. Reused across many sheds.
+    """
+    name = models.CharField(max_length=120, help_text="Display name (e.g., 'Ridge Vent').")
+    code = models.CharField(
+        max_length=64, blank=True, null=True, db_index=True,
+        help_text="(Optional) EBMS or internal code. Stub for now."
+    )
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            # Case-insensitive uniqueness for name across all DBs (SQLite, Postgres, etc.)
+            models.UniqueConstraint(Lower("name"), name="shedoption_name_ci_unique"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.name:
+            self.name = _proper_case(self.name)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return self.name
+
+class ShedOptionAssignment(models.Model):
+    """
+    Per-shed attachment with per-item metadata.
+    One (shed, option) pair is unique.
+    """
+    shed = models.ForeignKey("inventory.Shed", on_delete=models.CASCADE, related_name="option_links")
+    option = models.ForeignKey(ShedOption, on_delete=models.PROTECT, related_name="assignments")
+    quantity = models.PositiveIntegerField(default=1)
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta:
+        unique_together = [("shed", "option")]
+        verbose_name = "Shed Option (assigned)"
+        verbose_name_plural = "Shed Options (assigned)"
+
+    def __str__(self) -> str:
+        return f"{self.shed} · {self.option} ×{self.quantity}"

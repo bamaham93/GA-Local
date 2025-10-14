@@ -1,5 +1,21 @@
 from django.contrib import admin
 from .models import Shed, TruckLoad, ShedStatusLog
+# from .models.shed_option import ShedOption, ShedOptionAssignment
+from .models import ShedOption, ShedOptionAssignment
+
+
+@admin.register(ShedOption)
+class ShedOptionAdmin(admin.ModelAdmin):
+    list_display = ("name", "code")
+    search_fields = ("name", "code")
+    ordering = ("name",)
+
+class ShedOptionAssignmentInline(admin.TabularInline):
+    model = ShedOptionAssignment
+    extra = 0
+    autocomplete_fields = ("option",)
+    fields = ("option", "quantity", "note")
+    verbose_name_plural = "Applied Options"
 
 
 # Register your models here.
@@ -10,6 +26,7 @@ class ShedAdmin(admin.ModelAdmin):
     list_display = ['serial', 'width', 'length', 'style', 'status']
     exclude = ('reviewed_at_1', 'reviewed_at_2')
     readonly_fields = ('reviewed_by_1', 'reviewed_at_1', 'reviewed_by_2', 'reviewed_at_2')
+    inlines = [ShedOptionAssignmentInline]
 
 
 @admin.register(TruckLoad)
@@ -34,4 +51,3 @@ class ShedStatusLogInline(admin.TabularInline):
 class ShedStatusLogAdmin(admin.ModelAdmin):
     list_display = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
     readonly_fields = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
-
