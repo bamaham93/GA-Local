@@ -29,7 +29,7 @@ color_y_values = {
     "NWhi": 1760,
     "SStne": 1695,
     "TGree": 1625,
-    "wedgewood_blue": 1555,
+    "Blue": 1555,
     "Whi": 1485,
 }
 
