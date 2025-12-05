@@ -5,6 +5,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.lib.colors import red, blue, green, white, black, yellow, orange, red
 from .models import Shed
 import os
+from django.shortcuts import get_object_or_404
 
 item_x_values = {
     "siding": 877,
@@ -41,6 +42,54 @@ option_coords_painted = {
     "Side": (390, 975),
     "Both": (510, 975),
 }
+
+# Map your Option.CODE → the form key in option_coords_painted
+OPTION_CODE_TO_FORM_KEY = {
+    # --- doors (map to style-only bubbles on the sheet) ---
+    "SONED3": "Raised Panel Door",     # 3' Deluxe Door
+    "SONEDD4": "Raised Panel Door",    # 4' Deluxe Double Doors
+    "SODDD5": "Raised Panel Door",     # 5' Deluxe Double Door
+    "SONEDDD6": "Raised Panel Door",   # 6' Deluxe Double Door
+    "SOD36x76": "Standard Door",       # 3' Prehung Door W/o Window
+    "SOD5": "Standard Door",           # 5' Prehung Door W/o Window
+    "SOD6": "Standard Door",           # 6' Prehung Door W/o
+    "SODD3": "Standard Door",          # 3' Dutch Door  (no special bubble on this form)
+
+    # --- dormers ---
+    # "SOTD": "Shed Dormer",           # Transom Dormer (uncomment only if that’s the right bubble)
+    # name-based mapping for Country Dormer is below
+
+    # --- vents ---
+    "SODGV": "Deluxe Vent - Half Moon",   # Deluxe Gable Vent - Half Moon
+    "SOGV":  "Garden Gable Vent",         # Deluxe Garden Gable Vent
+    "SPOGV": "Gable Vent",
+    "SORV":  "Ridge Vent",
+    "SORVENT": "Roll Vent",
+
+    # --- cupolas ---
+    "SOC21": "Medium Cupola",
+    "SOC25": "Large Cupola",
+
+    # --- kit ---
+    "SOBOS": "KIT",
+
+    # --- windows (sizes & misc) ---
+    "SOW1827": "18x27 Windows",
+    "SOW1836": "18x36 Windows",
+    "SOW2436": "24x36 Windows",       # screenshot title says 24x26, code says 2436 → treat as 24x36
+    "SOW2447": "Other Windows",       # 24x47 w/ Transom → treat as “Other Windows” bubble
+    "SOW3036": "30x36 Windows",
+    "SOOW":    "Other Windows",       # Octagon Window → “Other Windows”
+
+    # --- not rendered on this sheet (skip): siding types, raised wall heights, vinyl shutters, window box
+}
+
+# Optional name→bubble fallback (only where codes were “-” in your list)
+OPTION_NAME_TO_FORM_KEY = {
+    "country dormer": "Country Dormer",
+    # Add more name → bubble pairs here as needed (keep lowercased keys)
+}
+
 
 
 def draw_color(color, item):
@@ -80,8 +129,7 @@ class Buildsheet:
         "metal_corners": (785, 1267, 150, 75),
         "perma_corners": (1060, 1267, 150, 75),
         "ned_corners": (1333, 1267, 150, 75),
-        "tech_shield": (),
-        "kit": (),
+
         "DBla": (2120, 2380, 150, 65),
         "DBro": (2180, 2230, 260, 65),
         "CGray": (2200, 2615, 290, 65),
@@ -89,7 +137,60 @@ class Buildsheet:
         "Gree": (2120, 2305, 200, 65),
         "WWood": (2200, 2150, 290, 75),
         "Cedar": (2125, 2460, 175, 65),
+        "Raised Panel Door": (2150, 1305, 250, 75),
+        "Standard Door": (2150, 1365, 250, 75),
+        "KIT": (240, 1800, 400, 150),
+        "Country Dormer": (260, 840, 300, 100),
+        "Deluxe Vent - Half Moon": (1800, 1780, 300, 100),
+        "Gable Vent": (1800, 1870, 300, 100),
+        "Garden Gable Vent": (1800, 1700, 300, 100),
+        "Ridge Vent": (1800, 1620, 300, 100),
+        "Roll Vent": (1800, 1540, 300, 100),
+        "Medium Cupola": (1800, 2610, 250, 100),
+        "Large Cupola": (1800, 2540, 250, 100),
+        "Other Windows": (1785, 950, 150, 75),
+        "18x27 Windows": (1775, 1120, 150, 75),
+        "18x36 Windows": (1775, 1040, 150, 75),
+        "24x36 Windows": (1940, 1120, 150, 75),
+        "30x36 Windows": (1940, 1040, 150, 75),
+
     }
+
+    # OPTION_CODE_TO_FORM_KEY = {
+    #     # --- doors (style bubbles only) ---
+    #     "SONED3": "Raised Panel Door",  # 3' Deluxe
+    #     "SONEDDD4": "Raised Panel Door",  # 4' Deluxe Double (note extra D)
+    #     "SODDD5": "Raised Panel Door",  # 5' Deluxe Double
+    #     "SONEDDD6": "Raised Panel Door",  # 6' Deluxe Double
+    #     "SOD36X76": "Standard Door",  # 3' Prehung w/o Window (X uppercased)
+    #     "SOD5": "Standard Door",  # 5' Prehung w/o Window
+    #     "SOD6": "Standard Door",  # 6' Prehung w/o Window
+    #     "SODD3": "Standard Door",  # 3' Dutch Door (closest style bubble)
+    #
+    #     # Floors
+    #     "SOTF": "PT Floor",
+    #     "": "",
+    #
+    #     # --- vents ---
+    #     "SODGV": "Deluxe Vent - Half Moon",
+    #     "SOGV": "Garden Gable Vent",
+    #     "SPOGV": "Gable Vent",
+    #
+    #     # --- cupolas ---
+    #     "SOC21": "Medium Cupola",
+    #     "SOC25": "Large Cupola",
+    #
+    #     # --- kit ---
+    #     "SOBOS": "KIT",
+    #
+    #     # --- windows (sizes & misc) ---
+    #     "SOW1827": "18x27 Windows",
+    #     "SOW1836": "18x36 Windows",
+    #     "SOW2436": "24x36 Windows",
+    #     "SOW2447": "24X47 Windows",
+    #     "SOW3036": "30x36 Windows",
+    #     "SOOW": "Octagon Windows",
+    # }
 
     def __init__(self, shed: Shed):
         self.shed = shed
@@ -98,6 +199,12 @@ class Buildsheet:
         image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
         self.image_path = image_path
         self.img = ImageReader(image_path)
+
+    def has_option_code(self, code: str) -> bool:
+        return self.shed.option_links.filter(option__code__iexact=code).exists()
+
+    def has_option_name(self, name: str) -> bool:
+        return self.shed.option_links.filter(option__name__iexact=name).exists()
 
     def circle_option(self, c, item):
         data = self.option_coords_painted.get(item)
@@ -109,7 +216,7 @@ class Buildsheet:
             x, y, width, height = data
         else:
             x, y = data
-            width, height = 90, 35  # default if size isn't specified
+            width, height = 150, 75  # default if size isn't specified
 
         x1, y1 = x - width // 2, y - height // 2
         x2, y2 = x + width // 2, y + height // 2
@@ -117,10 +224,49 @@ class Buildsheet:
         c.setLineWidth(10)
         c.ellipse(x1, y1, x2, y2)
 
-    def generate(self):
+    def circle_options_from_related(self, c):
+        """
+        Look at shed.options (QuerySet or iterable). For each option,
+        circle the matching bubble using code first, then name fallback.
+        """
+        opts = getattr(self.shed, "options", None)
+        if not opts:
+            return
 
+        # Accept QuerySet (.all()) or plain iterables
+        try:
+            iterable = opts.all() if hasattr(opts, "all") else opts
+        except Exception:
+            iterable = []
+
+        for opt in iterable:
+            print("[Buildsheet] option row:", repr(opt.code), repr(opt.name))
+            code = getattr(opt, "code", None)
+            name = (getattr(opt, "name", None) or getattr(opt, "title", None) or "").strip().lower()
+            key = None
+
+            if code:
+                key = OPTION_CODE_TO_FORM_KEY.get(str(code).upper())
+            if not key and name:
+                key = OPTION_NAME_TO_FORM_KEY.get(name)
+
+            if key:
+                self.circle_option(c, key)
+            else:
+                # Helpful while wiring—remove later if noisy
+                print(f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}")
+
+
+    def generate(self):
         shed = self.shed
         width, height = (2478, 3228)
+
+        shed = get_object_or_404(
+            Shed.objects.prefetch_related("option_links__option"),
+            serial=shed.serial
+        )
+
+        self.shed = shed
 
         c = canvas.Canvas(self.buffer, pagesize=(width, height))
         c.drawImage(self.img, 0, 0, width=width, height=height)
@@ -151,95 +297,127 @@ class Buildsheet:
         # self.debug_dot(c, 2150, 1695, label="sor6")
         # self.debug_dot(c, 2180, 1620, label="sor8")
         # self.debug_dot(c, 2180, 1135, label="ned_door")
-        self.debug_dot(c, 240, 1800, label="KIT")
-        self.debug_dot(c, 210, 1500, label="PT Floor")
-        self.debug_dot(c, 210, 1425, label="12OC")
-        self.debug_dot(c, 210, 1350, label="8OC")
-        self.debug_dot(c, 210, 1270, label="X-Skid")
-        self.debug_dot(c, 240, 1200, label="Diamond Plate Sill")
 
-        self.debug_dot(c, 260, 1005, label="Reverse Gable Dormer")
-        self.debug_dot(c, 260, 925, label="Shed Dormer")
-        self.debug_dot(c, 400, 925, label="Shed Dormer Windows Qty")
-        self.debug_dot(c, 260, 840, label="Country Dormer")
-        self.debug_dot(c, 450, 840, label="Country Dormer Window Quantity")
-        self.debug_dot(c, 260, 750, label="Country Dormer with Doors")
-        self.debug_dot(c, 500, 750, label="Country Dormer with Doors Window Qty")
 
-        self.debug_dot(c, 1050, 1270, label="Perma Corners")
-        self.debug_dot(c, 985, 1040, label="Louvered Shutter Style")
-        self.debug_dot(c, 1380, 1040, label="Raised Panel Shutter Style")
+        # self.debug_dot(c, 240, 1800, label="KIT")
+        # self.debug_dot(c, 210, 1500, label="PT Floor")
+        # self.debug_dot(c, 210, 1425, label="12OC")
+        # self.debug_dot(c, 210, 1350, label="8OC")
+        # self.debug_dot(c, 210, 1270, label="X-Skid")
+        # self.debug_dot(c, 240, 1200, label="Diamond Plate Sill")
+        #
+        # self.debug_dot(c, 260, 1005, label="Reverse Gable Dormer")
+        # self.debug_dot(c, 260, 925, label="Shed Dormer")
+        # self.debug_dot(c, 400, 925, label="Shed Dormer Windows Qty")
+        # self.debug_dot(c, 260, 840, label="Country Dormer")
+        # self.debug_dot(c, 450, 840, label="Country Dormer Window Quantity")
+        # self.debug_dot(c, 260, 750, label="Country Dormer with Doors")
+        # self.debug_dot(c, 500, 750, label="Country Dormer with Doors Window Qty")
+        #
+        # self.debug_dot(c, 1050, 1270, label="Perma Corners")
+        # self.debug_dot(c, 985, 1040, label="Louvered Shutter Style")
+        # self.debug_dot(c, 1380, 1040, label="Raised Panel Shutter Style")
+        #
+        # self.debug_dot(c, 1075, 925, label="Flower Box Text")
+        #
+        # self.debug_dot(c, 1125, 820, label="Shelf")
+        # self.debug_dot(c, 1400, 820, label="Loft")
+        #
+        # self.debug_dot(c, 1800, 2610, label="Medium Cupola")
+        # self.debug_dot(c, 1800, 2540, label="Large Cupola")
+        # self.debug_dot(c, 1800, 2460, label="Cupola - Copper Roof")
+        # self.debug_dot(c, 1800, 2380, label="Cupola Clear Coat")
+        #
+        # self.debug_dot(c, 1750, 2210, label="Eagle Weather Vane")
+        # self.debug_dot(c, 1750, 2140, label="Horse Weather Vane")
+        # self.debug_dot(c, 1750, 2070, label="Rooster Weather Vane")
+        #
+        # self.debug_dot(c, 1800, 1870, label="Gable Vent")
+        # self.debug_dot(c, 1800, 1780, label="Deluxe Vent - Half Moon")
+        # self.debug_dot(c, 1800, 1700, label="Garden Gable Vent")
+        # self.debug_dot(c, 1800, 1620, label="Ridge Vent")
+        # self.debug_dot(c, 1800, 1540, label="Roll Vent")
+        #
+        # self.debug_dot(c, 2150, 1870, label="SOR4")
+        # self.debug_dot(c, 2150, 1780, label="SOR5")
+        # self.debug_dot(c, 2150, 1700, label="SOR6")
+        # self.debug_dot(c, 2200, 1620, label="SOR8")
+        #
+        # self.debug_dot(c, 1775, 1350, label="White Windows")
+        # self.debug_dot(c, 1775, 1270, label="Brown Windows")
+        # self.debug_dot(c, 1775, 1200, label="Black Windows")
+        #
+        # self.debug_dot(c, 1775, 1120, label="18x27 Windows")
+        # self.debug_dot(c, 1940, 1120, label="24x36 Windows")
+        # self.debug_dot(c, 1775, 1040, label="18x36 Windows")
+        # self.debug_dot(c, 1940, 1040, label="30x36 Windows")
+        # self.debug_dot(c, 1785, 950, label="Other Windows")
+        #
+        # self.debug_dot(c, 2150, 1365, label="Standard Door")
+        # self.debug_dot(c, 2300, 1365, label="No X")
+        #
+        # self.debug_dot(c, 2150, 1305, label="Raised Panel Door")
+        # # self.debug_dot(c, 2150, 1245, label="Standard Door")
+        # self.debug_dot(c, 2140, 1245, label="4L Door")
+        # self.debug_dot(c, 2280, 1245, label="9L Door")
+        # self.debug_dot(c, 2140, 1185, label="11L Door")
+        # self.debug_dot(c, 2280, 1185, label="15L Door")
+        # self.debug_dot(c, 2150, 1120, label="NED Door")
+        # # self.debug_dot(c, 2150, 1060, label="6L Door")
+        # self.debug_dot(c, 2220, 1080, label="TWID")
+        # self.debug_dot(c, 2220, 1020, label="TWAD")
+        # self.debug_dot(c, 2120, 960, label="TAD")
+        # self.debug_dot(c, 2230, 900, label="12In Deco Hinge")
+        #
+        # self.debug_dot(c, 1800, 670, label="Garage Door Height")
+        # self.debug_dot(c, 1900, 670, label="Garage Door Width")
+        #
+        # self.debug_dot(c, 1850, 520, label="Garage Door 45")
+        # self.debug_dot(c, 1850, 445, label="Garage Door Square")
+        #
+        # self.debug_dot(c, 1850, 300, label="Garage Door Standard")
+        # self.debug_dot(c, 1850, 220, label="Garage Door Advantage")
+        # self.debug_dot(c, 1850, 160, label="Garage Door Homestead")
+        #
+        # self.debug_dot(c, 2200, 680, label="Garage Door Arctic White")
+        # self.debug_dot(c, 2200, 610, label="Garage Door Almond")
+        # self.debug_dot(c, 2150, 550, label="Garage Door Barn Red")
+        # self.debug_dot(c, 2150, 490, label="Garage Door Black")
+        # self.debug_dot(c, 2175, 430, label="Garage Door Sandstone")
+        # self.debug_dot(c, 2215, 370, label="Garage Door Deep Brown")
+        #
+        # self.debug_dot(c, 2150, 210, label="Garage Door Window Style Text")
+        # self.debug_dot(c, 2150, 140, label="Garage Door No Windows")
 
-        self.debug_dot(c, 1075, 925, label="Flower Box Text")
 
-        self.debug_dot(c, 1125, 820, label="Shelf")
-        self.debug_dot(c, 1400, 820, label="Loft")
-
-        self.debug_dot(c, 1800, 2610, label="Medium Cupola")
-        self.debug_dot(c, 1800, 2540, label="Large Cupola")
-        self.debug_dot(c, 1800, 2460, label="Cupola - Copper Roof")
-        self.debug_dot(c, 1800, 2380, label="Cupola Clear Coat")
-
-        self.debug_dot(c, 1750, 2210, label="Eagle Weather Vane")
-        self.debug_dot(c, 1750, 2140, label="Horse Weather Vane")
-        self.debug_dot(c, 1750, 2070, label="Rooster Weather Vane")
-
-        self.debug_dot(c, 1800, 1870, label="Gable Vent")
-        self.debug_dot(c, 1800, 1780, label="Deluxe Vent - Half Moon")
-        self.debug_dot(c, 1800, 1700, label="Garden Gable Vent")
-        self.debug_dot(c, 1800, 1620, label="Ridge Vent")
-        self.debug_dot(c, 1800, 1540, label="Roll Vent")
-
-        self.debug_dot(c, 2150, 1870, label="SOR4")
-        self.debug_dot(c, 2150, 1780, label="SOR5")
-        self.debug_dot(c, 2150, 1700, label="SOR6")
-        self.debug_dot(c, 2200, 1620, label="SOR8")
-
-        self.debug_dot(c, 1775, 1350, label="White Windows")
-        self.debug_dot(c, 1775, 1270, label="Brown Windows")
-        self.debug_dot(c, 1775, 1200, label="Black Windows")
-
-        self.debug_dot(c, 1775, 1120, label="18x27 Windows")
-        self.debug_dot(c, 1940, 1120, label="24x36 Windows")
-        self.debug_dot(c, 1775, 1040, label="18x36 Windows")
-        self.debug_dot(c, 1940, 1040, label="30x36 Windows")
-        self.debug_dot(c, 1785, 950, label="Other Windows")
-
-        self.debug_dot(c, 2150, 1365, label="Standard Door")
-        self.debug_dot(c, 2300, 1365, label="No X")
-
-        self.debug_dot(c, 2150, 1305, label="Raised Panel Door")
-        # self.debug_dot(c, 2150, 1245, label="Standard Door")
-        self.debug_dot(c, 2140, 1245, label="4L Door")
-        self.debug_dot(c, 2280, 1245, label="9L Door")
-        self.debug_dot(c, 2140, 1185, label="11L Door")
-        self.debug_dot(c, 2280, 1185, label="15L Door")
-        self.debug_dot(c, 2150, 1120, label="NED Door")
-        # self.debug_dot(c, 2150, 1060, label="6L Door")
-        self.debug_dot(c, 2220, 1080, label="TWID")
-        self.debug_dot(c, 2220, 1020, label="TWAD")
-        self.debug_dot(c, 2120, 960, label="TAD")
-        self.debug_dot(c, 2230, 900, label="12In Deco Hinge")
-
-        self.debug_dot(c, 1800, 670, label="Garage Door Height")
-        self.debug_dot(c, 1900, 670, label="Garage Door Width")
-
-        self.debug_dot(c, 1850, 520, label="Garage Door 45")
-        self.debug_dot(c, 1850, 445, label="Garage Door Square")
-
-        self.debug_dot(c, 1850, 300, label="Garage Door Standard")
-        self.debug_dot(c, 1850, 220, label="Garage Door Advantage")
-        self.debug_dot(c, 1850, 160, label="Garage Door Homestead")
-
-        self.debug_dot(c, 2200, 680, label="Garage Door Arctic White")
-        self.debug_dot(c, 2200, 610, label="Garage Door Almond")
-        self.debug_dot(c, 2150, 550, label="Garage Door Barn Red")
-        self.debug_dot(c, 2150, 490, label="Garage Door Black")
-        self.debug_dot(c, 2175, 430, label="Garage Door Sandstone")
-        self.debug_dot(c, 2215, 370, label="Garage Door Deep Brown")
-
-        self.debug_dot(c, 2150, 210, label="Garage Door Window Style Text")
-        self.debug_dot(c, 2150, 140, label="Garage Door No Windows")
+        # === Circle all debug points shown above (placement check) ===
+        # for key in [
+        #     "KIT",
+        #     "PT Floor", "12OC", "8OC", "X-Skid", "Diamond Plate Sill",
+        #     "Reverse Gable Dormer", "Shed Dormer", "Shed Dormer Windows Qty",
+        #     "Country Dormer", "Country Dormer Window Quantity",
+        #     "Country Dormer with Doors", "Country Dormer with Doors Window Qty",
+        #     "Perma Corners",
+        #     "Louvered Shutter Style", "Raised Panel Shutter Style",
+        #     "Flower Box Text",
+        #     "Shelf", "Loft",
+        #     "Medium Cupola", "Large Cupola", "Cupola - Copper Roof", "Cupola Clear Coat",
+        #     "Eagle Weather Vane", "Horse Weather Vane", "Rooster Weather Vane",
+        #     "Gable Vent", "Deluxe Vent - Half Moon", "Garden Gable Vent", "Ridge Vent", "Roll Vent",
+        #     "SOR4", "SOR5", "SOR6", "SOR8",
+        #     "White Windows", "Brown Windows", "Black Windows",
+        #     "18x27 Windows", "24x36 Windows", "18x36 Windows", "30x36 Windows", "Other Windows",
+        #     "Standard Door", "No X", "Raised Panel Door",
+        #     "4L Door", "9L Door", "11L Door", "15L Door",
+        #     "NED Door", "TWID", "TWAD", "TAD", "12In Deco Hinge",
+        #     "Garage Door Height", "Garage Door Width",
+        #     "Garage Door 45", "Garage Door Square",
+        #     "Garage Door Standard", "Garage Door Advantage", "Garage Door Homestead",
+        #     "Garage Door Arctic White", "Garage Door Almond", "Garage Door Barn Red",
+        #     "Garage Door Black", "Garage Door Sandstone", "Garage Door Deep Brown",
+        #     "Garage Door Window Style Text", "Garage Door No Windows",
+        # ]:
+        #     self.circle_option(c, key)
 
 
         c.setFont("Helvetica", 50)
@@ -257,7 +435,7 @@ class Buildsheet:
         if shed.pickup_date:
             c.drawString(1175, 2930, shed.pickup_date.strftime("%m/%d/%Y"))
 
-        c.setFont("Helvetica", 75)
+        c.setFont("Helvetica-Bold", 75)
         c.drawString(1825, 2925, shed.serial)
         c.drawString(1175, 2760, shed.customer_code or "")
         c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
@@ -284,14 +462,25 @@ class Buildsheet:
         if shed.NED:
             self.circle_option(c, "NED")
             self.circle_option(c, "ned_corners")
+
         # Assumes Standard Floor
-        self.circle_option(c, "Std Floor")
+        # self.circle_option(c, "Std Floor")
         # self.circle_option(c, "PT Floor")
         # self.circle_option(c, "J12")
         # self.circle_option(c, "J8")
 
+        if self.has_option_code("SOTF"):
+            print("Hurray!")
+
+        print(self.has_option_code("SOTF"))
+
+        # Shed Style Selection
         self.circle_option(c, shed.style)
         self.circle_option(c, shed.roofing_color)
+
+        # Circle bubbles from related Option objects (by code/name)
+        self.circle_options_from_related(c)
+
 
         # if shed.door_location:
         #     self.circle_option(c, shed.door_location.capitalize())

@@ -3,11 +3,45 @@
 {% block section1 %}
 
     <h2>{{ shed.serial }}</h2>
-    <form action="{% url 'edit_shed' serial_number=shed.serial %}" method="POST">
-        {% csrf_token %}
-        {{ shed_form }}
-        <input class="button btn btn-secondary" type="submit" value="Save">
-    </form>
+<form method="post">
+  {% csrf_token %}
+  {{ shed_form.non_field_errors }}
+  {{ shed_form.as_p }}
+
+  <h3>Applied Options</h3>
+
+  {{ option_formset.management_form }}
+  {{ option_formset.non_form_errors }}
+
+  <table>
+    {% for f in option_formset %}
+      <tr>
+        {{ f.id }}  {# REQUIRED hidden primary key for existing rows #}
+        <td>
+          {{ f.option.errors }}
+          {{ f.option }}
+        </td>
+        <td>
+          {{ f.quantity.errors }}
+          {{ f.quantity }}
+        </td>
+        <td>
+          {{ f.note.errors }}
+          {{ f.note }}
+        </td>
+        <td>
+          {% if f.instance.pk %}
+            {{ f.DELETE }} Remove
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  <button type="submit">Save</button>
+</form>
+
+
 
 {% if user.is_authenticated %}
       <form method="post" action="{% url 'mark_shed_reviewed' shed.serial %}" class="p-3">

@@ -1,9 +1,83 @@
-from django.forms import ModelForm
-from .models import Shed
+# inventory/forms.py
+from django import forms
+from django.forms import ModelForm, inlineformset_factory, BaseInlineFormSet
+
+from .models import Shed, ShedOptionAssignment, ShedOption
 
 
 class ShedForm(ModelForm):
     class Meta:
         model = Shed
         fields = "__all__"
-        exclude = ['reviewed_by_1', 'reviewed_by_2', 'reviewed_at_1', 'reviewed_at_2']
+        exclude = [
+            "reviewed_by_1",
+            "reviewed_by_2",
+            "reviewed_at_1",
+            "reviewed_at_2",
+            "options",  # through M2M
+        ]
+
+
+class ShedOptionAssignmentForm(ModelForm):
+    # Make both fields optional at the form level so blank rows don't error.
+    option = forms.ModelChoiceField(
+        queryset=ShedOption.objects.order_by("name"),
+        required=False,
+        widget=forms.Select(attrs={"class": "w-full"}),
+    )
+    quantity = forms.IntegerField(
+        min_value=1,
+        required=False,
+        widget=forms.NumberInput(attrs={"min": 1}),
+    )
+
+    class Meta:
+        model = ShedOptionAssignment
+        fields = ["option", "quantity", "note"]
+        widgets = {
+            "note": forms.TextInput(attrs={"placeholder": "Optional note"}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        option = cleaned.get("option")
+        quantity = cleaned.get("quantity")
+        note = cleaned.get("note")
+
+        # If the row is completely empty, let the formset ignore it.
+        if not option and not quantity and not note:
+            # Mark as "to be ignored"
+            self.cleaned_data["DELETE"] = True
+            return cleaned
+
+        # If an option is chosen but quantity left blank, default to 1.
+        if option and not quantity:
+            cleaned["quantity"] = 1
+
+        return cleaned
+
+
+class BaseShedOptionFormSet(BaseInlineFormSet):
+    """
+    Custom formset to:
+    - Treat rows with no option as empty (deleted/ignored)
+    - Never create a ShedOptionAssignment with a null option
+    """
+
+    def clean(self):
+        super().clean()
+        # No extra global validation for now; we just rely on per-form clean.
+        # Forms that have self.cleaned_data['DELETE'] = True will be skipped on save.
+        # Forms with an option selected will be saved.
+        # We don't raise errors here to keep behavior simple.
+        return
+
+
+ShedOptionFormSet = inlineformset_factory(
+    parent_model=Shed,
+    model=ShedOptionAssignment,
+    form=ShedOptionAssignmentForm,
+    formset=BaseShedOptionFormSet,
+    extra=5,        # a few empty rows, not a wall of them
+    can_delete=True,
+)

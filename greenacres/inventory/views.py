@@ -15,6 +15,7 @@ from .buildsheet_tool import Buildsheet
 from .forms import ShedForm
 from .models import Shed, TruckLoad, ShedStatusLog
 from django.utils import timezone
+from .forms import ShedForm, ShedOptionFormSet
 
 
 # Create your views here.
@@ -119,32 +120,35 @@ def loads(request):
 
 @login_required()
 def edit_shed(request, serial_number):
-    """
-    :param serial_number:
-    :param request:
-    :return:
-    """
-    shed = get_object_or_404(Shed, serial=serial_number)
-
-    context = {
-        'title': 'Edit Shed',
-        'shed_serial': 'LS',
-        # 'form': ShedForm(request.POST, instance=shed),
-        'shed': shed,
-        'shed_form': ShedForm(request.POST, instance=shed)
-    }
-    # print('test')
+    shed = get_object_or_404(Shed.objects.prefetch_related("option_links__option"), serial=serial_number)
     if request.method == "POST":
-        # print('test POST')
         form = ShedForm(request.POST, instance=shed)
-        form.is_valid()
-        form.save()
-        redirect(f'edit_shed/<str:{serial_number}>')
+        formset = ShedOptionFormSet(request.POST, instance=shed)
+        if form.is_valid() and formset.is_valid():
+            form.save()
+            formset.save()
+            messages.success(request, "Saved shed and applied options.")
+            return redirect("edit_shed", serial_number=serial_number)
+        else:
+            # 🔍 DEBUG: log what went wrong
+            print("=== ShedForm errors ===")
+            print(form.errors)
+            print("=== ShedOptionFormSet non-form errors ===")
+            print(formset.non_form_errors())
+            print("=== ShedOptionFormSet per-form errors ===")
+            for i, f in enumerate(formset.forms):
+                print(f"Form {i} errors:", f.errors)
     else:
-        shed_form = ShedForm(instance=shed)
-        context['shed_form'] = shed_form
-        # print('Test not post')
-    return render(request, 'inventory/edit_shed.html', context=context)
+        form = ShedForm(instance=shed)
+        formset = ShedOptionFormSet(instance=shed)
+
+    return render(request, "inventory/edit_shed.html", {
+        "shed_form": form,
+        "option_formset": formset,
+        "shed": shed,
+        "title": "Edit Shed",
+    })
+
 
 
 @login_required()
