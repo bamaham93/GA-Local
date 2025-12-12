@@ -1,4 +1,4 @@
-# file: inventory/tests/test_add_shed_integration.py
+# file: inventory/tests/test_forms.py
 """
 Integration tests for the **Add Shed** form.
 
@@ -22,30 +22,28 @@ from typing import Optional
 from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from django.urls import reverse, NoReverseMatch
+from django.urls import resolve
+import sys
 
 from inventory.models import Shed
 
 
 def _find_add_url() -> Optional[str]:
-    """Try common route names for a custom add view; fallback to admin add."""
+    """
+    Locate a custom Add Shed view.
+
+    We intentionally do NOT fall back to the Django admin, because we assume
+    admin is correct and only want to test our own view.
+    """
     candidates = (
-        "inventory:shed_add",
-        "inventory:shed-create",
-        "inventory:shed_create",
-        "shed_add",
-        "shed-create",
-        "shed_create",
+        "add_shed",
     )
     for name in candidates:
         try:
             return reverse(name)
         except NoReverseMatch:
             continue
-    # Fallback to Django admin add page
-    try:
-        return reverse("admin:inventory_shed_add")
-    except NoReverseMatch:
-        return None
+    return None
 
 
 class AddShedFormIntegrationTests(TestCase):
@@ -60,20 +58,35 @@ class AddShedFormIntegrationTests(TestCase):
 
     def setUp(self) -> None:
         self.client = Client()
-        self.client.login(username="admin", password="Password123!")
+        # More robust than login(): guarantees the user is authenticated
+        self.client.force_login(self.admin)
+
         self.add_url = _find_add_url()
         if self.add_url is None:
-            self.skipTest("No Add Shed view found and admin not enabled; cannot run integration test.")
+            self.skipTest("No Add Shed view found; cannot run integration test.")
 
     def test_get_renders_form_with_expected_choices(self):
-        resp = self.client.get(self.add_url, follow=True)
+        """Test that GET request renders form with expected choice labels"""
+        resp = self.client.get(self.add_url)
+
         self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode("utf-8", errors="ignore")
-        # Expect representative labels from TextChoices to appear in the form
-        self.assertIn("Dutch Barn", html)
-        self.assertIn("Inventory", html)
-        self.assertIn(">12<", html)  # width option label (simple containment)
-        self.assertIn(">16<", html)  # length option label (simple containment)
+
+        # Check that form is in context with the expected fields
+        self.assertIn('form', resp.context)
+        form = resp.context['form']
+
+        # Verify the form has the expected fields
+        self.assertIn('style', form.fields)
+        self.assertIn('width', form.fields)
+        self.assertIn('length', form.fields)
+        self.assertIn('status', form.fields)
+
+        # Check that the form string representation contains expected choices
+        form_html = str(form)
+        self.assertIn("Dutch Barn", form_html)
+        self.assertIn("Inventory", form_html)
+        self.assertIn(">12<", form_html)
+        self.assertIn(">16<", form_html)
 
     def test_post_valid_creates_shed_and_redirects(self):
         initial = Shed.objects.count()
@@ -105,10 +118,11 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIsNone(obj.door_location)
 
     def test_post_invalid_shows_errors_and_does_not_create(self):
+        """Test that invalid POST shows form errors without creating shed"""
         initial = Shed.objects.count()
         data = {
             "serial": "INTG-BAD",
-            "width": "999",  # invalid choice
+            "width": "999",  # invalid choice - this will trigger validation error
             "length": Shed.Length.L16,
             "style": Shed.Style.DUTCH_BARN,
             "siding_painted": "on",
@@ -117,11 +131,18 @@ class AddShedFormIntegrationTests(TestCase):
             "roofing_color": Shed.RoofingColor.DUAL_BLACK,
             "status": Shed.Status.INVENTORY,
         }
-        resp = self.client.post(self.add_url, data=data, follow=True)
-        # Expect the form to re-render with errors
+        resp = self.client.post(self.add_url, data=data, follow=False)
+
+        # Should return 200 (re-render form with errors), not redirect
         self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode("utf-8", errors="ignore")
-        self.assertIn("errorlist", html)  # default Django form error CSS class
+
+        # Check that form is in context and has errors
+        self.assertIn('form', resp.context)
+        form = resp.context['form']
+        self.assertFalse(form.is_valid())
+        self.assertIn('width', form.errors)
+
+        # Should NOT create a shed
         self.assertEqual(Shed.objects.count(), initial)
 
     def test_door_location_optional_blank(self):

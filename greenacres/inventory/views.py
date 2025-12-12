@@ -37,21 +37,34 @@ def home(request):
     return render(request, 'inventory/home.html', context=context)
 
 
-@login_required()
+# @login_required
+# def add_shed(request):
+#     if request.method == "POST":
+#         form = ShedForm(request.POST)
+#         if form.is_valid():
+#             shed = form.save()
+#             messages.success(request, f"You have successfully created shed {shed.serial}!")
+#             # Valid → redirect
+#             return redirect("home")
+#     else:
+#         form = ShedForm()
+#
+#     # GET and invalid POST both end up here: render bound form (with errors if any)
+#     return render(request, "inventory/add_shed.html", {"form": form})
+
+@login_required
 def add_shed(request):
-    """
-    :param request:
-    :return:
-    """
-    if request.method == 'POST':
-        # print('POSTED!')
+    if request.method == "POST":
         form = ShedForm(request.POST)
         if form.is_valid():
-            # print('VALIDATED!')
-            # print(form.cleaned_data)
             form.save()
             messages.success(request, "You have successfully created a shed!")
-    return redirect('home')
+            return redirect("home")  # or redirect where you want after success
+        # invalid POST falls through to render with errors (200)
+    else:
+        form = ShedForm()
+
+    return render(request, "inventory/add_shed.html", {"form": form})
 
 
 @login_required()

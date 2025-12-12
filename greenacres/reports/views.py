@@ -1,19 +1,24 @@
 # file: reports/views.py
+
 from datetime import datetime
 from io import BytesIO
 
-from django.http import HttpResponse
-from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
+from django.http import HttpResponse
+from django.shortcuts import render
 from inventory.inventory_report import InventoryReport
-from inventory.models import Shed
+from inventory.models import Shed, ShedOption
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+
+from .querying.inventory_explorer import parse_params, build_queryset
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -27,6 +32,7 @@ def _to_int(value, min_value=None, max_value=None):
     if max_value is not None and n > max_value:
         return None
     return n
+
 
 class NumberedCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
@@ -180,3 +186,44 @@ def inventory_report(request):
     response = HttpResponse(buffer, content_type="application/pdf")
     response["Content-Disposition"] = "inline; filename=inventory_report.pdf"
     return response
+
+
+def inventory_report(request):
+    sheds = (
+        Shed.objects.filter(status=Shed.Status.INVENTORY)
+        .annotate(
+            width_i=Cast("width", IntegerField()),
+            length_i=Cast("length", IntegerField()),
+        )
+        .order_by("-width_i", "-length_i", "style")
+    )
+    report = InventoryReport(sheds)
+    buffer = report.generate()
+
+    response = HttpResponse(buffer, content_type="application/pdf")
+    response["Content-Disposition"] = "inline; filename=inventory_report.pdf"
+    return response
+
+
+@login_required
+def inventory_explorer(request):
+    params = parse_params(request.GET)
+    qs = build_queryset(params).order_by("status", "serial")
+
+    count = qs.count()
+    paginator = Paginator(qs, 50)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "params": params,
+        "count": count,
+        "page_obj": page_obj,
+        "options": ShedOption.objects.all(),
+        "scope_choices": [
+            ("inventory", "Inventory"),
+            ("pipeline", "Pipeline"),
+            ("both", "Both"),
+        ],
+        "status_labels": dict(Shed.Status.choices),
+    }
+    return render(request, "reports/inventory_explorer.html", context)

@@ -140,7 +140,7 @@ class Shed(models.Model):
         PRAIRIE_WHEAT = "pwheat", _("Prairie Wheat")
         CLASSIC_LINEN = "clinen", _("Classic Linen")
         SLATE = "slate", _("Slate")
-        HERITATGE_GRAY = "hgray", _("Heritatge Gray")
+        HERITAGE_GRAY = "hgray", _("Heritage Gray")
         SLATE_BLUE = "sblue", _("Slate Blue")
         SAGE_GREEN = "sgreen", _("Sage Green")
 
@@ -183,24 +183,24 @@ class Shed(models.Model):
         METAL_BROWN = "mbrow", _("Metal - Brown")
 
     # === Fields ==============================================================
-    serial = models.CharField(max_length=10)
+    serial = models.CharField(max_length=10, db_index=True)
     customer_code = models.CharField(null=True, blank=True, max_length=10)
 
-    width = models.CharField(max_length=5, choices=Width.choices)
-    length = models.CharField(max_length=5, choices=Length.choices)
-    style = models.CharField(max_length=10, choices=Style.choices)
+    width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
+    length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
+    style = models.CharField(max_length=10, choices=Style.choices, db_index=True)
 
     ned = models.BooleanField(default=False, name="NED")  # keep as-is for now
 
     siding_painted = models.BooleanField(default=True)
-    siding_color = models.CharField(max_length=10, choices=Color.choices)
-    trim_color = models.CharField(max_length=10, choices=Color.choices)
+    siding_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
+    trim_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     shutter_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
     door_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
     roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices)
-    door_location = models.CharField(max_length=10, choices=DoorLocation.choices, blank=True, null=True)
+    door_location = models.CharField(max_length=10, choices=DoorLocation.choices, blank=True, null=True, db_index=True)
 
-    status = models.CharField(max_length=10, choices=Status.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, db_index=True)
 
     options = models.ManyToManyField(
         "inventory.ShedOption",
@@ -329,6 +329,10 @@ class ShedOptionAssignment(models.Model):
         unique_together = [("shed", "option")]
         verbose_name = "Shed Option (assigned)"
         verbose_name_plural = "Shed Options (assigned)"
+
+        indexes = [
+            models.Index(fields=["option", "shed"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.shed} · {self.option} ×{self.quantity}"

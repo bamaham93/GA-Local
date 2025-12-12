@@ -8,7 +8,7 @@ from .models import Shed, ShedOptionAssignment, ShedOption
 class ShedForm(ModelForm):
     class Meta:
         model = Shed
-        fields = "__all__"
+        # fields = "__all__"
         exclude = [
             "reviewed_by_1",
             "reviewed_by_2",
