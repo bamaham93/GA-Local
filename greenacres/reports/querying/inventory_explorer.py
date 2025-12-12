@@ -14,6 +14,7 @@ SCOPE_TO_STATUSES = {
     "inventory": [Shed.Status.INVENTORY],                 # inv
     "pipeline": [Shed.Status.TO_ORDER, Shed.Status.ORDERED],  # toord, ordd (excludes wl)
     "both": [Shed.Status.INVENTORY, Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+    "sold": [Shed.Status.SOLD],
 }
 
 ALLOWED_FIELDS = {
