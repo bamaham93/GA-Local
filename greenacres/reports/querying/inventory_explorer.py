@@ -54,17 +54,12 @@ def _clean_scope(scope: str) -> str:
     return scope if scope in SCOPE_TO_STATUSES else "inventory"
 
 
-def _parse_int_list(csv: str) -> tuple[int, ...]:
-    if not csv:
-        return ()
+def _parse_int_values(values) -> tuple[int, ...]:
     out: list[int] = []
-    for part in csv.split(","):
-        part = part.strip()
-        if not part:
-            continue
+    for v in values:
         try:
-            out.append(int(part))
-        except ValueError:
+            out.append(int(v))
+        except (TypeError, ValueError):
             continue
     return tuple(out)
 
@@ -72,7 +67,6 @@ def _parse_int_list(csv: str) -> tuple[int, ...]:
 def parse_params(get) -> ExplorerParams:
     scope = _clean_scope(get.get("scope", "inventory"))
 
-    # simple exact filters
     kwargs = {}
     for key in ALLOWED_FIELDS.keys():
         val = (get.get(key) or "").strip()
@@ -83,8 +77,11 @@ def parse_params(get) -> ExplorerParams:
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
-        opt_all=_parse_int_list(get.get("opt_all", "")),
-        opt_exclude=_parse_int_list(get.get("opt_exclude", "")),
+
+        # ✅ multi-select friendly
+        opt_all=_parse_int_values(get.getlist("opt_all")),
+        opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
+
         **kwargs,
     )
 

@@ -214,6 +214,9 @@ def inventory_explorer(request):
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get("page"))
 
+    selected_opt_all = [int(x) for x in request.GET.getlist("opt_all") if x.isdigit()]
+    selected_opt_exclude = [int(x) for x in request.GET.getlist("opt_exclude") if x.isdigit()]
+
     context = {
         "params": params,
         "count": count,
@@ -225,5 +228,7 @@ def inventory_explorer(request):
             ("both", "Both"),
         ],
         "status_labels": dict(Shed.Status.choices),
+        "selected_opt_all": selected_opt_all,
+        "selected_opt_exclude": selected_opt_exclude,
     }
     return render(request, "reports/inventory_explorer.html", context)
