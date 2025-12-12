@@ -226,7 +226,9 @@ def inventory_explorer(request):
             ("inventory", "Inventory"),
             ("pipeline", "Pipeline"),
             ("both", "Both"),
+            ("sold", "Sold"),
         ],
+
         "status_labels": dict(Shed.Status.choices),
         "selected_opt_all": selected_opt_all,
         "selected_opt_exclude": selected_opt_exclude,
