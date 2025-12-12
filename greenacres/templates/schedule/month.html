@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+  <style>
+    .schedule-header { display:flex; justify-content:space-between; align-items:baseline; gap:16px; margin-bottom: 12px; }
+    .schedule-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; margin-top:12px; }
+    .schedule-dow { font-weight:700; padding:8px; border-bottom:2px solid #ddd; }
+    .schedule-day { min-height:110px; border:1px solid #ddd; border-radius:8px; padding:8px; }
+    .schedule-muted { opacity:0.45; }
+    .schedule-daynum { font-weight:700; }
+    .schedule-event { display:block; margin-top:6px; padding:6px 8px; border:1px solid #ccc; border-radius:8px; text-decoration:none; color:inherit; }
+    .schedule-event small { display:block; opacity:0.7; }
+    .schedule-actions a { margin-left: 10px; }
+  </style>
+
+  <div class="schedule-header">
+    <div>
+      <div class="schedule-actions">
+        <a href="{% url 'schedule:agenda' %}">Agenda</a>
+      </div>
+    </div>
+
+    <div class="schedule-actions">
+      <a href="{% url 'schedule:month' %}">Today</a>
+    </div>
+  </div>
+
+  <div class="schedule-grid" aria-label="Month Calendar">
+    <div class="schedule-dow">Sun</div><div class="schedule-dow">Mon</div><div class="schedule-dow">Tue</div>
+    <div class="schedule-dow">Wed</div><div class="schedule-dow">Thu</div><div class="schedule-dow">Fri</div><div class="schedule-dow">Sat</div>
+
+    {% for week in grid %}
+      {% for cell in week %}
+        <div class="schedule-day {% if not cell.in_month %}schedule-muted{% endif %}">
+          <div class="schedule-daynum">{{ cell.date.day }}</div>
+
+          {% for ev in cell.events %}
+            <a class="schedule-event" href="{% url 'schedule:event_detail' ev.pk %}">
+              {{ ev.title|default:"(Untitled event)" }}
+              {% if ev.truckload %}
+                <small>Load: {{ ev.truckload }}</small>
+              {% endif %}
+            </a>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+  <style>
+    .agenda-header { display:flex; justify-content:space-between; align-items:baseline; gap:16px; margin-bottom: 12px; }
+    .agenda-meta { opacity: 0.75; }
+    .agenda-day { margin: 16px 0; padding: 12px; border: 1px solid #ddd; border-radius: 10px; }
+    .agenda-event { padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; margin-top: 8px; }
+    .agenda-event a { text-decoration: none; }
+  </style>
+
+  <div class="agenda-header">
+    <div class="agenda-meta">{{ start }} through {{ end }}</div>
+    <div><a href="{% url 'schedule:month' %}">Month</a></div>
+  </div>
+
+  {% if grouped %}
+    {% for day, events in grouped.items %}
+      <div class="agenda-day">
+        <strong>{{ day }}</strong>
+
+        {% for ev in events %}
+          <div class="agenda-event">
+            <div>
+              <a href="{% url 'schedule:event_detail' ev.pk %}">
+                {{ ev.title|default:"(Untitled event)" }}
+              </a>
+            </div>
+            <div class="agenda-meta">
+              {% if ev.truckload %}Load: {{ ev.truckload }}{% endif %}
+              {% if ev.kind %} · {{ ev.kind }}{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <p>No events in this range.</p>
+  {% endif %}
+{% endblock %}

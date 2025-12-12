@@ -1,7 +1,8 @@
-
-from django.db.models.signals import pre_save, post_save
 from django.db import models
+from django.db.models.signals import post_save
+from django.db.models.signals import pre_save
 from django.dispatch import receiver
+from schedule.services import sync_events_for_truckload
 
 from .models import Shed, TruckLoad, ShedStatusLog
 
@@ -61,3 +62,13 @@ def _propagate_pickup_date(sender, instance: TruckLoad, created, **kwargs):
     # load date cleared
     if new_date is None and old_date is not None:
         Shed.objects.filter(load=instance, pickup_date=old_date).update(pickup_date=None)
+
+
+@receiver(post_save, sender=TruckLoad)
+def truckload_saved(sender, instance: TruckLoad, **kwargs):
+    sync_events_for_truckload(instance)
+
+
+# @receiver(post_save, sender=TruckLoad)
+# def sync_calendar_events_on_truckload_save(sender, instance: TruckLoad, **kwargs):
+#     sync_events_for_truckload(instance)

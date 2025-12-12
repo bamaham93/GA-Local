@@ -31,6 +31,7 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1', '10.1.10.146', '10.1.10.236', '100.10
 # Application definition
 
 INSTALLED_APPS = [
+    'schedule',
     'reference',
     'todo',
     'reports',
@@ -38,7 +39,7 @@ INSTALLED_APPS = [
     # 'anymail',
     'delivery',
     'accounts',
-    'inventory',
+    # 'inventory',
     'conditions',
     'webtools',
     'django.contrib.admin',
@@ -47,6 +48,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'inventory.apps.InventoryConfig',
 ]
 
 MIDDLEWARE = [

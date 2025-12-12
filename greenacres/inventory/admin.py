@@ -10,6 +10,7 @@ class ShedOptionAdmin(admin.ModelAdmin):
     search_fields = ("name", "code")
     ordering = ("name",)
 
+
 class ShedOptionAssignmentInline(admin.TabularInline):
     model = ShedOptionAssignment
     extra = 0
@@ -33,6 +34,13 @@ class ShedAdmin(admin.ModelAdmin):
 class AdminTruckLoad(admin.ModelAdmin):
     list_display = ['__str__', 'year', 'load_number', 'pickup_date', 'received_date', 'shed_count']
     readonly_fields = []
+
+    # REQUIRED for autocomplete_fields on CalendarEventAdmin
+    search_fields = (
+        'load_number',
+        'year',
+        'id',
+    )
 
     def shed_count(self, obj):
         return obj.shed_set.count()

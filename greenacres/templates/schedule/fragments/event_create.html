@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>New Event</h2>
+
+{% if not can_edit %}
+  <p>Read-only (Staff group required to create events).</p>
+  <p><a href="{% url 'schedule:month' %}">Back</a></p>
+{% else %}
+  <form method="post" action="{% url 'schedule:event_create' %}">
+    {% csrf_token %}
+    <input type="hidden" name="date" value="{{ date|date:'Y-m-d' }}">
+
+    <label>Title</label><br>
+    <input name="title" style="width:420px;"><br><br>
+
+    <label>Date</label><br>
+    <input type="date" value="{{ date|date:'Y-m-d' }}" disabled><br><br>
+
+    <label>Kind</label><br>
+    <select name="kind">
+      {% for v, label in kinds %}
+        <option value="{{ v }}">{{ label }}</option>
+      {% endfor %}
+    </select><br><br>
+
+    <label>Status</label><br>
+    <select name="status">
+      {% for v, label in statuses %}
+        <option value="{{ v }}">{{ label }}</option>
+      {% endfor %}
+    </select><br><br>
+
+    <label>TruckLoad ID (optional)</label><br>
+    <input name="truckload_id" value="{% if truckload %}{{ truckload.id }}{% endif %}"><br><br>
+
+    <label><input type="checkbox" name="all_day" checked> All day</label><br><br>
+
+    <label>Notes</label><br>
+    <textarea name="notes" rows="4" cols="60"></textarea><br><br>
+
+    <button type="submit">Create</button>
+  </form>
+{% endif %}
+
+<p style="margin-top:16px;">
+  <a href="{% url 'schedule:month' %}">Back to Month</a>
+</p>
+{% endblock %}

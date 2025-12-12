@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block section1 %}
+<h2>{{ ev.display_title }}</h2>
+
+<p>
+  <strong>Date:</strong> {{ event.display_date }}<br>
+  <strong>Kind:</strong> {{ event.get_kind_display }}<br>
+  <strong>Status:</strong> {{ event.get_status_display }}<br>
+  {% if event.truckload_id %}
+    <strong>TruckLoad:</strong> #{{ event.truckload_id }}<br>
+    {% if shed_count != None %}
+      <strong>Sheds on load:</strong> {{ shed_count }}<br>
+      {% if shed_serials %}
+        <strong>Serials:</strong> {{ shed_serials|join:", " }}
+      {% endif %}
+    {% endif %}
+  {% endif %}
+</p>
+
+
+{% if ev.notes %}
+  <pre style="white-space:pre-wrap;">{{ ev.notes }}</pre>
+{% endif %}
+
+{% if can_edit %}
+  <hr>
+  <h3>Edit</h3>
+  <form method="post" action="{% url 'schedule:event_update' ev.pk %}">
+    {% csrf_token %}
+    <label>Title</label><br>
+    <input name="title" value="{{ ev.title }}" style="width:420px;"><br><br>
+
+    <label>Date</label><br>
+    <input type="date" name="date" value="{{ ev.display_date|date:'Y-m-d' }}"><br><br>
+
+    <label>Kind</label><br>
+    <select name="kind">
+      {% for v, label in ev.Kind.choices %}
+        <option value="{{ v }}" {% if ev.kind == v %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select><br><br>
+
+    <label>Status</label><br>
+    <select name="status">
+      {% for v, label in ev.Status.choices %}
+        <option value="{{ v }}" {% if ev.status == v %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select><br><br>
+
+    <label>TruckLoad ID (optional)</label><br>
+    <input name="truckload_id" value="{{ ev.truckload_id|default:'' }}"><br><br>
+
+    <label><input type="checkbox" name="all_day" {% if ev.all_day %}checked{% endif %}> All day</label><br><br>
+
+    <label>Notes</label><br>
+    <textarea name="notes" rows="4" cols="60">{{ ev.notes }}</textarea><br><br>
+
+    <button type="submit">Save</button>
+  </form>
+
+  <form method="post" action="{% url 'schedule:event_delete' ev.pk %}" style="margin-top:10px;">
+    {% csrf_token %}
+    <button type="submit">Delete</button>
+  </form>
+{% endif %}
+
+<p style="margin-top:16px;">
+  <a href="{% url 'schedule:month' %}">Back to Month</a>
+</p>
+{% endblock %}
