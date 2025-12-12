@@ -232,5 +232,11 @@ def inventory_explorer(request):
         "status_labels": dict(Shed.Status.choices),
         "selected_opt_all": selected_opt_all,
         "selected_opt_exclude": selected_opt_exclude,
+        "width_choices": Shed.Width.choices,
+        "length_choices": Shed.Length.choices,
+        "style_choices": Shed.Style.choices,
+        "color_choices": Shed.Color.choices,
+        "roof_choices": Shed.RoofingColor.choices,
+        "door_location_choices": Shed.DoorLocation.choices,
     }
     return render(request, "reports/inventory_explorer.html", context)
