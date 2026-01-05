@@ -64,11 +64,17 @@ python manage.py test
 ```
 
 ## Notes & suggestions
-- Replace ad-hoc `print()` debugging with `logging` (I can do this next).
-- Consolidate duplicate dependencies in `requirements.txt` (e.g., `beautifulsoup4` vs `bs4`, and PDF libraries).
-- Consider adding CI and a `pre-commit` config for `black`, `isort`, and `ruff`/`flake8`.
 
 If you want, I can (pick one):
+
+## Note about `manage.py`
+
+The canonical Django entrypoint lives at `greenacres/manage.py`. A tiny wrapper at the repository root
+forwards to `greenacres.manage` so commands like `python manage.py test` also work from the repo root.
+
+Recommendations:
+- Edit `greenacres/manage.py` (the canonical file) when changing management behaviour.
+- In automation prefer `python -m greenacres.manage <command>` to avoid ambiguity.
 1. Convert `print()` → `logging` in detected files, add a logging config.
 2. Produce a cleaned `requirements.txt` (dedupe + choose one PDF/BS4 library).
 3. Scaffold a GitHub Actions workflow and `pre-commit` config.

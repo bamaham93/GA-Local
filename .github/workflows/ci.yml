@@ -52,8 +52,9 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install pre-commit and run
+      - name: Install pre-commit and run (commit-stage hooks only)
         run: |
           python -m pip install --upgrade pip
           python -m pip install pre-commit
-          pre-commit run --all-files
+          # Run only commit-stage hooks to avoid re-running tests (run-tests uses 'push' stage)
+          pre-commit run --all-files --hook-stage commit
