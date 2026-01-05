@@ -1,8 +1,9 @@
 # admin.py
+from decimal import Decimal, InvalidOperation
+
 from django.contrib import admin, messages
 from django.utils.html import format_html
 from django.utils.timezone import localtime
-from decimal import Decimal, InvalidOperation
 
 from .models import CashAudit
 

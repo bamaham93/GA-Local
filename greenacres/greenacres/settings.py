@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 from pathlib import Path
+
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
 try:
     from . import compat  # noqa: F401
@@ -109,7 +110,10 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation.UserAttributeSimilarity"
+            "Validator",
+        ),
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
@@ -167,3 +171,13 @@ ANYMAIL = {
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
+
+# Logging config
+try:
+    from . import logging_config  # noqa: F401
+
+    LOGGING = logging_config.LOGGING
+except Exception:  # pragma: no cover - fallback
+    import logging
+
+    logging.basicConfig(level=logging.INFO)

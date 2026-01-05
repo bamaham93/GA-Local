@@ -1,5 +1,6 @@
 # file: webtools/tests/test_inventory_interface_edges.py
 from types import SimpleNamespace
+
 from webtools.InventoryInterface import compare_shed_lists
 
 

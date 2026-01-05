@@ -1,10 +1,10 @@
 # file: webtools/tests/test_view_cache.py
 from unittest.mock import patch
-from django.test import TestCase, RequestFactory, override_settings
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.template.response import TemplateResponse
-
+from django.test import RequestFactory, TestCase, override_settings
 from webtools import views
 
 TEST_CACHES = {

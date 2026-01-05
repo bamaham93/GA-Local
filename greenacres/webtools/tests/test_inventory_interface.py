@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+
 from webtools.InventoryInterface import compare_shed_lists
 
 

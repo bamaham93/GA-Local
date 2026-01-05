@@ -1,9 +1,8 @@
 # inventory/tests/test_buildsheet_colors.py
 
 from django.test import SimpleTestCase
-
-from inventory.models import Shed
 from inventory.buildsheet_tool import color_y_values
+from inventory.models import Shed
 
 
 class BuildsheetColorMappingTests(SimpleTestCase):

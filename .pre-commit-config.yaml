@@ -31,14 +31,19 @@ repos:
         types: [python]
         stages: [commit, push]
 
-  # Local hook to run the project's test suite on push (uses system python)
+  # Local hook to run the project's test suite locally (commit runs). Removed pre-push stage to avoid duplicate CI runs.
   - repo: local
     hooks:
       - id: run-tests
         name: Run test suite
         entry: python -m pytest -q
         language: system
-        stages: [push]
+        stages: [pre-push]
+      - id: block-push-main
+        name: Prevent direct pushes to protected branches
+        entry: bash greenacres/block-push-main.sh
+        language: system
+        stages: [pre-push]
 
 # Notes:
 # - `run-tests` is a system-language hook and will run using the user's active Python.

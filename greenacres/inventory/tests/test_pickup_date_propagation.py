@@ -1,9 +1,10 @@
 # inventory/tests/test_pickup_date_propagation.py
 from datetime import date
-from django.test import TestCase
+
 from django.db import models as djm
-from inventory.models import TruckLoad, Shed
+from django.test import TestCase
 from django.utils import timezone
+from inventory.models import Shed, TruckLoad
 
 
 def _placeholder_for_field(field: djm.Field):

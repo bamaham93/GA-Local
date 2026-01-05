@@ -7,6 +7,7 @@ if sys.version_info >= (3, 14):
         # Django not installed yet or import failed; skip patch
         pass
     else:
+
         def _context_copy_compat(self):
             """Compatibility copy for django.template.context.Context.
 
@@ -16,7 +17,9 @@ if sys.version_info >= (3, 14):
             duplicate = Context()
             # copy the underlying stacks (shallow copy)
             try:
-                duplicate.dicts = [d.copy() if hasattr(d, "copy") else d for d in self.dicts]
+                duplicate.dicts = [
+                    d.copy() if hasattr(d, "copy") else d for d in self.dicts
+                ]
             except Exception:
                 duplicate.dicts = list(self.dicts)
             return duplicate

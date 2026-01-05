@@ -8,18 +8,18 @@ from __future__ import annotations
 
 import io
 import tempfile
-from typing import Optional, List
+from typing import List, Optional
 
-from django.test import TestCase, RequestFactory
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
-
-from reports.views import inventory_report_pdf
+from django.test import RequestFactory, TestCase
 from inventory.models import Shed
+from reports.views import inventory_report_pdf
 
 # --- Optional PDF text extraction backends ---------------------------------
 try:  # pdfminer.six (best)
-    from pdfminer.high_level import extract_text as _pdfminer_extract_text  # type: ignore
+    from pdfminer.high_level import \
+        extract_text as _pdfminer_extract_text  # type: ignore
 except Exception:  # pragma: no cover - optional
     _pdfminer_extract_text = None  # type: ignore
 

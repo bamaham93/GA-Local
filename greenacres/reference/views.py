@@ -90,7 +90,7 @@ def ebms(request):
     vendor_codes = [
         {
             "vendor": "Berlin Gardens",
-            "pattern": "BG[MODEL]-[COLOR]  or  BG[MODEL]-[SLAT]/[FRAME]",
+            "pattern": ("BG[MODEL]-[COLOR]  or  BG[MODEL]-[SLAT]/" "[FRAME]"),
             "details": [
                 (
                     "BG (Prefix)",
@@ -98,7 +98,12 @@ def ebms(request):
                 ),
                 (
                     "MODEL",
-                    "Exact BG model/SKU (e.g., PATC2400 = Comfo-Back Adirondack; PRET2122 = Round End Table 21×22; PLTS4800ZC = CasualBack Double Swing; PCSG2644 = Comfo-Back Swivel Glider; PCTG2400 = Comfo-Back Single Glider).",
+                    (
+                        "Exact BG model/SKU (e.g., PATC2400 = Comfo-Back Adirondack; "
+                        "PRET2122 = Round End Table 21×22; PLTS4800ZC = CasualBack "
+                        "Double Swing; PCSG2644 = Comfo-Back Swivel Glider; "
+                        "PCTG2400 = Comfo-Back Single Glider)."
+                    ),
                 ),
                 ("COLOR", "Single color code (e.g., BW = Brazilian Walnut)."),
                 (
