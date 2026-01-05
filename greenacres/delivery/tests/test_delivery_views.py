@@ -166,8 +166,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-
-from inventory.models import TruckLoad, Shed
+from inventory.models import Shed, TruckLoad
 
 User = get_user_model()
 

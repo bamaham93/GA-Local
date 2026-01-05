@@ -1,8 +1,8 @@
 # inventory/forms.py
 from django import forms
-from django.forms import ModelForm, inlineformset_factory, BaseInlineFormSet
+from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
-from .models import Shed, ShedOptionAssignment, ShedOption
+from .models import Shed, ShedOption, ShedOptionAssignment
 
 
 class ShedForm(ModelForm):

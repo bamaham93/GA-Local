@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from django.contrib import messages
@@ -5,17 +6,17 @@ from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import Q
 from django.http import FileResponse
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
-from django.utils.html import strip_tags
 from django.utils import timezone
+from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
-from .forms import ShedForm
-from .models import Shed, TruckLoad, ShedStatusLog
-from django.utils import timezone
 from .forms import ShedForm, ShedOptionFormSet
+from .models import Shed, ShedStatusLog, TruckLoad
+
+logger = logging.getLogger(__name__)
 
 
 # Create your views here.
@@ -151,13 +152,13 @@ def edit_shed(request, serial_number):
             return redirect("edit_shed", serial_number=serial_number)
         else:
             # 🔍 DEBUG: log what went wrong
-            print("=== ShedForm errors ===")
-            print(form.errors)
-            print("=== ShedOptionFormSet non-form errors ===")
-            print(formset.non_form_errors())
-            print("=== ShedOptionFormSet per-form errors ===")
+            logger.debug("=== ShedForm errors ===")
+            logger.debug("%s", form.errors)
+            logger.debug("=== ShedOptionFormSet non-form errors ===")
+            logger.debug("%s", formset.non_form_errors())
+            logger.debug("=== ShedOptionFormSet per-form errors ===")
             for i, f in enumerate(formset.forms):
-                print(f"Form {i} errors:", f.errors)
+                logger.debug("Form %d errors: %s", i, f.errors)
     else:
         form = ShedForm(instance=shed)
         formset = ShedOptionFormSet(instance=shed)
@@ -199,7 +200,7 @@ def to_order(request, serial_number):
     shed.status = "toord"
     shed._status_changed_by = request.user
     shed.save()
-    print(f"{serial_number} has been marked 'to order'.")
+    logger.info(f"{serial_number} has been marked 'to order' by {request.user}.")
     return redirect("wishlist")
 
 
@@ -212,7 +213,7 @@ def ordered_shed(request, serial_number):
     shed.status = "ordd"
     shed._status_changed_by = request.user
     shed.save()
-    print(f"Ordered {serial_number}")
+    logger.info(f"Ordered {serial_number} by {request.user}.")
     return redirect("wishlist")
 
 

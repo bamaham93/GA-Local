@@ -6,8 +6,9 @@ from django.db.utils import OperationalError, ProgrammingError
 from django.shortcuts import render
 from django.views.decorators.cache import cache_page
 
-from .InventoryInterface import get_inventory, get_website_listings, compare_shed_lists
 from .forms import FormatterForms
+from .InventoryInterface import (compare_shed_lists, get_inventory,
+                                 get_website_listings)
 from .models import SerialAlias
 
 

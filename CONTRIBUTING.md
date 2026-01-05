@@ -23,7 +23,7 @@ Thank you for your interest in contributing to the `GA-Local` repository! This d
 ---
 
 ### Testing and Validation
-4. **Mandatory Testing**: 
+4. **Mandatory Testing**:
    - All AI-generated code must include thorough tests for new functionality.
    - Changes must pass all existing automated tests before review.
 5. **Prohibited Changes**:
@@ -48,7 +48,7 @@ Additions to CI or automation that could modify or remove databases must include
 ---
 
 ### Issue and Pull Request Management
-8. **Restricted Autonomy**: 
+8. **Restricted Autonomy**:
    - AI cannot independently resolve or close issues.
    - It may propose breaking down large issues into smaller tasks if requested.
 9. **Flag as AI-Generated**:

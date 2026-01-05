@@ -1,11 +1,11 @@
 # file: webtools/InventoryInterface.py
-from typing import Dict, Iterable, List, Tuple, Any
-
 import json
+from typing import Any, Dict, Iterable, List, Tuple
+
 import requests
 from bs4 import BeautifulSoup
-
 from inventory.models import Shed
+
 from . import webtools_colab
 
 

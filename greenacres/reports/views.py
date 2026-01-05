@@ -16,9 +16,9 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
-from .querying.inventory_explorer import parse_params, build_queryset
+from .querying.inventory_explorer import build_queryset, parse_params
 
 
 def _to_int(value, min_value=None, max_value=None):

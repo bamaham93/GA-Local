@@ -1,7 +1,6 @@
 # schedule/management/commands/sync_truckload_events.py
 
 from django.core.management.base import BaseCommand
-
 from inventory.models import TruckLoad
 from schedule.services import sync_events_for_truckload
 

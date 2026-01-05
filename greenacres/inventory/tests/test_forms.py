@@ -17,14 +17,12 @@ Auth:
 """
 from __future__ import annotations
 
+import sys
 from typing import Optional
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, Client
-from django.urls import reverse, NoReverseMatch
-from django.urls import resolve
-import sys
-
+from django.test import Client, TestCase
+from django.urls import NoReverseMatch, resolve, reverse
 from inventory.models import Shed
 
 

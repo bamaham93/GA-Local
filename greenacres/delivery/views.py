@@ -1,13 +1,12 @@
 # file: delivery/views.py
 from decimal import Decimal
 
-from django.db.models import Q
-from django.shortcuts import render, get_object_or_404
-from django.views.decorators.http import require_POST
-from django.http import HttpResponse, HttpResponseBadRequest
-
-from inventory.models import TruckLoad, Shed
 from delivery.services.load_planner import get_suggestions
+from django.db.models import Q
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, render
+from django.views.decorators.http import require_POST
+from inventory.models import Shed, TruckLoad
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)

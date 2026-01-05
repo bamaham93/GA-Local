@@ -8,8 +8,9 @@ class ReassignShedHttpTests(TestCase):
 
     def test_missing_referer_returns_400(self):
         from datetime import date
+
         from django.contrib.auth import get_user_model
-        from inventory.models import TruckLoad, Shed
+        from inventory.models import Shed, TruckLoad
 
         u = get_user_model().objects.create_user(username="p", password="p")
         self.client.force_login(u)
@@ -32,10 +33,11 @@ class ReassignShedHttpTests(TestCase):
 
 
 from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import TruckLoad, Shed
+from inventory.models import Shed, TruckLoad
 
 User = get_user_model()
 

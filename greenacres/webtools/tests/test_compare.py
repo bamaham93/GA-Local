@@ -1,5 +1,6 @@
-from django.test import TestCase
 from types import SimpleNamespace
+
+from django.test import TestCase
 from webtools.InventoryInterface import compare_shed_lists
 
 

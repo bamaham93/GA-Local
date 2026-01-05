@@ -1,7 +1,7 @@
 # greenacres/runner.py
 
-from django.test.runner import DiscoverRunner
 from django.conf import settings
+from django.test.runner import DiscoverRunner
 
 
 class DiscoverOnlyInstalledAppsTestRunner(DiscoverRunner):

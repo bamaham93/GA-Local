@@ -4,7 +4,6 @@ from io import BytesIO
 
 import matplotlib.pyplot as plt
 import requests
-
 # from PIL import Image
 from bs4 import BeautifulSoup
 

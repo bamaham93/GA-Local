@@ -1,10 +1,15 @@
+import logging
+import os
 from io import BytesIO
-from reportlab.pdfgen import canvas
+
+from reportlab.lib.colors import black, blue, green, orange, red, white, yellow
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
-from reportlab.lib.colors import red, blue, green, white, black, yellow, orange, red
+from reportlab.pdfgen import canvas
+
 from .models import Shed
-import os
+
+logger = logging.getLogger(__name__)
 from django.shortcuts import get_object_or_404
 
 item_x_values = {
@@ -202,7 +207,7 @@ class Buildsheet:
     def circle_option(self, c, item):
         data = self.option_coords_painted.get(item)
         if not data:
-            print(f"[Buildsheet] Missing coordinates for: {item}")
+            logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
             return
 
         if len(data) == 4:
@@ -233,7 +238,7 @@ class Buildsheet:
             iterable = []
 
         for opt in iterable:
-            print("[Buildsheet] option row:", repr(opt.code), repr(opt.name))
+            logger.debug("[Buildsheet] option row: %r %r", opt.code, opt.name)
             code = getattr(opt, "code", None)
             name = (
                 (getattr(opt, "name", None) or getattr(opt, "title", None) or "")
@@ -251,7 +256,7 @@ class Buildsheet:
                 self.circle_option(c, key)
             else:
                 # Helpful while wiring—remove later if noisy
-                print(
+                logger.debug(
                     f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}"
                 )
 
@@ -464,9 +469,9 @@ class Buildsheet:
         # self.circle_option(c, "J8")
 
         if self.has_option_code("SOTF"):
-            print("Hurray!")
+            logger.debug("Hurray!")
 
-        print(self.has_option_code("SOTF"))
+        logger.debug("has_option_code SOTF: %s", self.has_option_code("SOTF"))
 
         # Shed Style Selection
         self.circle_option(c, shed.style)
