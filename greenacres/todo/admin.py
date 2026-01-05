@@ -55,17 +55,30 @@ class CashAuditAdmin(admin.ModelAdmin):
     ordering = ("-created_at", "-id")
     list_select_related = ("user",)
 
-    list_display = ("id", "created_local", "user",
-                    "total_display", "ebms_display", "difference_badge", "notes_short")
+    list_display = (
+        "id",
+        "created_local",
+        "user",
+        "total_display",
+        "ebms_display",
+        "difference_badge",
+        "notes_short",
+    )
     list_filter = ("user", HasDiscrepancyFilter, "created_at")
     search_fields = ("id", "user__username", "notes")
-    readonly_fields = ("created_local", "counts_pretty", "subtotals_pretty", "total", "difference")
+    readonly_fields = (
+        "created_local",
+        "counts_pretty",
+        "subtotals_pretty",
+        "total",
+        "difference",
+    )
     fieldsets = (
         (None, {"fields": ("created_local", "user", "notes")}),
         ("Money", {"fields": ("total", "ebms_balance", "difference")}),
         ("Details (JSON)", {"fields": ("counts_pretty", "subtotals_pretty")}),
     )
-    actions = ("recalculate_from_json", )
+    actions = ("recalculate_from_json",)
 
     # Displays
     @admin.display(description="Created")
@@ -98,6 +111,7 @@ class CashAuditAdmin(admin.ModelAdmin):
     @staticmethod
     def _json_pre(data):
         from django.utils.safestring import mark_safe
+
         if not data:
             return mark_safe("<pre><em>(empty)</em></pre>")
         if isinstance(data, dict):
@@ -107,7 +121,9 @@ class CashAuditAdmin(admin.ModelAdmin):
             body = "\n".join(lines)
         else:
             body = str(data)
-        return mark_safe("<pre style='max-height:18rem;overflow:auto;margin:0'>{}</pre>".format(body))
+        return mark_safe(
+            "<pre style='max-height:18rem;overflow:auto;margin:0'>{}</pre>".format(body)
+        )
 
     @admin.display(description="Notes")
     def notes_short(self, obj):
@@ -137,10 +153,15 @@ class CashAuditAdmin(admin.ModelAdmin):
             if new_total != obj.total:
                 old_total = obj.total
                 obj.total = new_total
-                obj.difference = (obj.total - obj.ebms_balance).quantize(Decimal("0.01"))
+                obj.difference = (obj.total - obj.ebms_balance).quantize(
+                    Decimal("0.01")
+                )
                 obj.save(update_fields=["total", "difference"])
                 updated += 1
-                messages.info(request, f"#{obj.pk}: total {old_total:.2f} → {new_total:.2f}, diff now {obj.difference:.2f}")
+                messages.info(
+                    request,
+                    f"#{obj.pk}: total {old_total:.2f} → {new_total:.2f}, diff now {obj.difference:.2f}",
+                )
         if updated:
             messages.success(request, f"Recalculated {updated} audit(s) from JSON.")
         if skipped and not updated:

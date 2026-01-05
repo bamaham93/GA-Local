@@ -6,20 +6,20 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0026_alter_truckload_options_alter_shed_load_and_more'),
+        ("inventory", "0026_alter_truckload_options_alter_shed_load_and_more"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='truckload',
+            name="truckload",
             options={},
         ),
         migrations.RemoveConstraint(
-            model_name='truckload',
-            name='uniq_truckload_year_number',
+            model_name="truckload",
+            name="uniq_truckload_year_number",
         ),
         migrations.RemoveConstraint(
-            model_name='truckload',
-            name='chk_received_after_pickup',
+            model_name="truckload",
+            name="chk_received_after_pickup",
         ),
     ]

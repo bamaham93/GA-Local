@@ -34,7 +34,9 @@ def _month_bounds(year: int, month: int) -> MonthCtx:
     else:
         next_month = timezone.make_aware(datetime(year, month + 1, 1, 0, 0, 0), tz)
 
-    return MonthCtx(year=year, month=month, first_day=first_day, last_day_exclusive=next_month)
+    return MonthCtx(
+        year=year, month=month, first_day=first_day, last_day_exclusive=next_month
+    )
 
 
 def _date_only_default_dt(d) -> datetime:
@@ -48,7 +50,9 @@ def _date_only_default_dt(d) -> datetime:
 
 @login_required
 @require_http_methods(["GET"])
-def month_view(request: HttpRequest, year: int | None = None, month: int | None = None) -> HttpResponse:
+def month_view(
+    request: HttpRequest, year: int | None = None, month: int | None = None
+) -> HttpResponse:
     now = timezone.localtime()
     year = year or now.year
     month = month or now.month
@@ -61,8 +65,7 @@ def month_view(request: HttpRequest, year: int | None = None, month: int | None 
         next_month = timezone.make_aware(datetime(year, month + 1, 1, 0, 0, 0), tz)
 
     events = (
-        CalendarEvent.objects
-        .filter(start_dt__gte=first_day, start_dt__lt=next_month)
+        CalendarEvent.objects.filter(start_dt__gte=first_day, start_dt__lt=next_month)
         .select_related("truckload")
         .order_by("start_dt", "id")
     )
@@ -81,11 +84,13 @@ def month_view(request: HttpRequest, year: int | None = None, month: int | None 
     for week in weeks:
         row = []
         for day in week:
-            row.append({
-                "date": day,
-                "in_month": (day.month == month),
-                "events": events_by_date.get(day, []),
-            })
+            row.append(
+                {
+                    "date": day,
+                    "in_month": (day.month == month),
+                    "events": events_by_date.get(day, []),
+                }
+            )
         grid.append(row)
 
     return render(
@@ -109,8 +114,7 @@ def agenda_view(request: HttpRequest) -> HttpResponse:
     end = start + timedelta(days=30)
 
     events = (
-        CalendarEvent.objects
-        .filter(start_dt__gte=start, start_dt__lt=end)
+        CalendarEvent.objects.filter(start_dt__gte=start, start_dt__lt=end)
         .select_related("truckload")
         .order_by("start_dt", "id")
     )
@@ -140,7 +144,9 @@ def event_detail_fragment(request: HttpRequest, pk: int) -> HttpResponse:
     shed_serials = None
 
     if event.truckload_id:
-        qs = event.truckload.shed_set.order_by("serial").values_list("serial", flat=True)
+        qs = event.truckload.shed_set.order_by("serial").values_list(
+            "serial", flat=True
+        )
         shed_serials = list(qs[:25])
         shed_count = event.truckload.shed_set.count()
 
@@ -153,7 +159,6 @@ def event_detail_fragment(request: HttpRequest, pk: int) -> HttpResponse:
             "shed_serials": shed_serials,
         },
     )
-
 
 
 @login_required

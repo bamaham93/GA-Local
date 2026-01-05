@@ -4,9 +4,10 @@ from inventory.models import Shed, ShedStatusLog
 
 User = get_user_model()
 
+
 class ShedStatusLogTest(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username='tester', password='test123')
+        self.user = User.objects.create_user(username="tester", password="test123")
 
     def test_status_change_creates_log(self):
         shed = Shed.objects.create(

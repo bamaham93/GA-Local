@@ -1,18 +1,19 @@
 from django.db import models
 
+
 class SerialAlias(models.Model):
     """
     Maps a photo-embedded (old) serial number to the actual/current serial.
     Use when the website reuses photos from an older shed.
     """
+
     photo_serial = models.CharField(
         max_length=20,
         unique=True,
-        help_text="Serial as seen in the reused photo (old serial)."
+        help_text="Serial as seen in the reused photo (old serial).",
     )
     actual_serial = models.CharField(
-        max_length=20,
-        help_text="Current/true shed serial for this listing."
+        max_length=20, help_text="Current/true shed serial for this listing."
     )
     note = models.CharField(max_length=200, blank=True)
     active = models.BooleanField(default=True)

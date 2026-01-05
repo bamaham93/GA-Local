@@ -6,13 +6,19 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0023_alter_shed_reviewed_at_1_alter_shed_reviewed_at_2'),
+        ("inventory", "0023_alter_shed_reviewed_at_1_alter_shed_reviewed_at_2"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='shed',
-            name='planner_assigned_deck',
-            field=models.CharField(blank=True, choices=[('top', 'Top'), ('lower', 'Lower')], help_text='Manual override for load planning', max_length=5, null=True),
+            model_name="shed",
+            name="planner_assigned_deck",
+            field=models.CharField(
+                blank=True,
+                choices=[("top", "Top"), ("lower", "Lower")],
+                help_text="Manual override for load planning",
+                max_length=5,
+                null=True,
+            ),
         ),
     ]

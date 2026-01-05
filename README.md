@@ -5,6 +5,7 @@
 
 [//]: # (![Build]&#40;https://img.shields.io/github/actions/workflow/status/bamaham93/GA-Local/django.yml?branch=main&#41;)
 [//]: # (![Coverage]&#40;https://img.shields.io/badge/coverage-in_progress-yellow&#41;)
+[![CI](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml)
 
 **GA-Local** is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from initial wishlisting to final delivery.
 
@@ -92,3 +93,12 @@ Each shed is reviewed by two different users before being finalized. This helps 
 * Supports periodic SQLite backups (see docs/backup.md, coming soon)
 
 Let me know if you’d like to add badges, deployment info, or contributor notes!
+
+## Note about `manage.py`
+
+The canonical Django entrypoint lives at `greenacres/manage.py`. A tiny wrapper at the repository root
+forwards to `greenacres.manage` so commands like `python manage.py test` also work from the repo root.
+
+Recommendations:
+- Edit `greenacres/manage.py` (the canonical file) when changing management behaviour.
+- In automation prefer `python -m greenacres.manage <command>` to avoid ambiguity.

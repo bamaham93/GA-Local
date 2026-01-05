@@ -7,18 +7,45 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='LeadTime',
+            name="LeadTime",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('vendor', models.CharField(choices=[('COULAN', 'Country Lane'), ('BERGAR', 'Berlin Gardens'), ('LANSTR', 'Lantz Structures')], max_length=10)),
-                ('product_line', models.CharField(max_length=50)),
-                ('leadtime_units', models.CharField(choices=[('days', 'Days'), ('wks', 'Weeks'), ('months', 'Months')], max_length=10)),
-                ('lead_time', models.CharField(max_length=15)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "vendor",
+                    models.CharField(
+                        choices=[
+                            ("COULAN", "Country Lane"),
+                            ("BERGAR", "Berlin Gardens"),
+                            ("LANSTR", "Lantz Structures"),
+                        ],
+                        max_length=10,
+                    ),
+                ),
+                ("product_line", models.CharField(max_length=50)),
+                (
+                    "leadtime_units",
+                    models.CharField(
+                        choices=[
+                            ("days", "Days"),
+                            ("wks", "Weeks"),
+                            ("months", "Months"),
+                        ],
+                        max_length=10,
+                    ),
+                ),
+                ("lead_time", models.CharField(max_length=15)),
             ],
         ),
     ]

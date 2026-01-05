@@ -4,18 +4,18 @@ from io import BytesIO
 
 import matplotlib.pyplot as plt
 import requests
+
 # from PIL import Image
 from bs4 import BeautifulSoup
 
 
 def display_photo(url: str, headers):
-    """
-    """
+    """ """
     response = requests.get(url, headers=headers)
     img_data = response.content
     img = Image.open(BytesIO(img_data))
     plt.imshow(img)
-    plt.axis('off')  # Hide the axis
+    plt.axis("off")  # Hide the axis
     plt.show()
 
 
@@ -26,33 +26,35 @@ def run() -> list:
     shed_list = []
 
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko'
-                      'Chrome/131.0.0.0 Mobile Safari/537.36'
+        "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko"
+        "Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 
-    html_doc = requests.get('http://www.greenacresoutdoor.com/in-stock-sheds/', headers=headers)
-    soup = BeautifulSoup(html_doc.content, 'html.parser')
+    html_doc = requests.get(
+        "http://www.greenacresoutdoor.com/in-stock-sheds/", headers=headers
+    )
+    soup = BeautifulSoup(html_doc.content, "html.parser")
 
-    sheds = soup.find_all('div', class_="container-image-and-badge")
+    sheds = soup.find_all("div", class_="container-image-and-badge")
 
     for shed in sheds:
-        shed_img_link = shed.find('img')['src']
-        badge = shed.find('span').text
-        serial = re.search('LS\d\d\d\d\d\d', shed_img_link)
-        description = shed.find('img')['alt'][0:-1]
+        shed_img_link = shed.find("img")["src"]
+        badge = shed.find("span").text
+        serial = re.search("LS\d\d\d\d\d\d", shed_img_link)
+        description = shed.find("img")["alt"][0:-1]
         # shed_link = shed.find('href', class_='woocommerce-LoopProduct-link')
         this_shed = {
-            'serial': serial.group(),
-            'description': description,
-            'status': badge,
-            'img_link': shed_img_link,
+            "serial": serial.group(),
+            "description": description,
+            "status": badge,
+            "img_link": shed_img_link,
             # 'shed_link': shed_link,
         }
         shed_list.append(this_shed)
 
-    sorted_shed_listing = sorted(shed_list, key=lambda k: k['serial'])
+    sorted_shed_listing = sorted(shed_list, key=lambda k: k["serial"])
     return sorted_shed_listing
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run()

@@ -10,31 +10,100 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('inventory', '0031_alter_shed_door_color_alter_shed_door_location_and_more'),
+        ("inventory", "0031_alter_shed_door_color_alter_shed_door_location_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='CalendarEvent',
+            name="CalendarEvent",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('title', models.CharField(blank=True, max_length=200)),
-                ('notes', models.TextField(blank=True)),
-                ('start_dt', models.DateTimeField()),
-                ('end_dt', models.DateTimeField(blank=True, null=True)),
-                ('all_day', models.BooleanField(default=True)),
-                ('kind', models.CharField(choices=[('load_arrival', 'Load Arrival'), ('load_pickup', 'Load Pickup'), ('other', 'Other')], default='load_arrival', max_length=32)),
-                ('status', models.CharField(choices=[('tentative', 'Tentative'), ('confirmed', 'Confirmed'), ('done', 'Done'), ('canceled', 'Canceled')], default='tentative', max_length=16)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('created_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='created_calendar_events', to=settings.AUTH_USER_MODEL)),
-                ('truckload', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='calendar_events', to='inventory.truckload')),
-                ('updated_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='updated_calendar_events', to=settings.AUTH_USER_MODEL)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("title", models.CharField(blank=True, max_length=200)),
+                ("notes", models.TextField(blank=True)),
+                ("start_dt", models.DateTimeField()),
+                ("end_dt", models.DateTimeField(blank=True, null=True)),
+                ("all_day", models.BooleanField(default=True)),
+                (
+                    "kind",
+                    models.CharField(
+                        choices=[
+                            ("load_arrival", "Load Arrival"),
+                            ("load_pickup", "Load Pickup"),
+                            ("other", "Other"),
+                        ],
+                        default="load_arrival",
+                        max_length=32,
+                    ),
+                ),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("tentative", "Tentative"),
+                            ("confirmed", "Confirmed"),
+                            ("done", "Done"),
+                            ("canceled", "Canceled"),
+                        ],
+                        default="tentative",
+                        max_length=16,
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="created_calendar_events",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "truckload",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="calendar_events",
+                        to="inventory.truckload",
+                    ),
+                ),
+                (
+                    "updated_by",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="updated_calendar_events",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
-                'ordering': ('start_dt', 'id'),
-                'indexes': [models.Index(fields=['start_dt'], name='schedule_ca_start_d_60fd3b_idx'), models.Index(fields=['kind', 'start_dt'], name='schedule_ca_kind_c53977_idx'), models.Index(fields=['truckload', 'start_dt'], name='schedule_ca_trucklo_49df5f_idx')],
+                "ordering": ("start_dt", "id"),
+                "indexes": [
+                    models.Index(
+                        fields=["start_dt"], name="schedule_ca_start_d_60fd3b_idx"
+                    ),
+                    models.Index(
+                        fields=["kind", "start_dt"], name="schedule_ca_kind_c53977_idx"
+                    ),
+                    models.Index(
+                        fields=["truckload", "start_dt"],
+                        name="schedule_ca_trucklo_49df5f_idx",
+                    ),
+                ],
             },
         ),
     ]

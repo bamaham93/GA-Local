@@ -7,8 +7,12 @@ from inventory.models import Shed, TruckLoad
 
 class ShedModelTest(TestCase):
     def setUp(self):
-        self.user1 = User.objects.create_user(username='reviewer1', first_name="Alice", last_name="Smith")
-        self.user2 = User.objects.create_user(username='reviewer2', first_name="Bob", last_name="Jones")
+        self.user1 = User.objects.create_user(
+            username="reviewer1", first_name="Alice", last_name="Smith"
+        )
+        self.user2 = User.objects.create_user(
+            username="reviewer2", first_name="Bob", last_name="Jones"
+        )
         self.truck_load = TruckLoad.objects.create(year=2025, load_number=50)
 
         self.shed = Shed.objects.create(
@@ -23,7 +27,7 @@ class ShedModelTest(TestCase):
             status="inv",
             load=self.truck_load,
             order_date=date(2025, 7, 1),
-            pickup_date=date(2025, 7, 15)
+            pickup_date=date(2025, 7, 15),
         )
 
     def test_str_method(self):

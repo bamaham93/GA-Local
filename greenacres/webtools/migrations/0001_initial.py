@@ -7,24 +7,44 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='SerialAlias',
+            name="SerialAlias",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('photo_serial', models.CharField(help_text='Serial as seen in the reused photo (old serial).', max_length=20, unique=True)),
-                ('actual_serial', models.CharField(help_text='Current/true shed serial for this listing.', max_length=20)),
-                ('note', models.CharField(blank=True, max_length=200)),
-                ('active', models.BooleanField(default=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "photo_serial",
+                    models.CharField(
+                        help_text="Serial as seen in the reused photo (old serial).",
+                        max_length=20,
+                        unique=True,
+                    ),
+                ),
+                (
+                    "actual_serial",
+                    models.CharField(
+                        help_text="Current/true shed serial for this listing.",
+                        max_length=20,
+                    ),
+                ),
+                ("note", models.CharField(blank=True, max_length=200)),
+                ("active", models.BooleanField(default=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
             ],
             options={
-                'verbose_name': 'Serial Alias',
-                'verbose_name_plural': 'Serial Aliases',
+                "verbose_name": "Serial Alias",
+                "verbose_name_plural": "Serial Aliases",
             },
         ),
     ]

@@ -7,25 +7,39 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0025_alter_shed_length_alter_shed_width'),
+        ("inventory", "0025_alter_shed_length_alter_shed_width"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='truckload',
-            options={'ordering': ['-year', '-load_number']},
+            name="truckload",
+            options={"ordering": ["-year", "-load_number"]},
         ),
         migrations.AlterField(
-            model_name='shed',
-            name='load',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='inventory.truckload'),
+            model_name="shed",
+            name="load",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                to="inventory.truckload",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='truckload',
-            constraint=models.UniqueConstraint(fields=('year', 'load_number'), name='uniq_truckload_year_number'),
+            model_name="truckload",
+            constraint=models.UniqueConstraint(
+                fields=("year", "load_number"), name="uniq_truckload_year_number"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='truckload',
-            constraint=models.CheckConstraint(condition=models.Q(('received_date__isnull', True), ('pickup_date__lte', models.F('received_date')), _connector='OR'), name='chk_received_after_pickup'),
+            model_name="truckload",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("received_date__isnull", True),
+                    ("pickup_date__lte", models.F("received_date")),
+                    _connector="OR",
+                ),
+                name="chk_received_after_pickup",
+            ),
         ),
     ]

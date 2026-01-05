@@ -11,8 +11,11 @@ from inventory.models import Shed
 
 
 SCOPE_TO_STATUSES = {
-    "inventory": [Shed.Status.INVENTORY],                 # inv
-    "pipeline": [Shed.Status.TO_ORDER, Shed.Status.ORDERED],  # toord, ordd (excludes wl)
+    "inventory": [Shed.Status.INVENTORY],  # inv
+    "pipeline": [
+        Shed.Status.TO_ORDER,
+        Shed.Status.ORDERED,
+    ],  # toord, ordd (excludes wl)
     "both": [Shed.Status.INVENTORY, Shed.Status.TO_ORDER, Shed.Status.ORDERED],
     "sold": [Shed.Status.SOLD],
 }
@@ -46,8 +49,8 @@ class ExplorerParams:
     door_location: Optional[str] = None
 
     # options logic
-    opt_all: tuple[int, ...] = ()       # shed must have ALL of these option IDs
-    opt_exclude: tuple[int, ...] = ()   # shed must have NONE of these option IDs
+    opt_all: tuple[int, ...] = ()  # shed must have ALL of these option IDs
+    opt_exclude: tuple[int, ...] = ()  # shed must have NONE of these option IDs
 
 
 def _clean_scope(scope: str) -> str:
@@ -78,11 +81,9 @@ def parse_params(get) -> ExplorerParams:
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
-
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
-
         **kwargs,
     )
 

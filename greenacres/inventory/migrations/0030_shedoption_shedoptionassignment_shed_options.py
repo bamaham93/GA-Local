@@ -8,40 +8,94 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0029_alter_shed_length_alter_shed_width'),
+        ("inventory", "0029_alter_shed_length_alter_shed_width"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='ShedOption',
+            name="ShedOption",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(help_text="Display name (e.g., 'Ridge Vent').", max_length=120)),
-                ('code', models.CharField(blank=True, db_index=True, help_text='(Optional) EBMS or internal code. Stub for now.', max_length=64, null=True)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(
+                        help_text="Display name (e.g., 'Ridge Vent').", max_length=120
+                    ),
+                ),
+                (
+                    "code",
+                    models.CharField(
+                        blank=True,
+                        db_index=True,
+                        help_text="(Optional) EBMS or internal code. Stub for now.",
+                        max_length=64,
+                        null=True,
+                    ),
+                ),
             ],
             options={
-                'ordering': ['name'],
-                'constraints': [models.UniqueConstraint(django.db.models.functions.text.Lower('name'), name='shedoption_name_ci_unique')],
+                "ordering": ["name"],
+                "constraints": [
+                    models.UniqueConstraint(
+                        django.db.models.functions.text.Lower("name"),
+                        name="shedoption_name_ci_unique",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
-            name='ShedOptionAssignment',
+            name="ShedOptionAssignment",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('quantity', models.PositiveIntegerField(default=1)),
-                ('note', models.CharField(blank=True, default='', max_length=200)),
-                ('option', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='assignments', to='inventory.shedoption')),
-                ('shed', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='option_links', to='inventory.shed')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("quantity", models.PositiveIntegerField(default=1)),
+                ("note", models.CharField(blank=True, default="", max_length=200)),
+                (
+                    "option",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="assignments",
+                        to="inventory.shedoption",
+                    ),
+                ),
+                (
+                    "shed",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="option_links",
+                        to="inventory.shed",
+                    ),
+                ),
             ],
             options={
-                'verbose_name': 'Shed Option (assigned)',
-                'verbose_name_plural': 'Shed Options (assigned)',
-                'unique_together': {('shed', 'option')},
+                "verbose_name": "Shed Option (assigned)",
+                "verbose_name_plural": "Shed Options (assigned)",
+                "unique_together": {("shed", "option")},
             },
         ),
         migrations.AddField(
-            model_name='shed',
-            name='options',
-            field=models.ManyToManyField(blank=True, related_name='sheds', through='inventory.ShedOptionAssignment', to='inventory.shedoption'),
+            model_name="shed",
+            name="options",
+            field=models.ManyToManyField(
+                blank=True,
+                related_name="sheds",
+                through="inventory.ShedOptionAssignment",
+                to="inventory.shedoption",
+            ),
         ),
     ]

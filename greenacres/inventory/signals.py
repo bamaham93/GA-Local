@@ -21,7 +21,7 @@ def log_status_change(sender, instance, **kwargs):
         # Use a custom attribute to pass the user who made the change
         ShedStatusLog.objects.create(
             shed=instance,
-            changed_by=getattr(instance, '_status_changed_by', None),
+            changed_by=getattr(instance, "_status_changed_by", None),
             old_status=old_instance.status,
             new_status=instance.status,
         )
@@ -54,14 +54,18 @@ def _propagate_pickup_date(sender, instance: TruckLoad, created, **kwargs):
 
     # load date set or changed
     if new_date and new_date != old_date:
-        (Shed.objects.filter(load=instance)
-         .filter(models.Q(pickup_date__isnull=True) | models.Q(pickup_date=old_date))
-         .update(pickup_date=new_date))
+        (
+            Shed.objects.filter(load=instance)
+            .filter(models.Q(pickup_date__isnull=True) | models.Q(pickup_date=old_date))
+            .update(pickup_date=new_date)
+        )
         return
 
     # load date cleared
     if new_date is None and old_date is not None:
-        Shed.objects.filter(load=instance, pickup_date=old_date).update(pickup_date=None)
+        Shed.objects.filter(load=instance, pickup_date=old_date).update(
+            pickup_date=None
+        )
 
 
 @receiver(post_save, sender=TruckLoad)

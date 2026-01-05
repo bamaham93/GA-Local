@@ -6,18 +6,29 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0014_rename_ned_shed_ned'),
+        ("inventory", "0014_rename_ned_shed_ned"),
     ]
 
     operations = [
         migrations.RenameField(
-            model_name='shed',
-            old_name='Customer Code',
-            new_name='customer_code',
+            model_name="shed",
+            old_name="Customer Code",
+            new_name="customer_code",
         ),
         migrations.AlterField(
-            model_name='shed',
-            name='status',
-            field=models.CharField(choices=[('wl', 'Wish List'), ('toord', 'To Order'), ('ordd', 'Ordered'), ('tl-i', 'In Truck Load'), ('tl-t', 'Truck Load - In Transit'), ('inv', 'Inventory'), ('sold', 'Sold')], max_length=10),
+            model_name="shed",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("wl", "Wish List"),
+                    ("toord", "To Order"),
+                    ("ordd", "Ordered"),
+                    ("tl-i", "In Truck Load"),
+                    ("tl-t", "Truck Load - In Transit"),
+                    ("inv", "Inventory"),
+                    ("sold", "Sold"),
+                ],
+                max_length=10,
+            ),
         ),
     ]

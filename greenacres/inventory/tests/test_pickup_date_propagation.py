@@ -9,10 +9,22 @@ from django.utils import timezone
 def _placeholder_for_field(field: djm.Field):
     # Generic placeholder values for required primitives
     if isinstance(field, djm.CharField):
-        base = (field.choices[0][0] if getattr(field, "choices", None) else field.name or "x")
+        base = (
+            field.choices[0][0]
+            if getattr(field, "choices", None)
+            else field.name or "x"
+        )
         return str(base)[: (field.max_length or 50)]
-    if isinstance(field, (djm.IntegerField, djm.PositiveIntegerField, djm.SmallIntegerField,
-                          djm.PositiveSmallIntegerField, djm.BigIntegerField)):
+    if isinstance(
+        field,
+        (
+            djm.IntegerField,
+            djm.PositiveIntegerField,
+            djm.SmallIntegerField,
+            djm.PositiveSmallIntegerField,
+            djm.BigIntegerField,
+        ),
+    ):
         return 1
     if isinstance(field, djm.BooleanField):
         return False
@@ -77,7 +89,9 @@ class PickupDatePropagationTests(TestCase):
         # Two sheds blank; one with its own custom date
         self.s1 = make_shed(serial="S1", load=self.load)
         self.s2 = make_shed(serial="S2", load=self.load, pickup_date=None)
-        self.s3 = make_shed(serial="S3", load=self.load, pickup_date=date(2025, 10, 20))  # custom
+        self.s3 = make_shed(
+            serial="S3", load=self.load, pickup_date=date(2025, 10, 20)
+        )  # custom
 
     def test_sets_pickup_date_on_blank_sheds_when_load_date_set(self):
         d = date(2025, 10, 25)

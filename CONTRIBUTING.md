@@ -32,6 +32,15 @@ Thank you for your interest in contributing to the `GA-Local` repository! This d
 
 ---
 
+### Data Safety
+
+- **Never delete the database:** Under no circumstances should automated tools, AI agents, or maintainers delete or overwrite the project's production or development database files (for example, `db.sqlite3`) as part of routine testing, migrations, or automation steps. All database-modifying operations must be deliberate, documented, and reversible.
+- **Safe testing guidance:** Tests must run against ephemeral test databases (Django's test runner creates and destroys these automatically). When running local migrations or maintenance scripts, developers should ensure they are operating against the correct environment and have backups or versioned copies before performing destructive operations.
+
+Additions to CI or automation that could modify or remove databases must include explicit safeguards (confirmation flags, backups, run-once protections) and require human approval before execution.
+
+---
+
 ### Documentation
 6. **Update Requirements**: AI-generated changes should update relevant documentation (e.g., usage guides, comments) to reflect modifications.
 7. **Proposal Mode**: AI can assist in drafting new sections or improving clarity in documentation but requires explicit review and approval.

@@ -128,35 +128,60 @@ def inventory_report_pdf(request):
     style_format = (request.GET.get("style", "full") or "full").lower()
 
     # Table header and rows
-    data = [["Serial", "Style", "Width", "Length", "Siding Color", "Trim Color", "Door Location"]]
+    data = [
+        [
+            "Serial",
+            "Style",
+            "Width",
+            "Length",
+            "Siding Color",
+            "Trim Color",
+            "Door Location",
+        ]
+    ]
     for shed in sheds:
         if style_format == "abbr":
             style_value = shed.display_abbreviation()
         else:
             get_style_display = getattr(shed, "get_style_display", None)
-            style_value = get_style_display() if callable(get_style_display) else (shed.style or "")
+            style_value = (
+                get_style_display()
+                if callable(get_style_display)
+                else (shed.style or "")
+            )
 
-        data.append([
-            shed.serial,
-            style_value,
-            shed.get_width_display(),
-            shed.get_length_display(),
-            shed.get_siding_color_display(),
-            shed.get_trim_color_display(),
-            shed.get_door_location_display() if shed.door_location else "",
-        ])
+        data.append(
+            [
+                shed.serial,
+                style_value,
+                shed.get_width_display(),
+                shed.get_length_display(),
+                shed.get_siding_color_display(),
+                shed.get_trim_color_display(),
+                shed.get_door_location_display() if shed.door_location else "",
+            ]
+        )
 
     table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, 0), 10),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.whitesmoke, colors.lightgrey]),
-    ]))
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, 0), 10),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                (
+                    "ROWBACKGROUNDS",
+                    (0, 1),
+                    (-1, -1),
+                    [colors.whitesmoke, colors.lightgrey],
+                ),
+            ]
+        )
+    )
 
     story.append(table)
 
@@ -215,7 +240,9 @@ def inventory_explorer(request):
     page_obj = paginator.get_page(request.GET.get("page"))
 
     selected_opt_all = [int(x) for x in request.GET.getlist("opt_all") if x.isdigit()]
-    selected_opt_exclude = [int(x) for x in request.GET.getlist("opt_exclude") if x.isdigit()]
+    selected_opt_exclude = [
+        int(x) for x in request.GET.getlist("opt_exclude") if x.isdigit()
+    ]
 
     context = {
         "params": params,
@@ -228,7 +255,6 @@ def inventory_explorer(request):
             ("both", "Both"),
             ("sold", "Sold"),
         ],
-
         "status_labels": dict(Shed.Status.choices),
         "selected_opt_all": selected_opt_all,
         "selected_opt_exclude": selected_opt_exclude,

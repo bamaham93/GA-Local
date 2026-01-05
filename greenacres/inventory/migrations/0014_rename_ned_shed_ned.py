@@ -6,13 +6,13 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0013_rename_customer_code_shed_customer_code'),
+        ("inventory", "0013_rename_customer_code_shed_customer_code"),
     ]
 
     operations = [
         migrations.RenameField(
-            model_name='shed',
-            old_name='ned',
-            new_name='NED',
+            model_name="shed",
+            old_name="ned",
+            new_name="NED",
         ),
     ]

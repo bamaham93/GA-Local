@@ -2,5 +2,5 @@ from django.apps import AppConfig
 
 
 class LeadtimeConfig(AppConfig):
-    default_auto_field = 'django.db.models.BigAutoField'
-    name = 'leadtime'
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "leadtime"

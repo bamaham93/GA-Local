@@ -6,13 +6,13 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0011_shed_notes'),
+        ("inventory", "0011_shed_notes"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='shed',
-            name='customer_code',
+            model_name="shed",
+            name="customer_code",
             field=models.CharField(blank=True, max_length=10, null=True),
         ),
     ]

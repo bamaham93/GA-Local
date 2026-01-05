@@ -6,20 +6,30 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0001_initial'),
+        ("inventory", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='shed',
-            name='roofing_color',
-            field=models.CharField(choices=[('Dual Black', 'DBla'), ('Dual Brown', 'DBro'), ('Driftwood', 'DWoo')], default='Iron Ore', max_length=10),
+            model_name="shed",
+            name="roofing_color",
+            field=models.CharField(
+                choices=[
+                    ("Dual Black", "DBla"),
+                    ("Dual Brown", "DBro"),
+                    ("Driftwood", "DWoo"),
+                ],
+                default="Iron Ore",
+                max_length=10,
+            ),
             preserve_default=False,
         ),
         migrations.AddField(
-            model_name='shed',
-            name='trim_color',
-            field=models.CharField(choices=[('Iron Ore', 'IrOre')], default='Iron Ore', max_length=10),
+            model_name="shed",
+            name="trim_color",
+            field=models.CharField(
+                choices=[("Iron Ore", "IrOre")], default="Iron Ore", max_length=10
+            ),
             preserve_default=False,
         ),
     ]

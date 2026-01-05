@@ -78,6 +78,6 @@ ShedOptionFormSet = inlineformset_factory(
     model=ShedOptionAssignment,
     form=ShedOptionAssignmentForm,
     formset=BaseShedOptionFormSet,
-    extra=5,        # a few empty rows, not a wall of them
+    extra=5,  # a few empty rows, not a wall of them
     can_delete=True,
 )

@@ -6,13 +6,22 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0019_shed_door_color_shed_shutter_color'),
+        ("inventory", "0019_shed_door_color_shed_shutter_color"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='shed',
-            name='status',
-            field=models.CharField(choices=[('wl', 'Wish List'), ('toord', 'To Order'), ('ordd', 'Ordered'), ('inv', 'Inventory'), ('sold', 'Sold')], max_length=10),
+            model_name="shed",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("wl", "Wish List"),
+                    ("toord", "To Order"),
+                    ("ordd", "Ordered"),
+                    ("inv", "Inventory"),
+                    ("sold", "Sold"),
+                ],
+                max_length=10,
+            ),
         ),
     ]

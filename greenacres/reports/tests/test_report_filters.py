@@ -15,24 +15,59 @@ class SoldReportFilterTests(TestCase):
         self.client.force_login(self.user)
 
         # Sold sheds (one without pickup_date)
-        Shed.objects.create(serial="SOLD0", width=10, length=12, style="M", status="sold")
         Shed.objects.create(
-            serial="SOLD1", width=10, length=12, style="M", status="sold",
-            pickup_date=date(2023, 6, 15)
+            serial="SOLD0", width=10, length=12, style="M", status="sold"
         )
         Shed.objects.create(
-            serial="SOLD2", width=12, length=12, style="CC", status="sold",
-            pickup_date=date(2024, 2, 10)
+            serial="SOLD1",
+            width=10,
+            length=12,
+            style="M",
+            status="sold",
+            pickup_date=date(2023, 6, 15),
         )
         Shed.objects.create(
-            serial="SOLD3", width=12, length=16, style="DBarn", status="sold",
-            pickup_date=date(2024, 2, 20)
+            serial="SOLD2",
+            width=12,
+            length=12,
+            style="CC",
+            status="sold",
+            pickup_date=date(2024, 2, 10),
+        )
+        Shed.objects.create(
+            serial="SOLD3",
+            width=12,
+            length=16,
+            style="DBarn",
+            status="sold",
+            pickup_date=date(2024, 2, 20),
         )
 
         # Non-sold sheds (should never show up)
-        Shed.objects.create(serial="INV1", width=12, length=16, style="DBarn", status="inv",  pickup_date=date(2024, 2, 20))
-        Shed.objects.create(serial="ORD1", width=12, length=16, style="DBarn", status="ordd", pickup_date=date(2024, 2, 20))
-        Shed.objects.create(serial="WISH1", width=12, length=16, style="DBarn", status="wl",   pickup_date=date(2024, 2, 20))
+        Shed.objects.create(
+            serial="INV1",
+            width=12,
+            length=16,
+            style="DBarn",
+            status="inv",
+            pickup_date=date(2024, 2, 20),
+        )
+        Shed.objects.create(
+            serial="ORD1",
+            width=12,
+            length=16,
+            style="DBarn",
+            status="ordd",
+            pickup_date=date(2024, 2, 20),
+        )
+        Shed.objects.create(
+            serial="WISH1",
+            width=12,
+            length=16,
+            style="DBarn",
+            status="wl",
+            pickup_date=date(2024, 2, 20),
+        )
 
     def _get_html(self, params=None):
         resp = self.client.get("/reports/sold/", params or {}, follow=True)
@@ -45,7 +80,9 @@ class SoldReportFilterTests(TestCase):
 
     def _assert_absent(self, html, serials):
         for s in serials:
-            self.assertNotIn(s, html, msg=f"Did not expect to find {s} in sold report HTML.")
+            self.assertNotIn(
+                s, html, msg=f"Did not expect to find {s} in sold report HTML."
+            )
 
     def test_default_lists_all_sold_and_excludes_non_sold(self):
         html = self._get_html()

@@ -6,20 +6,32 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0027_alter_truckload_options_and_more'),
+        ("inventory", "0027_alter_truckload_options_and_more"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='truckload',
-            options={'ordering': ['-year', '-load_number']},
+            name="truckload",
+            options={"ordering": ["-year", "-load_number"]},
         ),
         migrations.AddConstraint(
-            model_name='truckload',
-            constraint=models.UniqueConstraint(fields=('year', 'load_number'), name='uniq_truckload_year_number'),
+            model_name="truckload",
+            constraint=models.UniqueConstraint(
+                fields=("year", "load_number"), name="uniq_truckload_year_number"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='truckload',
-            constraint=models.CheckConstraint(condition=models.Q(('received_date__isnull', True), models.Q(('pickup_date__isnull', False), ('pickup_date__lte', models.F('received_date'))), _connector='OR'), name='chk_received_after_pickup'),
+            model_name="truckload",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("received_date__isnull", True),
+                    models.Q(
+                        ("pickup_date__isnull", False),
+                        ("pickup_date__lte", models.F("received_date")),
+                    ),
+                    _connector="OR",
+                ),
+                name="chk_received_after_pickup",
+            ),
         ),
     ]

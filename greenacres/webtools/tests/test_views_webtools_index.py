@@ -6,11 +6,14 @@ from unittest.mock import patch
 
 User = get_user_model()
 
+
 class InvItem:
     def __init__(self, serial: str):
         self.serial = serial
+
     def __str__(self) -> str:
         return self.serial
+
 
 LOC_MEM_CACHE = {
     "default": {
@@ -18,6 +21,7 @@ LOC_MEM_CACHE = {
         "LOCATION": "webtools-tests",
     }
 }
+
 
 @override_settings(CACHES=LOC_MEM_CACHE)
 class WebtoolsIndexViewTest(TestCase):
@@ -39,11 +43,23 @@ class WebtoolsIndexViewTest(TestCase):
         mock_get_web.return_value = {
             "standard": [
                 {"serial": "LS100001", "title": "8x12 Cape Cod"},  # in both
-                {"serial": "LS999999", "title": "10x16 Quaker"},   # web only
+                {"serial": "LS999999", "title": "10x16 Quaker"},  # web only
             ],
             "clearance": [
-                {"serial": "LS100002", "title": "10x14 Shed", "url": "u1", "image": "i1", "is_clearance": True},  # match
-                {"serial": "LS222222", "title": "8x10 Shed",  "url": "u2", "image": "i2", "is_clearance": True},  # unmatched
+                {
+                    "serial": "LS100002",
+                    "title": "10x14 Shed",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                },  # match
+                {
+                    "serial": "LS222222",
+                    "title": "8x10 Shed",
+                    "url": "u2",
+                    "image": "i2",
+                    "is_clearance": True,
+                },  # unmatched
             ],
         }
 
@@ -56,7 +72,9 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
 
         self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100002"])
-        self.assertEqual([c["serial"] for c in ctx["clearance_unmatched"]], ["LS222222"])
+        self.assertEqual(
+            [c["serial"] for c in ctx["clearance_unmatched"]], ["LS222222"]
+        )
 
         cached = cache.get("website_data")
         self.assertIsNotNone(cached)
@@ -72,7 +90,15 @@ class WebtoolsIndexViewTest(TestCase):
 
         cached_website_data = {
             "standard": [{"serial": "LSX"}],
-            "clearance": [{"serial": "LSY", "title": "c", "url": "u", "image": "i", "is_clearance": True}],
+            "clearance": [
+                {
+                    "serial": "LSY",
+                    "title": "c",
+                    "url": "u",
+                    "image": "i",
+                    "is_clearance": True,
+                }
+            ],
         }
         cache.set("website_data", cached_website_data, timeout=300)
 
