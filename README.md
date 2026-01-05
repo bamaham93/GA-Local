@@ -5,6 +5,7 @@
 
 [//]: # (![Build]&#40;https://img.shields.io/github/actions/workflow/status/bamaham93/GA-Local/django.yml?branch=main&#41;)
 [//]: # (![Coverage]&#40;https://img.shields.io/badge/coverage-in_progress-yellow&#41;)
+[![CI](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml)
 
 **GA-Local** is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from initial wishlisting to final delivery.
 
