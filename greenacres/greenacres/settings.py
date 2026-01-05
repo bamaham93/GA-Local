@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 from pathlib import Path
+
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
 try:
     from . import compat  # noqa: F401
