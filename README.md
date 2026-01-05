@@ -2,103 +2,118 @@
 
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Django](https://img.shields.io/badge/django-5.1.2-success)
-
-[//]: # (![Build]&#40;https://img.shields.io/github/actions/workflow/status/bamaham93/GA-Local/django.yml?branch=main&#41;)
-[//]: # (![Coverage]&#40;https://img.shields.io/badge/coverage-in_progress-yellow&#41;)
 [![CI](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml)
 
-**GA-Local** is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from initial wishlisting to final delivery.
+GA-Local is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from wishlist to delivery.
 
 ---
 
 ## 🔧 Features
 
-- 🚚 **Inventory Lifecycle Management**  
-  Track sheds through stages: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
-
-- ✅ **Two-Step Review System**  
-  Built-in reviewer tracking to ensure accuracy with time-stamped review logs and initials printed on the buildsheet PDF
-
-- 📄 **Custom Buildsheet Generation**  
-  Automatically overlays shed details on a builder-ready PDF using ReportLab
-
-- 🔍 **Web vs Inventory Reconciliation**  
-  Compare live website data to internal records with sortable card views and tabbed interface
-
-- 📬 **Email Automation**  
-  Automatically notify the marketing team when a shed is sold *(toggle coming soon)*
-
-- 🧾 **Reports App**  
-  HTML and (soon) PDF reports for sold sheds over custom timeframes
-
-- 📦 **Clearance Shed Matching**  
-  Matches clearance listings on the website to inventory records using serial numbers
+- 🚚 Inventory lifecycle tracking: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
+- ✅ Two-step review workflow with reviewer tracking and time-stamped review logs
+- 📄 Buildsheet PDF generation for builders using ReportLab
+- 🔍 Web vs inventory reconciliation tools for matching and reviewing listings
+- 📬 Email automation hooks for notifications (toggleable)
+- 🧾 Reports app for sold-sheds reporting (HTML, PDF planned)
+- 📦 Clearance shed matching using serial numbers
 
 ---
 
-## 📁 Project Structure
+## 📁 Project layout (top-level)
 
-greenacres/
-│
-├── inventory/ # Main shed tracking logic, models, views, PDF rendering
-├── webtools/ # Scraper interface, web vs inventory tools
-├── reports/ # Sold sheds reporting system
-├── templates/ # Shared HTML templates with modern Bootstrap styling
-├── static/ # CSS, JS, images
-├── manage.py # Django entry point
-└── requirements.txt # Project dependencies
-
+- `greenacres/` — Django project and apps (inventory, webtools, reports, etc.)
+- `manage.py` — repo-root wrapper that forwards to `greenacres.manage`
+- `requirements.txt` — dependency list
+- `templates/`, `static/` — frontend assets
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Quick start
 
 1. Clone the repo:
-   ```bash
-   git clone https://github.com/bamaham93/GA-Local.git
-   cd GA-Local
-2. Set up your environment:
 
+```bash
+git clone https://github.com/bamaham93/GA-Local.git
+cd GA-Local
+```
+
+2. Create and activate a virtualenv
+
+On macOS/Linux:
+
+```bash
 python -m venv .venv
-source .venv/bin/activate  # or .venv\Scripts\activate on Windows
+source .venv/bin/activate
+```
+
+On Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\\Scripts\\Activate.ps1
+```
+
+3. Install dependencies and run migrations:
+
+```bash
 pip install -r requirements.txt
-3. Apply migrations and run:
 python manage.py migrate
 python manage.py runserver
-4. Log into the admin:
+```
+
+4. Create a superuser:
+
+```bash
 python manage.py createsuperuser
+```
 
-## 🧪 Testing
-Unit tests cover comparison logic and data matching:
+---
+
+## 🧪 Tests
+
+Run the Django test suite:
+
+```bash
 python manage.py test
+```
 
-## 🛡 Review Logging
-Each shed is reviewed by two different users before being finalized. This helps eliminate mistakes and ensures clarity in build and delivery instructions.
+---
 
+## 🧠 Roadmap / Future work
 
-## 🧠 Future Roadmap
-* Status change logging 
-* Vinyl buildsheet support 
-* Clearance shed scraping 
-* Two-step buildsheet review 
-* PDF report generation for sold sheds 
-* Marketing email toggle for sold sheds 
-* Drag-and-drop layout editor for buildsheet 
-* Option model integration 
-* Dark mode support 
-* DTO and log support in scraping pipeline
+- Status change logging
+- Vinyl buildsheet support
+- Clearance scraping improvements
+- Two-step buildsheet review enhancements
+- PDF report generation for sold sheds
+- Marketing email toggle for sold sheds
+- Drag-and-drop buildsheet layout editor
+- Option model integration and DTO/log support for scraping pipeline
+
+---
 
 ## 📦 Backup & Caching
-* Uses Django’s caching system to prevent excessive scraping during high traffic 
-* Supports periodic SQLite backups (see docs/backup.md, coming soon)
 
-Let me know if you’d like to add badges, deployment info, or contributor notes!
+- Uses Django caching to reduce scraping load and repeated work.
+- Consider scheduled database backups (docs/backup.md planned).
 
-## Note about `manage.py`
+---
 
-The canonical Django entrypoint lives at `greenacres/manage.py`. A tiny wrapper at the repository root
-forwards to `greenacres.manage` so commands like `python manage.py test` also work from the repo root.
+## ⚠️ Note about `manage.py`
 
-Recommendations:
-- Edit `greenacres/manage.py` (the canonical file) when changing management behaviour.
-- In automation prefer `python -m greenacres.manage <command>` to avoid ambiguity.
+The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at the repository root forwards to `greenacres.manage` so commands like `python manage.py test` also run from the repo root. Prefer editing `greenacres/manage.py` for management behavior changes and use `python -m greenacres.manage <command>` in automation to avoid ambiguity.
+
+---
+
+## ✅ High-impact cleanup & performance recommendations
+
+1. Dependencies & CI: Clean and pin `requirements.txt` (remove duplicates, choose a single PDF/HTML library), add `pre-commit` and a GitHub Actions CI workflow to run tests and linting on every PR. 
+2. Observability & correctness: Replace ad-hoc `print()` calls with structured `logging` and a central logging config; add metrics and error reporting (Sentry) for production.
+3. Performance & scaling: Add DB indexes for frequently filtered/sorted columns, move expensive scraping/reporting to background workers (Celery/RQ) with rate-limiting, and cache heavy views/data; serve static assets via WhiteNoise or a CDN and compress/optimize images.
+4. Project hygiene: Remove or ignore editor/OS-specific artifacts, consolidate the entrypoints, and ensure env vars are used (dotenv) rather than hard-coded secrets.
+
+---
+
+If helpful, pick one recommendation (dependencies, logging, background tasks, or CI) and I can open a small PR to implement it.
+
