@@ -4,7 +4,6 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
-from django.db.models import Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -232,7 +231,6 @@ def sell_shed(request, serial_number):
     This view is to move a shed from some other status to being sold, and to automate any actions that need to happen,
     e.g. send an email.
     """
-    context = {}
     # if request.method == "POST":
     return redirect("send_email_test", serial_number=serial_number)
     # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
@@ -253,7 +251,7 @@ def send_me_an_email(request, serial_number):
     shed.status = "sold"
     shed._status_changed_by = request.user
     shed.save()
-    context = {"serial_number": serial_number}
+    # serial_number available for template rendering where needed
 
     # Send HTML Email: Load your HTML template and context
     html_content = render_to_string(

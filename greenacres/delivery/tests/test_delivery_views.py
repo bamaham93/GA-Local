@@ -1,8 +1,12 @@
 # file: inventory/tests/test_views.py
 
+from datetime import date
+
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
+from inventory.models import Shed, TruckLoad
 
 
 class ShedReviewViewTest(TestCase):
@@ -161,14 +165,6 @@ class InventoryLoadsViewTests(TestCase):
 
 
 # file: delivery/tests/test_views.py
-from datetime import date
-
-from django.contrib.auth import get_user_model
-from django.test import TestCase
-from django.urls import reverse
-from inventory.models import Shed, TruckLoad
-
-User = get_user_model()
 
 
 class DeliveryLoadListViewTests(TestCase):

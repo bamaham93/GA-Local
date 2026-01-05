@@ -2,15 +2,14 @@ import logging
 import os
 from io import BytesIO
 
-from reportlab.lib.colors import black, blue, green, orange, red, white, yellow
-from reportlab.lib.pagesizes import letter
+from django.shortcuts import get_object_or_404
+from reportlab.lib.colors import black, red, white
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from .models import Shed
 
 logger = logging.getLogger(__name__)
-from django.shortcuts import get_object_or_404
 
 item_x_values = {
     "siding": 877,

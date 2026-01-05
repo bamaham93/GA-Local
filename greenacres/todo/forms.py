@@ -47,7 +47,7 @@ class CashDrawerAuditForm(forms.Form):
         def dollars(cents: int) -> str:
             sign = "-" if cents < 0 else ""
             cents = abs(cents)
-            return f"{sign}${cents//100:,}.{cents%100:02d}"
+            return f"{sign}${cents // 100:,}.{cents % 100:02d}"
 
         return {
             "per_denom": per_denom,

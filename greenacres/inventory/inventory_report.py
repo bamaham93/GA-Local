@@ -1,7 +1,6 @@
 # file: inventory/inventory_report.py
 from io import BytesIO
 
-from inventory.models import Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import getSampleStyleSheet

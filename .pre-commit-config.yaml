@@ -23,13 +23,7 @@ repos:
         # pass_filenames: true
         types: [python]
         stages: [pre-commit, pre-push]
-      - id: flake8
-        name: flake8 (system)
-        entry: python -m flake8
-        language: system
-        # pass_filenames: true
-        types: [python]
-        stages: [pre-commit, pre-push]
+      # flake8 hook removed per user request (was blocking commits)
 
   # Local hook to run the project's test suite locally (commit runs). Removed pre-push stage to avoid duplicate CI runs.
   - repo: local
@@ -38,6 +32,7 @@ repos:
         name: Run test suite
         entry: python -m pytest -q
         language: system
+        stages: [pre-push]
       - id: block-push-main
         name: Prevent direct pushes to protected branches
         entry: bash greenacres/block-push-main.sh

@@ -195,24 +195,6 @@ def inventory_report_pdf(request):
     return HttpResponse(buffer, content_type="application/pdf")
 
 
-# If you also generate via InventoryReport(...).generate(), pass a numerically sorted queryset:
-def inventory_report(request):
-    sheds = (
-        Shed.objects.filter(status="inv")
-        .annotate(
-            width_i=Cast("width", IntegerField()),
-            length_i=Cast("length", IntegerField()),
-        )
-        .order_by("-width_i", "-length_i", "style")
-    )
-    report = InventoryReport(sheds)
-    buffer = report.generate()
-
-    response = HttpResponse(buffer, content_type="application/pdf")
-    response["Content-Disposition"] = "inline; filename=inventory_report.pdf"
-    return response
-
-
 def inventory_report(request):
     sheds = (
         Shed.objects.filter(status=Shed.Status.INVENTORY)
