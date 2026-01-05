@@ -1,0 +1,25 @@
+name: Pre-commit Checks
+
+on:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install pre-commit and run (commit-stage hooks only)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pre-commit
+          # Run only commit-stage hooks to avoid re-running tests (run-tests uses 'push' stage)
+          pre-commit run --all-files --hook-stage commit
