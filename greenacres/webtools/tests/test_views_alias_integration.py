@@ -4,10 +4,9 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.template.response import TemplateResponse
-from django.test import TestCase, RequestFactory, override_settings
-
-from webtools.models import SerialAlias
+from django.test import RequestFactory, TestCase, override_settings
 from webtools import views
+from webtools.models import SerialAlias
 
 TEST_CACHES = {
     "default": {

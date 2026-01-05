@@ -4,9 +4,8 @@ from io import BytesIO
 
 import matplotlib.pyplot as plt
 import requests
-
-# from PIL import Image
 from bs4 import BeautifulSoup
+from PIL import Image
 
 
 def display_photo(url: str, headers):
@@ -26,8 +25,11 @@ def run() -> list:
     shed_list = []
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko"
-        "Chrome/131.0.0.0 Mobile Safari/537.36"
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Mobile Safari/537.36"
+        )
     }
 
     html_doc = requests.get(
@@ -40,7 +42,7 @@ def run() -> list:
     for shed in sheds:
         shed_img_link = shed.find("img")["src"]
         badge = shed.find("span").text
-        serial = re.search("LS\d\d\d\d\d\d", shed_img_link)
+        serial = re.search(r"LS\d{6}", shed_img_link)
         description = shed.find("img")["alt"][0:-1]
         # shed_link = shed.find('href', class_='woocommerce-LoopProduct-link')
         this_shed = {

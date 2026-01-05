@@ -1,8 +1,8 @@
 from django.contrib import admin
-from .models import Shed, TruckLoad, ShedStatusLog
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import ShedOption, ShedOptionAssignment
+from .models import (Shed, ShedOption, ShedOptionAssignment, ShedStatusLog,
+                     TruckLoad)
 
 
 @admin.register(ShedOption)

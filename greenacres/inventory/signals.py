@@ -1,10 +1,9 @@
 from django.db import models
-from django.db.models.signals import post_save
-from django.db.models.signals import pre_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from schedule.services import sync_events_for_truckload
 
-from .models import Shed, TruckLoad, ShedStatusLog
+from .models import Shed, ShedStatusLog, TruckLoad
 
 
 @receiver(pre_save, sender=Shed)

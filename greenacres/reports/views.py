@@ -16,9 +16,9 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
-from .querying.inventory_explorer import parse_params, build_queryset
+from .querying.inventory_explorer import build_queryset, parse_params
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -193,24 +193,6 @@ def inventory_report_pdf(request):
     doc.build(story, onLaterPages=draw_page_number, onFirstPage=draw_page_number)
     buffer.seek(0)
     return HttpResponse(buffer, content_type="application/pdf")
-
-
-# If you also generate via InventoryReport(...).generate(), pass a numerically sorted queryset:
-def inventory_report(request):
-    sheds = (
-        Shed.objects.filter(status="inv")
-        .annotate(
-            width_i=Cast("width", IntegerField()),
-            length_i=Cast("length", IntegerField()),
-        )
-        .order_by("-width_i", "-length_i", "style")
-    )
-    report = InventoryReport(sheds)
-    buffer = report.generate()
-
-    response = HttpResponse(buffer, content_type="application/pdf")
-    response["Content-Disposition"] = "inline; filename=inventory_report.pdf"
-    return response
 
 
 def inventory_report(request):

@@ -3,8 +3,7 @@ from datetime import date
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase, skipUnlessDBFeature
-
-from inventory.models import TruckLoad, Shed
+from inventory.models import Shed, TruckLoad
 
 
 class TruckLoadConstraintsTests(TestCase):

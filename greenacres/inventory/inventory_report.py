@@ -1,10 +1,10 @@
 # file: inventory/inventory_report.py
 from io import BytesIO
-from reportlab.lib.pagesizes import letter, landscape
+
 from reportlab.lib import colors
+from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
-from inventory.models import Shed
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
 
 class InventoryReport:

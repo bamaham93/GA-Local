@@ -1,5 +1,6 @@
 from django.urls import path
-from .views import todo_index, cash_audit  # ✅ avoids alias + helps find typos
+
+from .views import cash_audit, todo_index  # ✅ avoids alias + helps find typos
 
 app_name = "todo"
 

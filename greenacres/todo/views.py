@@ -1,7 +1,7 @@
 from decimal import Decimal
+
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
-from django.urls import reverse
+from django.shortcuts import redirect, render
 
 from .models import CashAudit
 
@@ -61,7 +61,7 @@ def cash_audit(request):
         ebms_balance = _q(Decimal(request.POST.get("ebms_balance") or "0"))
         difference = _q(total - ebms_balance)
 
-        audit = CashAudit.objects.create(
+        CashAudit.objects.create(
             user=request.user,
             counts=counts,
             subtotals=subtotals,

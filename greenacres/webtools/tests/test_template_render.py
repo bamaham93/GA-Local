@@ -1,5 +1,5 @@
 # file: webtools/tests/test_template_render.py
-from django.template import loader, Context
+from django.template import Context, loader
 
 
 def test_web_and_inventory_template_shows_resolved_and_photo_serial():

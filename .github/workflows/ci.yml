@@ -39,4 +39,3 @@ jobs:
       - name: Run Django tests
         run: |
           python greenacres/manage.py test
-

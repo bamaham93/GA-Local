@@ -1,5 +1,5 @@
-from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.test import TestCase
 from inventory.models import Shed, ShedStatusLog
 
 User = get_user_model()

@@ -108,7 +108,7 @@ The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at t
 
 ## ✅ High-impact cleanup & performance recommendations
 
-1. Dependencies & CI: Clean and pin `requirements.txt` (remove duplicates, choose a single PDF/HTML library), add `pre-commit` and a GitHub Actions CI workflow to run tests and linting on every PR. 
+1. Dependencies & CI: Clean and pin `requirements.txt` (remove duplicates, choose a single PDF/HTML library), add `pre-commit` and a GitHub Actions CI workflow to run tests and linting on every PR.
 2. Observability & correctness: Replace ad-hoc `print()` calls with structured `logging` and a central logging config; add metrics and error reporting (Sentry) for production.
 3. Performance & scaling: Add DB indexes for frequently filtered/sorted columns, move expensive scraping/reporting to background workers (Celery/RQ) with rate-limiting, and cache heavy views/data; serve static assets via WhiteNoise or a CDN and compress/optimize images.
 4. Project hygiene: Remove or ignore editor/OS-specific artifacts, consolidate the entrypoints, and ensure env vars are used (dotenv) rather than hard-coded secrets.
@@ -116,4 +116,3 @@ The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at t
 ---
 
 If helpful, pick one recommendation (dependencies, logging, background tasks, or CI) and I can open a small PR to implement it.
-
