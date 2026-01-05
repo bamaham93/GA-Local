@@ -34,11 +34,11 @@ jobs:
 
       - name: Run migrations
         run: |
-          python manage.py migrate --noinput
+          python -m greenacres.manage migrate --noinput
 
       - name: Run Django tests
         run: |
-          python manage.py test
+          python -m greenacres.manage test
 
   pre-commit-checks:
     runs-on: ubuntu-latest
