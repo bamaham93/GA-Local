@@ -34,8 +34,9 @@ jobs:
 
       - name: Run migrations
         run: |
-          python -m greenacres.manage migrate --noinput
+          python greenacres/manage.py migrate --noinput
 
       - name: Run Django tests
         run: |
-          python -m greenacres.manage test
+          python greenacres/manage.py test
+
