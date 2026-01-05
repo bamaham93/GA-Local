@@ -7,18 +7,58 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='Shed',
+            name="Shed",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('serial', models.CharField(max_length=10)),
-                ('width', models.CharField(choices=[('6', 6), ('8', 8), ('10', 10), ('12', 12), ('14', 14)], max_length=5)),
-                ('length', models.CharField(choices=[('6', 6), ('8', 8), ('10', 10), ('12', 12), ('14', 14), ('16', 16), ('20', 20), ('24', 24), ('28', 28), ('32', 32), ('36', 36)], max_length=5)),
-                ('siding_color', models.CharField(choices=[('Iron Ore', 'IrOre')], max_length=10)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("serial", models.CharField(max_length=10)),
+                (
+                    "width",
+                    models.CharField(
+                        choices=[
+                            ("6", 6),
+                            ("8", 8),
+                            ("10", 10),
+                            ("12", 12),
+                            ("14", 14),
+                        ],
+                        max_length=5,
+                    ),
+                ),
+                (
+                    "length",
+                    models.CharField(
+                        choices=[
+                            ("6", 6),
+                            ("8", 8),
+                            ("10", 10),
+                            ("12", 12),
+                            ("14", 14),
+                            ("16", 16),
+                            ("20", 20),
+                            ("24", 24),
+                            ("28", 28),
+                            ("32", 32),
+                            ("36", 36),
+                        ],
+                        max_length=5,
+                    ),
+                ),
+                (
+                    "siding_color",
+                    models.CharField(choices=[("Iron Ore", "IrOre")], max_length=10),
+                ),
             ],
         ),
     ]

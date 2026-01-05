@@ -17,20 +17,20 @@ class CompareShedListsTest(TestCase):
 
         # Web = dicts with 'serial' key
         self.web = [
-            {'serial': 'LS123456', 'title': '8x12 Cape Cod'},
-            {'serial': 'LS999999', 'title': '10x16 Quaker'},
+            {"serial": "LS123456", "title": "8x12 Cape Cod"},
+            {"serial": "LS999999", "title": "10x16 Quaker"},
         ]
 
     def test_compare_sheds(self):
         web_only, inventory_only, both = compare_shed_lists(self.web, self.inventory)
 
-        web_serials = [s['serial'] for s in web_only]
+        web_serials = [s["serial"] for s in web_only]
         inventory_serials = [s.serial for s in inventory_only]
-        both_serials = [s['serial'] for s in both]
+        both_serials = [s["serial"] for s in both]
 
-        self.assertEqual(web_serials, ['LS999999'])  # On web only
-        self.assertEqual(inventory_serials, ['LS234567'])  # In inventory only
-        self.assertEqual(both_serials, ['LS123456'])  # In both
+        self.assertEqual(web_serials, ["LS999999"])  # On web only
+        self.assertEqual(inventory_serials, ["LS234567"])  # In inventory only
+        self.assertEqual(both_serials, ["LS123456"])  # In both
 
 
 class CompareShedListsEdgeCases(TestCase):
@@ -48,8 +48,8 @@ class CompareShedListsEdgeCases(TestCase):
             SimpleNamespace(serial="LS456", __str__=lambda self=self: "LS456"),
         ]
         web = [
-            {'serial': 'LS123'},
-            {'serial': 'LS456'},
+            {"serial": "LS123"},
+            {"serial": "LS456"},
         ]
         w, i, both = compare_shed_lists(web, inventory)
         self.assertEqual(len(both), 2)
@@ -72,8 +72,8 @@ class CompareShedListsEdgeCases(TestCase):
             SimpleNamespace(serial="LS123", __str__=lambda self=self: "LS123"),
         ]
         web = [
-            {'serial': 'LS123'},
-            {'serial': 'LS123'},
+            {"serial": "LS123"},
+            {"serial": "LS123"},
         ]
         w, i, both = compare_shed_lists(web, inventory)
         self.assertEqual(len(both), 2)  # Both entries matched
@@ -95,20 +95,20 @@ class CompareShedListsTest(TestCase):
 
         # Web = dicts with 'serial' key
         self.web = [
-            {'serial': 'LS123456', 'title': '8x12 Cape Cod'},
-            {'serial': 'LS999999', 'title': '10x16 Quaker'},
+            {"serial": "LS123456", "title": "8x12 Cape Cod"},
+            {"serial": "LS999999", "title": "10x16 Quaker"},
         ]
 
     def test_compare_sheds(self):
         web_only, inventory_only, both = compare_shed_lists(self.web, self.inventory)
 
-        web_serials = [s['serial'] for s in web_only]
+        web_serials = [s["serial"] for s in web_only]
         inventory_serials = [s.serial for s in inventory_only]
-        both_serials = [s['serial'] for s in both]
+        both_serials = [s["serial"] for s in both]
 
-        self.assertEqual(web_serials, ['LS999999'])  # On web only
-        self.assertEqual(inventory_serials, ['LS234567'])  # In inventory only
-        self.assertEqual(both_serials, ['LS123456'])  # In both
+        self.assertEqual(web_serials, ["LS999999"])  # On web only
+        self.assertEqual(inventory_serials, ["LS234567"])  # In inventory only
+        self.assertEqual(both_serials, ["LS123456"])  # In both
 
 
 class CompareShedListsEdgeCases(TestCase):
@@ -123,7 +123,7 @@ class CompareShedListsEdgeCases(TestCase):
             SimpleNamespace(serial="LS123", __str__=lambda self=self: "LS123"),
             SimpleNamespace(serial="LS456", __str__=lambda self=self: "LS456"),
         ]
-        web = [{'serial': 'LS123'}, {'serial': 'LS456'}]
+        web = [{"serial": "LS123"}, {"serial": "LS456"}]
         w, i, both = compare_shed_lists(web, inventory)
         self.assertEqual(len(both), 2)
         self.assertEqual(w, [])
@@ -141,7 +141,7 @@ class CompareShedListsEdgeCases(TestCase):
 
     def test_duplicate_web_serials(self):
         inventory = [SimpleNamespace(serial="LS123", __str__=lambda self=self: "LS123")]
-        web = [{'serial': 'LS123'}, {'serial': 'LS123'}]
+        web = [{"serial": "LS123"}, {"serial": "LS123"}]
         w, i, both = compare_shed_lists(web, inventory)
         # Current behavior (by design): duplicate web items remain duplicated in 'both'
         self.assertEqual(len(both), 2)
@@ -151,8 +151,8 @@ class CompareShedListsEdgeCases(TestCase):
     def test_mixed_case_web_serials_do_not_match(self):
         """Documents current strict matching (case-sensitive)."""
         inventory = [SimpleNamespace(serial="LSabc", __str__=lambda self=self: "LSabc")]
-        web = [{'serial': 'LSABC'}]
+        web = [{"serial": "LSABC"}]
         w, i, both = compare_shed_lists(web, inventory)
-        self.assertEqual([s['serial'] for s in w], ['LSABC'])
-        self.assertEqual([s.serial for s in i], ['LSabc'])
+        self.assertEqual([s["serial"] for s in w], ["LSABC"])
+        self.assertEqual([s.serial for s in i], ["LSabc"])
         self.assertEqual(both, [])

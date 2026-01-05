@@ -2,6 +2,7 @@ from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from inventory.models import Shed  # adjust import if needed
 
+
 class InventoryExtraSmokeTests(TestCase):
     def setUp(self):
         User = get_user_model()
@@ -25,7 +26,9 @@ class InventoryExtraSmokeTests(TestCase):
         # If you ever add more header rows, bump this number.
         data_rows = rows_in_table - 1
         expected = Shed.objects.filter(status__iexact="inv").count()
-        self.assertEqual(data_rows, expected, "HTML table row count should match inventory queryset")
+        self.assertEqual(
+            data_rows, expected, "HTML table row count should match inventory queryset"
+        )
 
     def test_anonymous_is_redirected(self):
         self.client.logout()

@@ -6,13 +6,18 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0009_shed_door_location_shed_ned_alter_shed_length_and_more'),
+        ("inventory", "0009_shed_door_location_shed_ned_alter_shed_length_and_more"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='shed',
-            name='door_location',
-            field=models.CharField(blank=True, choices=[('gable', 'Gable'), ('side', 'Side'), ('both', 'Both')], max_length=10, null=True),
+            model_name="shed",
+            name="door_location",
+            field=models.CharField(
+                blank=True,
+                choices=[("gable", "Gable"), ("side", "Side"), ("both", "Both")],
+                max_length=10,
+                null=True,
+            ),
         ),
     ]

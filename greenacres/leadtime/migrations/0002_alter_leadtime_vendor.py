@@ -6,13 +6,23 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('leadtime', '0001_initial'),
+        ("leadtime", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='leadtime',
-            name='vendor',
-            field=models.CharField(choices=[('COULAN', 'Country Lane'), ('BERGAR', 'Berlin Gardens'), ('LANSTR', 'Lantz Structures'), ('COLROA', 'Leisure Lawns'), ('KINCAS', 'King Casual'), ('WINVAL', 'Finch')], max_length=10),
+            model_name="leadtime",
+            name="vendor",
+            field=models.CharField(
+                choices=[
+                    ("COULAN", "Country Lane"),
+                    ("BERGAR", "Berlin Gardens"),
+                    ("LANSTR", "Lantz Structures"),
+                    ("COLROA", "Leisure Lawns"),
+                    ("KINCAS", "King Casual"),
+                    ("WINVAL", "Finch"),
+                ],
+                max_length=10,
+            ),
         ),
     ]

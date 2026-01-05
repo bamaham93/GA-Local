@@ -35,9 +35,7 @@ def _find_add_url() -> Optional[str]:
     We intentionally do NOT fall back to the Django admin, because we assume
     admin is correct and only want to test our own view.
     """
-    candidates = (
-        "add_shed",
-    )
+    candidates = ("add_shed",)
     for name in candidates:
         try:
             return reverse(name)
@@ -72,14 +70,14 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         # Check that form is in context with the expected fields
-        self.assertIn('form', resp.context)
-        form = resp.context['form']
+        self.assertIn("form", resp.context)
+        form = resp.context["form"]
 
         # Verify the form has the expected fields
-        self.assertIn('style', form.fields)
-        self.assertIn('width', form.fields)
-        self.assertIn('length', form.fields)
-        self.assertIn('status', form.fields)
+        self.assertIn("style", form.fields)
+        self.assertIn("width", form.fields)
+        self.assertIn("length", form.fields)
+        self.assertIn("status", form.fields)
 
         # Check that the form string representation contains expected choices
         form_html = str(form)
@@ -137,10 +135,10 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         # Check that form is in context and has errors
-        self.assertIn('form', resp.context)
-        form = resp.context['form']
+        self.assertIn("form", resp.context)
+        form = resp.context["form"]
         self.assertFalse(form.is_valid())
-        self.assertIn('width', form.errors)
+        self.assertIn("width", form.errors)
 
         # Should NOT create a shed
         self.assertEqual(Shed.objects.count(), initial)

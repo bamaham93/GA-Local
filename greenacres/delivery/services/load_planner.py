@@ -2,9 +2,10 @@ from decimal import Decimal
 
 TOP_DECK_LENGTH = Decimal(10)
 LOWER_DECK_LENGTH = Decimal(43)
-STANDARD_MARGIN = Decimal('0.5')
-NED_MARGIN = Decimal('0.25')
-MAX_HEIGHT = Decimal('14.0')
+STANDARD_MARGIN = Decimal("0.5")
+NED_MARGIN = Decimal("0.25")
+MAX_HEIGHT = Decimal("14.0")
+
 
 def get_suggestions(unassigned_sheds, top_used, lower_used):
     suggestions = []
@@ -30,20 +31,23 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
         }
         height = base_heights.get(shed.get_style_display(), Decimal("10.0"))
 
-        if 'ridge vent' in (shed.notes or '').lower():
-            height += Decimal('0.25')
-        if 'cupola' in (shed.notes or '').lower():
-            height += Decimal('0.5')
+        if "ridge vent" in (shed.notes or "").lower():
+            height += Decimal("0.25")
+        if "cupola" in (shed.notes or "").lower():
+            height += Decimal("0.5")
 
         for val in (24, 18, 12, 6):
-            if f"{val}\" wall raise" in (shed.notes or ''):
+            if f'{val}" wall raise' in (shed.notes or ""):
                 height += Decimal(val) / Decimal(12)
                 break
 
         if height > MAX_HEIGHT:
             continue  # skip overheight suggestions
 
-        if effective_length + top_used <= TOP_DECK_LENGTH or effective_length + lower_used <= LOWER_DECK_LENGTH:
+        if (
+            effective_length + top_used <= TOP_DECK_LENGTH
+            or effective_length + lower_used <= LOWER_DECK_LENGTH
+        ):
             suggestions.append(shed)
 
     return suggestions

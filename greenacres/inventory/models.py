@@ -28,6 +28,7 @@ from django.db.models.functions import Lower
 def _proper_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.strip().split())
 
+
 class TruckLoad(models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
@@ -195,10 +196,20 @@ class Shed(models.Model):
     siding_painted = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     trim_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
-    shutter_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
-    door_color = models.CharField(max_length=10, choices=Color.choices, blank=True, null=True)
+    shutter_color = models.CharField(
+        max_length=10, choices=Color.choices, blank=True, null=True
+    )
+    door_color = models.CharField(
+        max_length=10, choices=Color.choices, blank=True, null=True
+    )
     roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices)
-    door_location = models.CharField(max_length=10, choices=DoorLocation.choices, blank=True, null=True, db_index=True)
+    door_location = models.CharField(
+        max_length=10,
+        choices=DoorLocation.choices,
+        blank=True,
+        null=True,
+        db_index=True,
+    )
 
     status = models.CharField(max_length=10, choices=Status.choices, db_index=True)
 
@@ -210,7 +221,7 @@ class Shed(models.Model):
     )
 
     load = models.ForeignKey(
-        'TruckLoad',
+        "TruckLoad",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
@@ -220,10 +231,22 @@ class Shed(models.Model):
     pickup_date = models.DateField(blank=True, null=True)
 
     # Review system
-    reviewed_by_1 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_1", on_delete=models.SET_NULL)
+    reviewed_by_1 = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        related_name="shed_review_1",
+        on_delete=models.SET_NULL,
+    )
     reviewed_at_1 = models.DateTimeField(null=True, blank=True, editable=False)
 
-    reviewed_by_2 = models.ForeignKey(User, null=True, blank=True, related_name="shed_review_2", on_delete=models.SET_NULL)
+    reviewed_by_2 = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        related_name="shed_review_2",
+        on_delete=models.SET_NULL,
+    )
     reviewed_at_2 = models.DateTimeField(null=True, blank=True, editable=False)
 
     planner_assigned_deck = models.CharField(
@@ -238,14 +261,14 @@ class Shed(models.Model):
     def reviewer_1_initials(self) -> str:
         if self.reviewed_by_1:
             name = self.reviewed_by_1.get_full_name() or self.reviewed_by_1.username
-            return ''.join([part[0].upper() for part in name.split() if part])
+            return "".join([part[0].upper() for part in name.split() if part])
         return ""
 
     @property
     def reviewer_2_initials(self) -> str:
         if self.reviewed_by_2:
             name = self.reviewed_by_2.get_full_name() or self.reviewed_by_2.username
-            return ''.join([part[0].upper() for part in name.split() if part])
+            return "".join([part[0].upper() for part in name.split() if part])
         return ""
 
     def is_fully_reviewed(self) -> bool:
@@ -281,7 +304,7 @@ class ShedStatusLog(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-timestamp']
+        ordering = ["-timestamp"]
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return (
@@ -294,10 +317,16 @@ class ShedOption(models.Model):
     """
     Global catalog of shed options. Reused across many sheds.
     """
-    name = models.CharField(max_length=120, help_text="Display name (e.g., 'Ridge Vent').")
+
+    name = models.CharField(
+        max_length=120, help_text="Display name (e.g., 'Ridge Vent')."
+    )
     code = models.CharField(
-        max_length=64, blank=True, null=True, db_index=True,
-        help_text="(Optional) EBMS or internal code. Stub for now."
+        max_length=64,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text="(Optional) EBMS or internal code. Stub for now.",
     )
 
     class Meta:
@@ -315,13 +344,19 @@ class ShedOption(models.Model):
     def __str__(self) -> str:
         return self.name
 
+
 class ShedOptionAssignment(models.Model):
     """
     Per-shed attachment with per-item metadata.
     One (shed, option) pair is unique.
     """
-    shed = models.ForeignKey("inventory.Shed", on_delete=models.CASCADE, related_name="option_links")
-    option = models.ForeignKey(ShedOption, on_delete=models.PROTECT, related_name="assignments")
+
+    shed = models.ForeignKey(
+        "inventory.Shed", on_delete=models.CASCADE, related_name="option_links"
+    )
+    option = models.ForeignKey(
+        ShedOption, on_delete=models.PROTECT, related_name="assignments"
+    )
     quantity = models.PositiveIntegerField(default=1)
     note = models.CharField(max_length=200, blank=True, default="")
 

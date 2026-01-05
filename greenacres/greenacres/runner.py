@@ -10,14 +10,20 @@ class DiscoverOnlyInstalledAppsTestRunner(DiscoverRunner):
 
         # Only include test labels from installed apps
         apps_to_test = [
-            'accounts',
-            'conditions',
-            'delivery',
-            'inventory',
-            'leadtime',
-            'reports',
-            'webtools',
+            "accounts",
+            "conditions",
+            "delivery",
+            "inventory",
+            "leadtime",
+            "reports",
+            "webtools",
         ]
-        filtered_labels = [app for app in apps_to_test if app in settings.INSTALLED_APPS]
+        filtered_labels = [
+            app for app in apps_to_test if app in settings.INSTALLED_APPS
+        ]
 
-        return super().build_suite(filtered_labels if not test_labels else test_labels, extra_tests=extra_tests, **kwargs)
+        return super().build_suite(
+            filtered_labels if not test_labels else test_labels,
+            extra_tests=extra_tests,
+            **kwargs
+        )

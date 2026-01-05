@@ -6,18 +6,47 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0028_alter_truckload_options_and_more'),
+        ("inventory", "0028_alter_truckload_options_and_more"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='shed',
-            name='length',
-            field=models.CharField(choices=[('6', '6'), ('8', '8'), ('10', '10'), ('12', '12'), ('14', '14'), ('16', '16'), ('18', '18'), ('20', '20'), ('24', '24'), ('28', '28'), ('30', '30'), ('32', '32'), ('34', '34'), ('36', '36')], max_length=5),
+            model_name="shed",
+            name="length",
+            field=models.CharField(
+                choices=[
+                    ("6", "6"),
+                    ("8", "8"),
+                    ("10", "10"),
+                    ("12", "12"),
+                    ("14", "14"),
+                    ("16", "16"),
+                    ("18", "18"),
+                    ("20", "20"),
+                    ("24", "24"),
+                    ("28", "28"),
+                    ("30", "30"),
+                    ("32", "32"),
+                    ("34", "34"),
+                    ("36", "36"),
+                ],
+                max_length=5,
+            ),
         ),
         migrations.AlterField(
-            model_name='shed',
-            name='width',
-            field=models.CharField(choices=[('6', '6'), ('8', '8'), ('10', '10'), ('12', '12'), ('14', '14'), ('20', '20'), ('24', '24')], max_length=5),
+            model_name="shed",
+            name="width",
+            field=models.CharField(
+                choices=[
+                    ("6", "6"),
+                    ("8", "8"),
+                    ("10", "10"),
+                    ("12", "12"),
+                    ("14", "14"),
+                    ("20", "20"),
+                    ("24", "24"),
+                ],
+                max_length=5,
+            ),
         ),
     ]

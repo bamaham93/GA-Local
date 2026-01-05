@@ -8,39 +8,69 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0021_shedstatuslog'),
+        ("inventory", "0021_shedstatuslog"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='shed',
-            name='reviewed_at_1',
+            model_name="shed",
+            name="reviewed_at_1",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='shed',
-            name='reviewed_at_2',
+            model_name="shed",
+            name="reviewed_at_2",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='shed',
-            name='reviewed_by_1',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='shed_review_1', to=settings.AUTH_USER_MODEL),
+            model_name="shed",
+            name="reviewed_by_1",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="shed_review_1",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AddField(
-            model_name='shed',
-            name='reviewed_by_2',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='shed_review_2', to=settings.AUTH_USER_MODEL),
+            model_name="shed",
+            name="reviewed_by_2",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="shed_review_2",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
         migrations.AlterField(
-            model_name='shedstatuslog',
-            name='new_status',
-            field=models.CharField(choices=[('wl', 'Wish List'), ('toord', 'To Order'), ('ordd', 'Ordered'), ('inv', 'Inventory'), ('sold', 'Sold')], max_length=10),
+            model_name="shedstatuslog",
+            name="new_status",
+            field=models.CharField(
+                choices=[
+                    ("wl", "Wish List"),
+                    ("toord", "To Order"),
+                    ("ordd", "Ordered"),
+                    ("inv", "Inventory"),
+                    ("sold", "Sold"),
+                ],
+                max_length=10,
+            ),
         ),
         migrations.AlterField(
-            model_name='shedstatuslog',
-            name='old_status',
-            field=models.CharField(choices=[('wl', 'Wish List'), ('toord', 'To Order'), ('ordd', 'Ordered'), ('inv', 'Inventory'), ('sold', 'Sold')], max_length=10),
+            model_name="shedstatuslog",
+            name="old_status",
+            field=models.CharField(
+                choices=[
+                    ("wl", "Wish List"),
+                    ("toord", "To Order"),
+                    ("ordd", "Ordered"),
+                    ("inv", "Inventory"),
+                    ("sold", "Sold"),
+                ],
+                max_length=10,
+            ),
         ),
     ]

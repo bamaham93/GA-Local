@@ -108,7 +108,9 @@ class InventoryReportPDFContentTests(_InventoryPDFBase):
         pdf_bytes = self._render_pdf()
         text = extract_pdf_text_or_none(pdf_bytes)
         if text is None:
-            self.skipTest("Install pdfminer.six or PyPDF2 to enable PDF content assertions")
+            self.skipTest(
+                "Install pdfminer.six or PyPDF2 to enable PDF content assertions"
+            )
 
         for header in [
             "Serial",
@@ -126,7 +128,9 @@ class InventoryReportPDFContentTests(_InventoryPDFBase):
         pdf_bytes = self._render_pdf()
         text = extract_pdf_text_or_none(pdf_bytes)
         if text is None:
-            self.skipTest("Install pdfminer.six or PyPDF2 to enable PDF content assertions")
+            self.skipTest(
+                "Install pdfminer.six or PyPDF2 to enable PDF content assertions"
+            )
 
         self.assertIn("ABC123", text)
         self.assertIn("XYZ789", text)
@@ -138,7 +142,9 @@ class InventoryReportPDFContentTests(_InventoryPDFBase):
         pdf_bytes = self._render_pdf()
         text = extract_pdf_text_or_none(pdf_bytes)
         if text is None:
-            self.skipTest("Install pdfminer.six or PyPDF2 to enable PDF content assertions")
+            self.skipTest(
+                "Install pdfminer.six or PyPDF2 to enable PDF content assertions"
+            )
         self.assertIn("Page 1", text)
 
 
@@ -210,11 +216,13 @@ class InventoryReportPDFSortingAndStyleTests(TestCase):
         pdf_bytes = self._render_pdf_url("?style=abbr")
         text = extract_pdf_text_or_none(pdf_bytes)
         if text is None:
-            self.skipTest("Install pdfminer.six or PyPDF2 to enable PDF content assertions")
+            self.skipTest(
+                "Install pdfminer.six or PyPDF2 to enable PDF content assertions"
+            )
 
         # Abbreviations expected; full names should not appear
-        self.assertIn("DHB", text)   # Dutch Barn -> DHB
-        self.assertIn("CC", text)    # Cape Cod -> CC
+        self.assertIn("DHB", text)  # Dutch Barn -> DHB
+        self.assertIn("CC", text)  # Cape Cod -> CC
         self.assertNotIn("Dutch Barn", text)
         self.assertNotIn("Cape Cod", text)
         self.assertNotIn("Monterey", text)
@@ -295,7 +303,9 @@ class InventoryReportStyleParamTests(_InventoryPDFBase):
         pdf_bytes = self._render_pdf(qs="?style=invalid")
         text = extract_pdf_text_or_none(pdf_bytes)
         if text is None:
-            self.skipTest("Install pdfminer.six or PyPDF2 to enable PDF content assertions")
+            self.skipTest(
+                "Install pdfminer.six or PyPDF2 to enable PDF content assertions"
+            )
         # Full names expected
         self.assertIn("Monterey", text)
         self.assertIn("Dutch Barn", text)

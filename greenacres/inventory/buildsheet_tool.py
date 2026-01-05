@@ -46,41 +46,35 @@ option_coords_painted = {
 # Map your Option.CODE → the form key in option_coords_painted
 OPTION_CODE_TO_FORM_KEY = {
     # --- doors (map to style-only bubbles on the sheet) ---
-    "SONED3": "Raised Panel Door",     # 3' Deluxe Door
-    "SONEDD4": "Raised Panel Door",    # 4' Deluxe Double Doors
-    "SODDD5": "Raised Panel Door",     # 5' Deluxe Double Door
-    "SONEDDD6": "Raised Panel Door",   # 6' Deluxe Double Door
-    "SOD36x76": "Standard Door",       # 3' Prehung Door W/o Window
-    "SOD5": "Standard Door",           # 5' Prehung Door W/o Window
-    "SOD6": "Standard Door",           # 6' Prehung Door W/o
-    "SODD3": "Standard Door",          # 3' Dutch Door  (no special bubble on this form)
-
+    "SONED3": "Raised Panel Door",  # 3' Deluxe Door
+    "SONEDD4": "Raised Panel Door",  # 4' Deluxe Double Doors
+    "SODDD5": "Raised Panel Door",  # 5' Deluxe Double Door
+    "SONEDDD6": "Raised Panel Door",  # 6' Deluxe Double Door
+    "SOD36x76": "Standard Door",  # 3' Prehung Door W/o Window
+    "SOD5": "Standard Door",  # 5' Prehung Door W/o Window
+    "SOD6": "Standard Door",  # 6' Prehung Door W/o
+    "SODD3": "Standard Door",  # 3' Dutch Door  (no special bubble on this form)
     # --- dormers ---
     # "SOTD": "Shed Dormer",           # Transom Dormer (uncomment only if that’s the right bubble)
     # name-based mapping for Country Dormer is below
-
     # --- vents ---
-    "SODGV": "Deluxe Vent - Half Moon",   # Deluxe Gable Vent - Half Moon
-    "SOGV":  "Garden Gable Vent",         # Deluxe Garden Gable Vent
+    "SODGV": "Deluxe Vent - Half Moon",  # Deluxe Gable Vent - Half Moon
+    "SOGV": "Garden Gable Vent",  # Deluxe Garden Gable Vent
     "SPOGV": "Gable Vent",
-    "SORV":  "Ridge Vent",
+    "SORV": "Ridge Vent",
     "SORVENT": "Roll Vent",
-
     # --- cupolas ---
     "SOC21": "Medium Cupola",
     "SOC25": "Large Cupola",
-
     # --- kit ---
     "SOBOS": "KIT",
-
     # --- windows (sizes & misc) ---
     "SOW1827": "18x27 Windows",
     "SOW1836": "18x36 Windows",
-    "SOW2436": "24x36 Windows",       # screenshot title says 24x26, code says 2436 → treat as 24x36
-    "SOW2447": "Other Windows",       # 24x47 w/ Transom → treat as “Other Windows” bubble
+    "SOW2436": "24x36 Windows",  # screenshot title says 24x26, code says 2436 → treat as 24x36
+    "SOW2447": "Other Windows",  # 24x47 w/ Transom → treat as “Other Windows” bubble
     "SOW3036": "30x36 Windows",
-    "SOOW":    "Other Windows",       # Octagon Window → “Other Windows”
-
+    "SOOW": "Other Windows",  # Octagon Window → “Other Windows”
     # --- not rendered on this sheet (skip): siding types, raised wall heights, vinyl shutters, window box
 }
 
@@ -89,7 +83,6 @@ OPTION_NAME_TO_FORM_KEY = {
     "country dormer": "Country Dormer",
     # Add more name → bubble pairs here as needed (keep lowercased keys)
 }
-
 
 
 def draw_color(color, item):
@@ -129,7 +122,6 @@ class Buildsheet:
         "metal_corners": (785, 1267, 150, 75),
         "perma_corners": (1060, 1267, 150, 75),
         "ned_corners": (1333, 1267, 150, 75),
-
         "DBla": (2120, 2380, 150, 65),
         "DBro": (2180, 2230, 260, 65),
         "CGray": (2200, 2615, 290, 65),
@@ -153,7 +145,6 @@ class Buildsheet:
         "18x36 Windows": (1775, 1040, 150, 75),
         "24x36 Windows": (1940, 1120, 150, 75),
         "30x36 Windows": (1940, 1040, 150, 75),
-
     }
 
     # OPTION_CODE_TO_FORM_KEY = {
@@ -196,7 +187,9 @@ class Buildsheet:
         self.shed = shed
         self.buffer = BytesIO()
 
-        image_path = os.path.join("greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg")
+        image_path = os.path.join(
+            "greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg"
+        )
         self.image_path = image_path
         self.img = ImageReader(image_path)
 
@@ -242,7 +235,11 @@ class Buildsheet:
         for opt in iterable:
             print("[Buildsheet] option row:", repr(opt.code), repr(opt.name))
             code = getattr(opt, "code", None)
-            name = (getattr(opt, "name", None) or getattr(opt, "title", None) or "").strip().lower()
+            name = (
+                (getattr(opt, "name", None) or getattr(opt, "title", None) or "")
+                .strip()
+                .lower()
+            )
             key = None
 
             if code:
@@ -254,16 +251,16 @@ class Buildsheet:
                 self.circle_option(c, key)
             else:
                 # Helpful while wiring—remove later if noisy
-                print(f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}")
-
+                print(
+                    f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}"
+                )
 
     def generate(self):
         shed = self.shed
         width, height = (2478, 3228)
 
         shed = get_object_or_404(
-            Shed.objects.prefetch_related("option_links__option"),
-            serial=shed.serial
+            Shed.objects.prefetch_related("option_links__option"), serial=shed.serial
         )
 
         self.shed = shed
@@ -297,7 +294,6 @@ class Buildsheet:
         # self.debug_dot(c, 2150, 1695, label="sor6")
         # self.debug_dot(c, 2180, 1620, label="sor8")
         # self.debug_dot(c, 2180, 1135, label="ned_door")
-
 
         # self.debug_dot(c, 240, 1800, label="KIT")
         # self.debug_dot(c, 210, 1500, label="PT Floor")
@@ -389,7 +385,6 @@ class Buildsheet:
         # self.debug_dot(c, 2150, 210, label="Garage Door Window Style Text")
         # self.debug_dot(c, 2150, 140, label="Garage Door No Windows")
 
-
         # === Circle all debug points shown above (placement check) ===
         # for key in [
         #     "KIT",
@@ -419,7 +414,6 @@ class Buildsheet:
         # ]:
         #     self.circle_option(c, key)
 
-
         c.setFont("Helvetica", 50)
 
         if shed.load:
@@ -448,15 +442,15 @@ class Buildsheet:
 
         # --- Color Selections ---
         if shed.siding_color:
-            c.rect(*draw_color(shed.siding_color, 'siding'), 120, 70, 0, 1)
+            c.rect(*draw_color(shed.siding_color, "siding"), 120, 70, 0, 1)
         if shed.trim_color:
-            c.rect(*draw_color(shed.trim_color, 'trim'), 120, 70, 0, 1)
+            c.rect(*draw_color(shed.trim_color, "trim"), 120, 70, 0, 1)
         if shed.shutter_color:
-            c.rect(*draw_color(shed.shutter_color, 'shutters'), 120, 70, 0, 1)
+            c.rect(*draw_color(shed.shutter_color, "shutters"), 120, 70, 0, 1)
         if shed.door_color:
-            c.rect(*draw_color(shed.door_color, 'doors'), 120, 70, 0, 1)
+            c.rect(*draw_color(shed.door_color, "doors"), 120, 70, 0, 1)
         if shed.trim_color:  # For window trim (to be revised later)
-            c.rect(*draw_color(shed.trim_color, 'window_trim'), 120, 70, 0, 1)
+            c.rect(*draw_color(shed.trim_color, "window_trim"), 120, 70, 0, 1)
 
         # --- Option Circles ---
         if shed.NED:
@@ -480,7 +474,6 @@ class Buildsheet:
 
         # Circle bubbles from related Option objects (by code/name)
         self.circle_options_from_related(c)
-
 
         # if shed.door_location:
         #     self.circle_option(c, shed.door_location.capitalize())

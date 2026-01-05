@@ -13,18 +13,23 @@ User = get_user_model()
 class ShedReviewViewTests(TestCase):
     def setUp(self):
         self.reviewer1 = User.objects.create_user(
-            username="reviewer1", password="pass1",
-            first_name="Alice", last_name="Smith"
+            username="reviewer1",
+            password="pass1",
+            first_name="Alice",
+            last_name="Smith",
         )
         self.reviewer2 = User.objects.create_user(
-            username="reviewer2", password="pass2",
-            first_name="Bob", last_name="Jones"
+            username="reviewer2", password="pass2", first_name="Bob", last_name="Jones"
         )
         self.shed = Shed.objects.create(
             serial="LS000001",
-            width="10", length="16", style="M",
+            width="10",
+            length="16",
+            style="M",
             siding_painted=True,
-            siding_color="Whi", trim_color="Black", roofing_color="DBla",
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
             status="inv",
         )
 
@@ -74,10 +79,14 @@ class InventoryLoadsViewTests(TestCase):
         self.client.force_login(self.user)
 
     def test_default_shows_only_pickup_set_and_not_received(self):
-        scheduled = TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 8, 1))
+        scheduled = TruckLoad.objects.create(
+            year=2025, load_number=1, pickup_date=date(2025, 8, 1)
+        )
         received = TruckLoad.objects.create(
-            year=2025, load_number=2,
-            pickup_date=date(2025, 8, 2), received_date=date(2025, 8, 5)
+            year=2025,
+            load_number=2,
+            pickup_date=date(2025, 8, 2),
+            received_date=date(2025, 8, 5),
         )
         resp = self.client.get(reverse("loads"))
         loads = list(resp.context["truck_loads"])
@@ -85,33 +94,54 @@ class InventoryLoadsViewTests(TestCase):
         self.assertNotIn(received, loads)
 
     def test_scope_all_and_received(self):
-        scheduled = TruckLoad.objects.create(year=2025, load_number=3, pickup_date=date(2025, 8, 10))
+        scheduled = TruckLoad.objects.create(
+            year=2025, load_number=3, pickup_date=date(2025, 8, 10)
+        )
         received = TruckLoad.objects.create(
-            year=2025, load_number=4,
-            pickup_date=date(2025, 8, 11), received_date=date(2025, 8, 15)
+            year=2025,
+            load_number=4,
+            pickup_date=date(2025, 8, 11),
+            received_date=date(2025, 8, 15),
         )
 
         resp_all = self.client.get(reverse("loads"), {"scope": "all"})
-        self.assertCountEqual(list(resp_all.context["truck_loads"]), [scheduled, received])
+        self.assertCountEqual(
+            list(resp_all.context["truck_loads"]), [scheduled, received]
+        )
 
         resp_recv = self.client.get(reverse("loads"), {"scope": "received"})
         self.assertEqual(list(resp_recv.context["truck_loads"]), [received])
 
     def test_year_filter(self):
-        l2024 = TruckLoad.objects.create(year=2024, load_number=1, pickup_date=date(2024, 1, 1))
-        l2025 = TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 1, 1))
+        l2024 = TruckLoad.objects.create(
+            year=2024, load_number=1, pickup_date=date(2024, 1, 1)
+        )
+        l2025 = TruckLoad.objects.create(
+            year=2025, load_number=1, pickup_date=date(2025, 1, 1)
+        )
         resp = self.client.get(reverse("loads"), {"year": "2024", "scope": "all"})
         loads = list(resp.context["truck_loads"])
         self.assertIn(l2024, loads)
         self.assertNotIn(l2025, loads)
 
     def test_load_without_sheds_still_visible(self):
-        no_sheds = TruckLoad.objects.create(year=2025, load_number=10, pickup_date=date(2025, 8, 10))
-        with_shed = TruckLoad.objects.create(year=2025, load_number=11, pickup_date=date(2025, 8, 11))
+        no_sheds = TruckLoad.objects.create(
+            year=2025, load_number=10, pickup_date=date(2025, 8, 10)
+        )
+        with_shed = TruckLoad.objects.create(
+            year=2025, load_number=11, pickup_date=date(2025, 8, 11)
+        )
         Shed.objects.create(
-            serial="S001", width="10", length="10", style="M", siding_painted=True,
-            siding_color="Black", trim_color="Black", roofing_color="DBla",
-            status="ordd", load=with_shed,
+            serial="S001",
+            width="10",
+            length="10",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=with_shed,
         )
         resp = self.client.get(reverse("loads"))
         loads = list(resp.context["truck_loads"])

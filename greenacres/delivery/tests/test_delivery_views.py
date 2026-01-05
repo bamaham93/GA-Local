@@ -7,10 +7,15 @@ from django.test import TestCase
 
 class ShedReviewViewTest(TestCase):
     def setUp(self):
-        self.reviewer1 = User.objects.create_user(username="reviewer1", password="pass1", first_name="Alice",
-                                                  last_name="Smith")
-        self.reviewer2 = User.objects.create_user(username="reviewer2", password="pass2", first_name="Bob",
-                                                  last_name="Jones")
+        self.reviewer1 = User.objects.create_user(
+            username="reviewer1",
+            password="pass1",
+            first_name="Alice",
+            last_name="Smith",
+        )
+        self.reviewer2 = User.objects.create_user(
+            username="reviewer2", password="pass2", first_name="Bob", last_name="Jones"
+        )
         self.shed = Shed.objects.create(
             serial="LS000001",
             width="10",
@@ -50,17 +55,17 @@ class ShedReviewViewTest(TestCase):
 
 class InventoryAuthAndParamsTests(TestCase):
     def test_loads_requires_login(self):
-        resp = self.client.get(reverse('loads'))
+        resp = self.client.get(reverse("loads"))
         self.assertEqual(resp.status_code, 302)
-        self.assertIn('/accounts/login', resp['Location'])
+        self.assertIn("/accounts/login", resp["Location"])
 
     def test_unknown_scope_falls_back_to_scheduled(self):
-        u = User.objects.create_user(username='u', password='p')
+        u = User.objects.create_user(username="u", password="p")
         self.client.force_login(u)
         TruckLoad.objects.create(year=2025, load_number=1, pickup_date=date(2025, 1, 1))
-        resp = self.client.get(reverse('loads'), {'scope': 'wat'})
+        resp = self.client.get(reverse("loads"), {"scope": "wat"})
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context['scope'], 'scheduled')
+        self.assertEqual(resp.context["scope"], "scheduled")
 
 
 class InventoryLoadsViewTests(TestCase):
@@ -69,14 +74,22 @@ class InventoryLoadsViewTests(TestCase):
         self.client.force_login(self.user)
 
     def _load(self, year=2025, num=1, pickup=None, received=None):
-        return TruckLoad.objects.create(year=year, load_number=num, pickup_date=pickup, received_date=received)
+        return TruckLoad.objects.create(
+            year=year, load_number=num, pickup_date=pickup, received_date=received
+        )
 
-    def _shed(self, serial: str, load=None, status='ordd', width='10', length='10'):
+    def _shed(self, serial: str, load=None, status="ordd", width="10", length="10"):
         return Shed.objects.create(
             serial=serial,
-            width=width, length=length, style='M', siding_painted=True,
-            siding_color='Black', trim_color='Black', roofing_color='DBla',
-            status=status, load=load,
+            width=width,
+            length=length,
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=status,
+            load=load,
         )
 
     def test_default_shows_only_pickup_set_and_not_received(self):
@@ -96,6 +109,7 @@ class InventoryLoadsViewTests(TestCase):
         l1 = self._load(num=1, pickup=date(2025, 8, 1))
         # invalid: received without pickup
         from django.db import IntegrityError, transaction
+
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 self._load(num=2, pickup=None, received=date(2025, 8, 5))
@@ -121,8 +135,8 @@ class InventoryLoadsViewTests(TestCase):
     def test_year_filter(self):
         l2024 = self._load(year=2024, num=1, pickup=date(2024, 1, 1))
         l2025 = self._load(year=2025, num=1, pickup=date(2025, 1, 1))
-        resp = self.client.get(reverse('loads'), {"year": "2024", "scope": "all"})
-        loads = list(resp.context['truck_loads'])
+        resp = self.client.get(reverse("loads"), {"year": "2024", "scope": "all"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l2024, loads)
         self.assertNotIn(l2025, loads)
 
@@ -204,12 +218,19 @@ class ReassignShedHttpTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="planner", password="pw")
         self.client.force_login(self.user)
-        self.load = TruckLoad.objects.create(year=2025, load_number=99, pickup_date=date(2025, 8, 20))
+        self.load = TruckLoad.objects.create(
+            year=2025, load_number=99, pickup_date=date(2025, 8, 20)
+        )
         self.shed = Shed.objects.create(
             serial="RS-001",
-            width="10", length="10", style="M", siding_painted=True,
-            siding_color="Black", trim_color="Black", roofing_color="DBla",
-            status="ordd"
+            width="10",
+            length="10",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
         )
 
     def test_get_not_allowed(self):
@@ -217,11 +238,15 @@ class ReassignShedHttpTests(TestCase):
         self.assertEqual(resp.status_code, 405)
 
     def test_invalid_deck_returns_400(self):
-        resp = self.client.post(reverse("reassign_shed", args=[self.shed.serial, "bogus"]))
+        resp = self.client.post(
+            reverse("reassign_shed", args=[self.shed.serial, "bogus"])
+        )
         self.assertEqual(resp.status_code, 400)
 
     def test_missing_referer_returns_400(self):
-        resp = self.client.post(reverse("reassign_shed", args=[self.shed.serial, "top"]))  # no HTTP_REFERER
+        resp = self.client.post(
+            reverse("reassign_shed", args=[self.shed.serial, "top"])
+        )  # no HTTP_REFERER
         self.assertEqual(resp.status_code, 400)
 
     def test_assign_top_sets_deck_and_load(self):
@@ -239,7 +264,9 @@ class ReassignShedHttpTests(TestCase):
         self.shed.load = self.load
         self.shed.save()
 
-        resp = self.client.post(reverse("reassign_shed", args=[self.shed.serial, "unassigned"]))
+        resp = self.client.post(
+            reverse("reassign_shed", args=[self.shed.serial, "unassigned"])
+        )
         self.assertEqual(resp.status_code, 200)
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.planner_assigned_deck)

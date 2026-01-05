@@ -16,9 +16,11 @@ TEST_CACHES = {
     }
 }
 
+
 def _render_stub(request, template_name, context):
     # Return a TemplateResponse so we can read context without executing real templates
     return TemplateResponse(request, template_name, context)
+
 
 @override_settings(CACHES=TEST_CACHES, DEBUG=True)
 class WebtoolsAliasIntegrationTests(TestCase):
@@ -29,14 +31,20 @@ class WebtoolsAliasIntegrationTests(TestCase):
             username="tester", password="secret", is_staff=True, is_active=True
         )
         self.rf = RequestFactory()
-        SerialAlias.objects.create(photo_serial="W123", actual_serial="LS123", active=True)
+        SerialAlias.objects.create(
+            photo_serial="W123", actual_serial="LS123", active=True
+        )
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
     @patch("webtools.views.render", side_effect=_render_stub)
-    def test_alias_promotes_card_into_inventory_and_web(self, _render, mock_listings, mock_inventory):
+    def test_alias_promotes_card_into_inventory_and_web(
+        self, _render, mock_listings, mock_inventory
+    ):
         mock_listings.return_value = {
-            "standard": [{"serial": "W123", "img_link": "x", "description": "Alias Test"}],
+            "standard": [
+                {"serial": "W123", "img_link": "x", "description": "Alias Test"}
+            ],
             "clearance": [],
         }
         mock_inventory.return_value = [SimpleNamespace(serial="LS123")]
@@ -62,7 +70,9 @@ class WebtoolsAliasIntegrationTests(TestCase):
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
     @patch("webtools.views.render", side_effect=_render_stub)
-    def test_without_alias_it_stays_separate(self, _render, mock_listings, mock_inventory):
+    def test_without_alias_it_stays_separate(
+        self, _render, mock_listings, mock_inventory
+    ):
         SerialAlias.objects.all().update(active=False)
         mock_listings.return_value = {
             "standard": [{"serial": "W123"}],

@@ -6,6 +6,7 @@ import re
 
 User = get_user_model()
 
+
 class WebtoolsAuxViewsSmokeTest(TestCase):
     def setUp(self):
         self.client = Client()

@@ -7,14 +7,18 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('inventory', '0005_truckload_shed_status_alter_shed_siding_color_and_more'),
+        ("inventory", "0005_truckload_shed_status_alter_shed_siding_color_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='shed',
-            name='load',
-            field=models.ForeignKey(default=1, on_delete=django.db.models.deletion.CASCADE, to='inventory.truckload'),
+            model_name="shed",
+            name="load",
+            field=models.ForeignKey(
+                default=1,
+                on_delete=django.db.models.deletion.CASCADE,
+                to="inventory.truckload",
+            ),
             preserve_default=False,
         ),
     ]

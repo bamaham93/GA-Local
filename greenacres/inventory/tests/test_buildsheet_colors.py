@@ -60,10 +60,7 @@ class BuildsheetColorMappingTests(SimpleTestCase):
             Shed.Color.BLUE,  # Wedgewood Blue on the form
         }
 
-        missing = [
-            c for c in required_painted_colors
-            if c.value not in color_y_values
-        ]
+        missing = [c for c in required_painted_colors if c.value not in color_y_values]
 
         self.assertFalse(
             missing,

@@ -1,5 +1,6 @@
 from django.contrib import admin
 from .models import Shed, TruckLoad, ShedStatusLog
+
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from .models import ShedOption, ShedOptionAssignment
 
@@ -22,24 +23,36 @@ class ShedOptionAssignmentInline(admin.TabularInline):
 # Register your models here.
 @admin.register(Shed)
 class ShedAdmin(admin.ModelAdmin):
-    """
-    """
-    list_display = ['serial', 'width', 'length', 'style', 'status']
-    exclude = ('reviewed_at_1', 'reviewed_at_2')
-    readonly_fields = ('reviewed_by_1', 'reviewed_at_1', 'reviewed_by_2', 'reviewed_at_2')
+    """ """
+
+    list_display = ["serial", "width", "length", "style", "status"]
+    exclude = ("reviewed_at_1", "reviewed_at_2")
+    readonly_fields = (
+        "reviewed_by_1",
+        "reviewed_at_1",
+        "reviewed_by_2",
+        "reviewed_at_2",
+    )
     inlines = [ShedOptionAssignmentInline]
 
 
 @admin.register(TruckLoad)
 class AdminTruckLoad(admin.ModelAdmin):
-    list_display = ['__str__', 'year', 'load_number', 'pickup_date', 'received_date', 'shed_count']
+    list_display = [
+        "__str__",
+        "year",
+        "load_number",
+        "pickup_date",
+        "received_date",
+        "shed_count",
+    ]
     readonly_fields = []
 
     # REQUIRED for autocomplete_fields on CalendarEventAdmin
     search_fields = (
-        'load_number',
-        'year',
-        'id',
+        "load_number",
+        "year",
+        "id",
     )
 
     def shed_count(self, obj):
@@ -51,11 +64,23 @@ class AdminTruckLoad(admin.ModelAdmin):
 class ShedStatusLogInline(admin.TabularInline):
     model = ShedStatusLog
     extra = 0
-    readonly_fields = ('old_status', 'new_status', 'changed_by', 'timestamp')
+    readonly_fields = ("old_status", "new_status", "changed_by", "timestamp")
     can_delete = False
 
 
 @admin.register(ShedStatusLog)
 class ShedStatusLogAdmin(admin.ModelAdmin):
-    list_display = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
-    readonly_fields = ('shed', 'get_old_status_display', 'get_new_status_display', 'changed_by', 'timestamp')
+    list_display = (
+        "shed",
+        "get_old_status_display",
+        "get_new_status_display",
+        "changed_by",
+        "timestamp",
+    )
+    readonly_fields = (
+        "shed",
+        "get_old_status_display",
+        "get_new_status_display",
+        "changed_by",
+        "timestamp",
+    )

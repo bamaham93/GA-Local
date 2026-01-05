@@ -28,13 +28,13 @@ def home(request):
     Inventory Page.
     """
     context = {
-        'title': 'Inventory',
-        'ordered_sheds': Shed.objects.filter(status='ordd'),
-        'shed_list': Shed.objects.all().filter(status='inv').order_by('serial'),
-        'inventory_count': Shed.objects.all().filter(status='inv').count(),
-        'form': ShedForm,
+        "title": "Inventory",
+        "ordered_sheds": Shed.objects.filter(status="ordd"),
+        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial"),
+        "inventory_count": Shed.objects.all().filter(status="inv").count(),
+        "form": ShedForm,
     }
-    return render(request, 'inventory/home.html', context=context)
+    return render(request, "inventory/home.html", context=context)
 
 
 # @login_required
@@ -51,6 +51,7 @@ def home(request):
 #
 #     # GET and invalid POST both end up here: render bound form (with errors if any)
 #     return render(request, "inventory/add_shed.html", {"form": form})
+
 
 @login_required
 def add_shed(request):
@@ -74,17 +75,17 @@ def wishlist(request):
     :return:
     """
     context = {
-        'title': 'Wish List Page',
-        'form': ShedForm,
-        'inventory_count': Shed.objects.all().filter(status='inv').count(),
-        'shed_list': Shed.objects.all().filter(status='wl'),
-        'wishlist_count': Shed.objects.all().filter(status='wl').count(),
-        'sheds_to_order': Shed.objects.all().filter(status='toord'),
-        'to_order_count': Shed.objects.all().filter(status='toord').count(),
-        'ordered_sheds': Shed.objects.all().filter(status='ordd'),
-        'ordered_count': Shed.objects.all().filter(status='ordd').count(),
+        "title": "Wish List Page",
+        "form": ShedForm,
+        "inventory_count": Shed.objects.all().filter(status="inv").count(),
+        "shed_list": Shed.objects.all().filter(status="wl"),
+        "wishlist_count": Shed.objects.all().filter(status="wl").count(),
+        "sheds_to_order": Shed.objects.all().filter(status="toord"),
+        "to_order_count": Shed.objects.all().filter(status="toord").count(),
+        "ordered_sheds": Shed.objects.all().filter(status="ordd"),
+        "ordered_count": Shed.objects.all().filter(status="ordd").count(),
     }
-    return render(request, 'inventory/wishlist.html', context=context)
+    return render(request, "inventory/wishlist.html", context=context)
 
 
 @login_required()
@@ -124,8 +125,12 @@ def loads(request):
         "loaded_sheds": Shed.objects.filter(load__isnull=False),
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
-        "years": TruckLoad.objects.values_list("year", flat=True).distinct().order_by("-year"),
-        "active_year": int(year_param) if (year_param and year_param.isdigit()) else None,
+        "years": TruckLoad.objects.values_list("year", flat=True)
+        .distinct()
+        .order_by("-year"),
+        "active_year": (
+            int(year_param) if (year_param and year_param.isdigit()) else None
+        ),
         "scope": scope,
     }
     return render(request, "inventory/loads.html", context=context)
@@ -133,7 +138,9 @@ def loads(request):
 
 @login_required()
 def edit_shed(request, serial_number):
-    shed = get_object_or_404(Shed.objects.prefetch_related("option_links__option"), serial=serial_number)
+    shed = get_object_or_404(
+        Shed.objects.prefetch_related("option_links__option"), serial=serial_number
+    )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
         formset = ShedOptionFormSet(request.POST, instance=shed)
@@ -155,13 +162,16 @@ def edit_shed(request, serial_number):
         form = ShedForm(instance=shed)
         formset = ShedOptionFormSet(instance=shed)
 
-    return render(request, "inventory/edit_shed.html", {
-        "shed_form": form,
-        "option_formset": formset,
-        "shed": shed,
-        "title": "Edit Shed",
-    })
-
+    return render(
+        request,
+        "inventory/edit_shed.html",
+        {
+            "shed_form": form,
+            "option_formset": formset,
+            "shed": shed,
+            "title": "Edit Shed",
+        },
+    )
 
 
 @login_required()
@@ -175,7 +185,7 @@ def delete_shed(request, serial_number):
     shed._status_changed_by = request.user
     shed.delete()
     messages.success(request, f"You've deleted shed {serial_number}.")
-    return redirect('home')
+    return redirect("home")
 
 
 @login_required()
@@ -190,7 +200,7 @@ def to_order(request, serial_number):
     shed._status_changed_by = request.user
     shed.save()
     print(f"{serial_number} has been marked 'to order'.")
-    return redirect('wishlist')
+    return redirect("wishlist")
 
 
 @login_required()
@@ -202,14 +212,14 @@ def ordered_shed(request, serial_number):
     shed.status = "ordd"
     shed._status_changed_by = request.user
     shed.save()
-    print(f'Ordered {serial_number}')
-    return redirect('wishlist')
+    print(f"Ordered {serial_number}")
+    return redirect("wishlist")
 
 
 @login_required()
 def sold_sheds(request):
     context = {"sheds": Shed.objects.all().filter(status="sold")}
-    return render(request, 'inventory/sold_sheds.html', context=context)
+    return render(request, "inventory/sold_sheds.html", context=context)
 
 
 @login_required()
@@ -242,31 +252,36 @@ def send_me_an_email(request, serial_number):
     shed.status = "sold"
     shed._status_changed_by = request.user
     shed.save()
-    context = {
-        'serial_number': serial_number
-    }
+    context = {"serial_number": serial_number}
 
     # Send HTML Email: Load your HTML template and context
-    html_content = render_to_string("emails/base_email.html", {"sender_name": "Jacob", "serial_number": serial_number,
-                                                               "year": f"{datetime.year}"})
+    html_content = render_to_string(
+        "emails/base_email.html",
+        {
+            "sender_name": "Jacob",
+            "serial_number": serial_number,
+            "year": f"{datetime.year}",
+        },
+    )
     text_content = strip_tags(html_content)  # Fallback plain-text version
     msg = EmailMultiAlternatives(
         subject=f"We've sold {serial_number}",
         body=text_content,
         from_email="jacob@greenacres.info",
         # to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
-        to=["jacob@greenacres.info"]
+        to=["jacob@greenacres.info"],
     )
     msg.attach_alternative(html_content, "text/html")
-    msg.extra_headers = {
-        "X-PM-Message-Stream": "shed-updates"
-    }
+    msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}
 
     msg.send()
-    messages.success(request, f"The team has been emailed about your sale of {serial_number}!")
+    messages.success(
+        request, f"The team has been emailed about your sale of {serial_number}!"
+    )
 
     # return render(request, 'inventory/send_email_test.html', context=context)
-    return redirect('home')
+    return redirect("home")
+
 
 # def filled_form(request, serial_number):
 #     shed = get_object_or_404(Shed, serial=serial_number)
@@ -337,7 +352,7 @@ def filled_form(request, serial_number):
     shed = get_object_or_404(Shed, serial=serial_number)
     buildsheet = Buildsheet(shed)
     pdf = buildsheet.generate()
-    return FileResponse(pdf, content_type='application/pdf')
+    return FileResponse(pdf, content_type="application/pdf")
 
 
 @login_required()
@@ -347,7 +362,7 @@ def shed_report(request):
     :return:
     """
     context = {}
-    return render(request, 'inventory/shed_report.html', context)
+    return render(request, "inventory/shed_report.html", context)
 
 
 @login_required
@@ -358,22 +373,30 @@ def mark_shed_reviewed(request, serial):
         shed.reviewed_by_1 = request.user
         shed.reviewed_at_1 = timezone.now()
         shed.save()
-        messages.success(request, f"✅ First review recorded by {request.user.get_full_name()}.")
-        return redirect('edit_shed', serial_number=serial)
+        messages.success(
+            request, f"✅ First review recorded by {request.user.get_full_name()}."
+        )
+        return redirect("edit_shed", serial_number=serial)
 
     elif shed.reviewed_by_2 is None:
         if shed.reviewed_by_1 == request.user:
-            messages.warning(request, "⚠️ You cannot complete the second review on your own shed entry.")
+            messages.warning(
+                request,
+                "⚠️ You cannot complete the second review on your own shed entry.",
+            )
         else:
             shed.reviewed_by_2 = request.user
             shed.reviewed_at_2 = timezone.now()
             shed.save()
-            messages.success(request, f"✅ Second review completed by {request.user.get_full_name()}.")
-        return redirect('edit_shed', serial_number=serial)
+            messages.success(
+                request,
+                f"✅ Second review completed by {request.user.get_full_name()}.",
+            )
+        return redirect("edit_shed", serial_number=serial)
 
     else:
         messages.info(request, "ℹ️ This shed has already been fully reviewed.")
-        return redirect('edit_shed', serial_number=serial)
+        return redirect("edit_shed", serial_number=serial)
 
 
 @login_required()
@@ -389,7 +412,10 @@ def receive_shed(request, serial_number):
 
     # Treat only ORDERED as receivable for now.
     if old_status != Shed.Status.ORDERED:
-        messages.info(request, f"{shed.serial} is already '{shed.get_status_display()}'; nothing to do.")
+        messages.info(
+            request,
+            f"{shed.serial} is already '{shed.get_status_display()}'; nothing to do.",
+        )
         return redirect(request.META.get("HTTP_REFERER", "wishlist"))
 
     code = (shed.customer_code or "").strip().upper()
@@ -403,14 +429,15 @@ def receive_shed(request, serial_number):
         # Consider a shed “outstanding” if it’s still ORDERED (add TO_ORDER if your process needs it)
         outstanding_exists = Shed.objects.filter(
             load_id=shed.load_id,
-            status__in=[Shed.Status.ORDERED]  # or [Shed.Status.ORDERED, Shed.Status.TO_ORDER]
+            status__in=[
+                Shed.Status.ORDERED
+            ],  # or [Shed.Status.ORDERED, Shed.Status.TO_ORDER]
         ).exists()
 
         if not outstanding_exists:
             # Do an atomic update so we don’t race on stale objects
             TruckLoad.objects.filter(
-                pk=shed.load_id,
-                received_date__isnull=True
+                pk=shed.load_id, received_date__isnull=True
             ).update(received_date=timezone.now().date())
             # (optional) message:
             # messages.success(request, f"Load {shed.load} marked received.")
@@ -425,6 +452,6 @@ def receive_shed(request, serial_number):
 
     messages.success(
         request,
-        f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}."
+        f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "wishlist"))
