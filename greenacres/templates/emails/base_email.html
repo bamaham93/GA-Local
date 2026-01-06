@@ -26,6 +26,12 @@
       color: #555555;
       line-height: 1.5;
     }
+    .info {
+      background-color: #f0f0f0;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 20px 0;
+    }
     .footer {
       font-size: 12px;
       color: #999999;
@@ -37,6 +43,11 @@
 <body>
   <div class="container">
     <h1>We've sold shed {{ serial_number }}</h1>
+    {% if customer_code and customer_code != "N/A" %}
+    <div class="info">
+      <strong>Customer Code:</strong> {{ customer_code }}
+    </div>
+    {% endif %}
     <p>Thanks, and keep up the good work!</p>
 
     <div class="footer">

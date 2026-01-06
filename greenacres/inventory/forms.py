@@ -81,3 +81,35 @@ ShedOptionFormSet = inlineformset_factory(
     extra=5,  # a few empty rows, not a wall of them
     can_delete=True,
 )
+
+
+class ShedSoldForm(forms.Form):
+    """
+    Form for marking a shed as sold with customer code.
+    """
+    customer_code = forms.CharField(
+        max_length=10,
+        required=True,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Enter customer code",
+            "required": "required"
+        }),
+        error_messages={
+            'required': 'Customer code is required to sell a shed.'
+        }
+    )
+
+    def clean_customer_code(self):
+        """
+        Normalize and validate the customer code to ensure it is not
+        composed of only whitespace.
+        """
+        code = self.cleaned_data.get("customer_code", "")
+        # Strip leading and trailing whitespace
+        stripped_code = code.strip()
+        if not stripped_code:
+            raise forms.ValidationError(
+                "Customer code cannot be empty or only whitespace."
+            )
+        return stripped_code

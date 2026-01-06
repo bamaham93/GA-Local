@@ -4,7 +4,7 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
-from django.http import FileResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -12,7 +12,7 @@ from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
-from .forms import ShedForm, ShedOptionFormSet
+from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
 from .models import Shed, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
@@ -223,21 +223,32 @@ def sold_sheds(request):
 
 
 @login_required()
+@require_POST
 def sell_shed(request, serial_number):
     """
-    :param request:
-    :return:
-
-    This view is to move a shed from some other status to being sold, and to automate any actions that need to happen,
-    e.g. send an email.
+    Mark a shed as sold with customer code.
+    Handles POST requests from the modal form.
+    Email notification is sent via signal.
     """
-    # if request.method == "POST":
-    return redirect("send_email_test", serial_number=serial_number)
-    # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
-    # return render(request, 'inventory/sold_sheds.html')
-
-    # render(redirect('send_email_test', serial_number=serial_number))
-    # return redirect('home')
+    shed = get_object_or_404(Shed, serial=serial_number)
+    form = ShedSoldForm(request.POST)
+    
+    if form.is_valid():
+        # Customer code is required
+        shed.customer_code = form.cleaned_data['customer_code']
+        
+        # Mark as sold
+        shed.status = Shed.Status.SOLD
+        shed._status_changed_by = request.user
+        shed.save()
+        
+        messages.success(
+            request, 
+            f"Shed {serial_number} has been marked as sold!"
+        )
+        return JsonResponse({'success': True, 'redirect_url': request.build_absolute_uri('/inventory/')})
+    
+    return JsonResponse({'success': False, 'errors': form.errors}, status=400)
 
 
 @login_required()

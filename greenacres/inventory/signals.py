@@ -1,9 +1,17 @@
+import logging
+from datetime import datetime
+
+from django.core.mail import EmailMultiAlternatives
 from django.db import models
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
+from django.template.loader import render_to_string
+from django.utils.html import strip_tags
 from schedule.services import sync_events_for_truckload
 
 from .models import Shed, ShedStatusLog, TruckLoad
+
+logger = logging.getLogger(__name__)
 
 
 @receiver(pre_save, sender=Shed)
@@ -17,6 +25,9 @@ def log_status_change(sender, instance, **kwargs):
         return
 
     if old_instance.status != instance.status:
+        # Store old status for post_save signal
+        instance._old_status = old_instance.status
+        
         # Use a custom attribute to pass the user who made the change
         ShedStatusLog.objects.create(
             shed=instance,
@@ -24,6 +35,44 @@ def log_status_change(sender, instance, **kwargs):
             old_status=old_instance.status,
             new_status=instance.status,
         )
+
+
+@receiver(post_save, sender=Shed)
+def notify_marketing_on_sale(sender, instance, created, **kwargs):
+    """
+    Send email to marketing team when shed status changes to 'sold'.
+    """
+    # Only send email if status changed to 'sold' (not on creation)
+    if not created and hasattr(instance, '_old_status'):
+        old_status = instance._old_status
+        if instance.status == Shed.Status.SOLD and old_status != Shed.Status.SOLD:
+            try:
+                # Send HTML Email
+                html_content = render_to_string(
+                    "emails/base_email.html",
+                    {
+                        "sender_name": "Jacob",
+                        "serial_number": instance.serial,
+                        "year": f"{datetime.now().year}",
+                        "customer_code": instance.customer_code or "N/A",
+                    },
+                )
+                text_content = strip_tags(html_content)
+                msg = EmailMultiAlternatives(
+                    subject=f"We've sold {instance.serial}",
+                    body=text_content,
+                    from_email="jacob@greenacres.info",
+                    to=["jacob@greenacres.info"],
+                    # Uncomment for full marketing team:
+                    # to=["jacob@greenacres.info", "dawn@greenacres.info", 
+                    #     "nicole@greenacres.info", "melissa@greenacres.info"],
+                )
+                msg.attach_alternative(html_content, "text/html")
+                msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}
+                msg.send()
+            except Exception as e:
+                # Log error but don't prevent shed from being saved
+                logger.error(f"Failed to send email for shed {instance.serial}: {e}")
 
 
 @receiver(pre_save, sender=TruckLoad)
