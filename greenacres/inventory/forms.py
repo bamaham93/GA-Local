@@ -99,3 +99,17 @@ class ShedSoldForm(forms.Form):
             'required': 'Customer code is required to sell a shed.'
         }
     )
+
+    def clean_customer_code(self):
+        """
+        Normalize and validate the customer code to ensure it is not
+        composed of only whitespace.
+        """
+        code = self.cleaned_data.get("customer_code", "")
+        # Strip leading and trailing whitespace
+        stripped_code = code.strip()
+        if not stripped_code:
+            raise forms.ValidationError(
+                "Customer code cannot be empty or only whitespace."
+            )
+        return stripped_code
