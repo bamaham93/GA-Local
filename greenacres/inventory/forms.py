@@ -81,3 +81,17 @@ ShedOptionFormSet = inlineformset_factory(
     extra=5,  # a few empty rows, not a wall of them
     can_delete=True,
 )
+
+
+class ShedSoldForm(forms.Form):
+    """
+    Form for marking a shed as sold with customer code.
+    """
+    customer_code = forms.CharField(
+        max_length=10,
+        required=False,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Enter customer code (optional)"
+        })
+    )

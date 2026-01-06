@@ -223,21 +223,37 @@ def sold_sheds(request):
 
 
 @login_required()
+@require_POST
 def sell_shed(request, serial_number):
     """
-    :param request:
-    :return:
-
-    This view is to move a shed from some other status to being sold, and to automate any actions that need to happen,
-    e.g. send an email.
+    Mark a shed as sold with optional customer code.
+    Handles POST requests from the modal form.
+    Email notification is sent via signal.
     """
-    # if request.method == "POST":
-    return redirect("send_email_test", serial_number=serial_number)
-    # print(f"You've found the sold shed link! You've pressed the button for {serial_number}")
-    # return render(request, 'inventory/sold_sheds.html')
-
-    # render(redirect('send_email_test', serial_number=serial_number))
-    # return redirect('home')
+    from django.http import JsonResponse
+    from .forms import ShedSoldForm
+    
+    shed = get_object_or_404(Shed, serial=serial_number)
+    form = ShedSoldForm(request.POST)
+    
+    if form.is_valid():
+        # Update customer code if provided
+        customer_code = form.cleaned_data.get('customer_code', '').strip()
+        if customer_code:
+            shed.customer_code = customer_code
+        
+        # Mark as sold
+        shed.status = Shed.Status.SOLD
+        shed._status_changed_by = request.user
+        shed.save()
+        
+        messages.success(
+            request, 
+            f"Shed {serial_number} has been marked as sold!"
+        )
+        return JsonResponse({'success': True, 'redirect_url': request.build_absolute_uri('/inventory/')})
+    
+    return JsonResponse({'success': False, 'errors': form.errors}, status=400)
 
 
 @login_required()
