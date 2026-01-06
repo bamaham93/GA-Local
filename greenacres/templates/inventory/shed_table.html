@@ -93,10 +93,9 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     fetch('/inventory/sell_shed/' + serial, {
         method: 'POST',
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
             'X-CSRFToken': csrfToken
         },
-        body: 'customer_code=' + encodeURIComponent(customerCode)
+        body: new URLSearchParams({ customer_code: customerCode })
     })
     .then(response => response.json())
     .then(data => {
