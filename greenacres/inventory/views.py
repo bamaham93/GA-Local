@@ -4,7 +4,7 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
-from django.http import FileResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -12,7 +12,7 @@ from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
-from .forms import ShedForm, ShedOptionFormSet
+from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
 from .models import Shed, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
@@ -230,9 +230,6 @@ def sell_shed(request, serial_number):
     Handles POST requests from the modal form.
     Email notification is sent via signal.
     """
-    from django.http import JsonResponse
-    from .forms import ShedSoldForm
-    
     shed = get_object_or_404(Shed, serial=serial_number)
     form = ShedSoldForm(request.POST)
     

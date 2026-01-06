@@ -1,9 +1,17 @@
+import logging
+from datetime import datetime
+
+from django.core.mail import EmailMultiAlternatives
 from django.db import models
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
+from django.template.loader import render_to_string
+from django.utils.html import strip_tags
 from schedule.services import sync_events_for_truckload
 
 from .models import Shed, ShedStatusLog, TruckLoad
+
+logger = logging.getLogger(__name__)
 
 
 @receiver(pre_save, sender=Shed)
@@ -34,14 +42,6 @@ def notify_marketing_on_sale(sender, instance, created, **kwargs):
     """
     Send email to marketing team when shed status changes to 'sold'.
     """
-    from datetime import datetime
-    from django.core.mail import EmailMultiAlternatives
-    from django.template.loader import render_to_string
-    from django.utils.html import strip_tags
-    import logging
-    
-    logger = logging.getLogger(__name__)
-    
     # Only send email if status changed to 'sold' (not on creation)
     if not created and hasattr(instance, '_old_status'):
         old_status = instance._old_status
