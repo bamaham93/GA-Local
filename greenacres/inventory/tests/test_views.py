@@ -185,18 +185,20 @@ class SellShedViewTests(TestCase):
         self.assertEqual(self.shed.customer_code, "ABC123")
 
     def test_sell_shed_without_customer_code(self):
-        """Shed can be sold without a customer code (optional field)."""
+        """Shed cannot be sold without a customer code (required field)."""
         resp = self.client.post(
             reverse("sell_shed", args=[self.shed.serial]),
             {"customer_code": ""}
         )
-        self.assertEqual(resp.status_code, 200)
+        # Should fail validation
+        self.assertEqual(resp.status_code, 400)
         data = resp.json()
-        self.assertTrue(data["success"])
+        self.assertFalse(data["success"])
+        self.assertIn("customer_code", data["errors"])
         
+        # Shed should still be in inventory status
         self.shed.refresh_from_db()
-        self.assertEqual(self.shed.status, Shed.Status.SOLD)
-        # Customer code should remain unchanged (None or empty)
+        self.assertEqual(self.shed.status, "inv")
 
     def test_sell_shed_requires_login(self):
         """Selling a shed requires authentication."""

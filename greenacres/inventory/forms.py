@@ -89,9 +89,13 @@ class ShedSoldForm(forms.Form):
     """
     customer_code = forms.CharField(
         max_length=10,
-        required=False,
+        required=True,
         widget=forms.TextInput(attrs={
             "class": "form-control",
-            "placeholder": "Enter customer code (optional)"
-        })
+            "placeholder": "Enter customer code",
+            "required": "required"
+        }),
+        error_messages={
+            'required': 'Customer code is required to sell a shed.'
+        }
     )

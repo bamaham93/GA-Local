@@ -226,7 +226,7 @@ def sold_sheds(request):
 @require_POST
 def sell_shed(request, serial_number):
     """
-    Mark a shed as sold with optional customer code.
+    Mark a shed as sold with customer code.
     Handles POST requests from the modal form.
     Email notification is sent via signal.
     """
@@ -237,10 +237,8 @@ def sell_shed(request, serial_number):
     form = ShedSoldForm(request.POST)
     
     if form.is_valid():
-        # Update customer code if provided
-        customer_code = form.cleaned_data.get('customer_code', '').strip()
-        if customer_code:
-            shed.customer_code = customer_code
+        # Customer code is required
+        shed.customer_code = form.cleaned_data['customer_code']
         
         # Mark as sold
         shed.status = Shed.Status.SOLD

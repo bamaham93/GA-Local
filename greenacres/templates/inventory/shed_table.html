@@ -49,9 +49,9 @@
         <div class="modal-body">
           <input type="hidden" id="shedSerial" name="shed_serial">
           <div class="mb-3">
-            <label for="customerCode" class="form-label">Customer Code</label>
-            <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code (optional)" maxlength="10">
-            <div class="form-text">You can leave this blank if no customer code is available.</div>
+            <label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required>
+            <div class="form-text">This field is required to track the shed sale.</div>
           </div>
           <div id="formErrors" class="alert alert-danger d-none"></div>
         </div>
@@ -79,8 +79,16 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     e.preventDefault();
     
     var serial = document.getElementById('shedSerial').value;
-    var customerCode = document.getElementById('customerCode').value;
+    var customerCode = document.getElementById('customerCode').value.trim();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    
+    // Client-side validation
+    if (!customerCode) {
+        var errorDiv = document.getElementById('formErrors');
+        errorDiv.textContent = 'Customer code is required to sell a shed.';
+        errorDiv.classList.remove('d-none');
+        return;
+    }
     
     fetch('/inventory/sell_shed/' + serial, {
         method: 'POST',
@@ -93,14 +101,18 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            // Close modal and reload page
+            // Close modal and reload page to show updated inventory
             var modal = bootstrap.Modal.getInstance(document.getElementById('sellShedModal'));
             modal.hide();
             window.location.href = data.redirect_url || '/inventory/';
         } else {
-            // Show errors
+            // Show errors from server
             var errorDiv = document.getElementById('formErrors');
-            errorDiv.textContent = JSON.stringify(data.errors);
+            if (data.errors && data.errors.customer_code) {
+                errorDiv.textContent = data.errors.customer_code.join(', ');
+            } else {
+                errorDiv.textContent = 'An error occurred. Please check your input and try again.';
+            }
             errorDiv.classList.remove('d-none');
         }
     })
