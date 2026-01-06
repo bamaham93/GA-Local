@@ -41,6 +41,12 @@ Additions to CI or automation that could modify or remove databases must include
 
 ---
 
+### Feature Branches
+**Use Feature Branches**
+Use feature branches to prevent accidental deployment of experimental features into production. When the feature branch is created, also create a Pull Request to merge the feature branch back into main, so that it is ready when the feature is complete.
+
+---
+
 ### Documentation
 6. **Update Requirements**: AI-generated changes should update relevant documentation (e.g., usage guides, comments) to reflect modifications.
 7. **Proposal Mode**: AI can assist in drafting new sections or improving clarity in documentation but requires explicit review and approval.
