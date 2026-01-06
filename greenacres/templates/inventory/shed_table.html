@@ -30,7 +30,7 @@
                     <td></td>
                     <td><a href="{% url 'filled_form' shed.serial %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                     <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-soft-warning">Edit</button></a></td>
-                    <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.serial }}'); return false;">Sold</button></td>
+                    <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.serial }}');">Sold</button></td>
                 </tr>
         {% endfor %}
     </tbody>
