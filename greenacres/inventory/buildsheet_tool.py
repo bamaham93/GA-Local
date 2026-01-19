@@ -269,37 +269,37 @@ class Buildsheet:
         page_width, page_height = letter
 
         # Header
-        c.setFont("Helvetica-Bold", 16)
-        c.drawString(1 * inch, page_height - 1 * inch, "Shed Options List")
+        c.setFont("Helvetica-Bold", 20)
+        c.drawString(0.75 * inch, page_height - 0.75 * inch, "Shed Options List")
 
         # Shed info
-        c.setFont("Helvetica", 12)
-        y_pos = page_height - 1.4 * inch
-        c.drawString(1 * inch, y_pos, f"Serial: {shed.serial}")
-        y_pos -= 0.25 * inch
+        c.setFont("Helvetica", 14)
+        y_pos = page_height - 1.2 * inch
+        c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
+        y_pos -= 0.3 * inch
         c.drawString(
-            1 * inch,
+            0.75 * inch,
             y_pos,
             f"Size: {shed.width}x{shed.length} {shed.get_style_display()}",
         )
-        y_pos -= 0.25 * inch
-        c.drawString(1 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
+        y_pos -= 0.3 * inch
+        c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
 
         # Table header
-        y_pos -= 0.5 * inch
-        c.setFont("Helvetica-Bold", 11)
-        c.drawString(1 * inch, y_pos, "Qty")
-        c.drawString(1.75 * inch, y_pos, "Option")
-        c.drawString(5.5 * inch, y_pos, "Code")
+        y_pos -= 0.6 * inch
+        c.setFont("Helvetica-Bold", 13)
+        c.drawString(0.75 * inch, y_pos, "Qty")
+        c.drawString(1.5 * inch, y_pos, "Code")
+        c.drawString(3.25 * inch, y_pos, "Option")
 
         # Draw line under header
-        y_pos -= 0.1 * inch
-        c.setLineWidth(1)
-        c.line(1 * inch, y_pos, 7 * inch, y_pos)
+        y_pos -= 0.12 * inch
+        c.setLineWidth(1.5)
+        c.line(0.75 * inch, y_pos, 7.75 * inch, y_pos)
 
         # Options list
-        y_pos -= 0.25 * inch
-        c.setFont("Helvetica", 10)
+        y_pos -= 0.3 * inch
+        c.setFont("Helvetica", 12)
 
         # Get all options for this shed
         option_assignments = shed.option_links.select_related("option").order_by(
@@ -307,46 +307,46 @@ class Buildsheet:
         )
 
         if not option_assignments.exists():
-            c.drawString(1 * inch, y_pos, "No options applied to this shed.")
+            c.drawString(0.75 * inch, y_pos, "No options applied to this shed.")
         else:
             for assignment in option_assignments:
                 # Check if we need a new page
                 if y_pos < 1 * inch:
                     c.showPage()
-                    c.setFont("Helvetica", 10)
+                    c.setFont("Helvetica", 12)
                     y_pos = page_height - 1 * inch
 
                 # Draw quantity
-                c.drawString(1 * inch, y_pos, str(assignment.quantity))
-
-                # Draw option name
-                option_name = assignment.option.name
-                if len(option_name) > 45:
-                    option_name = option_name[:42] + "..."
-                c.drawString(1.75 * inch, y_pos, option_name)
+                c.drawString(0.75 * inch, y_pos, str(assignment.quantity))
 
                 # Draw code (if available)
                 if assignment.option.code:
-                    c.drawString(5.5 * inch, y_pos, assignment.option.code)
+                    c.drawString(1.5 * inch, y_pos, assignment.option.code)
+
+                # Draw option name
+                option_name = assignment.option.name
+                if len(option_name) > 50:
+                    option_name = option_name[:47] + "..."
+                c.drawString(3.25 * inch, y_pos, option_name)
 
                 # Draw note (if available)
                 if assignment.note:
-                    y_pos -= 0.15 * inch
-                    c.setFont("Helvetica-Oblique", 9)
+                    y_pos -= 0.2 * inch
+                    c.setFont("Helvetica-Oblique", 11)
                     note_text = assignment.note
-                    if len(note_text) > 60:
-                        note_text = note_text[:57] + "..."
-                    c.drawString(1.75 * inch, y_pos, f"  Note: {note_text}")
-                    c.setFont("Helvetica", 10)
+                    if len(note_text) > 65:
+                        note_text = note_text[:62] + "..."
+                    c.drawString(3.25 * inch, y_pos, f"  Note: {note_text}")
+                    c.setFont("Helvetica", 12)
 
-                y_pos -= 0.25 * inch
+                y_pos -= 0.3 * inch
 
         # Footer with date/time
-        c.setFont("Helvetica-Oblique", 8)
+        c.setFont("Helvetica-Oblique", 10)
         from datetime import datetime
 
         generated_time = datetime.now().strftime("%Y-%m-%d %H:%M")
-        c.drawString(1 * inch, 0.5 * inch, f"Generated: {generated_time}")
+        c.drawString(0.75 * inch, 0.5 * inch, f"Generated: {generated_time}")
 
     def generate(self):
         shed = self.shed
