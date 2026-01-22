@@ -295,18 +295,17 @@ class Shed(models.Model):
         prefix = f"LS{year_suffix}{store_number}"
         
         # Find all sheds for this year and store, then find the highest number
-        existing_sheds = cls.objects.filter(serial__istartswith=prefix)
+        # Using startswith since serials are normalized to uppercase on save
+        existing_sheds = cls.objects.filter(serial__startswith=prefix)
         
         max_number = 0
         for shed in existing_sheds:
             try:
                 # Get the number after the prefix (should be 3 digits)
-                serial_upper = shed.serial.upper()
-                if serial_upper.startswith(prefix):
-                    number_str = serial_upper[len(prefix):]
-                    number = int(number_str)
-                    if number > max_number:
-                        max_number = number
+                number_str = shed.serial[len(prefix):]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
             except (ValueError, IndexError):
                 # Skip serials that don't match the expected format
                 continue
