@@ -183,7 +183,7 @@ class Shed(models.Model):
         METAL_BROWN = "mbrow", _("Metal - Brown")
 
     # === Fields ==============================================================
-    serial = models.CharField(max_length=10, db_index=True)
+    serial = models.CharField(max_length=10, db_index=True, blank=True)
     customer_code = models.CharField(null=True, blank=True, max_length=10)
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
@@ -272,6 +272,59 @@ class Shed(models.Model):
 
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: LS{YY}-{STORE}-{NNN}
+        Example: LS26-4-021
+        
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+            
+        Returns:
+            The next available serial number
+        """
+        from datetime import datetime
+        
+        if year is None:
+            year = datetime.now().year
+        
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"LS{year_suffix}-{store_number}-"
+        
+        # Find the highest shed number for this year and store
+        existing_sheds = cls.objects.filter(
+            serial__startswith=prefix
+        ).order_by("-serial")
+        
+        if existing_sheds.exists():
+            # Extract the last number from the most recent serial
+            last_serial = existing_sheds.first().serial
+            try:
+                # Get the number after the last dash
+                last_number = int(last_serial.split("-")[-1])
+                next_number = last_number + 1
+            except (ValueError, IndexError):
+                # If parsing fails, start at 1
+                next_number = 1
+        else:
+            # No existing sheds for this prefix, start at 1
+            next_number = 1
+        
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        """
+        # Only auto-generate if serial is empty
+        if not self.serial or self.serial.strip() == "":
+            self.serial = self.generate_next_serial()
+        
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"

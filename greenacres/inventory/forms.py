@@ -6,6 +6,17 @@ from .models import Shed, ShedOption, ShedOptionAssignment
 
 
 class ShedForm(ModelForm):
+    # Override serial field to make it optional
+    serial = forms.CharField(
+        max_length=10,
+        required=False,
+        help_text="Leave blank to auto-generate (format: LS{YY}-4-{NNN})",
+        widget=forms.TextInput(attrs={
+            "placeholder": "Auto-generated if blank",
+            "class": "form-control"
+        })
+    )
+    
     class Meta:
         model = Shed
         # fields = "__all__"
