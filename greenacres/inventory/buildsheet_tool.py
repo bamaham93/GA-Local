@@ -353,7 +353,7 @@ class Buildsheet:
         width, height = (2478, 3228)
 
         shed = get_object_or_404(
-            Shed.objects.prefetch_related("option_links__option"), serial=shed.serial
+            Shed.objects.prefetch_related("option_links__option"), pk=shed.pk
         )
 
         self.shed = shed

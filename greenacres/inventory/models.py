@@ -18,6 +18,8 @@ NOTE: Width/Length remain CharField with TextChoices for a minimal migration.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models.functions import Lower
@@ -183,7 +185,7 @@ class Shed(models.Model):
         METAL_BROWN = "mbrow", _("Metal - Brown")
 
     # === Fields ==============================================================
-    serial = models.CharField(max_length=10, db_index=True)
+    serial = models.CharField(max_length=10, db_index=True, blank=True)
     customer_code = models.CharField(null=True, blank=True, max_length=10)
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
@@ -272,6 +274,74 @@ class Shed(models.Model):
 
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: LS{YY}{STORE}{NNN}
+        Example: LS264021 (LS + year 26 + store 4 + shed 021)
+        
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+            
+        Returns:
+            The next available serial number
+            
+        Note:
+            This method has a potential race condition if multiple sheds are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
+        """
+        if year is None:
+            year = datetime.now().year
+        
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"LS{year_suffix}{store_number}"
+        prefix_len = len(prefix)
+        
+        # Find all sheds for this year and store, then find the highest number
+        # Using startswith since serials are normalized to uppercase on save
+        existing_sheds = cls.objects.filter(
+            serial__startswith=prefix,
+            serial__regex=rf'^{prefix}\d{{3}}$'  # Ensure exact format match
+        )
+        
+        max_number = 0
+        for shed in existing_sheds:
+            try:
+                # Get the number after the prefix (should be 3 digits)
+                number_str = shed.serial[prefix_len:]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
+            except (ValueError, IndexError):
+                # Skip serials that don't match the expected format
+                continue
+        
+        next_number = max_number + 1
+        
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
+        
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping shed creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
+        """
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
+            self.serial = self.generate_next_serial()
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
+        
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"
