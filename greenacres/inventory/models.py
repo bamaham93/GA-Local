@@ -18,6 +18,8 @@ NOTE: Width/Length remain CharField with TextChoices for a minimal migration.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models.functions import Lower
@@ -286,32 +288,27 @@ class Shed(models.Model):
         Returns:
             The next available serial number
         """
-        from datetime import datetime
-        
         if year is None:
             year = datetime.now().year
         
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"LS{year_suffix}-{store_number}-"
         
-        # Find the highest shed number for this year and store
-        existing_sheds = cls.objects.filter(
-            serial__startswith=prefix
-        ).order_by("-serial")
+        # Find all sheds for this year and store, then find the highest number
+        existing_sheds = cls.objects.filter(serial__startswith=prefix)
         
-        if existing_sheds.exists():
-            # Extract the last number from the most recent serial
-            last_serial = existing_sheds.first().serial
+        max_number = 0
+        for shed in existing_sheds:
             try:
                 # Get the number after the last dash
-                last_number = int(last_serial.split("-")[-1])
-                next_number = last_number + 1
+                number = int(shed.serial.split("-")[-1])
+                if number > max_number:
+                    max_number = number
             except (ValueError, IndexError):
-                # If parsing fails, start at 1
-                next_number = 1
-        else:
-            # No existing sheds for this prefix, start at 1
-            next_number = 1
+                # Skip serials that don't match the expected format
+                continue
+        
+        next_number = max_number + 1
         
         # Format with leading zeros (3 digits)
         return f"{prefix}{next_number:03d}"
@@ -320,8 +317,8 @@ class Shed(models.Model):
         """
         Override save to auto-generate serial number if not provided.
         """
-        # Only auto-generate if serial is empty
-        if not self.serial or self.serial.strip() == "":
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
             self.serial = self.generate_next_serial()
         
         super().save(*args, **kwargs)
