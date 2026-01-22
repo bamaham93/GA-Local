@@ -41,6 +41,14 @@ When unsure, follow this checklist before producing a patch:
 3. Avoid committing credentials or switching `DEBUG` without env gating.
 4. Prefer small, focused changes with tests; run tests locally.
 
+**CRITICAL: Always run tests before finishing**
+- **MANDATORY**: Before completing any issue, feature, or bugfix, run the test suite to ensure your changes don't break existing functionality.
+- Test commands:
+  - Full flow (recommended): `.\run-fix-and-test.ps1` (Windows) - runs formatting, hooks, and all tests
+  - Quick test: `python manage.py test` or `python -m pytest -q`
+  - For specific apps: `python manage.py test inventory` or `python -m pytest greenacres/inventory/tests/`
+- CI validation: All PRs must pass the CI workflow (`.github/workflows/ci.yml`) which runs migrations and Django tests on Python 3.14.
+
 If any guidance is ambiguous or you want more examples from a specific app (for example `inventory/models.py` or `webtools/InventoryInterface.py`), ask for the target area and I'll extract precise patterns and examples.
 
 AI-specific rules (from CONTRIBUTING.md):
