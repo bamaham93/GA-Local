@@ -22,7 +22,7 @@ class AutoSerialGenerationTests(TestCase):
         year = 2026
         
         # Create first shed manually
-        shed1 = Shed.objects.create(
+        Shed.objects.create(
             serial="LS264001",
             width=Shed.Width.W10,
             length=Shed.Length.L12,
@@ -38,7 +38,7 @@ class AutoSerialGenerationTests(TestCase):
         self.assertEqual(serial, "LS264002")
         
         # Create another shed
-        shed2 = Shed.objects.create(
+        Shed.objects.create(
             serial="LS264002",
             width=Shed.Width.W10,
             length=Shed.Length.L12,
@@ -94,7 +94,7 @@ class AutoSerialGenerationTests(TestCase):
     def test_serial_respects_year_separation(self):
         """Sheds from different years should have separate counters."""
         # Create shed for 2025
-        shed_2025 = Shed.objects.create(
+        Shed.objects.create(
             serial="LS254001",
             width=Shed.Width.W10,
             length=Shed.Length.L12,

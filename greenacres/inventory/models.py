@@ -287,22 +287,31 @@ class Shed(models.Model):
             
         Returns:
             The next available serial number
+            
+        Note:
+            This method has a potential race condition if multiple sheds are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
         """
         if year is None:
             year = datetime.now().year
         
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"LS{year_suffix}{store_number}"
+        prefix_len = len(prefix)
         
         # Find all sheds for this year and store, then find the highest number
         # Using startswith since serials are normalized to uppercase on save
-        existing_sheds = cls.objects.filter(serial__startswith=prefix)
+        existing_sheds = cls.objects.filter(
+            serial__startswith=prefix,
+            serial__regex=rf'^{prefix}\d{{3}}$'  # Ensure exact format match
+        )
         
         max_number = 0
         for shed in existing_sheds:
             try:
                 # Get the number after the prefix (should be 3 digits)
-                number_str = shed.serial[len(prefix):]
+                number_str = shed.serial[prefix_len:]
                 number = int(number_str)
                 if number > max_number:
                     max_number = number
@@ -319,6 +328,11 @@ class Shed(models.Model):
         """
         Override save to auto-generate serial number if not provided.
         Also normalizes serial to uppercase.
+        
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping shed creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
         """
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
