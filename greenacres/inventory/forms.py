@@ -10,9 +10,9 @@ class ShedForm(ModelForm):
     serial = forms.CharField(
         max_length=10,
         required=False,
-        help_text="Leave blank to auto-generate (format: LS{YY}-4-{NNN})",
+        help_text="Leave blank to auto-generate (format: LS{YY}4{NNN}, e.g., LS264021)",
         widget=forms.TextInput(attrs={
-            "placeholder": "Auto-generated if blank",
+            "placeholder": "Auto-generated if blank (e.g., LS264021)",
             "class": "form-control"
         })
     )

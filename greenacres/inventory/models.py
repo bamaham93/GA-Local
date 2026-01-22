@@ -278,8 +278,8 @@ class Shed(models.Model):
     @classmethod
     def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
         """
-        Generate the next serial number in the format: LS{YY}-{STORE}-{NNN}
-        Example: LS26-4-021
+        Generate the next serial number in the format: LS{YY}{STORE}{NNN}
+        Example: LS264021 (LS + year 26 + store 4 + shed 021)
         
         Args:
             year: The year to use (defaults to current year)
@@ -292,18 +292,21 @@ class Shed(models.Model):
             year = datetime.now().year
         
         year_suffix = str(year)[-2:]  # Last 2 digits of year
-        prefix = f"LS{year_suffix}-{store_number}-"
+        prefix = f"LS{year_suffix}{store_number}"
         
         # Find all sheds for this year and store, then find the highest number
-        existing_sheds = cls.objects.filter(serial__startswith=prefix)
+        existing_sheds = cls.objects.filter(serial__istartswith=prefix)
         
         max_number = 0
         for shed in existing_sheds:
             try:
-                # Get the number after the last dash
-                number = int(shed.serial.split("-")[-1])
-                if number > max_number:
-                    max_number = number
+                # Get the number after the prefix (should be 3 digits)
+                serial_upper = shed.serial.upper()
+                if serial_upper.startswith(prefix):
+                    number_str = serial_upper[len(prefix):]
+                    number = int(number_str)
+                    if number > max_number:
+                        max_number = number
             except (ValueError, IndexError):
                 # Skip serials that don't match the expected format
                 continue
@@ -316,10 +319,14 @@ class Shed(models.Model):
     def save(self, *args, **kwargs):
         """
         Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
         """
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             self.serial = self.generate_next_serial()
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
         
         super().save(*args, **kwargs)
 
