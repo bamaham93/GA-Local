@@ -34,9 +34,9 @@ class ReceiveShedViewTests(TestCase):
         defaults.update(overrides)
         return Shed.objects.create(**defaults)
 
-    def post_receive(self, serial: str):
+    def post_receive(self, shed_id: int):
         """POST to the receive endpoint, include a referer so the view can redirect."""
-        url = reverse("receive_shed", kwargs={"serial_number": serial})
+        url = reverse("receive_shed", kwargs={"shed_id": shed_id})
         return self.client.post(url, HTTP_REFERER=reverse("wishlist"))
 
     # ---------- tests ----------
@@ -45,7 +45,7 @@ class ReceiveShedViewTests(TestCase):
             serial="INV001", customer_code="  gAgA  "
         )  # whitespace + case-insensitive
 
-        resp = self.post_receive(shed.serial)
+        resp = self.post_receive(shed.id)
         self.assertIn(resp.status_code, (301, 302))
 
         shed.refresh_from_db()
@@ -59,7 +59,7 @@ class ReceiveShedViewTests(TestCase):
     def test_non_gaga_routes_to_sold_and_logs(self):
         shed = self.make_shed(serial="SOLD001", customer_code="ACME")
 
-        self.post_receive(shed.serial)
+        self.post_receive(shed.id)
         shed.refresh_from_db()
         self.assertEqual(shed.status, Shed.Status.SOLD)
 
@@ -70,7 +70,7 @@ class ReceiveShedViewTests(TestCase):
     def test_blank_customer_code_routes_to_sold(self):
         shed = self.make_shed(serial="SOLD002", customer_code=None)
 
-        self.post_receive(shed.serial)
+        self.post_receive(shed.id)
         shed.refresh_from_db()
         self.assertEqual(shed.status, Shed.Status.SOLD)
 
@@ -81,7 +81,7 @@ class ReceiveShedViewTests(TestCase):
         )
         before = ShedStatusLog.objects.filter(shed=shed).count()
 
-        resp = self.post_receive(shed.serial)
+        resp = self.post_receive(shed.id)
         self.assertIn(resp.status_code, (301, 302))
 
         shed.refresh_from_db()
@@ -96,7 +96,7 @@ class ReceiveShedViewTests(TestCase):
         )
         before_status = shed.status
 
-        self.post_receive(shed.serial)
+        self.post_receive(shed.id)
         shed.refresh_from_db()
         self.assertEqual(shed.status, before_status)  # unchanged
         self.assertFalse(ShedStatusLog.objects.filter(shed=shed).exists())
@@ -115,7 +115,7 @@ class ReceiveShedViewTests(TestCase):
 
         self.assertIsNone(load.received_date)
 
-        self.post_receive(shed.serial)
+        self.post_receive(shed.id)
         shed.refresh_from_db()
         load.refresh_from_db()
 
@@ -142,6 +142,6 @@ class ReceiveShedViewTests(TestCase):
             load=load,
         )
 
-        self.post_receive(s1.serial)
+        self.post_receive(s1.id)
         load.refresh_from_db()
         self.assertIsNone(load.received_date)

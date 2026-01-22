@@ -137,9 +137,9 @@ def loads(request):
 
 
 @login_required()
-def edit_shed(request, serial_number):
+def edit_shed(request, shed_id):
     shed = get_object_or_404(
-        Shed.objects.prefetch_related("option_links__option"), serial=serial_number
+        Shed.objects.prefetch_related("option_links__option"), pk=shed_id
     )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
@@ -148,7 +148,7 @@ def edit_shed(request, serial_number):
             form.save()
             formset.save()
             messages.success(request, "Saved shed and applied options.")
-            return redirect("edit_shed", serial_number=serial_number)
+            return redirect("edit_shed", shed_id=shed_id)
         else:
             # 🔍 DEBUG: log what went wrong
             logger.debug("=== ShedForm errors ===")
@@ -175,44 +175,44 @@ def edit_shed(request, serial_number):
 
 
 @login_required()
-def delete_shed(request, serial_number):
+def delete_shed(request, shed_id):
     """
-    :param serial_number:
+    :param shed_id:
     :param request:
     :return:
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     shed._status_changed_by = request.user
     shed.delete()
-    messages.success(request, f"You've deleted shed {serial_number}.")
+    messages.success(request, f"You've deleted shed {shed.serial}.")
     return redirect("home")
 
 
 @login_required()
-def to_order(request, serial_number):
+def to_order(request, shed_id):
     """
     :param request:
-    :param serial_number:
+    :param shed_id:
     :return:
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     shed.status = "toord"
     shed._status_changed_by = request.user
     shed.save()
-    logger.info(f"{serial_number} has been marked 'to order' by {request.user}.")
+    logger.info(f"{shed.serial} has been marked 'to order' by {request.user}.")
     return redirect("wishlist")
 
 
 @login_required()
-def ordered_shed(request, serial_number):
+def ordered_shed(request, shed_id):
     """
     :return:
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     shed.status = "ordd"
     shed._status_changed_by = request.user
     shed.save()
-    logger.info(f"Ordered {serial_number} by {request.user}.")
+    logger.info(f"Ordered {shed.serial} by {request.user}.")
     return redirect("wishlist")
 
 
@@ -224,13 +224,13 @@ def sold_sheds(request):
 
 @login_required()
 @require_POST
-def sell_shed(request, serial_number):
+def sell_shed(request, shed_id):
     """
     Mark a shed as sold with customer code.
     Handles POST requests from the modal form.
     Email notification is sent via signal.
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     form = ShedSoldForm(request.POST)
     
     if form.is_valid():
@@ -244,7 +244,7 @@ def sell_shed(request, serial_number):
         
         messages.success(
             request, 
-            f"Shed {serial_number} has been marked as sold!"
+            f"Shed {shed.serial} has been marked as sold!"
         )
         return JsonResponse({'success': True, 'redirect_url': request.build_absolute_uri('/inventory/')})
     
@@ -252,13 +252,13 @@ def sell_shed(request, serial_number):
 
 
 @login_required()
-def send_me_an_email(request, serial_number):
+def send_me_an_email(request, shed_id):
     """
-    :param serial_number: Shed serial number that is used to ID specific sheds.
+    :param shed_id: Shed ID that is used to identify specific sheds.
     :param request:
     :return:
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     shed.status = "sold"
     shed._status_changed_by = request.user
     shed.save()
@@ -269,13 +269,13 @@ def send_me_an_email(request, serial_number):
         "emails/base_email.html",
         {
             "sender_name": "Jacob",
-            "serial_number": serial_number,
+            "serial_number": shed.serial,
             "year": f"{datetime.year}",
         },
     )
     text_content = strip_tags(html_content)  # Fallback plain-text version
     msg = EmailMultiAlternatives(
-        subject=f"We've sold {serial_number}",
+        subject=f"We've sold {shed.serial}",
         body=text_content,
         from_email="jacob@greenacres.info",
         # to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
@@ -286,7 +286,7 @@ def send_me_an_email(request, serial_number):
 
     msg.send()
     messages.success(
-        request, f"The team has been emailed about your sale of {serial_number}!"
+        request, f"The team has been emailed about your sale of {shed.serial}!"
     )
 
     # return render(request, 'inventory/send_email_test.html', context=context)
@@ -358,8 +358,8 @@ def send_me_an_email(request, serial_number):
 
 
 @login_required()
-def filled_form(request, serial_number):
-    shed = get_object_or_404(Shed, serial=serial_number)
+def filled_form(request, shed_id):
+    shed = get_object_or_404(Shed, pk=shed_id)
     buildsheet = Buildsheet(shed)
     pdf = buildsheet.generate()
     return FileResponse(pdf, content_type="application/pdf")
@@ -376,8 +376,8 @@ def shed_report(request):
 
 
 @login_required
-def mark_shed_reviewed(request, serial):
-    shed = get_object_or_404(Shed, serial=serial)
+def mark_shed_reviewed(request, shed_id):
+    shed = get_object_or_404(Shed, pk=shed_id)
 
     if shed.reviewed_by_1 is None:
         shed.reviewed_by_1 = request.user
@@ -386,7 +386,7 @@ def mark_shed_reviewed(request, serial):
         messages.success(
             request, f"✅ First review recorded by {request.user.get_full_name()}."
         )
-        return redirect("edit_shed", serial_number=serial)
+        return redirect("edit_shed", shed_id=shed_id)
 
     elif shed.reviewed_by_2 is None:
         if shed.reviewed_by_1 == request.user:
@@ -402,22 +402,22 @@ def mark_shed_reviewed(request, serial):
                 request,
                 f"✅ Second review completed by {request.user.get_full_name()}.",
             )
-        return redirect("edit_shed", serial_number=serial)
+        return redirect("edit_shed", shed_id=shed_id)
 
     else:
         messages.info(request, "ℹ️ This shed has already been fully reviewed.")
-        return redirect("edit_shed", serial_number=serial)
+        return redirect("edit_shed", shed_id=shed_id)
 
 
 @login_required()
 @require_POST
-def receive_shed(request, serial_number):
+def receive_shed(request, shed_id):
     """
     Receive a shed that has arrived.
     Rule: GAGA -> Inventory; any other/blank code -> Sold.
     Currently treats ORDERED as receivable (easy to expand later).
     """
-    shed = get_object_or_404(Shed, serial=serial_number)
+    shed = get_object_or_404(Shed, pk=shed_id)
     old_status = shed.status
 
     # Treat only ORDERED as receivable for now.
