@@ -112,27 +112,27 @@ def draw_color(color, item):
 class Buildsheet:
     """
     Generates PDF buildsheets for painted sheds.
-    
+
     Coordinate System:
     - Original buildsheet image: 2478 x 3228 points (custom size)
     - Target PDF output: 612 x 792 points (8.5" x 11" letter size)
     - All coordinates in option_coords_painted are in ORIGINAL scale
     - translate_coords() method converts to target scale automatically
-    
+
     Wall Raise System:
     - NEW: SORW (Wall Raise) and SOERW (Extra Wall Raise) - mutually exclusive
     - LEGACY: 6"/12"/18"/24" options - kept for backward compatibility
     - Actual height increments are model-dependent and handled in pricing system
     """
-    
+
     # Original buildsheet image dimensions
     ORIGINAL_WIDTH = 2478
     ORIGINAL_HEIGHT = 3228
-    
+
     # Target PDF output dimensions (8.5" x 11" letter size)
     TARGET_WIDTH = 612  # 8.5 inches * 72 points/inch
     TARGET_HEIGHT = 792  # 11 inches * 72 points/inch
-    
+
     option_coords_painted = {
         "MBarn": (230, 2650, 225, 65),
         "CC": (205, 2590, 200, 65),
@@ -230,7 +230,7 @@ class Buildsheet:
         )
         self.image_path = image_path
         self.img = ImageReader(image_path)
-        
+
         # Calculate scale factors for coordinate translation
         self.scale_x = self.TARGET_WIDTH / self.ORIGINAL_WIDTH
         self.scale_y = self.TARGET_HEIGHT / self.ORIGINAL_HEIGHT
@@ -238,24 +238,24 @@ class Buildsheet:
     def translate_coords(self, x, y, width=None, height=None):
         """
         Translate coordinates from original buildsheet size to target letter size.
-        
+
         Args:
             x: Original x coordinate
             y: Original y coordinate
             width: Optional width to scale
             height: Optional height to scale
-            
+
         Returns:
             Tuple of (scaled_x, scaled_y) or (scaled_x, scaled_y, scaled_width, scaled_height)
         """
         scaled_x = x * self.scale_x
         scaled_y = y * self.scale_y
-        
+
         if width is not None and height is not None:
             scaled_width = width * self.scale_x
             scaled_height = height * self.scale_y
             return (scaled_x, scaled_y, scaled_width, scaled_height)
-        
+
         return (scaled_x, scaled_y)
 
     def has_option_code(self, code: str) -> bool:
@@ -280,12 +280,12 @@ class Buildsheet:
         scaled_x, scaled_y, scaled_width, scaled_height = self.translate_coords(
             x, y, width, height
         )
-        
+
         x1 = scaled_x - scaled_width // 2
         y1 = scaled_y - scaled_height // 2
         x2 = scaled_x + scaled_width // 2
         y2 = scaled_y + scaled_height // 2
-        
+
         c.setStrokeColor(black)
         c.setLineWidth(10 * self.scale_x)  # Scale line width too
         c.ellipse(x1, y1, x2, y2)
