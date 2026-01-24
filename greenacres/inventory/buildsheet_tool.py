@@ -13,6 +13,8 @@ from .models import Shed
 
 logger = logging.getLogger(__name__)
 
+# NOTE: These coordinate dictionaries are in ORIGINAL scale (2478x3228)
+# They will be translated to letter size (612x792) by the Buildsheet class
 item_x_values = {
     "siding": 877,
     "trim": 1001,
@@ -39,6 +41,8 @@ color_y_values = {
     "Whi": 1485,
 }
 
+# LEGACY: This dictionary is kept for backward compatibility but is no longer used.
+# The actual coordinates are defined in the Buildsheet.option_coords_painted class attribute.
 option_coords_painted = {
     "NED": (345, 1135),
     "PT Floor": (200, 1405),
@@ -667,12 +671,22 @@ class Buildsheet:
         return self.buffer
 
     def debug_dot(self, c, x, y, color=red, label=""):
+        """
+        Draw a debug dot at the specified coordinates.
+        Coordinates are in ORIGINAL scale and will be translated automatically.
+        """
+        # Translate coordinates to target scale
+        scaled_x, scaled_y = self.translate_coords(x, y)
+        scaled_radius = 6 * self.scale_x
+
         c.setFillColor(color)
-        c.circle(x, y, 6, fill=True)
+        c.circle(scaled_x, scaled_y, scaled_radius, fill=True)
         if label:
             c.setFillColor(black)
-            c.setFont("Helvetica", 10)
-            c.drawString(x + 8, y - 3, label)
+            c.setFont("Helvetica", 10 * self.scale_x)
+            offset_x = 8 * self.scale_x
+            offset_y = 3 * self.scale_y
+            c.drawString(scaled_x + offset_x, scaled_y - offset_y, label)
 
 
 def format_dates(date):
