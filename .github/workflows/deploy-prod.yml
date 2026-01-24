@@ -1,0 +1,16 @@
+name: Deploy Crosscut (prod)
+
+on:
+  push:
+    branches: [ "main" ]
+
+concurrency:
+  group: crosscut-prod
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, crosscut, prod]
+    steps:
+      - name: Deploy
+        run: /home/bamaham93/Documents/GA-Local/deploy.sh
