@@ -379,7 +379,7 @@ class Shed(models.Model):
         style_abbr = self.display_abbreviation()
         # Dimensions (width + length, no 'x')
         dimensions = f"{self.width}{self.length}"
-        
+
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
 
 
