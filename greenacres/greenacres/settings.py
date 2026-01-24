@@ -79,7 +79,7 @@ ROOT_URLCONF = "greenacres.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": ["greenacres/templates"],
+        "DIRS": ["greenacres/templates", BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
