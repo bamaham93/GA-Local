@@ -86,14 +86,14 @@
           </ul>
         </li>
       </ul>
-      
+
       <!-- Search Form -->
       <form class="d-flex me-3" role="search" method="get" action="{% url 'search_sheds' %}">
-        <input 
-          class="form-control me-2" 
-          type="search" 
-          name="q" 
-          placeholder="Search serial, customer, load..." 
+        <input
+          class="form-control me-2"
+          type="search"
+          name="q"
+          placeholder="Search serial, customer, load..."
           aria-label="Search"
           value="{{ request.GET.q|default:'' }}"
           id="navbar-search"

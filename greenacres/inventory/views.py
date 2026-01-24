@@ -232,23 +232,22 @@ def sell_shed(request, serial_number):
     """
     shed = get_object_or_404(Shed, serial=serial_number)
     form = ShedSoldForm(request.POST)
-    
+
     if form.is_valid():
         # Customer code is required
-        shed.customer_code = form.cleaned_data['customer_code']
-        
+        shed.customer_code = form.cleaned_data["customer_code"]
+
         # Mark as sold
         shed.status = Shed.Status.SOLD
         shed._status_changed_by = request.user
         shed.save()
-        
-        messages.success(
-            request, 
-            f"Shed {serial_number} has been marked as sold!"
+
+        messages.success(request, f"Shed {serial_number} has been marked as sold!")
+        return JsonResponse(
+            {"success": True, "redirect_url": request.build_absolute_uri("/inventory/")}
         )
-        return JsonResponse({'success': True, 'redirect_url': request.build_absolute_uri('/inventory/')})
-    
-    return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+
+    return JsonResponse({"success": False, "errors": form.errors}, status=400)
 
 
 @login_required()

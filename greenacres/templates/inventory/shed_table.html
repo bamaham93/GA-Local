@@ -77,11 +77,11 @@ function openSellModal(serial) {
 
 document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     e.preventDefault();
-    
+
     var serial = document.getElementById('shedSerial').value;
     var customerCode = document.getElementById('customerCode').value.trim();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-    
+
     // Client-side validation
     if (!customerCode) {
         var errorDiv = document.getElementById('formErrors');
@@ -89,7 +89,7 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
         errorDiv.classList.remove('d-none');
         return;
     }
-    
+
     fetch('/inventory/sell_shed/' + serial, {
         method: 'POST',
         headers: {

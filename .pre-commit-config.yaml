@@ -15,21 +15,21 @@ repos:
         language: system
         pass_filenames: true
         types: [python]
-        stages: [commit, push]
+        stages: [pre-commit, pre-push]
       - id: isort
         name: isort (system)
         entry: python -m isort
         language: system
         pass_filenames: true
         types: [python]
-        stages: [commit, push]
+        stages: [pre-commit, pre-push]
       - id: flake8
         name: flake8 (system)
         entry: python -m flake8
         language: system
         pass_filenames: true
         types: [python]
-        stages: [commit, push]
+        stages: [pre-commit, pre-push]
 
   # Local hook to run the project's test suite locally (commit runs). Removed pre-push stage to avoid duplicate CI runs.
   - repo: local

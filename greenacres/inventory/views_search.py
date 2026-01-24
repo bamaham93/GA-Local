@@ -1,6 +1,7 @@
 """
 Search views for quick shed lookup.
 """
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import redirect, render

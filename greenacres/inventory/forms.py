@@ -87,17 +87,18 @@ class ShedSoldForm(forms.Form):
     """
     Form for marking a shed as sold with customer code.
     """
+
     customer_code = forms.CharField(
         max_length=10,
         required=True,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-            "placeholder": "Enter customer code",
-            "required": "required"
-        }),
-        error_messages={
-            'required': 'Customer code is required to sell a shed.'
-        }
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter customer code",
+                "required": "required",
+            }
+        ),
+        error_messages={"required": "Customer code is required to sell a shed."},
     )
 
     def clean_customer_code(self):

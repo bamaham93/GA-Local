@@ -3,24 +3,24 @@
 
 {% block section1 %}
 <div class="container my-4">
-  
+
   {% if show_empty %}
     <div class="alert alert-warning">
       <h4 class="alert-heading">Enter a search term</h4>
       <p>Use the search box in the navigation bar to search for sheds by serial number, customer code, or load number.</p>
       <hr>
       <p class="mb-0">
-        For advanced filtering, try the 
+        For advanced filtering, try the
         <a href="{% url 'inventory_explorer' %}" class="alert-link">Inventory Explorer</a>.
       </p>
     </div>
-  
+
   {% elif count == 0 %}
     <div class="alert alert-info">
       <h4 class="alert-heading">No sheds found matching "{{ query }}"</h4>
       <p>Try a different search term or use the <a href="{% url 'inventory_explorer' %}" class="alert-link">Inventory Explorer</a> for advanced filtering.</p>
     </div>
-  
+
   {% else %}
     <div class="alert alert-success mb-4">
       Found <strong>{{ count }}</strong> shed{{ count|pluralize }} matching "{{ query }}"
@@ -48,7 +48,7 @@
             <td>{{ shed.width }}x{{ shed.length }}</td>
             <td>{{ shed.get_style_display }}</td>
             <td>
-              <span class="badge 
+              <span class="badge
                 {% if shed.status == 'inv' %}bg-success
                 {% elif shed.status == 'sold' %}bg-secondary
                 {% elif shed.status == 'ordd' %}bg-info
@@ -80,7 +80,7 @@
     {% if count > 50 %}
       <div class="alert alert-info mt-3">
         <p class="mb-0">
-          <strong>Tip:</strong> Showing first 50 results. 
+          <strong>Tip:</strong> Showing first 50 results.
           For more precise filtering, use the <a href="{% url 'inventory_explorer' %}" class="alert-link">Inventory Explorer</a>.
         </p>
       </div>
