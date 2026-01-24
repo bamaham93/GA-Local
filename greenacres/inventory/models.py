@@ -364,6 +364,24 @@ class Shed(models.Model):
         }
         return _styles.get(self.style, self.style)
 
+    def invoice_code(self) -> str:
+        """
+        Generate invoice-style shed code.
+        Format: S + (P|V) + StyleAbbr + Width + Length
+        Examples: SPAF1012 (Shed, Painted, A-Frame, 10x12)
+                  SVDHB1220 (Shed, Vinyl, Dutch Barn, 12x20)
+        """
+        # S = Shed
+        prefix = "S"
+        # P = Painted, V = Vinyl
+        siding_type = "P" if self.siding_painted else "V"
+        # Style abbreviation
+        style_abbr = self.display_abbreviation()
+        # Dimensions (width + length, no 'x')
+        dimensions = f"{self.width}{self.length}"
+
+        return f"{prefix}{siding_type}{style_abbr}{dimensions}"
+
 
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
