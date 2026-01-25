@@ -78,6 +78,8 @@ jobs:
               targetSha = process.env.GITHUB_SHA;      // fallback
             }
 
+            core.setOutput('sha', targetSha);
+
             // require exact matching successful CI run
             const runs = await github.rest.actions.listWorkflowRunsForRepo({
               owner: context.repo.owner,
