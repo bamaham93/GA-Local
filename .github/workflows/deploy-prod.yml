@@ -2,6 +2,7 @@ name: Deploy Crosscut (prod)
 
 permissions:
   actions: read
+  contents: read
 
 on:
   # Run automatically after the CI workflow completes
@@ -64,25 +65,34 @@ jobs:
 
       - name: Determine target SHA
         id: sha
-        run: |
-          // determine target SHA
-          let targetSha;
-          if (context.event_name === 'workflow_run' && context.payload.workflow_run) {
-            targetSha = context.payload.workflow_run.head_sha;
-          } else if (context.payload && context.payload.after) {
-            targetSha = context.payload.after;        // push event
-          } else if (process.env.GITHUB_SHA) {
-            targetSha = process.env.GITHUB_SHA;      // fallback
-          }
+        uses: actions/github-script@v6
+        with:
+          script: |
+            // determine target SHA
+            let targetSha;
+            if (context.event_name === 'workflow_run' && context.payload.workflow_run) {
+              targetSha = context.payload.workflow_run.head_sha;
+            } else if (context.payload && context.payload.after) {
+              targetSha = context.payload.after;        // push event
+            } else if (process.env.GITHUB_SHA) {
+              targetSha = process.env.GITHUB_SHA;      // fallback
+            }
 
-          // require exact matching successful CI run
-          const runs = await github.rest.actions.listWorkflowRunsForRepo({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            workflow_id: 'CI',
-            per_page: 100
-          });
-          const match = runs.data.workflow_runs.find(
-            r => r.head_sha === targetSha && r.conclusion === 'success'
-          );
-          if (!match) core.setFailed(`No successful CI run found for commit ${targetSha}`);
+            if (!targetSha) {
+              core.setFailed('Unable to determine target SHA');
+              return;
+            }
+
+            core.setOutput('sha', targetSha);
+
+            // require exact matching successful CI run
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'CI',
+              per_page: 100
+            });
+            const match = runs.data.workflow_runs.find(
+              r => r.head_sha === targetSha && r.conclusion === 'success'
+            );
+            if (!match) core.setFailed(`No successful CI run found for commit ${targetSha}`);
