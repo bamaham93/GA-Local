@@ -233,9 +233,7 @@ class ReassignShedHttpTests(TestCase):
         self.assertEqual(resp.status_code, 405)
 
     def test_invalid_deck_returns_400(self):
-        resp = self.client.post(
-            reverse("reassign_shed", args=[self.shed.id, "bogus"])
-        )
+        resp = self.client.post(reverse("reassign_shed", args=[self.shed.id, "bogus"]))
         self.assertEqual(resp.status_code, 400)
 
     def test_missing_referer_returns_400(self):

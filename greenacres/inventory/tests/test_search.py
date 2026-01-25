@@ -1,10 +1,10 @@
 """
 Tests for search functionality.
 """
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-
 from inventory.models import Shed, TruckLoad
 
 

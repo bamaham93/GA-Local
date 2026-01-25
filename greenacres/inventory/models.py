@@ -280,14 +280,14 @@ class Shed(models.Model):
         """
         Generate the next serial number in the format: LS{YY}{STORE}{NNN}
         Example: LS264021 (LS + year 26 + store 4 + shed 021)
-        
+
         Args:
             year: The year to use (defaults to current year)
             store_number: The store number (defaults to "4")
-            
+
         Returns:
             The next available serial number
-            
+
         Note:
             This method has a potential race condition if multiple sheds are created
             concurrently. Consider adding a unique constraint on the serial field
@@ -295,18 +295,18 @@ class Shed(models.Model):
         """
         if year is None:
             year = datetime.now().year
-        
+
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"LS{year_suffix}{store_number}"
         prefix_len = len(prefix)
-        
+
         # Find all sheds for this year and store, then find the highest number
         # Using startswith since serials are normalized to uppercase on save
         existing_sheds = cls.objects.filter(
             serial__startswith=prefix,
-            serial__regex=rf'^{prefix}\d{{3}}$'  # Ensure exact format match
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Ensure exact format match
         )
-        
+
         max_number = 0
         for shed in existing_sheds:
             try:
@@ -318,9 +318,9 @@ class Shed(models.Model):
             except (ValueError, IndexError):
                 # Skip serials that don't match the expected format
                 continue
-        
+
         next_number = max_number + 1
-        
+
         # Format with leading zeros (3 digits)
         return f"{prefix}{next_number:03d}"
 
@@ -328,7 +328,7 @@ class Shed(models.Model):
         """
         Override save to auto-generate serial number if not provided.
         Also normalizes serial to uppercase.
-        
+
         Note:
             If you need to ensure uniqueness in high-concurrency scenarios,
             consider wrapping shed creation in a transaction with retry logic
@@ -340,7 +340,7 @@ class Shed(models.Model):
         else:
             # Normalize serial to uppercase
             self.serial = self.serial.strip().upper()
-        
+
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial

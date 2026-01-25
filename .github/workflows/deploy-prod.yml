@@ -20,6 +20,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, crosscut, prod]
+    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     steps:
       - name: Verify CI succeeded (skip for successful workflow_run)
         uses: actions/github-script@v6

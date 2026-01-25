@@ -11,12 +11,14 @@ class ShedForm(ModelForm):
         max_length=10,
         required=False,
         help_text="Leave blank to auto-generate (format: LS{YY}4{NNN}, e.g., LS264021)",
-        widget=forms.TextInput(attrs={
-            "placeholder": "Auto-generated if blank (e.g., LS264021)",
-            "class": "form-control"
-        })
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Auto-generated if blank (e.g., LS264021)",
+                "class": "form-control",
+            }
+        ),
     )
-    
+
     class Meta:
         model = Shed
         # fields = "__all__"
@@ -98,17 +100,18 @@ class ShedSoldForm(forms.Form):
     """
     Form for marking a shed as sold with customer code.
     """
+
     customer_code = forms.CharField(
         max_length=10,
         required=True,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-            "placeholder": "Enter customer code",
-            "required": "required"
-        }),
-        error_messages={
-            'required': 'Customer code is required to sell a shed.'
-        }
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter customer code",
+                "required": "required",
+            }
+        ),
+        error_messages={"required": "Customer code is required to sell a shed."},
     )
 
     def clean_customer_code(self):
