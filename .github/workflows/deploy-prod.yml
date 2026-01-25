@@ -1,8 +1,13 @@
 name: Deploy Crosscut (prod)
 
 on:
-  push:
-    branches: [ "main" ]
+  # Run automatically after the CI workflow completes
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+
+  # Allow manual dispatch, but the job will verify CI succeeded before deploying
   workflow_dispatch:
 
 concurrency:
@@ -12,6 +17,20 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, crosscut, prod]
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || github.event_name == 'workflow_dispatch' }}
     steps:
+      - name: Verify CI succeeded for this branch (manual dispatch only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const branch = (context.ref || 'refs/heads/main').replace('refs/heads/', '') || 'main';
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const workflowName = 'CI';
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({ owner, repo, workflow_id: workflowName, per_page: 50 });
+            const successful = runs.data.workflow_runs.find(r => r.head_branch === branch && r.conclusion === 'success');
+            if (!successful) core.setFailed(`No recent successful CI run found for branch: ${branch}`);
+
       - name: Deploy
         run: /home/bamaham93/Documents/GA-Local/deploy.sh
