@@ -4,7 +4,6 @@ from io import BytesIO
 
 from django.shortcuts import get_object_or_404
 from reportlab.lib.colors import black, red, white
-from reportlab.lib.pagesizes import letter
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
