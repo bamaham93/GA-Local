@@ -269,15 +269,15 @@ class Buildsheet:
         # Use the same page size as page 1 (2478 x 3228) instead of letter size
         page_width, page_height = (2478, 3228)
 
-        # Header
+        # Header - positioned with proper margin from top
         c.setFont("Helvetica-Bold", 40)
-        c.drawString(0.75 * inch, page_height - 0.5 * inch, "Shed Options List")
+        c.drawString(0.75 * inch, page_height - 3.5 * inch, "Shed Options List")
 
-        # Shed info
+        # Shed info - with increased spacing to prevent overlap
         shed_font = 28
         c.setFont("Helvetica", shed_font)
-        y_pos = page_height - 0.9 * inch
-        line_h = shed_font * 1.15
+        y_pos = page_height - 5.0 * inch
+        line_h = 0.5 * inch  # Increased line height for better spacing
         c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
         y_pos -= line_h
         c.drawString(
@@ -288,8 +288,8 @@ class Buildsheet:
         y_pos -= line_h
         c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
 
-        # Table header - positioned to start content box at 1.5" from top
-        y_pos = page_height - 1.5 * inch
+        # Table header - with proper spacing after shed info
+        y_pos -= 0.75 * inch  # Increased spacing before table header
         header_font = 26
         c.setFont("Helvetica-Bold", header_font)
         # align header X positions with the data columns below
