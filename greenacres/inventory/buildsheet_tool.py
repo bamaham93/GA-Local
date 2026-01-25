@@ -275,7 +275,7 @@ class Buildsheet:
         # Shed info
         shed_font = 28
         c.setFont("Helvetica", shed_font)
-        y_pos = page_height - 1.0 * inch
+        y_pos = page_height - 0.9 * inch
         line_h = shed_font * 1.15
         c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
         y_pos -= line_h
@@ -287,8 +287,8 @@ class Buildsheet:
         y_pos -= line_h
         c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
 
-        # Table header
-        y_pos -= 0.45 * inch
+        # Table header - positioned to start content box at ~1.5" from top
+        y_pos = page_height - 1.5 * inch
         header_font = 26
         c.setFont("Helvetica-Bold", header_font)
         # align header X positions with the data columns below
