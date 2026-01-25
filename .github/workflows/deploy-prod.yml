@@ -10,10 +10,6 @@ on:
     types:
       - completed
 
-  # Also run automatically on push to main
-  push:
-    branches: [ "main" ]
-
   # Allow manual dispatch; all non-workflow_run runs will verify CI succeeded
   workflow_dispatch:
 
