@@ -44,18 +44,23 @@ jobs:
             const successful = runs.data.workflow_runs.find(r => r.head_branch === branch && r.conclusion === 'success');
             if (!successful) core.setFailed(`No recent successful CI run found for branch: ${branch}`);
 
-      - name: Checkout repository
+      - name: Checkout repository into deploy directory
         uses: actions/checkout@v4
+        with:
+          # Clone into the server's expected application directory so deploy.sh can operate there
+          path: /home/bamaham93/Documents/GA-Local
+          persist-credentials: true
+          fetch-depth: 0
 
       - name: Debug deploy path
         run: |
-          echo "Listing target deploy directory if present:" || true
+          echo "Listing target deploy directory:" || true
           ls -la /home/bamaham93/Documents/GA-Local || true
 
-      - name: Deploy (run repository script)
+      - name: Deploy (run deploy.sh in app dir)
         run: |
-          chmod +x ./deploy.sh || true
-          bash ./deploy.sh
+          chmod +x /home/bamaham93/Documents/GA-Local/deploy.sh || true
+          /bin/bash /home/bamaham93/Documents/GA-Local/deploy.sh
 
       - name: Determine target SHA
         id: sha
