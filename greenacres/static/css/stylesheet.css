@@ -157,16 +157,15 @@ footer a {
   color: #205c24;
 }
 
-/* Table sizing: increase table text while keeping layout usable */
-/* Table sizing: increase table text while keeping layout usable */
+/* Table sizing: keep text readable while maintaining layout */
 table, .table {
-  font-size: 2rem; /* keep larger text */
-  line-height: 1.45; /* more breathing room to avoid collisions */
+  font-size: 1rem; /* standard readable size */
+  line-height: 1.45; /* breathing room to avoid collisions */
   /* allow browser to size columns naturally to avoid clipped contents */
   table-layout: auto;
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0.6rem 0.35rem; /* consistent spacing between cells */
+  border-spacing: 0.25rem 0.15rem; /* consistent spacing between cells */
 }
 
 table td, table th, .table td, .table th {
@@ -190,7 +189,7 @@ table td, table th {
 /* Responsive: scale down on smaller viewports to prevent overflow */
 @media (max-width: 900px) {
   table, .table {
-    font-size: 1.25rem;
+    font-size: 0.875rem;
     line-height: 1.35;
   }
   table td, table th, .table td, .table th {
