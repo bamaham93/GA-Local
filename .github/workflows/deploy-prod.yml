@@ -1,5 +1,8 @@
 name: Deploy Crosscut (prod)
 
+permissions:
+  actions: read
+
 on:
   # Run automatically after the CI workflow completes
   workflow_run:
