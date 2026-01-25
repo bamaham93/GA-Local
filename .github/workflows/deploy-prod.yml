@@ -48,19 +48,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           # Clone into the server's expected application directory so deploy.sh can operate there
-          path: /home/bamaham93/Documents/GA-Local
+          path: deploy_directory
           persist-credentials: true
           fetch-depth: 0
 
       - name: Debug deploy path
         run: |
           echo "Listing target deploy directory:" || true
-          ls -la /home/bamaham93/Documents/GA-Local || true
+          ls -la deploy_directory || true
 
       - name: Deploy (run deploy.sh in app dir)
         run: |
-          chmod +x /home/bamaham93/Documents/GA-Local/deploy.sh || true
-          /bin/bash /home/bamaham93/Documents/GA-Local/deploy.sh
+          chmod +x deploy_directory/deploy.sh || true
+          /bin/bash deploy_directory/deploy.sh
 
       - name: Determine target SHA
         id: sha
