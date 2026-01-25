@@ -270,12 +270,12 @@ class Buildsheet:
 
         # Header
         c.setFont("Helvetica-Bold", 40)
-        c.drawString(0.75 * inch, page_height - 0.75 * inch, "Shed Options List")
+        c.drawString(0.75 * inch, page_height - 0.5 * inch, "Shed Options List")
 
         # Shed info
         shed_font = 28
         c.setFont("Helvetica", shed_font)
-        y_pos = page_height - 1.4 * inch
+        y_pos = page_height - 1.0 * inch
         line_h = shed_font * 1.15
         c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
         y_pos -= line_h
