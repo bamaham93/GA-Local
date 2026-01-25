@@ -287,7 +287,7 @@ class Buildsheet:
         y_pos -= line_h
         c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
 
-        # Table header - positioned to start content box at ~1.5" from top
+        # Table header - positioned to start content box at 1.5" from top
         y_pos = page_height - 1.5 * inch
         header_font = 26
         c.setFont("Helvetica-Bold", header_font)
