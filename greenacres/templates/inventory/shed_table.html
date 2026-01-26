@@ -81,7 +81,7 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     var shedId = document.getElementById('shedId').value;
     var customerCode = document.getElementById('customerCode').value.trim();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-    
+
     // Client-side validation
     if (!customerCode) {
         var errorDiv = document.getElementById('formErrors');
