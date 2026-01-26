@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 
 from django.contrib.auth.decorators import login_required
@@ -7,9 +8,10 @@ from django.shortcuts import render
 from django.views.decorators.cache import cache_page
 
 from .forms import FormatterForms
-from .InventoryInterface import (compare_shed_lists, get_inventory,
-                                 get_website_listings)
+from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
 from .models import SerialAlias
+
+logger = logging.getLogger(__name__)
 
 
 def get_date_today() -> str:
@@ -20,9 +22,16 @@ def get_date_today() -> str:
 @cache_page(60 * 30)  # 30 minutes
 @login_required
 def webtools_index(request):
-    # 1) Website data (short-lived cache)
+    # 1) Website data (from cache, populated by management command)
     website_data = cache.get("website_data")
     if not website_data:
+        # Fallback: scrape in real-time if cache is empty
+        # NOTE: Consider scheduling 'python manage.py update_website_listings'
+        # to avoid blocking HTTP requests
+        logger.warning(
+            "Website data cache empty, falling back to real-time scraping. "
+            "Schedule 'update_website_listings' command to avoid this."
+        )
         website_data = get_website_listings()
         cache.set("website_data", website_data, timeout=60 * 5)  # 5 minutes
 

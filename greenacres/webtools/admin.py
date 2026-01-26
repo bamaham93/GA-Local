@@ -41,8 +41,9 @@ class SerialAliasAdmin(admin.ModelAdmin):
         """
         Checks that each alias.actual_serial exists in inventory (Shed.serial).
         """
-        from inventory.models import \
-            Shed  # local import to avoid circulars at import time
+        from inventory.models import (
+            Shed,  # local import to avoid circulars at import time
+        )
 
         missing = []
         for alias in queryset:
