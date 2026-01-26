@@ -29,8 +29,8 @@ def home(request):
     """
     context = {
         "title": "Inventory",
-        "ordered_sheds": Shed.objects.filter(status="ordd"),
-        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial"),
+        "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
+        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial").prefetch_related("options"),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "form": ShedForm,
     }
@@ -78,11 +78,11 @@ def wishlist(request):
         "title": "Wish List Page",
         "form": ShedForm,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
-        "shed_list": Shed.objects.all().filter(status="wl"),
+        "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
-        "sheds_to_order": Shed.objects.all().filter(status="toord"),
+        "sheds_to_order": Shed.objects.all().filter(status="toord").prefetch_related("options"),
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
-        "ordered_sheds": Shed.objects.all().filter(status="ordd"),
+        "ordered_sheds": Shed.objects.all().filter(status="ordd").prefetch_related("options"),
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
     }
     return render(request, "inventory/wishlist.html", context=context)
@@ -218,7 +218,7 @@ def ordered_shed(request, shed_id):
 
 @login_required()
 def sold_sheds(request):
-    context = {"sheds": Shed.objects.all().filter(status="sold")}
+    context = {"sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")}
     return render(request, "inventory/sold_sheds.html", context=context)
 
 
