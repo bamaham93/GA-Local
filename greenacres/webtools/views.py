@@ -1,20 +1,12 @@
-from datetime import date
-
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.utils import OperationalError, ProgrammingError
 from django.shortcuts import render
 from django.views.decorators.cache import cache_page
 
-from .forms import FormatterForms
 from .InventoryInterface import (compare_shed_lists, get_inventory,
                                  get_website_listings)
 from .models import SerialAlias
-
-
-def get_date_today() -> str:
-    today = date.today()
-    return f"{today.month}/{today.day}/{today.year}"
 
 
 @cache_page(60 * 30)  # 30 minutes
@@ -81,16 +73,6 @@ def webtools_index(request):
         "clearance_unmatched": clearance_only,
     }
     return render(request, "webtools/webtools_index.html", context)
-
-
-@login_required
-def calendar_formatter(request):
-    context = {
-        "form": FormatterForms(),
-        "shed": {"customer": "RICMAT", "size": "10x16", "style": "PM"},
-        "today": get_date_today(),
-    }
-    return render(request, "webtools/calendar_formatter.html", context)
 
 
 @login_required
