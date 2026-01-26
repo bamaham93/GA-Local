@@ -186,7 +186,7 @@ class Shed(models.Model):
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
-    customer_code = models.CharField(null=True, blank=True, max_length=10)
+    customer_code = models.CharField(null=True, blank=True, max_length=10, db_index=True)
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -203,7 +203,7 @@ class Shed(models.Model):
     door_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )
-    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices)
+    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices, db_index=True)
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -257,6 +257,22 @@ class Shed(models.Model):
         null=True,
         help_text="Manual override for load planning",
     )
+
+    class Meta:
+        indexes = [
+            # Composite index for common ordering pattern (status, then serial)
+            models.Index(fields=["status", "serial"]),
+            # Index for customer code lookups
+            models.Index(fields=["customer_code"]),
+            # Index for load filtering (null checks, foreign key lookups)
+            models.Index(fields=["load"]),
+            # Index for roofing color filtering in inventory explorer
+            models.Index(fields=["roofing_color"]),
+            # Index for pickup date ordering in sold shed reports
+            models.Index(fields=["pickup_date"]),
+            # Index for order date queries
+            models.Index(fields=["order_date"]),
+        ]
 
     @property
     def reviewer_1_initials(self) -> str:
