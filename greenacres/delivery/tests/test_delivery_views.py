@@ -334,7 +334,7 @@ class ReviewLoadViewTests(TestCase):
             self._create_shed(f"TEST-{i:03d}", length="6", load=self.load)
 
         from django.db import connection
-        from django.test.utils import CaptureQueriesContext, override_settings
+        from django.test.utils import CaptureQueriesContext
 
         with CaptureQueriesContext(connection) as queries:
             resp = self.client.get(reverse("review_load", args=[self.load.id]))
