@@ -38,6 +38,8 @@ color_y_values = {
     "Blue": 1555,
     "Whi": 1485,
     # Vinyl-only colors
+    # Note: Y-coordinates continue the same ~70px spacing pattern.
+    # These positions may need adjustment for optimal visual layout on vinyl buildsheets.
     "beig": 1415,
     "Khaki": 1345,
     "aivory": 1275,
