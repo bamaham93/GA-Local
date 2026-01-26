@@ -275,6 +275,33 @@ class Shed(models.Model):
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
 
+    @property
+    def is_kit(self) -> bool:
+        """
+        Check if this shed is a kit shed.
+        A shed is considered a kit if it has a ShedOption whose name equals "kit"
+        (case-insensitive) or code="SOBOS".
+        
+        When `options` have been prefetched (via `prefetch_related("options")`),
+        this property computes the result from the in-memory prefetched data to
+        avoid extra database queries. Otherwise, it falls back to a database
+        query on the related manager.
+        """
+        # Use prefetched options if available to avoid per-access database queries.
+        prefetched = getattr(self, "_prefetched_objects_cache", None)
+        if prefetched is not None and "options" in prefetched:
+            for option in prefetched["options"]:
+                name = getattr(option, "name", "") or ""
+                code = getattr(option, "code", "") or ""
+                if name.lower() == "kit" or code == "SOBOS":
+                    return True
+            return False
+        
+        # Fallback: query the database via the related manager.
+        return self.options.filter(
+            models.Q(name__iexact="kit") | models.Q(code="SOBOS")
+        ).exists()
+
     @classmethod
     def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
         """

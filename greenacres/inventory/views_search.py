@@ -39,7 +39,7 @@ def search_sheds(request):
         | Q(customer_code__icontains=query)
         | Q(load__load_number__icontains=query)
         | Q(load__year__icontains=query)
-    ).select_related("load", "reviewed_by_1", "reviewed_by_2")
+    ).select_related("load", "reviewed_by_1", "reviewed_by_2").prefetch_related("options")
 
     # Order by status priority (inventory first, then others)
     results = results.order_by("-status", "serial")
