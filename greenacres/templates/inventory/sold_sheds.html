@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 
 {% block section1 %}
+    <style>
+        /* Kit shed row styling - distinctive color to make it clear */
+        tr.kit-shed-row {
+            background-color: #fff3cd !important; /* Light yellow background */
+        }
+        
+        tr.kit-shed-row:hover {
+            background-color: #ffe69c !important; /* Slightly darker yellow on hover */
+        }
+    </style>
+    
     <div>
         <table class="table table-striped table-hover sortable">
             <thead>
@@ -13,7 +24,7 @@
             </thead>
                 <tbody>
                 {% for shed in sheds %}
-                    <tr>
+                    <tr{% if shed.is_kit %} class="kit-shed-row"{% endif %}>
                         <td>{{ shed }}</td>
                         <td>{{ shed.width }}</td>
                         <td>{{ shed.length }}</td>

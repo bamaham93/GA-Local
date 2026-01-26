@@ -2,7 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import TestCase
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedOption, TruckLoad
 
 
 class ShedModelTest(TestCase):
@@ -44,3 +44,25 @@ class ShedModelTest(TestCase):
         self.shed.reviewed_by_1 = self.user1
         self.shed.reviewed_by_2 = self.user2
         self.assertTrue(self.shed.is_fully_reviewed())
+
+    def test_is_kit_property_false_by_default(self):
+        """Test that a shed without kit option is not a kit."""
+        self.assertFalse(self.shed.is_kit)
+
+    def test_is_kit_property_true_with_kit_option(self):
+        """Test that a shed with kit option is identified as a kit."""
+        kit_option = ShedOption.objects.create(name="Kit", code="SOBOS")
+        self.shed.options.add(kit_option)
+        self.assertTrue(self.shed.is_kit)
+
+    def test_is_kit_property_case_insensitive(self):
+        """Test that is_kit property works with different case variations."""
+        kit_option = ShedOption.objects.create(name="KIT", code="SOBOS")
+        self.shed.options.add(kit_option)
+        self.assertTrue(self.shed.is_kit)
+
+    def test_is_kit_property_with_other_options(self):
+        """Test that non-kit options don't affect is_kit property."""
+        window_option = ShedOption.objects.create(name="Window", code="SOW1827")
+        self.shed.options.add(window_option)
+        self.assertFalse(self.shed.is_kit)

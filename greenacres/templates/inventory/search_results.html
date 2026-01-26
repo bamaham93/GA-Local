@@ -2,6 +2,17 @@
 {% load static %}
 
 {% block section1 %}
+<style>
+    /* Kit shed row styling - distinctive color to make it clear */
+    tr.kit-shed-row {
+        background-color: #fff3cd !important; /* Light yellow background */
+    }
+    
+    tr.kit-shed-row:hover {
+        background-color: #ffe69c !important; /* Slightly darker yellow on hover */
+    }
+</style>
+
 <div class="container my-4">
 
   {% if show_empty %}
@@ -42,7 +53,7 @@
         </thead>
         <tbody>
           {% for shed in results %}
-          <tr>
+          <tr{% if shed.is_kit %} class="kit-shed-row"{% endif %}>
             <td><strong>{{ shed.serial }}</strong></td>
             <td>{{ shed.customer_code|default:"—" }}</td>
             <td>{{ shed.width }}x{{ shed.length }}</td>

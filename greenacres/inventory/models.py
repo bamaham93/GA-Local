@@ -275,6 +275,14 @@ class Shed(models.Model):
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
 
+    @property
+    def is_kit(self) -> bool:
+        """
+        Check if this shed is a kit shed.
+        A shed is considered a kit if it has a ShedOption with name="Kit".
+        """
+        return self.options.filter(name__iexact="kit").exists()
+
     @classmethod
     def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
         """
