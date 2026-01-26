@@ -88,7 +88,7 @@ def review_load(request, load_id):
     top_used = Decimal(0)
     lower_used = Decimal(0)
 
-    # Track sheds that need deck assignment updates
+    # Track sheds that need deck assignment updates (for bulk update to avoid N+1)
     sheds_to_update = []
 
     for shed in assigned_sheds:

@@ -3,8 +3,9 @@
 from datetime import date
 
 from django.contrib.auth.models import User
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from inventory.models import Shed, TruckLoad
 
@@ -333,9 +334,6 @@ class ReviewLoadViewTests(TestCase):
         for i in range(5):
             self._create_shed(f"TEST-{i:03d}", length="6", load=self.load)
 
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
         with CaptureQueriesContext(connection) as queries:
             resp = self.client.get(reverse("review_load", args=[self.load.id]))
             self.assertEqual(resp.status_code, 200)
@@ -345,9 +343,8 @@ class ReviewLoadViewTests(TestCase):
 
         # Should have at most 1 bulk UPDATE for sheds, not 5 individual UPDATEs
         # (There might be other UPDATE queries for sessions, etc.)
-        shed_updates = [
-            q for q in update_queries if "inventory_shed" in q["sql"].lower()
-        ]
+        shed_table = Shed._meta.db_table
+        shed_updates = [q for q in update_queries if shed_table in q["sql"].lower()]
         self.assertLessEqual(
             len(shed_updates),
             1,
