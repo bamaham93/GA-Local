@@ -6,7 +6,7 @@
   <p>Read-only (Staff group required to create events).</p>
   <p><a href="{% url 'schedule:month' %}">Back</a></p>
 {% else %}
-  <form method="post" action="{% url 'schedule:event_create' %}">
+  <form method="post" action="{% url 'schedule:event_create' %}" data-loading data-loading-text="Creating Event...">
     {% csrf_token %}
     <input type="hidden" name="date" value="{{ date|date:'Y-m-d' }}">
 

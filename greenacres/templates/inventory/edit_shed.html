@@ -3,7 +3,7 @@
 {% block section1 %}
 
     <h2>{{ shed.serial }}</h2>
-<form method="post">
+<form method="post" data-loading data-loading-text="Saving Changes...">
   {% csrf_token %}
   {{ shed_form.non_field_errors }}
   {{ shed_form.as_p }}
@@ -44,7 +44,7 @@
 
 
 {% if user.is_authenticated %}
-      <form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="p-3">
+      <form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="p-3" data-loading data-loading-text="Marking Reviewed...">
         {% csrf_token %}
         <button type="submit" class="btn btn-soft-success"
           {% if shed.is_fully_reviewed %}disabled{% endif %}>
@@ -178,7 +178,7 @@
   {% endif %}
 
 <!-- Single Review Button -->
-<form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="mt-4">
+<form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="mt-4" data-loading data-loading-text="Marking Reviewed...">
   {% csrf_token %}
   <button type="submit" class="btn btn-soft-primary">
     Mark as Reviewed

@@ -54,10 +54,10 @@
                     —
                   {% endif %}
                 </td>
-                <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
+                <td><a href="{% url 'filled_form' shed.id %}" onclick="FormLoading.showLoadingOverlay('Generating buildsheet PDF...'); return true;"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                                 <td>
                   {% if shed.status == "ordd" %}
-                    <form method="post" action="{% url 'receive_shed' shed.id %}" class="d-inline">
+                    <form method="post" action="{% url 'receive_shed' shed.id %}" class="d-inline" data-loading data-loading-text="Receiving...">
                       {% csrf_token %}
                       <button type="submit" class="btn  btn-soft-info">Receive</button>
                     </form>

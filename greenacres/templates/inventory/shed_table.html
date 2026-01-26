@@ -50,7 +50,7 @@
                     <td>{{ shed.get_roofing_color_display }}</td>
                     <td>{{ shed.get_status_display }}</td>
                     <td></td>
-                    <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
+                    <td><a href="{% url 'filled_form' shed.id %}" onclick="FormLoading.showLoadingOverlay('Generating buildsheet PDF...'); return true;"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                     <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
                     <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
                 </tr>
@@ -103,6 +103,7 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     var shedId = document.getElementById('shedId').value;
     var customerCode = document.getElementById('customerCode').value.trim();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    var submitButton = this.querySelector('button[type="submit"]');
 
     // Client-side validation
     if (!customerCode) {
@@ -111,6 +112,9 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
         errorDiv.classList.remove('d-none');
         return;
     }
+    
+    // Show loading state
+    FormLoading.setButtonLoading(submitButton, 'Marking as Sold...');
     
     fetch('/inventory/sell_shed/' + shedId, {
         method: 'POST',
@@ -127,7 +131,8 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
             modal.hide();
             window.location.href = data.redirect_url || '/inventory/';
         } else {
-            // Show errors from server
+            // Restore button and show errors
+            FormLoading.restoreButton(submitButton);
             var errorDiv = document.getElementById('formErrors');
             if (data.errors && data.errors.customer_code) {
                 errorDiv.textContent = data.errors.customer_code.join(', ');
@@ -139,6 +144,7 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     })
     .catch(error => {
         console.error('Error:', error);
+        FormLoading.restoreButton(submitButton);
         var errorDiv = document.getElementById('formErrors');
         errorDiv.textContent = 'An error occurred. Please try again.';
         errorDiv.classList.remove('d-none');

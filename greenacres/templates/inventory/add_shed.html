@@ -5,7 +5,7 @@
 <div class="container mt-4">
   <h1>Add Shed</h1>
 
-  <form method="post">
+  <form method="post" data-loading data-loading-text="Creating Shed...">
     {% csrf_token %}
     {{ form.non_field_errors }}
     {{ form.as_p }}

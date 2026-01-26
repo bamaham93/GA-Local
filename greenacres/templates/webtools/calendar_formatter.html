@@ -5,7 +5,7 @@
 <div class="container">
 <h1>Formatting Tool</h1>
     <p>Today: {{today}}</p>
-    <form action="#" method="POST" class="form-control">
+    <form action="#" method="POST" class="form-control" data-loading data-loading-text="Formatting...">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit" class="btn btn-secondary">Format</button>

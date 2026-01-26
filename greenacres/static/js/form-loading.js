@@ -1,0 +1,155 @@
+/**
+ * Form Loading and Progress Feedback Utilities
+ * Provides reusable components for showing loading states during form submission
+ * and long-running operations.
+ */
+
+(function() {
+    'use strict';
+
+    /**
+     * Add loading state to a button and optionally show a spinner
+     * @param {HTMLElement} button - The button element to modify
+     * @param {string} loadingText - Text to display while loading (default: "Processing...")
+     */
+    function setButtonLoading(button, loadingText) {
+        if (!button) return;
+        
+        loadingText = loadingText || 'Processing...';
+        
+        // Store original state
+        button.dataset.originalText = button.innerHTML;
+        button.dataset.originalDisabled = button.disabled;
+        
+        // Set loading state
+        button.disabled = true;
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>' + loadingText;
+    }
+
+    /**
+     * Restore button to original state
+     * @param {HTMLElement} button - The button element to restore
+     */
+    function restoreButton(button) {
+        if (!button || !button.dataset.originalText) return;
+        
+        button.innerHTML = button.dataset.originalText;
+        button.disabled = button.dataset.originalDisabled === 'true';
+        
+        delete button.dataset.originalText;
+        delete button.dataset.originalDisabled;
+    }
+
+    /**
+     * Show a loading overlay on the entire page
+     * @param {string} message - Optional message to display
+     */
+    function showLoadingOverlay(message) {
+        message = message || 'Loading...';
+        
+        // Remove existing overlay if present
+        hideLoadingOverlay();
+        
+        const overlay = document.createElement('div');
+        overlay.id = 'global-loading-overlay';
+        overlay.className = 'loading-overlay';
+        overlay.innerHTML = `
+            <div class="loading-content">
+                <div class="spinner-border text-primary mb-3" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <div class="loading-message">${message}</div>
+            </div>
+        `;
+        
+        document.body.appendChild(overlay);
+    }
+
+    /**
+     * Hide the loading overlay
+     */
+    function hideLoadingOverlay() {
+        const overlay = document.getElementById('global-loading-overlay');
+        if (overlay) {
+            overlay.remove();
+        }
+    }
+
+    /**
+     * Add form submission handler with loading feedback
+     * Prevents double submission and shows loading state
+     * @param {string|HTMLElement} formSelector - Form selector or element
+     * @param {Object} options - Configuration options
+     */
+    function handleFormSubmit(formSelector, options) {
+        options = options || {};
+        const form = typeof formSelector === 'string' 
+            ? document.querySelector(formSelector) 
+            : formSelector;
+        
+        if (!form) return;
+
+        form.addEventListener('submit', function(e) {
+            // Check if already submitting
+            if (form.dataset.submitting === 'true') {
+                e.preventDefault();
+                return false;
+            }
+
+            // Mark as submitting
+            form.dataset.submitting = 'true';
+
+            // Find submit button
+            const submitButton = form.querySelector('button[type="submit"]');
+            
+            if (submitButton) {
+                setButtonLoading(submitButton, options.loadingText);
+            }
+
+            // If overlay option is enabled
+            if (options.showOverlay) {
+                showLoadingOverlay(options.overlayMessage);
+            }
+
+            // For AJAX forms, don't prevent default
+            if (options.ajax) {
+                return true;
+            }
+
+            // Allow form to submit
+            return true;
+        });
+    }
+
+    /**
+     * Initialize loading feedback for all forms with data-loading attribute
+     */
+    function initAutoForms() {
+        document.querySelectorAll('form[data-loading]').forEach(function(form) {
+            const options = {
+                loadingText: form.dataset.loadingText,
+                showOverlay: form.dataset.showOverlay === 'true',
+                overlayMessage: form.dataset.overlayMessage,
+                ajax: form.dataset.ajax === 'true'
+            };
+            handleFormSubmit(form, options);
+        });
+    }
+
+    // Expose public API
+    window.FormLoading = {
+        setButtonLoading: setButtonLoading,
+        restoreButton: restoreButton,
+        showLoadingOverlay: showLoadingOverlay,
+        hideLoadingOverlay: hideLoadingOverlay,
+        handleFormSubmit: handleFormSubmit,
+        initAutoForms: initAutoForms
+    };
+
+    // Auto-initialize on DOM ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAutoForms);
+    } else {
+        initAutoForms();
+    }
+})();

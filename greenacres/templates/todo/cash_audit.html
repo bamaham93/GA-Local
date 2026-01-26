@@ -2,7 +2,7 @@
 {% block section1 %}
 <div class="container py-4">
   <h1>Cash Drawer Audit</h1>
-  <form method="post">
+  <form method="post" data-loading data-loading-text="Saving Audit...">
     {% csrf_token %}
     <table class="table align-middle">
       <thead>
