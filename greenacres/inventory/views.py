@@ -4,6 +4,7 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
+from django.db.models import Prefetch
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -117,12 +118,14 @@ def loads(request):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    # Order newest first; prefetch sheds for template loop
-    qs = qs.order_by("-year", "-load_number").prefetch_related("shed_set")
+    # Order newest first; prefetch sheds and their options for template loop
+    qs = qs.order_by("-year", "-load_number").prefetch_related(
+        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
+    )
 
     context = {
-        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]),
-        "loaded_sheds": Shed.objects.filter(load__isnull=False),
+        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]).prefetch_related("options"),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related("options"),
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
         "years": TruckLoad.objects.values_list("year", flat=True)

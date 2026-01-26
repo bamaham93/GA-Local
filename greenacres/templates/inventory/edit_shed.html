@@ -66,7 +66,7 @@
       </div>
       <div class="card-body">
         <blockquote class="blockquote mb-0">
-          <p>{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</p>
+          <p>{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</p>
         </blockquote>
       </div>
     </div>
@@ -77,7 +77,7 @@
       </div>
       <div class="card-body">
         <blockquote class="blockquote mb-0">
-          <p>Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}~JMM</p>
+          <p>Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM</p>
 <!--          <footer class="blockquote-footer">Someone famous in <cite title="Source Title">Source Title</cite></footer>-->
         </blockquote>
       </div>
