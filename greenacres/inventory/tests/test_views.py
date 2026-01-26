@@ -207,3 +207,49 @@ class SellShedViewTests(TestCase):
         # Should redirect to login
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
+
+
+class DeleteShedViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="testuser", password="testpass")
+        self.client.force_login(self.user)
+        self.shed = Shed.objects.create(
+            serial="LS000200",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="wl",
+        )
+
+    def test_delete_shed_requires_post(self):
+        """Deleting a shed requires POST method."""
+        resp = self.client.get(reverse("delete_shed", args=[self.shed.id]))
+        # Should not allow GET
+        self.assertEqual(resp.status_code, 405)
+
+    def test_delete_shed_with_post(self):
+        """Shed can be deleted with POST request."""
+        shed_id = self.shed.id
+        shed_serial = self.shed.serial
+        resp = self.client.post(reverse("delete_shed", args=[shed_id]))
+        # Should redirect after successful deletion
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/inventory/", resp["Location"])
+        
+        # Verify shed was deleted
+        self.assertFalse(Shed.objects.filter(id=shed_id).exists())
+
+    def test_delete_shed_requires_login(self):
+        """Deleting a shed requires authentication."""
+        self.client.logout()
+        resp = self.client.post(reverse("delete_shed", args=[self.shed.id]))
+        # Should redirect to login
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+        
+        # Verify shed was not deleted
+        self.assertTrue(Shed.objects.filter(id=self.shed.id).exists())
