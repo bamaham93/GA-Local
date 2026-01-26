@@ -68,3 +68,32 @@ class BuildsheetColorMappingTests(SimpleTestCase):
                 + ", ".join(f"{c.name} ({c.value})" for c in missing)
             ),
         )
+
+    def test_vinyl_colors_have_buildsheet_mapping(self):
+        """
+        Vinyl-only colors MUST also have mappings to prevent KeyErrors.
+
+        This ensures that sheds with vinyl siding can generate buildsheets
+        without errors, even if the rendered PDF may need refinement later.
+        """
+        required_vinyl_colors = {
+            Shed.Color.BEIGE,
+            Shed.Color.KHAKI,
+            Shed.Color.ANTIQUE_IVORY,
+            Shed.Color.PRAIRIE_WHEAT,
+            Shed.Color.CLASSIC_LINEN,
+            Shed.Color.SLATE,
+            Shed.Color.HERITAGE_GRAY,
+            Shed.Color.SLATE_BLUE,
+            Shed.Color.SAGE_GREEN,
+        }
+
+        missing = [c for c in required_vinyl_colors if c.value not in color_y_values]
+
+        self.assertFalse(
+            missing,
+            msg=(
+                "The following vinyl colors are missing from color_y_values: "
+                + ", ".join(f"{c.name} ({c.value})" for c in missing)
+            ),
+        )
