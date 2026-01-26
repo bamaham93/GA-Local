@@ -21,6 +21,7 @@ item_x_values = {
 }
 
 color_y_values = {
+    # Painted colors (T1-11)
     "Avoc": 2455,
     "BRed": 2385,
     "Black": 2315,
@@ -36,6 +37,18 @@ color_y_values = {
     "TGree": 1625,
     "Blue": 1555,
     "Whi": 1485,
+    # Vinyl-only colors
+    # Note: Y-coordinates continue the same ~70px spacing pattern.
+    # These positions may need adjustment for optimal visual layout on vinyl buildsheets.
+    "beig": 1415,
+    "Khaki": 1345,
+    "aivory": 1275,
+    "pwheat": 1205,
+    "clinen": 1135,
+    "slate": 1065,
+    "hgray": 995,
+    "sblue": 925,
+    "sgreen": 855,
 }
 
 option_coords_painted = {
