@@ -44,7 +44,7 @@
 
 
 {% if user.is_authenticated %}
-      <form method="post" action="{% url 'mark_shed_reviewed' shed.serial %}" class="p-3">
+      <form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="p-3">
         {% csrf_token %}
         <button type="submit" class="btn btn-soft-success"
           {% if shed.is_fully_reviewed %}disabled{% endif %}>
@@ -178,7 +178,7 @@
   {% endif %}
 
 <!-- Single Review Button -->
-<form method="post" action="{% url 'mark_shed_reviewed' shed.serial %}" class="mt-4">
+<form method="post" action="{% url 'mark_shed_reviewed' shed.id %}" class="mt-4">
   {% csrf_token %}
   <button type="submit" class="btn btn-soft-primary">
     Mark as Reviewed

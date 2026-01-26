@@ -9,7 +9,7 @@
       <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft)</small></h3>
       <ul class="list-group" id="top-deck">
         {% for shed in top_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-serial="{{ shed.serial }}">
+        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
           {{ shed.serial }} ({{ shed.length }} ft)
         </li>
         {% empty %}
@@ -21,7 +21,7 @@
       <h3>Lower Deck <small class="text-muted">(Used: {{ lower_used }} / 43.00 ft)</small></h3>
       <ul class="list-group" id="lower-deck">
         {% for shed in lower_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-serial="{{ shed.serial }}">
+        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
           {{ shed.serial }} ({{ shed.length }} ft)
         </li>
         {% empty %}
@@ -37,7 +37,7 @@
       <h4 class="text-warning">Assigned to Load (Unplaced)</h4>
       <ul class="list-group" id="undecided">
         {% for shed in undecided_sheds %}
-        <li class="list-group-item list-group-item-warning d-flex justify-content-between align-items-center" draggable="true" data-serial="{{ shed.serial }}">
+        <li class="list-group-item list-group-item-warning d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
           {{ shed.serial }} ({{ shed.length }} ft)
         </li>
         {% endfor %}
@@ -51,7 +51,7 @@
       <h4 class="text-success">Suggested Sheds</h4>
       <ul class="list-group" id="suggested">
         {% for shed in suggested_sheds %}
-        <li class="list-group-item list-group-item-success d-flex justify-content-between align-items-center" draggable="true" data-serial="{{ shed.serial }}">
+        <li class="list-group-item list-group-item-success d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
           {{ shed.serial }} ({{ shed.length }} ft)
         </li>
         {% empty %}
@@ -66,7 +66,7 @@
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
         {% for shed in unassigned_sheds %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-serial="{{ shed.serial }}">
+        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
           {{ shed.serial }} ({{ shed.length }} ft)
         </li>
         {% empty %}
@@ -80,7 +80,7 @@
 <script>
   document.querySelectorAll('[draggable=true]').forEach(item => {
     item.addEventListener('dragstart', e => {
-      e.dataTransfer.setData('text/plain', item.dataset.serial);
+      e.dataTransfer.setData('text/plain', item.dataset.shedId);
       e.dataTransfer.effectAllowed = 'move';
     });
   });
@@ -90,8 +90,8 @@
     deck.addEventListener('dragover', e => e.preventDefault());
     deck.addEventListener('drop', e => {
       e.preventDefault();
-      const serial = e.dataTransfer.getData('text/plain');
-fetch(`/delivery/assign/${serial}/${deckId.replace('-deck', '')}/`, {
+      const shedId = e.dataTransfer.getData('text/plain');
+fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
         method: 'POST',
         headers: {
           'X-CSRFToken': '{{ csrf_token }}'

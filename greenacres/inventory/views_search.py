@@ -49,7 +49,7 @@ def search_sheds(request):
     # Smart redirect: if exactly one result, go directly to edit page
     if count == 1:
         shed = results.first()
-        return redirect("edit_shed", serial_number=shed.serial)
+        return redirect("edit_shed", shed_id=shed.id)
 
     # Multiple results or no results: show search results page
     return render(

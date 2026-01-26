@@ -89,7 +89,7 @@ class SearchViewTests(TestCase):
         response = self.client.get(reverse("search_sheds"), {"q": "RS-001"})
         self.assertEqual(response.status_code, 302)
         self.assertRedirects(
-            response, reverse("edit_shed", kwargs={"serial_number": "RS-001"})
+            response, reverse("edit_shed", kwargs={"shed_id": self.shed1.id})
         )
 
     def test_search_multiple_results(self):
@@ -183,5 +183,5 @@ class SearchViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         # Should redirect to LS-100 (only shed on load 10)
         self.assertRedirects(
-            response, reverse("edit_shed", kwargs={"serial_number": "LS-100"})
+            response, reverse("edit_shed", kwargs={"shed_id": self.shed3.id})
         )

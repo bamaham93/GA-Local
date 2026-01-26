@@ -132,8 +132,8 @@ def review_load(request, load_id):
 
 
 @require_POST
-def reassign_shed(request, serial, deck):
-    shed = get_object_or_404(Shed, serial=serial)
+def reassign_shed(request, shed_id, deck):
+    shed = get_object_or_404(Shed, pk=shed_id)
     if deck not in ["top", "lower", "unassigned"]:
         return HttpResponseBadRequest("Invalid deck")
 

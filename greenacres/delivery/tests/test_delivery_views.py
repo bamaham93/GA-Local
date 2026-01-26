@@ -34,7 +34,7 @@ class ShedReviewViewTest(TestCase):
 
     def test_first_review_marks_correct_user(self):
         self.client.login(username="reviewer1", password="pass1")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.id]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_1, self.reviewer1)
         self.assertIsNotNone(self.shed.reviewed_at_1)
@@ -43,7 +43,7 @@ class ShedReviewViewTest(TestCase):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
         self.client.login(username="reviewer2", password="pass2")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.id]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_2, self.reviewer2)
         self.assertIsNotNone(self.shed.reviewed_at_2)
@@ -52,7 +52,7 @@ class ShedReviewViewTest(TestCase):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
         self.client.login(username="reviewer1", password="pass1")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.id]))
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.reviewed_by_2)
 
@@ -229,23 +229,21 @@ class ReassignShedHttpTests(TestCase):
         )
 
     def test_get_not_allowed(self):
-        resp = self.client.get(reverse("reassign_shed", args=[self.shed.serial, "top"]))
+        resp = self.client.get(reverse("reassign_shed", args=[self.shed.id, "top"]))
         self.assertEqual(resp.status_code, 405)
 
     def test_invalid_deck_returns_400(self):
-        resp = self.client.post(
-            reverse("reassign_shed", args=[self.shed.serial, "bogus"])
-        )
+        resp = self.client.post(reverse("reassign_shed", args=[self.shed.id, "bogus"]))
         self.assertEqual(resp.status_code, 400)
 
     def test_missing_referer_returns_400(self):
         resp = self.client.post(
-            reverse("reassign_shed", args=[self.shed.serial, "top"])
+            reverse("reassign_shed", args=[self.shed.id, "top"])
         )  # no HTTP_REFERER
         self.assertEqual(resp.status_code, 400)
 
     def test_assign_top_sets_deck_and_load(self):
-        url = reverse("reassign_shed", args=[self.shed.serial, "top"])
+        url = reverse("reassign_shed", args=[self.shed.id, "top"])
         referer = f"/delivery/loads/{self.load.id}/review/"
         resp = self.client.post(url, HTTP_REFERER=referer)
         self.assertEqual(resp.status_code, 200)
@@ -260,7 +258,7 @@ class ReassignShedHttpTests(TestCase):
         self.shed.save()
 
         resp = self.client.post(
-            reverse("reassign_shed", args=[self.shed.serial, "unassigned"])
+            reverse("reassign_shed", args=[self.shed.id, "unassigned"])
         )
         self.assertEqual(resp.status_code, 200)
         self.shed.refresh_from_db()

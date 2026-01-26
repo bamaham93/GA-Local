@@ -28,9 +28,9 @@
                     <td>{{ shed.get_roofing_color_display }}</td>
                     <td>{{ shed.get_status_display }}</td>
                     <td></td>
-                    <td><a href="{% url 'filled_form' shed.serial %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
-                    <td><a href="{% url 'edit_shed' shed.serial %}"><button class="btn btn-soft-warning">Edit</button></a></td>
-                    <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.serial }}');">Sold</button></td>
+                    <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
+                    <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
+                    <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
                 </tr>
         {% endfor %}
     </tbody>
@@ -47,7 +47,7 @@
       <form id="sellShedForm">
         {% csrf_token %}
         <div class="modal-body">
-          <input type="hidden" id="shedSerial" name="shed_serial">
+          <input type="hidden" id="shedId" name="shed_id">
           <div class="mb-3">
             <label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required>
@@ -67,8 +67,8 @@
 <script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 
 <script>
-function openSellModal(serial) {
-    document.getElementById('shedSerial').value = serial;
+function openSellModal(shedId) {
+    document.getElementById('shedId').value = shedId;
     document.getElementById('customerCode').value = '';
     document.getElementById('formErrors').classList.add('d-none');
     var modal = new bootstrap.Modal(document.getElementById('sellShedModal'));
@@ -77,8 +77,8 @@ function openSellModal(serial) {
 
 document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     e.preventDefault();
-
-    var serial = document.getElementById('shedSerial').value;
+    
+    var shedId = document.getElementById('shedId').value;
     var customerCode = document.getElementById('customerCode').value.trim();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
@@ -89,8 +89,8 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
         errorDiv.classList.remove('d-none');
         return;
     }
-
-    fetch('/inventory/sell_shed/' + serial, {
+    
+    fetch('/inventory/sell_shed/' + shedId, {
         method: 'POST',
         headers: {
             'X-CSRFToken': csrfToken
