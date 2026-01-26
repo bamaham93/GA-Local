@@ -279,9 +279,11 @@ class Shed(models.Model):
     def is_kit(self) -> bool:
         """
         Check if this shed is a kit shed.
-        A shed is considered a kit if it has a ShedOption with name="Kit".
+        A shed is considered a kit if it has a ShedOption with name="Kit" or code="SOBOS".
         """
-        return self.options.filter(name__iexact="kit").exists()
+        return self.options.filter(
+            models.Q(name__iexact="kit") | models.Q(code="SOBOS")
+        ).exists()
 
     @classmethod
     def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:

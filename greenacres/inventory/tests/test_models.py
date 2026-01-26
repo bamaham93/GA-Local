@@ -66,3 +66,9 @@ class ShedModelTest(TestCase):
         window_option = ShedOption.objects.create(name="Window", code="SOW1827")
         self.shed.options.add(window_option)
         self.assertFalse(self.shed.is_kit)
+
+    def test_is_kit_property_with_sobos_code(self):
+        """Test that shed with SOBOS code is identified as a kit."""
+        kit_option = ShedOption.objects.create(name="Some Other Name", code="SOBOS")
+        self.shed.options.add(kit_option)
+        self.assertTrue(self.shed.is_kit)
