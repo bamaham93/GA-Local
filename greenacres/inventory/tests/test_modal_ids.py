@@ -18,12 +18,12 @@ class ModalIDTests(TestCase):
         resp = self.client.get(reverse("home"))
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
-        
+
         # Check that the modal has the correct ID
         self.assertIn('id="addShedModal"', content)
         self.assertIn('id="addShedModalLabel"', content)
         self.assertIn('data-bs-target="#addShedModal"', content)
-        
+
         # Ensure old generic IDs are not present
         self.assertNotIn('id="exampleModal"', content)
         self.assertNotIn('id="exampleModalLabel"', content)
@@ -33,7 +33,7 @@ class ModalIDTests(TestCase):
         resp = self.client.get(reverse("home"))
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
-        
+
         # Check that the sell modal has a descriptive ID
         self.assertIn('id="sellShedModal"', content)
         self.assertIn('id="sellShedModalLabel"', content)

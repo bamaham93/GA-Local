@@ -17,12 +17,12 @@ class ConditionsModalIDTests(TestCase):
         resp = self.client.get("/conditions/")
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
-        
+
         # Check that the modal has the correct ID
         self.assertIn('id="weatherServiceModal"', content)
         self.assertIn('id="weatherServiceModalLabel"', content)
         self.assertIn('data-bs-target="#weatherServiceModal"', content)
-        
+
         # Ensure old generic IDs are not present
         self.assertNotIn('id="exampleModal"', content)
         self.assertNotIn('id="exampleModalLabel"', content)
@@ -32,12 +32,12 @@ class ConditionsModalIDTests(TestCase):
         resp = self.client.get("/conditions/")
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
-        
+
         # Check that the modal has the correct ID
         self.assertIn('id="roadConditionsModal"', content)
         self.assertIn('id="roadConditionsModalLabel"', content)
         self.assertIn('data-bs-target="#roadConditionsModal"', content)
-        
+
         # Ensure old generic IDs are not present
         self.assertNotIn('id="exampleModal2"', content)
         self.assertNotIn('id="exampleModalLabel2"', content)
@@ -47,12 +47,11 @@ class ConditionsModalIDTests(TestCase):
         resp = self.client.get("/conditions/")
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
-        
+
         # Both modals should be present
         self.assertIn('id="weatherServiceModal"', content)
         self.assertIn('id="roadConditionsModal"', content)
-        
+
         # IDs should only appear once each
         self.assertEqual(content.count('id="weatherServiceModal"'), 1)
         self.assertEqual(content.count('id="roadConditionsModal"'), 1)
-
