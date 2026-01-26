@@ -165,7 +165,7 @@ table, .table {
   table-layout: auto;
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0 0; /* remove spacing between cells for tighter layout */
+  border-spacing: 0 1px; /* minimal spacing for accessibility */
 }
 
 table td, table th, .table td, .table th {
