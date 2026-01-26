@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 
+from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import models
 from django.db.models.signals import post_save, pre_save
@@ -27,7 +28,7 @@ def log_status_change(sender, instance, **kwargs):
     if old_instance.status != instance.status:
         # Store old status for post_save signal
         instance._old_status = old_instance.status
-        
+
         # Use a custom attribute to pass the user who made the change
         ShedStatusLog.objects.create(
             shed=instance,
@@ -43,7 +44,7 @@ def notify_marketing_on_sale(sender, instance, created, **kwargs):
     Send email to marketing team when shed status changes to 'sold'.
     """
     # Only send email if status changed to 'sold' (not on creation)
-    if not created and hasattr(instance, '_old_status'):
+    if not created and hasattr(instance, "_old_status"):
         old_status = instance._old_status
         if instance.status == Shed.Status.SOLD and old_status != Shed.Status.SOLD:
             try:
@@ -62,10 +63,7 @@ def notify_marketing_on_sale(sender, instance, created, **kwargs):
                     subject=f"We've sold {instance.serial}",
                     body=text_content,
                     from_email="jacob@greenacres.info",
-                    to=["jacob@greenacres.info"],
-                    # Uncomment for full marketing team:
-                    # to=["jacob@greenacres.info", "dawn@greenacres.info", 
-                    #     "nicole@greenacres.info", "melissa@greenacres.info"],
+                    to=[settings.SHED_NOTIFICATION_EMAIL],
                 )
                 msg.attach_alternative(html_content, "text/html")
                 msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}

@@ -1,4 +1,26 @@
 {% block section1 %}
+    <style>
+        /* Kit shed row styling - distinctive color to make it clear */
+        /* Override Bootstrap's table-striped styling for kit shed rows */
+        .table-striped > tbody > tr.kit-shed-row,
+        .table-striped > tbody > tr.kit-shed-row > *,
+        tr.kit-shed-row,
+        tr.kit-shed-row > td,
+        tr.kit-shed-row > th {
+            background-color: #fff3cd !important; /* Light yellow background */
+            --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
+        }
+        
+        .table-hover > tbody > tr.kit-shed-row:hover,
+        .table-hover > tbody > tr.kit-shed-row:hover > *,
+        tr.kit-shed-row:hover,
+        tr.kit-shed-row:hover > td,
+        tr.kit-shed-row:hover > th {
+            background-color: #ffe69c !important; /* Slightly darker yellow on hover */
+            --bs-table-bg-type: #ffe69c !important; /* Bootstrap 5 variable override */
+        }
+    </style>
+    
     <div>
         <table class="table table-striped table-hover sortable">
             <thead>
@@ -16,7 +38,7 @@
             </thead>
             <tbody>
                 {% for shed in sheds_to_order %}
-                    <tr>
+                    <tr{% if shed.is_kit %} class="kit-shed-row"{% endif %}>
                         <td>{{ shed }}</td>
                         <td>{{ shed.width }}</td>
                         <td>{{ shed.length }}</td>

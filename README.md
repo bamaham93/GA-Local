@@ -3,6 +3,7 @@
 ![Python](https://img.shields.io/badge/python-3.14-blue)
 ![Django](https://img.shields.io/badge/django-5.1.2-success)
 [![CI](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml)
+[![Deploy Crosscut (prod)](https://github.com/bamaham93/GA-Local/actions/workflows/deploy-prod.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/deploy-prod.yml)
 
 GA-Local is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from wishlist to delivery.
 
@@ -97,6 +98,44 @@ python manage.py test
 
 - Uses Django caching to reduce scraping load and repeated work.
 - Consider scheduled database backups (docs/backup.md planned).
+
+---
+
+## 📅 Pickup Date Propagation
+
+The system automatically propagates pickup dates from TruckLoad to Shed models using Django signals (`inventory/signals.py`).
+
+### How It Works
+
+When you set or change a `pickup_date` on a TruckLoad:
+- ✅ Automatically updates all sheds assigned to that load
+- ✅ Only updates sheds with NULL pickup_date OR sheds matching the old date
+- ✅ Preserves custom pickup dates on individual sheds
+
+```python
+# Setting pickup date on load automatically propagates to sheds
+load.pickup_date = date(2025, 11, 20)
+load.save()  # All sheds on load now have pickup_date = 2025-11-20
+
+# Unless shed has custom date
+shed.pickup_date = date(2025, 12, 1)  # Preserved during load updates
+```
+
+### Date Fields
+
+**TruckLoad:**
+- `pickup_date` - Scheduled pickup from manufacturer (propagates to sheds)
+- `received_date` - Actual arrival at location
+
+**Shed:**
+- `order_date` - When ordered
+- `pickup_date` - Auto-propagated from TruckLoad OR manual override
+
+**Calendar Integration:**
+- `LOAD_PICKUP` event tracks pickup_date
+- `LOAD_ARRIVAL` event tracks received_date
+
+**Note:** There is no "estimated arrival" field. The `received_date` is set only when the load actually arrives.
 
 ---
 

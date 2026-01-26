@@ -186,7 +186,7 @@ class Shed(models.Model):
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
-    customer_code = models.CharField(null=True, blank=True, max_length=10)
+    customer_code = models.CharField(null=True, blank=True, max_length=10, db_index=True)
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -203,7 +203,7 @@ class Shed(models.Model):
     door_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )
-    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices)
+    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices, db_index=True)
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -258,6 +258,22 @@ class Shed(models.Model):
         help_text="Manual override for load planning",
     )
 
+    class Meta:
+        indexes = [
+            # Composite index for common ordering pattern (status, then serial)
+            models.Index(fields=["status", "serial"]),
+            # Index for customer code lookups
+            models.Index(fields=["customer_code"]),
+            # Index for load filtering (null checks, foreign key lookups)
+            models.Index(fields=["load"]),
+            # Index for roofing color filtering in inventory explorer
+            models.Index(fields=["roofing_color"]),
+            # Index for pickup date ordering in sold shed reports
+            models.Index(fields=["pickup_date"]),
+            # Index for order date queries
+            models.Index(fields=["order_date"]),
+        ]
+
     @property
     def reviewer_1_initials(self) -> str:
         if self.reviewed_by_1:
@@ -275,19 +291,46 @@ class Shed(models.Model):
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
 
+    @property
+    def is_kit(self) -> bool:
+        """
+        Check if this shed is a kit shed.
+        A shed is considered a kit if it has a ShedOption whose name equals "kit"
+        (case-insensitive) or code="SOBOS".
+        
+        When `options` have been prefetched (via `prefetch_related("options")`),
+        this property computes the result from the in-memory prefetched data to
+        avoid extra database queries. Otherwise, it falls back to a database
+        query on the related manager.
+        """
+        # Use prefetched options if available to avoid per-access database queries.
+        prefetched = getattr(self, "_prefetched_objects_cache", None)
+        if prefetched is not None and "options" in prefetched:
+            for option in prefetched["options"]:
+                name = getattr(option, "name", "") or ""
+                code = getattr(option, "code", "") or ""
+                if name.lower() == "kit" or code == "SOBOS":
+                    return True
+            return False
+        
+        # Fallback: query the database via the related manager.
+        return self.options.filter(
+            models.Q(name__iexact="kit") | models.Q(code="SOBOS")
+        ).exists()
+
     @classmethod
     def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
         """
         Generate the next serial number in the format: LS{YY}{STORE}{NNN}
         Example: LS264021 (LS + year 26 + store 4 + shed 021)
-        
+
         Args:
             year: The year to use (defaults to current year)
             store_number: The store number (defaults to "4")
-            
+
         Returns:
             The next available serial number
-            
+
         Note:
             This method has a potential race condition if multiple sheds are created
             concurrently. Consider adding a unique constraint on the serial field
@@ -295,18 +338,18 @@ class Shed(models.Model):
         """
         if year is None:
             year = datetime.now().year
-        
+
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"LS{year_suffix}{store_number}"
         prefix_len = len(prefix)
-        
+
         # Find all sheds for this year and store, then find the highest number
         # Using startswith since serials are normalized to uppercase on save
         existing_sheds = cls.objects.filter(
             serial__startswith=prefix,
-            serial__regex=rf'^{prefix}\d{{3}}$'  # Ensure exact format match
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Ensure exact format match
         )
-        
+
         max_number = 0
         for shed in existing_sheds:
             try:
@@ -318,9 +361,9 @@ class Shed(models.Model):
             except (ValueError, IndexError):
                 # Skip serials that don't match the expected format
                 continue
-        
+
         next_number = max_number + 1
-        
+
         # Format with leading zeros (3 digits)
         return f"{prefix}{next_number:03d}"
 
@@ -328,7 +371,7 @@ class Shed(models.Model):
         """
         Override save to auto-generate serial number if not provided.
         Also normalizes serial to uppercase.
-        
+
         Note:
             If you need to ensure uniqueness in high-concurrency scenarios,
             consider wrapping shed creation in a transaction with retry logic
@@ -340,7 +383,7 @@ class Shed(models.Model):
         else:
             # Normalize serial to uppercase
             self.serial = self.serial.strip().upper()
-        
+
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
@@ -363,6 +406,24 @@ class Shed(models.Model):
             "stu": "S",
         }
         return _styles.get(self.style, self.style)
+
+    def invoice_code(self) -> str:
+        """
+        Generate invoice-style shed code.
+        Format: S + (P|V) + StyleAbbr + Width + Length
+        Examples: SPAF1012 (Shed, Painted, A-Frame, 10x12)
+                  SVDHB1220 (Shed, Vinyl, Dutch Barn, 12x20)
+        """
+        # S = Shed
+        prefix = "S"
+        # P = Painted, V = Vinyl
+        siding_type = "P" if self.siding_painted else "V"
+        # Style abbreviation
+        style_abbr = self.display_abbreviation()
+        # Dimensions (width + length, no 'x')
+        dimensions = f"{self.width}{self.length}"
+
+        return f"{prefix}{siding_type}{style_abbr}{dimensions}"
 
 
 class ShedStatusLog(models.Model):

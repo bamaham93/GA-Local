@@ -173,13 +173,12 @@ class SellShedViewTests(TestCase):
     def test_sell_shed_with_customer_code(self):
         """Shed can be sold with a customer code."""
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]),
-            {"customer_code": "ABC123"}
+            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": "ABC123"}
         )
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data["success"])
-        
+
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
@@ -187,15 +186,14 @@ class SellShedViewTests(TestCase):
     def test_sell_shed_without_customer_code(self):
         """Shed cannot be sold without a customer code (required field)."""
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]),
-            {"customer_code": ""}
+            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": ""}
         )
         # Should fail validation
         self.assertEqual(resp.status_code, 400)
         data = resp.json()
         self.assertFalse(data["success"])
         self.assertIn("customer_code", data["errors"])
-        
+
         # Shed should still be in inventory status
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, "inv")
@@ -204,8 +202,7 @@ class SellShedViewTests(TestCase):
         """Selling a shed requires authentication."""
         self.client.logout()
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]),
-            {"customer_code": "TEST"}
+            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": "TEST"}
         )
         # Should redirect to login
         self.assertEqual(resp.status_code, 302)

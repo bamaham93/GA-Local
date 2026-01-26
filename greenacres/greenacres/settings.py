@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
@@ -37,6 +38,7 @@ ALLOWED_HOSTS = [
     "10.1.10.146",
     "10.1.10.236",
     "100.100.106.52",
+    "0.0.0.0",
 ]
 
 
@@ -71,14 +73,17 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
 ]
+
 
 ROOT_URLCONF = "greenacres.urls"
 
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": ["greenacres/templates"],
+        "DIRS": ["greenacres/templates", BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -139,8 +144,11 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.1/howto/static-files/
 
+STATIC_ROOT = BASE_DIR / "staticfiles"
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+
 
 CACHES = {
     "default": {
@@ -166,6 +174,12 @@ ANYMAIL = {
     # "MessageStream": "shed-updates",
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
+
+# Shed sale notification recipients
+SHED_NOTIFICATION_EMAIL = os.environ.get(
+    'SHED_NOTIFICATION_EMAIL', 
+    'marietta-stock-sheds@greenacres.info'
+)
 
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 

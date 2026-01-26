@@ -1,9 +1,11 @@
 import logging
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
+from django.db.models import Prefetch
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -29,8 +31,8 @@ def home(request):
     """
     context = {
         "title": "Inventory",
-        "ordered_sheds": Shed.objects.filter(status="ordd"),
-        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial"),
+        "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
+        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial").prefetch_related("options"),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "form": ShedForm,
     }
@@ -78,11 +80,11 @@ def wishlist(request):
         "title": "Wish List Page",
         "form": ShedForm,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
-        "shed_list": Shed.objects.all().filter(status="wl"),
+        "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
-        "sheds_to_order": Shed.objects.all().filter(status="toord"),
+        "sheds_to_order": Shed.objects.all().filter(status="toord").prefetch_related("options"),
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
-        "ordered_sheds": Shed.objects.all().filter(status="ordd"),
+        "ordered_sheds": Shed.objects.all().filter(status="ordd").prefetch_related("options"),
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
     }
     return render(request, "inventory/wishlist.html", context=context)
@@ -117,12 +119,14 @@ def loads(request):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    # Order newest first; prefetch sheds for template loop
-    qs = qs.order_by("-year", "-load_number").prefetch_related("shed_set")
+    # Order newest first; prefetch sheds and their options for template loop
+    qs = qs.order_by("-year", "-load_number").prefetch_related(
+        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
+    )
 
     context = {
-        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]),
-        "loaded_sheds": Shed.objects.filter(load__isnull=False),
+        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]).prefetch_related("options"),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related("options"),
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
         "years": TruckLoad.objects.values_list("year", flat=True)
@@ -218,7 +222,7 @@ def ordered_shed(request, shed_id):
 
 @login_required()
 def sold_sheds(request):
-    context = {"sheds": Shed.objects.all().filter(status="sold")}
+    context = {"sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")}
     return render(request, "inventory/sold_sheds.html", context=context)
 
 
@@ -232,23 +236,22 @@ def sell_shed(request, shed_id):
     """
     shed = get_object_or_404(Shed, pk=shed_id)
     form = ShedSoldForm(request.POST)
-    
+
     if form.is_valid():
         # Customer code is required
-        shed.customer_code = form.cleaned_data['customer_code']
-        
+        shed.customer_code = form.cleaned_data["customer_code"]
+
         # Mark as sold
         shed.status = Shed.Status.SOLD
         shed._status_changed_by = request.user
         shed.save()
-        
-        messages.success(
-            request, 
-            f"Shed {shed.serial} has been marked as sold!"
+
+        messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+        return JsonResponse(
+            {"success": True, "redirect_url": request.build_absolute_uri("/inventory/")}
         )
-        return JsonResponse({'success': True, 'redirect_url': request.build_absolute_uri('/inventory/')})
-    
-    return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+
+    return JsonResponse({"success": False, "errors": form.errors}, status=400)
 
 
 @login_required()
@@ -278,8 +281,7 @@ def send_me_an_email(request, shed_id):
         subject=f"We've sold {shed.serial}",
         body=text_content,
         from_email="jacob@greenacres.info",
-        # to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
-        to=["jacob@greenacres.info"],
+        to=[settings.SHED_NOTIFICATION_EMAIL],
     )
     msg.attach_alternative(html_content, "text/html")
     msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}

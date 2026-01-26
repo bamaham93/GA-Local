@@ -31,9 +31,7 @@
                     <strong>{{ shed.serial }}</strong>
                     <br>
                     <span class="text-muted">
-                      {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
-                      {% if shed.customer_code %}– Customer: {{ shed.customer_code }}{% endif %}
-                      – f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %} – JMM
+                      {{ shed.serial }}~{{ shed.invoice_code }}{% if shed.is_kit %}~KIT{% endif %}~{% if shed.customer_code %}{{ shed.customer_code }}{% else %}No Customer{% endif %}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
                     </span>
                   </li>
                 {% endfor %}

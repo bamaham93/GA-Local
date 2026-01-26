@@ -156,3 +156,43 @@ footer a {
   background-color: #d0ebd8;
   color: #205c24;
 }
+
+/* Table sizing: keep text readable while maintaining layout */
+table, .table {
+  font-size: 1rem; /* standard readable size */
+  line-height: 1.3; /* tighter line height to reduce vertical space */
+  /* allow browser to size columns naturally to avoid clipped contents */
+  table-layout: auto;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 1px; /* minimal spacing for accessibility */
+}
+
+table td, table th, .table td, .table th {
+  padding: 0.35rem 0.5rem; /* reduced vertical padding */
+  vertical-align: middle;
+}
+
+/* Reset margins inside cells to avoid collapsing/overlap */
+table td > *, table th > * {
+  margin: 0;
+  box-sizing: border-box;
+}
+
+/* Prevent unnecessary text wrapping */
+table td, table th {
+  white-space: nowrap; /* prevent wrapping by default */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Responsive: scale down on smaller viewports to prevent overflow */
+@media (max-width: 900px) {
+  table, .table {
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+  table td, table th, .table td, .table th {
+    padding: 0.25rem 0.35rem;
+  }
+}

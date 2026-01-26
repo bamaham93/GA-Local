@@ -4,7 +4,6 @@ from io import BytesIO
 
 from django.shortcuts import get_object_or_404
 from reportlab.lib.colors import black, red, white
-from reportlab.lib.pagesizes import letter
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -22,6 +21,7 @@ item_x_values = {
 }
 
 color_y_values = {
+    # Painted colors (T1-11)
     "Avoc": 2455,
     "BRed": 2385,
     "Black": 2315,
@@ -37,6 +37,18 @@ color_y_values = {
     "TGree": 1625,
     "Blue": 1555,
     "Whi": 1485,
+    # Vinyl-only colors
+    # Note: Y-coordinates continue the same ~70px spacing pattern.
+    # These positions may need adjustment for optimal visual layout on vinyl buildsheets.
+    "beig": 1415,
+    "Khaki": 1345,
+    "aivory": 1275,
+    "pwheat": 1205,
+    "clinen": 1135,
+    "slate": 1065,
+    "hgray": 995,
+    "sblue": 925,
+    "sgreen": 855,
 }
 
 option_coords_painted = {
@@ -266,40 +278,48 @@ class Buildsheet:
         Draw page 2: Options list for invoice verification.
         """
         shed = self.shed
-        page_width, page_height = letter
+        # Use the same page size as page 1 (2478 x 3228) instead of letter size
+        page_width, page_height = (2478, 3228)
 
-        # Header
-        c.setFont("Helvetica-Bold", 20)
-        c.drawString(0.75 * inch, page_height - 0.75 * inch, "Shed Options List")
+        # Header - positioned with proper margin from top
+        c.setFont("Helvetica-Bold", 40)
+        c.drawString(0.75 * inch, page_height - 3.5 * inch, "Shed Options List")
 
-        # Shed info
-        c.setFont("Helvetica", 14)
-        y_pos = page_height - 1.2 * inch
+        # Shed info - with increased spacing to prevent overlap
+        shed_font = 28
+        c.setFont("Helvetica", shed_font)
+        y_pos = page_height - 5.0 * inch
+        line_h = 0.5 * inch  # Increased line height for better spacing
         c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
-        y_pos -= 0.3 * inch
+        y_pos -= line_h
         c.drawString(
             0.75 * inch,
             y_pos,
             f"Size: {shed.width}x{shed.length} {shed.get_style_display()}",
         )
-        y_pos -= 0.3 * inch
+        y_pos -= line_h
         c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
 
-        # Table header
-        y_pos -= 0.6 * inch
-        c.setFont("Helvetica-Bold", 13)
+        # Table header - with proper spacing after shed info
+        y_pos -= 0.75 * inch  # Increased spacing before table header
+        header_font = 26
+        c.setFont("Helvetica-Bold", header_font)
+        # align header X positions with the data columns below
         c.drawString(0.75 * inch, y_pos, "Qty")
         c.drawString(1.5 * inch, y_pos, "Code")
         c.drawString(3.25 * inch, y_pos, "Option")
 
         # Draw line under header
-        y_pos -= 0.12 * inch
+        y_pos -= 0.28 * inch
         c.setLineWidth(1.5)
         c.line(0.75 * inch, y_pos, 7.75 * inch, y_pos)
 
         # Options list
-        y_pos -= 0.3 * inch
-        c.setFont("Helvetica", 12)
+        y_pos -= 0.5 * inch
+        option_font = 24
+        c.setFont("Helvetica", option_font)
+        # vertical spacing between rows (use inches to match other offsets)
+        row_spacing = 0.42 * inch
 
         # Get all options for this shed
         option_assignments = shed.option_links.select_related("option").order_by(
@@ -307,13 +327,14 @@ class Buildsheet:
         )
 
         if not option_assignments.exists():
-            c.drawString(0.75 * inch, y_pos, "No options applied to this shed.")
+            c.drawString(1.5 * inch, y_pos, "No options applied to this shed.")
         else:
             for assignment in option_assignments:
                 # Check if we need a new page
                 if y_pos < 1 * inch:
                     c.showPage()
-                    c.setFont("Helvetica", 12)
+                    # keep the same sizing on new page
+                    c.setFont("Helvetica", option_font)
                     y_pos = page_height - 1 * inch
 
                 # Draw quantity
@@ -330,16 +351,21 @@ class Buildsheet:
                 c.drawString(3.25 * inch, y_pos, option_name)
 
                 # Draw note (if available)
+                extra_for_note = 0
                 if assignment.note:
-                    y_pos -= 0.2 * inch
-                    c.setFont("Helvetica-Oblique", 11)
+                    extra_for_note = 0.28 * inch
+                    c.setFont("Helvetica-Oblique", max(10, int(option_font * 0.45)))
                     note_text = assignment.note
                     if len(note_text) > 65:
                         note_text = note_text[:62] + "..."
-                    c.drawString(3.25 * inch, y_pos, f"  Note: {note_text}")
-                    c.setFont("Helvetica", 12)
+                    # draw the note below the main row text
+                    c.drawString(
+                        3.25 * inch, y_pos - (0.22 * inch), f"  Note: {note_text}"
+                    )
+                    c.setFont("Helvetica", option_font)
 
-                y_pos -= 0.3 * inch
+                # advance by row_spacing plus any extra space for a note
+                y_pos -= row_spacing + extra_for_note
 
         # Footer with date/time
         c.setFont("Helvetica-Oblique", 10)

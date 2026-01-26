@@ -1,0 +1,98 @@
+name: Deploy Crosscut (prod)
+
+permissions:
+  actions: read
+  contents: read
+
+on:
+  # Run automatically after the CI workflow completes
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+
+  # Allow manual dispatch; all non-workflow_run runs will verify CI succeeded
+  workflow_dispatch:
+
+concurrency:
+  group: crosscut-prod
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, crosscut, prod]
+    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    steps:
+      - name: Verify CI succeeded (skip for successful workflow_run)
+        uses: actions/github-script@v6
+        with:
+          script: |
+            // If this run was triggered by workflow_run (i.e., CI finished), allow only successful CI runs
+            if (context.event_name === 'workflow_run') {
+              if (context.payload.workflow_run && context.payload.workflow_run.conclusion === 'success') {
+                return 'CI succeeded via workflow_run';
+              }
+              core.setFailed('Upstream CI workflow_run did not complete successfully');
+              return;
+            }
+
+            // For push or manual dispatch, ensure there is a recent successful CI run for the branch
+            const branch = (context.ref || (context.payload && context.payload.ref) || 'refs/heads/main').replace('refs/heads/', '');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const workflowName = 'CI';
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({ owner, repo, workflow_id: workflowName, per_page: 50 });
+            const successful = runs.data.workflow_runs.find(r => r.head_branch === branch && r.conclusion === 'success');
+            if (!successful) core.setFailed(`No recent successful CI run found for branch: ${branch}`);
+
+      - name: Checkout repository into deploy directory
+        uses: actions/checkout@v4
+        with:
+          # Clone into the server's expected application directory so deploy.sh can operate there
+          path: deploy_directory
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Debug deploy path
+        run: |
+          echo "Listing target deploy directory:" || true
+          ls -la deploy_directory || true
+
+      - name: Deploy (run deploy.sh in app dir)
+        run: |
+          chmod +x deploy_directory/deploy.sh || true
+          /bin/bash deploy_directory/deploy.sh
+
+      - name: Determine target SHA
+        id: sha
+        uses: actions/github-script@v6
+        with:
+          script: |
+            // determine target SHA
+            let targetSha;
+            if (context.event_name === 'workflow_run' && context.payload.workflow_run) {
+              targetSha = context.payload.workflow_run.head_sha;
+            } else if (context.payload && context.payload.after) {
+              targetSha = context.payload.after;        // push event
+            } else if (process.env.GITHUB_SHA) {
+              targetSha = process.env.GITHUB_SHA;      // fallback
+            }
+
+            if (!targetSha) {
+              core.setFailed('Unable to determine target SHA');
+              return;
+            }
+
+            core.setOutput('sha', targetSha);
+
+            // require exact matching successful CI run
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'CI',
+              per_page: 100
+            });
+            const match = runs.data.workflow_runs.find(
+              r => r.head_sha === targetSha && r.conclusion === 'success'
+            );
+            if (!match) core.setFailed(`No successful CI run found for commit ${targetSha}`);
