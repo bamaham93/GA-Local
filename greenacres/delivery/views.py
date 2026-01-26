@@ -88,6 +88,9 @@ def review_load(request, load_id):
     top_used = Decimal(0)
     lower_used = Decimal(0)
 
+    # Track sheds that need deck assignment updates
+    sheds_to_update = []
+
     for shed in assigned_sheds:
         margin = STANDARD_MARGIN + (NED_MARGIN if shed.NED else Decimal(0))
         effective_length = Decimal(shed.length) + margin
@@ -102,16 +105,20 @@ def review_load(request, load_id):
             # Auto assign to deck if not manually assigned
             if effective_length + top_used <= TOP_DECK_LENGTH:
                 shed.planner_assigned_deck = "top"
-                shed.save()
                 top_deck.append(shed)
                 top_used += effective_length
+                sheds_to_update.append(shed)
             elif effective_length + lower_used <= LOWER_DECK_LENGTH:
                 shed.planner_assigned_deck = "lower"
-                shed.save()
                 lower_deck.append(shed)
                 lower_used += effective_length
+                sheds_to_update.append(shed)
             else:
                 undecided.append(shed)
+
+    # Bulk update all sheds that were auto-assigned
+    if sheds_to_update:
+        Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
 
     suggested_sheds = get_suggestions(unassigned_sheds, top_used, lower_used)
 
