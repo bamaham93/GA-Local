@@ -101,6 +101,44 @@ python manage.py test
 
 ---
 
+## 📅 Pickup Date Propagation
+
+The system automatically propagates pickup dates from TruckLoad to Shed models using Django signals (`inventory/signals.py`).
+
+### How It Works
+
+When you set or change a `pickup_date` on a TruckLoad:
+- ✅ Automatically updates all sheds assigned to that load
+- ✅ Only updates sheds with NULL pickup_date OR sheds matching the old date
+- ✅ Preserves custom pickup dates on individual sheds
+
+```python
+# Setting pickup date on load automatically propagates to sheds
+load.pickup_date = date(2025, 11, 20)
+load.save()  # All sheds on load now have pickup_date = 2025-11-20
+
+# Unless shed has custom date
+shed.pickup_date = date(2025, 12, 1)  # Preserved during load updates
+```
+
+### Date Fields
+
+**TruckLoad:**
+- `pickup_date` - Scheduled pickup from manufacturer (propagates to sheds)
+- `received_date` - Actual arrival at location
+
+**Shed:**
+- `order_date` - When ordered
+- `pickup_date` - Auto-propagated from TruckLoad OR manual override
+
+**Calendar Integration:**
+- `LOAD_PICKUP` event tracks pickup_date
+- `LOAD_ARRIVAL` event tracks received_date
+
+**Note:** There is no "estimated arrival" field. The `received_date` is set only when the load actually arrives.
+
+---
+
 ## ⚠️ Note about `manage.py`
 
 The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at the repository root forwards to `greenacres.manage` so commands like `python manage.py test` also run from the repo root. Prefer editing `greenacres/manage.py` for management behavior changes and use `python -m greenacres.manage <command>` in automation to avoid ambiguity.
