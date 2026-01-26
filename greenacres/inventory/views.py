@@ -179,11 +179,15 @@ def edit_shed(request, shed_id):
 
 
 @login_required()
+@require_POST
 def delete_shed(request, shed_id):
     """
-    :param shed_id:
-    :param request:
-    :return:
+    Delete a shed with confirmation.
+    Requires POST request to prevent accidental deletions.
+    
+    :param shed_id: ID of the shed to delete
+    :param request: HTTP request
+    :return: Redirect to home page
     """
     shed = get_object_or_404(Shed, pk=shed_id)
     shed._status_changed_by = request.user

@@ -64,8 +64,41 @@
                   {% endif %}
                 </td>
                 <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
-                <td><a href="{% url 'delete_shed' shed.id %}"><button class="btn btn-soft-danger">Delete</button></a></td>
+                <td><button class="btn btn-soft-danger" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button></td>
             </tr>
         {% endfor %}
     </tbody>
 </table>
+
+<!-- Modal for confirming shed deletion -->
+<div class="modal fade" id="deleteShedModal" tabindex="-1" aria-labelledby="deleteShedModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title" id="deleteShedModalLabel">Confirm Shed Deletion</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-3">Are you sure you want to delete shed <strong id="deleteShedSerial"></strong>?</p>
+        <p class="text-danger mb-0"><strong>Warning:</strong> This action cannot be undone and will permanently remove all shed data.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <form id="deleteShedForm" method="post" style="display: inline;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Delete Shed</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function openDeleteModal(shedId, shedSerial) {
+    document.getElementById('deleteShedSerial').textContent = shedSerial;
+    var form = document.getElementById('deleteShedForm');
+    form.action = '/inventory/delete_shed/' + shedId;
+    var modal = new bootstrap.Modal(document.getElementById('deleteShedModal'));
+    modal.show();
+}
+</script>

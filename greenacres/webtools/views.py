@@ -14,11 +14,6 @@ from .models import SerialAlias
 logger = logging.getLogger(__name__)
 
 
-def get_date_today() -> str:
-    today = date.today()
-    return f"{today.month}/{today.day}/{today.year}"
-
-
 @cache_page(60 * 30)  # 30 minutes
 @login_required
 def webtools_index(request):
@@ -90,16 +85,6 @@ def webtools_index(request):
         "clearance_unmatched": clearance_only,
     }
     return render(request, "webtools/webtools_index.html", context)
-
-
-@login_required
-def calendar_formatter(request):
-    context = {
-        "form": FormatterForms(),
-        "shed": {"customer": "RICMAT", "size": "10x16", "style": "PM"},
-        "today": get_date_today(),
-    }
-    return render(request, "webtools/calendar_formatter.html", context)
 
 
 @login_required
