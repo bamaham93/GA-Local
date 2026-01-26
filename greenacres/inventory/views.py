@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
@@ -280,8 +281,7 @@ def send_me_an_email(request, shed_id):
         subject=f"We've sold {shed.serial}",
         body=text_content,
         from_email="jacob@greenacres.info",
-        # to=["jacob@greenacres.info", "dawn@greenacres.info", "nicole@greenacres.info", "melissa@greenacres.info"],
-        to=["jacob@greenacres.info"],
+        to=[settings.SHED_NOTIFICATION_EMAIL],
     )
     msg.attach_alternative(html_content, "text/html")
     msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}

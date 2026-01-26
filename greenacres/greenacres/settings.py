@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
@@ -173,6 +174,12 @@ ANYMAIL = {
     # "MessageStream": "shed-updates",
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
+
+# Shed sale notification recipients
+SHED_NOTIFICATION_EMAIL = os.environ.get(
+    'SHED_NOTIFICATION_EMAIL', 
+    'marietta-stock-sheds@greenacres.info'
+)
 
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 
