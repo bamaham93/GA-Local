@@ -3,8 +3,9 @@
 from datetime import date
 
 from django.contrib.auth.models import User
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from inventory.models import Shed, TruckLoad
 
@@ -264,3 +265,88 @@ class ReassignShedHttpTests(TestCase):
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.planner_assigned_deck)
         self.assertIsNone(self.shed.load)
+
+
+class ReviewLoadViewTests(TestCase):
+    """Tests for review_load view, including N+1 query optimization."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(
+            year=2025, load_number=100, pickup_date=date(2025, 9, 1)
+        )
+
+    def _create_shed(self, serial, length="10", width="10", load=None, deck=None):
+        """Helper to create a shed for testing."""
+        return Shed.objects.create(
+            serial=serial,
+            width=width,
+            length=length,
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=load,
+            planner_assigned_deck=deck,
+        )
+
+    def test_review_load_auto_assigns_unassigned_sheds(self):
+        """Sheds without planner_assigned_deck should be auto-assigned."""
+        # Create sheds without deck assignment
+        s1 = self._create_shed("TEST-001", length="8", load=self.load)
+        s2 = self._create_shed("TEST-002", length="6", load=self.load)
+        s3 = self._create_shed("TEST-003", length="10", load=self.load)
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        # Verify sheds were assigned to decks
+        s1.refresh_from_db()
+        s2.refresh_from_db()
+        s3.refresh_from_db()
+
+        # All should be assigned (either top or lower)
+        self.assertIsNotNone(s1.planner_assigned_deck)
+        self.assertIsNotNone(s2.planner_assigned_deck)
+        self.assertIsNotNone(s3.planner_assigned_deck)
+
+    def test_review_load_respects_manual_assignments(self):
+        """Sheds with manual deck assignments should not be changed."""
+        s1 = self._create_shed("TEST-004", length="8", load=self.load, deck="lower")
+        s2 = self._create_shed("TEST-005", length="6", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        s1.refresh_from_db()
+        s2.refresh_from_db()
+
+        # Manual assignments should be preserved
+        self.assertEqual(s1.planner_assigned_deck, "lower")
+        self.assertEqual(s2.planner_assigned_deck, "top")
+
+    def test_review_load_uses_minimal_queries(self):
+        """Test that review_load doesn't cause N+1 queries with bulk_update."""
+        # Create multiple sheds that need auto-assignment
+        for i in range(5):
+            self._create_shed(f"TEST-{i:03d}", length="6", load=self.load)
+
+        with CaptureQueriesContext(connection) as queries:
+            resp = self.client.get(reverse("review_load", args=[self.load.id]))
+            self.assertEqual(resp.status_code, 200)
+
+        # Count UPDATE queries
+        update_queries = [q for q in queries.captured_queries if "UPDATE" in q["sql"]]
+
+        # Should have at most 1 bulk UPDATE for sheds, not 5 individual UPDATEs
+        # (There might be other UPDATE queries for sessions, etc.)
+        shed_table = Shed._meta.db_table
+        shed_updates = [q for q in update_queries if shed_table in q["sql"].lower()]
+        self.assertLessEqual(
+            len(shed_updates),
+            1,
+            f"Expected at most 1 UPDATE query for sheds, got {len(shed_updates)}",
+        )
