@@ -120,11 +120,9 @@ class LeadTimeSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "vendor",
-            "style",
-            "size",
-            "current_weeks",
-            "updated_date",
-            "notes",
+            "product_line",
+            "leadtime_units",
+            "lead_time",
         ]
         read_only_fields = ["id"]
 

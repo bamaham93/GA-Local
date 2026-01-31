@@ -91,10 +91,10 @@ class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = LeadTime.objects.all()
     serializer_class = LeadTimeSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    filterset_fields = ["vendor", "style", "size"]
-    search_fields = ["vendor", "style", "notes"]
-    ordering_fields = ["updated_date", "current_weeks"]
-    ordering = ["-updated_date"]
+    filterset_fields = ["vendor", "product_line", "leadtime_units"]
+    search_fields = ["vendor", "product_line"]
+    ordering_fields = ["vendor", "product_line"]
+    ordering = ["vendor"]
 
 
 class CashAuditViewSet(viewsets.ReadOnlyModelViewSet):
