@@ -350,3 +350,25 @@ class ReviewLoadViewTests(TestCase):
             1,
             f"Expected at most 1 UPDATE query for sheds, got {len(shed_updates)}",
         )
+
+    def test_review_load_includes_drag_drop_help_and_progress(self):
+        self._create_shed("TEST-900", length="8", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, "Drag and drop sheds between the lists")
+        self.assertContains(resp, 'id="assignment-alert"')
+        self.assertContains(resp, 'id="top-deck-progress"')
+        self.assertContains(resp, 'id="lower-deck-progress"')
+        self.assertContains(resp, 'style="width: 85.00%"')
+        self.assertContains(resp, 'class="drag-handle')
+
+    def test_review_load_marks_over_capacity_progress_bar(self):
+        self._create_shed("TEST-901", length="11", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, 'id="top-deck-progress"')
+        self.assertContains(resp, "bg-danger")

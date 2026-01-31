@@ -3,14 +3,42 @@
 {% block section1 %}
 <div class="container py-4">
   <h1 class="mb-4">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
+  <div class="alert alert-info" role="note">
+    <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
+    deck. Use the handle icon to grab a shed and drop it into another list.
+  </div>
+  <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
+
+  <style>
+    .draggable-item {
+      cursor: grab;
+    }
+
+    .drag-handle {
+      color: #6c757d;
+      font-size: 1.1rem;
+    }
+  </style>
 
   <div class="row mb-3">
     <div class="col">
       <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft)</small></h3>
+      <div class="progress mb-2" aria-label="Top deck capacity">
+        <div
+          id="top-deck-progress"
+          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-success{% endif %}"
+          role="progressbar"
+          style="width: {{ top_capacity_percent|floatformat:2 }}%"
+          aria-valuenow="{{ top_used }}"
+          aria-valuemin="0"
+          aria-valuemax="10"
+        ></div>
+      </div>
       <ul class="list-group" id="top-deck">
         {% for shed in top_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No sheds assigned</li>
@@ -19,10 +47,22 @@
     </div>
     <div class="col">
       <h3>Lower Deck <small class="text-muted">(Used: {{ lower_used }} / 43.00 ft)</small></h3>
+      <div class="progress mb-2" aria-label="Lower deck capacity">
+        <div
+          id="lower-deck-progress"
+          class="progress-bar {% if lower_over_capacity %}bg-danger{% else %}bg-info{% endif %}"
+          role="progressbar"
+          style="width: {{ lower_capacity_percent|floatformat:2 }}%"
+          aria-valuenow="{{ lower_used }}"
+          aria-valuemin="0"
+          aria-valuemax="43"
+        ></div>
+      </div>
       <ul class="list-group" id="lower-deck">
         {% for shed in lower_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No sheds assigned</li>
@@ -37,8 +77,9 @@
       <h4 class="text-warning">Assigned to Load (Unplaced)</h4>
       <ul class="list-group" id="undecided">
         {% for shed in undecided_sheds %}
-        <li class="list-group-item list-group-item-warning d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
         </li>
         {% endfor %}
       </ul>
@@ -51,8 +92,9 @@
       <h4 class="text-success">Suggested Sheds</h4>
       <ul class="list-group" id="suggested">
         {% for shed in suggested_sheds %}
-        <li class="list-group-item list-group-item-success d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item list-group-item-success d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No suggestions</li>
@@ -66,8 +108,9 @@
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
         {% for shed in unassigned_sheds %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
@@ -78,6 +121,15 @@
 </div>
 
 <script>
+  const alertBanner = document.getElementById('assignment-alert');
+  const showAssignmentError = message => {
+    if (!alertBanner) {
+      return;
+    }
+    alertBanner.textContent = message;
+    alertBanner.classList.remove('d-none');
+  };
+
   document.querySelectorAll('[draggable=true]').forEach(item => {
     item.addEventListener('dragstart', e => {
       e.dataTransfer.setData('text/plain', item.dataset.shedId);
@@ -91,12 +143,22 @@
     deck.addEventListener('drop', e => {
       e.preventDefault();
       const shedId = e.dataTransfer.getData('text/plain');
-fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
+      fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
         method: 'POST',
         headers: {
           'X-CSRFToken': '{{ csrf_token }}'
         }
-      }).then(() => location.reload());
+      })
+        .then(response => {
+          if (!response.ok) {
+            throw new Error(`Assignment failed with status ${response.status}`);
+          }
+          return response.text();
+        })
+        .then(() => location.reload())
+        .catch(error => {
+          showAssignmentError(error.message || 'Assignment failed. Please try again.');
+        });
     });
   });
 </script>
