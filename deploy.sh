@@ -32,8 +32,9 @@ cd "$PROJECT_DIR"
 echo "Collect static"
 "$VENV_BIN/python" manage.py collectstatic --noinput
 
-echo "Restart crosscut"
+echo "Restart crosscut (Gunicorn)"
 sudo systemctl restart crosscut
+sudo systemctl is-active --quiet crosscut
 
 echo "Status"
 sudo systemctl status crosscut --no-pager -l
