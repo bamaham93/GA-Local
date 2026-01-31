@@ -234,9 +234,9 @@ curl -H "Accept: application/json" \
 **Description:** Lists vendor lead times for ordering.
 
 **Filtering:**
-- `?vendor=Coulan` - Filter by vendor
-- `?style=Gable` - Filter by style
-- `?size=12x20` - Filter by size
+- `?vendor=COULAN` - Filter by vendor (COULAN, BERGAR, LANSTR, etc.)
+- `?product_line=Gable Sheds` - Filter by product line
+- `?leadtime_units=wks` - Filter by time units (days, wks, months)
 
 **Example Request:**
 ```bash
@@ -252,12 +252,10 @@ curl -H "Accept: application/json" http://your-domain.com/api/leadtimes/
   "results": [
     {
       "id": 1,
-      "vendor": "Coulan",
-      "style": "Gable",
-      "size": "12x20",
-      "current_weeks": 8,
-      "updated_date": "2025-01-15",
-      "notes": "Standard lead time"
+      "vendor": "COULAN",
+      "product_line": "Gable Sheds",
+      "leadtime_units": "wks",
+      "lead_time": "8"
     }
   ]
 }
