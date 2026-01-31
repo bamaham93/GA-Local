@@ -1,0 +1,113 @@
+<div class="mt-3" data-shed-option-formset>
+  <h5 class="mb-2">Options</h5>
+  {{ option_formset.management_form }}
+  {{ option_formset.non_form_errors }}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>Option</th>
+          <th>Qty</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody data-shed-option-rows>
+        {% for f in option_formset %}
+          <tr data-shed-option-row>
+            {{ f.id }}
+            <td>
+              {{ f.option.errors }}
+              {{ f.option }}
+            </td>
+            <td>
+              {{ f.quantity.errors }}
+              {{ f.quantity }}
+            </td>
+            <td>
+              {{ f.note.errors }}
+              {{ f.note }}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% with empty_form=option_formset.empty_form %}
+    <template data-shed-option-empty>
+      <tr data-shed-option-row>
+        {{ empty_form.id }}
+        <td>
+          {{ empty_form.option }}
+        </td>
+        <td>
+          {{ empty_form.quantity }}
+        </td>
+        <td>
+          {{ empty_form.note }}
+        </td>
+      </tr>
+    </template>
+  {% endwith %}
+</div>
+
+<script>
+  (() => {
+    const formsets = document.querySelectorAll("[data-shed-option-formset]");
+    if (!formsets.length) {
+      return;
+    }
+
+    formsets.forEach((wrapper) => {
+      const rowsContainer = wrapper.querySelector("[data-shed-option-rows]");
+      const emptyTemplate = wrapper.querySelector("[data-shed-option-empty]");
+      const totalFormsInput = wrapper.querySelector('input[name$="-TOTAL_FORMS"]');
+
+      if (!rowsContainer || !emptyTemplate || !totalFormsInput) {
+        return;
+      }
+
+      const rowIsEmpty = (row) => {
+        const optionField = row.querySelector("select");
+        const quantityField = row.querySelector('input[type="number"]');
+        const noteField = row.querySelector('input[type="text"]');
+        const hasOption = optionField && optionField.value;
+        const hasQuantity = quantityField && quantityField.value;
+        const hasNote = noteField && noteField.value && noteField.value.trim();
+        return !(hasOption || hasQuantity || hasNote);
+      };
+
+      const addRow = () => {
+        const formIndex = Number.parseInt(totalFormsInput.value, 10);
+        const html = emptyTemplate.innerHTML.replace(/__prefix__/g, formIndex);
+        const container = document.createElement("tbody");
+        container.innerHTML = html.trim();
+        const newRow = container.firstElementChild;
+        if (newRow) {
+          rowsContainer.appendChild(newRow);
+          totalFormsInput.value = formIndex + 1;
+        }
+      };
+
+      const ensureExtraRow = () => {
+        const rows = Array.from(rowsContainer.querySelectorAll("[data-shed-option-row]"));
+        if (!rows.some(rowIsEmpty)) {
+          addRow();
+        }
+      };
+
+      rowsContainer.addEventListener("change", (event) => {
+        if (event.target.closest("[data-shed-option-row]")) {
+          ensureExtraRow();
+        }
+      });
+
+      rowsContainer.addEventListener("input", (event) => {
+        if (event.target.closest("[data-shed-option-row]")) {
+          ensureExtraRow();
+        }
+      });
+
+      ensureExtraRow();
+    });
+  })();
+</script>

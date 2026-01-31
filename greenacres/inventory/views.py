@@ -34,7 +34,8 @@ def home(request):
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
         "shed_list": Shed.objects.all().filter(status="inv").order_by("serial").prefetch_related("options"),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
-        "form": ShedForm,
+        "form": ShedForm(),
+        "option_formset": ShedOptionFormSet(instance=Shed()),
     }
     return render(request, "inventory/home.html", context=context)
 
@@ -59,15 +60,23 @@ def home(request):
 def add_shed(request):
     if request.method == "POST":
         form = ShedForm(request.POST)
-        if form.is_valid():
-            form.save()
+        formset = ShedOptionFormSet(request.POST, instance=Shed())
+        if form.is_valid() and formset.is_valid():
+            shed = form.save()
+            formset.instance = shed
+            formset.save()
             messages.success(request, "You have successfully created a shed!")
             return redirect("home")  # or redirect where you want after success
         # invalid POST falls through to render with errors (200)
     else:
         form = ShedForm()
+        formset = ShedOptionFormSet(instance=Shed())
 
-    return render(request, "inventory/add_shed.html", {"form": form})
+    return render(
+        request,
+        "inventory/add_shed.html",
+        {"form": form, "option_formset": formset},
+    )
 
 
 @login_required()
@@ -78,7 +87,8 @@ def wishlist(request):
     """
     context = {
         "title": "Wish List Page",
-        "form": ShedForm,
+        "form": ShedForm(),
+        "option_formset": ShedOptionFormSet(instance=Shed()),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
