@@ -21,15 +21,14 @@ Successfully implemented a comprehensive REST API for the GA-Local Django projec
 
 ### 2. API Endpoints
 
-Six RESTful endpoints were created:
+Five RESTful endpoints were created:
 
 | Endpoint | Model | Authentication | Description |
 |----------|-------|---------------|-------------|
-| `/api/truckloads/` | TruckLoad | Optional | Truck loads with shed counts |
-| `/api/sheds/` | Shed | Optional | Shed inventory with filtering |
+| `/api/truckloads/` | TruckLoad | Optional | Truck loads with shed counts (6 month filter) |
+| `/api/sheds/` | Shed | Optional | Shed inventory with filtering (6 month filter) |
 | `/api/events/` | CalendarEvent | Optional | Scheduled pickup/arrival events |
 | `/api/leadtimes/` | LeadTime | Optional | Vendor lead time data |
-| `/api/cashaudits/` | CashAudit | **Required** | Financial audit records |
 | `/api/serialaliases/` | SerialAlias | Optional | Photo serial number mappings |
 | `/api/auth/token/` | Token | N/A | Token authentication endpoint |
 
@@ -42,8 +41,9 @@ Six RESTful endpoints were created:
 
 **Data Access:**
 - Read-only access for all endpoints (GET only)
-- CashAudit endpoint requires authentication
+- **6-month data retention policy** - Only returns data from last 6 months + future data
 - Sensitive user data excluded
+- Cash audit data excluded from API
 
 **Filtering & Search:**
 - Filter by status, dimensions, dates, vendors
@@ -60,10 +60,10 @@ Six RESTful endpoints were created:
 
 ### 4. Testing
 
-Created comprehensive test suite with **17 tests**:
+Created comprehensive test suite with **19 tests**:
 - Authentication tests (token generation, invalid credentials)
 - Endpoint tests (list, detail, filtering, searching)
-- Permission tests (authenticated vs unauthenticated)
+- Date filtering tests (6-month retention policy)
 - Pagination tests
 - **100% pass rate**
 
@@ -79,16 +79,15 @@ Created `API_DOCUMENTATION.md` with:
 ## Security
 
 **Security Measures:**
-- Token authentication for sensitive data
+- Token authentication available for API access
 - Read-only endpoints prevent data modification
 - User passwords excluded from API
-- Permission-based access control
+- Sensitive financial data (cash audits) excluded from API
 - **CodeQL scan: 0 vulnerabilities found**
 
 **Data Access Policy:**
-- Public data: Inventory, schedules, lead times
-- Protected data: Cash audits (requires authentication)
-- Excluded: User credentials, system configuration
+- Public data: Inventory (6 month filter), schedules, lead times, serial aliases
+- Excluded: User credentials, system configuration, cash audits, data older than 6 months
 
 ## Technical Implementation
 
@@ -98,10 +97,10 @@ greenacres/
 ├── api/
 │   ├── __init__.py
 │   ├── apps.py
-│   ├── serializers.py    # 6 model serializers
-│   ├── views.py           # 6 ViewSets with filtering
+│   ├── serializers.py    # 5 model serializers
+│   ├── views.py           # 5 ViewSets with filtering + date retention
 │   ├── urls.py            # URL routing configuration
-│   └── tests.py           # 17 test cases
+│   └── tests.py           # 19 test cases
 ├── greenacres/
 │   ├── settings.py        # DRF configuration
 │   └── urls.py            # API URL integration
@@ -246,12 +245,13 @@ To deploy the API:
 
 ## Summary
 
-The REST API implementation provides a solid foundation for integrating GA-Local with external applications. It follows best practices for security, performance, and usability while maintaining backward compatibility with the existing Django application.
+The REST API implementation provides a focused, efficient interface for accessing recent inventory and operational data. It follows best practices for security, performance, and usability while maintaining backward compatibility with the existing Django application.
 
 Key achievements:
-- ✅ Complete API coverage for 5 core models
-- ✅ Secure authentication and authorization
-- ✅ Comprehensive testing (17 tests, 100% pass)
+- ✅ API coverage for 5 core models (TruckLoad, Shed, CalendarEvent, LeadTime, SerialAlias)
+- ✅ 6-month data retention policy for focused, relevant results
+- ✅ Comprehensive testing (19 tests, 100% pass)
 - ✅ Full documentation with examples
 - ✅ Zero security vulnerabilities
 - ✅ Production-ready code quality
+- ✅ Cash audit data properly excluded for security

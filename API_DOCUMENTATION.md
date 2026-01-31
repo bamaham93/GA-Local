@@ -2,7 +2,9 @@
 
 ## Overview
 
-The GA-Local REST API provides read-only access to inventory, scheduling, lead time, and other data for integration with external applications. The API uses token-based authentication for secure access to sensitive data.
+The GA-Local REST API provides read-only access to inventory, scheduling, lead time, and other data for integration with external applications. The API uses token-based authentication for secure access.
+
+**Data Retention Policy:** The API only returns data from the last 6 months, current data, and future data. Historical data older than 6 months is automatically filtered out to keep responses focused on relevant information.
 
 ## Base URL
 
@@ -53,7 +55,7 @@ If you're already logged into the Django admin or web interface, you can use ses
 
 **Authentication:** Optional (Read-only access without authentication)
 
-**Description:** Lists all truck loads with shed inventory.
+**Description:** Lists all truck loads with shed inventory. Only returns data from the last 6 months or future dates.
 
 **Example Request:**
 ```bash
@@ -100,7 +102,7 @@ curl -H "Accept: application/json" http://your-domain.com/api/truckloads/1/sheds
 
 **Authentication:** Optional (Read-only access without authentication)
 
-**Description:** Lists all sheds in inventory.
+**Description:** Lists all sheds in inventory. Only returns data from the last 6 months or future dates.
 
 **Filtering:**
 - `?status=inv` - Filter by status (wl, toord, ordd, inv, sold)
@@ -263,53 +265,7 @@ curl -H "Accept: application/json" http://your-domain.com/api/leadtimes/
 
 ---
 
-### 5. Cash Audits (Protected)
-
-**Endpoint:** `/api/cashaudits/`
-
-**Methods:** GET, HEAD, OPTIONS
-
-**Authentication:** **REQUIRED** (Token or Session)
-
-**Description:** Lists cash audit records. This endpoint requires authentication due to sensitive financial data.
-
-**Example Request:**
-```bash
-curl -H "Authorization: Token your-auth-token-here" \
-     -H "Accept: application/json" \
-     http://your-domain.com/api/cashaudits/
-```
-
-**Example Response:**
-```json
-{
-  "count": 1,
-  "next": null,
-  "previous": null,
-  "results": [
-    {
-      "id": 1,
-      "created_at": "2025-01-15T14:30:00Z",
-      "user": {
-        "id": 1,
-        "username": "admin",
-        "first_name": "Admin",
-        "last_name": "User"
-      },
-      "counts": {"$1": 10, "$5": 5, "$10": 3},
-      "subtotals": {"$1": 10, "$5": 25, "$10": 30},
-      "total": "65.00",
-      "ebms_balance": "70.00",
-      "difference": "-5.00",
-      "notes": ""
-    }
-  ]
-}
-```
-
----
-
-### 6. Serial Aliases
+### 5. Serial Aliases
 
 **Endpoint:** `/api/serialaliases/`
 
@@ -400,14 +356,12 @@ Currently, there is no rate limiting configured. This may be added in future ver
 - **Lead Times** - Read-only access
 - **Serial Aliases** - Read-only access
 
-### Authentication Required
-- **Cash Audits** - Contains sensitive financial data
-- **Write Operations** - All modifications require authentication (currently not enabled)
-
 ### Excluded from API
 - User passwords and authentication credentials
+- Cash audit data (sensitive financial information)
 - Admin-only data
 - System configuration
+- Historical data older than 6 months
 
 ---
 
