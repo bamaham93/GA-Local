@@ -11,7 +11,6 @@ from django.contrib.auth.models import User
 from inventory.models import TruckLoad, Shed
 from schedule.models import CalendarEvent
 from leadtime.models import LeadTime
-from todo.models import CashAudit
 from webtools.models import SerialAlias
 
 
@@ -125,31 +124,6 @@ class LeadTimeSerializer(serializers.ModelSerializer):
             "lead_time",
         ]
         read_only_fields = ["id"]
-
-
-class CashAuditSerializer(serializers.ModelSerializer):
-    """
-    Serializer for CashAudit model.
-    
-    Note: This contains sensitive financial data and should require authentication.
-    """
-
-    user = UserSerializer(read_only=True)
-
-    class Meta:
-        model = CashAudit
-        fields = [
-            "id",
-            "created_at",
-            "user",
-            "counts",
-            "subtotals",
-            "total",
-            "ebms_balance",
-            "difference",
-            "notes",
-        ]
-        read_only_fields = ["id", "user", "created_at"]
 
 
 class SerialAliasSerializer(serializers.ModelSerializer):

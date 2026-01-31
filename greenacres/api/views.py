@@ -4,6 +4,9 @@ ViewSets for the GA-Local API.
 These viewsets define the API endpoints and their behavior.
 """
 
+from datetime import timedelta
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -11,7 +14,6 @@ from rest_framework.response import Response
 from inventory.models import TruckLoad, Shed
 from schedule.models import CalendarEvent
 from leadtime.models import LeadTime
-from todo.models import CashAudit
 from webtools.models import SerialAlias
 
 from .serializers import (
@@ -19,9 +21,13 @@ from .serializers import (
     ShedSerializer,
     CalendarEventSerializer,
     LeadTimeSerializer,
-    CashAuditSerializer,
     SerialAliasSerializer,
 )
+
+
+def get_six_months_ago():
+    """Calculate the date 6 months ago from today."""
+    return timezone.now().date() - timedelta(days=180)
 
 
 class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
@@ -30,12 +36,21 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
     
     Provides list and detail views for truck loads.
     Read-only access for external applications.
+    Only returns data from the last 6 months or future data.
     """
 
-    queryset = TruckLoad.objects.all()
     serializer_class = TruckLoadSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     ordering = ["-year", "-load_number"]
+
+    def get_queryset(self):
+        """Filter to only show truckloads from the last 6 months or with no pickup date yet."""
+        six_months_ago = get_six_months_ago()
+        return TruckLoad.objects.filter(
+            Q(pickup_date__gte=six_months_ago) |
+            Q(pickup_date__isnull=True, year__gte=timezone.now().year) |
+            Q(pickup_date__gt=timezone.now().date())  # Future dates
+        )
 
     @action(detail=True, methods=["get"])
     def sheds(self, request, pk=None):
@@ -52,15 +67,26 @@ class ShedViewSet(viewsets.ReadOnlyModelViewSet):
     
     Provides list and detail views for sheds.
     Read-only access for external applications.
+    Only returns data from the last 6 months or future data.
     """
 
-    queryset = Shed.objects.all()
     serializer_class = ShedSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filterset_fields = ["status", "width", "length", "style", "load"]
     search_fields = ["serial", "customer_code"]
     ordering_fields = ["order_date", "pickup_date", "serial"]
     ordering = ["-order_date"]
+
+    def get_queryset(self):
+        """Filter to only show sheds from the last 6 months or with no dates yet."""
+        six_months_ago = get_six_months_ago()
+        return Shed.objects.filter(
+            Q(order_date__gte=six_months_ago) |
+            Q(order_date__isnull=True, pickup_date__gte=six_months_ago) |
+            Q(order_date__isnull=True, pickup_date__isnull=True) |
+            Q(order_date__gt=timezone.now().date()) |  # Future order dates
+            Q(pickup_date__gt=timezone.now().date())    # Future pickup dates
+        )
 
 
 class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
@@ -95,22 +121,6 @@ class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["vendor", "product_line"]
     ordering_fields = ["vendor", "product_line"]
     ordering = ["vendor"]
-
-
-class CashAuditViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    API endpoint for viewing Cash Audit data.
-    
-    Requires authentication due to sensitive financial data.
-    Provides list and detail views for cash audits.
-    """
-
-    queryset = CashAudit.objects.all()
-    serializer_class = CashAuditSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ["user"]
-    ordering_fields = ["created_at"]
-    ordering = ["-created_at"]
 
 
 class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):

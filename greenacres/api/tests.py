@@ -4,7 +4,7 @@ Tests for the GA-Local REST API.
 These tests verify API endpoints, authentication, permissions, and data serialization.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -15,7 +15,6 @@ from rest_framework.test import APIClient
 from inventory.models import TruckLoad, Shed
 from schedule.models import CalendarEvent
 from leadtime.models import LeadTime
-from todo.models import CashAudit
 from webtools.models import SerialAlias
 
 
@@ -53,8 +52,12 @@ class TruckLoadAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        # Use a recent date (within last month)
+        recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=2025, load_number=1, pickup_date=date(2025, 1, 15)
+            year=date.today().year, 
+            load_number=1, 
+            pickup_date=recent_date
         )
 
     def test_list_truckloads(self):
@@ -62,14 +65,45 @@ class TruckLoadAPITestCase(TestCase):
         response = self.client.get("/api/truckloads/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
-        self.assertEqual(response.data["results"][0]["year"], 2025)
+        self.assertEqual(response.data["results"][0]["year"], date.today().year)
 
     def test_get_truckload_detail(self):
         """Test retrieving a single truckload."""
         response = self.client.get(f"/api/truckloads/{self.truckload.id}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["year"], 2025)
+        self.assertEqual(response.data["year"], date.today().year)
         self.assertEqual(response.data["load_number"], 1)
+
+    def test_truckload_old_data_filtered(self):
+        """Test that truckloads older than 6 months are filtered out."""
+        # Create an old truckload (8 months ago)
+        eight_months_ago = date.today() - timedelta(days=240)
+        old_truckload = TruckLoad.objects.create(
+            year=eight_months_ago.year, 
+            load_number=99, 
+            pickup_date=eight_months_ago
+        )
+        
+        response = self.client.get("/api/truckloads/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Should only return the recent truckload, not the old one
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["year"], date.today().year)
+
+    def test_truckload_recent_data_included(self):
+        """Test that truckloads within 6 months are included."""
+        # Create a recent truckload (2 months ago)
+        two_months_ago = date.today() - timedelta(days=60)
+        recent_truckload = TruckLoad.objects.create(
+            year=date.today().year, 
+            load_number=2, 
+            pickup_date=two_months_ago
+        )
+        
+        response = self.client.get("/api/truckloads/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Should return both recent truckloads
+        self.assertEqual(response.data["count"], 2)
 
     def test_truckload_shed_count(self):
         """Test that shed_count is calculated correctly."""
@@ -129,8 +163,12 @@ class ShedAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        # Use a recent date
+        recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=2025, load_number=1, pickup_date=date(2025, 1, 15)
+            year=date.today().year, 
+            load_number=1, 
+            pickup_date=recent_date
         )
         self.shed = Shed.objects.create(
             serial="TEST-001",
@@ -143,6 +181,7 @@ class ShedAPITestCase(TestCase):
             trim_color="Brown",
             roofing_color="DBla",
             load=self.truckload,
+            order_date=recent_date,
         )
 
     def test_list_sheds(self):
@@ -178,14 +217,62 @@ class ShedAPITestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 0)
 
+    def test_shed_old_data_filtered(self):
+        """Test that sheds older than 6 months are filtered out."""
+        # Create an old shed (8 months ago)
+        eight_months_ago = date.today() - timedelta(days=240)
+        old_shed = Shed.objects.create(
+            serial="OLD-001",
+            width="12",
+            length="20",
+            style="M",
+            status="inv",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Brown",
+            roofing_color="DBla",
+            order_date=eight_months_ago,
+        )
+        
+        response = self.client.get("/api/sheds/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Should only return the recent shed, not the old one
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["serial"], "TEST-001")
+
+    def test_shed_recent_data_included(self):
+        """Test that sheds within 6 months are included."""
+        # Create a recent shed (2 months ago)
+        two_months_ago = date.today() - timedelta(days=60)
+        recent_shed = Shed.objects.create(
+            serial="RECENT-001",
+            width="12",
+            length="20",
+            style="M",
+            status="inv",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Brown",
+            roofing_color="DBla",
+            order_date=two_months_ago,
+        )
+        
+        response = self.client.get("/api/sheds/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Should return both recent sheds
+        self.assertEqual(response.data["count"], 2)
+
 
 class CalendarEventAPITestCase(TestCase):
     """Test CalendarEvent API endpoints."""
 
     def setUp(self):
         self.client = APIClient()
+        recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=2025, load_number=1, pickup_date=date(2025, 1, 15)
+            year=date.today().year, 
+            load_number=1, 
+            pickup_date=recent_date
         )
         # The signal will auto-create a LOAD_PICKUP event, so we don't need to create one manually
 
@@ -222,37 +309,6 @@ class LeadTimeAPITestCase(TestCase):
         self.assertEqual(response.data["count"], 1)
 
 
-class CashAuditAPITestCase(TestCase):
-    """Test CashAudit API endpoints (authentication required)."""
-
-    def setUp(self):
-        self.client = APIClient()
-        self.user = User.objects.create_user(
-            username="testuser", password="testpass123"
-        )
-        self.token = Token.objects.create(user=self.user)
-        self.cashaudit = CashAudit.objects.create(
-            user=self.user,
-            counts={"$1": 10},
-            subtotals={"$1": 10},
-            total=10.00,
-            ebms_balance=10.00,
-            difference=0.00,
-        )
-
-    def test_list_cashaudits_unauthenticated(self):
-        """Test that unauthenticated users cannot access cash audits."""
-        response = self.client.get("/api/cashaudits/")
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-
-    def test_list_cashaudits_authenticated(self):
-        """Test that authenticated users can access cash audits."""
-        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        response = self.client.get("/api/cashaudits/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], 1)
-
-
 class SerialAliasAPITestCase(TestCase):
     """Test SerialAlias API endpoints."""
 
@@ -275,8 +331,13 @@ class APIPaginationTestCase(TestCase):
     def setUp(self):
         self.client = APIClient()
         # Create 60 truckloads to test pagination (default page size is 50)
+        # Use current year to ensure they pass the date filter
         for i in range(60):
-            TruckLoad.objects.create(year=2025, load_number=i + 1)
+            TruckLoad.objects.create(
+                year=date.today().year, 
+                load_number=i + 1,
+                pickup_date=date.today() - timedelta(days=30)  # 1 month ago
+            )
 
     def test_pagination(self):
         """Test that pagination works correctly."""
