@@ -55,11 +55,18 @@ If you're already logged into the Django admin or web interface, you can use ses
 
 **Authentication:** Optional (Read-only access without authentication)
 
-**Description:** Lists all truck loads with shed inventory. Only returns data from the last 6 months or future dates.
+**Description:** Lists all truck loads with shed inventory. Only returns data from the last 6 months or future dates by default.
 
-**Example Request:**
+**Query Parameters:**
+- `include_old` (boolean, optional) - Set to `true` to include all historical data. Default is `false` (6-month filter applied).
+
+**Example Requests:**
 ```bash
+# Default - returns only last 6 months
 curl -H "Accept: application/json" http://your-domain.com/api/truckloads/
+
+# Include all historical data
+curl -H "Accept: application/json" http://your-domain.com/api/truckloads/?include_old=true
 ```
 
 **Example Response:**
@@ -102,7 +109,10 @@ curl -H "Accept: application/json" http://your-domain.com/api/truckloads/1/sheds
 
 **Authentication:** Optional (Read-only access without authentication)
 
-**Description:** Lists all sheds in inventory. Only returns data from the last 6 months or future dates.
+**Description:** Lists all sheds in inventory. Only returns data from the last 6 months or future dates by default.
+
+**Query Parameters:**
+- `include_old` (boolean, optional) - Set to `true` to include all historical data. Default is `false` (6-month filter applied).
 
 **Filtering:**
 - `?status=inv` - Filter by status (wl, toord, ordd, inv, sold)
@@ -117,10 +127,15 @@ curl -H "Accept: application/json" http://your-domain.com/api/truckloads/1/sheds
 **Ordering:**
 - `?ordering=order_date` - Order by field (prefix with `-` for descending)
 
-**Example Request:**
+**Example Requests:**
 ```bash
+# Default - returns only last 6 months
 curl -H "Accept: application/json" \
      "http://your-domain.com/api/sheds/?status=inv&width=12"
+
+# Include all historical data
+curl -H "Accept: application/json" \
+     "http://your-domain.com/api/sheds/?status=inv&include_old=true"
 ```
 
 **Example Response:**

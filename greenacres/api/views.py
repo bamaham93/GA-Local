@@ -36,7 +36,11 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
     
     Provides list and detail views for truck loads.
     Read-only access for external applications.
-    Only returns data from the last 6 months or future data.
+    Only returns data from the last 6 months or future data by default.
+    
+    Query Parameters:
+        include_old (bool): Set to 'true' to include all historical data.
+                           Default is false (6-month filter applied).
     """
 
     serializer_class = TruckLoadSerializer
@@ -44,7 +48,17 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-year", "-load_number"]
 
     def get_queryset(self):
-        """Filter to only show truckloads from the last 6 months or with no pickup date yet."""
+        """
+        Filter to only show truckloads from the last 6 months or with no pickup date yet.
+        Can be disabled with ?include_old=true query parameter.
+        """
+        include_old = self.request.query_params.get('include_old', 'false').lower() == 'true'
+        
+        if include_old:
+            # Return all truckloads without date filtering
+            return TruckLoad.objects.all()
+        
+        # Apply 6-month filter
         six_months_ago = get_six_months_ago()
         return TruckLoad.objects.filter(
             Q(pickup_date__gte=six_months_ago) |
@@ -67,7 +81,11 @@ class ShedViewSet(viewsets.ReadOnlyModelViewSet):
     
     Provides list and detail views for sheds.
     Read-only access for external applications.
-    Only returns data from the last 6 months or future data.
+    Only returns data from the last 6 months or future data by default.
+    
+    Query Parameters:
+        include_old (bool): Set to 'true' to include all historical data.
+                           Default is false (6-month filter applied).
     """
 
     serializer_class = ShedSerializer
@@ -78,7 +96,17 @@ class ShedViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-order_date"]
 
     def get_queryset(self):
-        """Filter to only show sheds from the last 6 months or with no dates yet."""
+        """
+        Filter to only show sheds from the last 6 months or with no dates yet.
+        Can be disabled with ?include_old=true query parameter.
+        """
+        include_old = self.request.query_params.get('include_old', 'false').lower() == 'true'
+        
+        if include_old:
+            # Return all sheds without date filtering
+            return Shed.objects.all()
+        
+        # Apply 6-month filter
         six_months_ago = get_six_months_ago()
         return Shed.objects.filter(
             Q(order_date__gte=six_months_ago) |

@@ -105,6 +105,31 @@ class TruckLoadAPITestCase(TestCase):
         # Should return both recent truckloads
         self.assertEqual(response.data["count"], 2)
 
+    def test_truckload_include_old_parameter(self):
+        """Test that include_old=true parameter returns all data including old."""
+        # Create an old truckload (8 months ago)
+        eight_months_ago = date.today() - timedelta(days=240)
+        old_truckload = TruckLoad.objects.create(
+            year=eight_months_ago.year, 
+            load_number=99, 
+            pickup_date=eight_months_ago
+        )
+        
+        # Without parameter, should filter out old data
+        response = self.client.get("/api/truckloads/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        
+        # With include_old=true, should return all data
+        response = self.client.get("/api/truckloads/?include_old=true")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        
+        # With include_old=false, should filter out old data
+        response = self.client.get("/api/truckloads/?include_old=false")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+
     def test_truckload_shed_count(self):
         """Test that shed_count is calculated correctly."""
         # Create some sheds for this truckload
@@ -261,6 +286,38 @@ class ShedAPITestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # Should return both recent sheds
         self.assertEqual(response.data["count"], 2)
+
+    def test_shed_include_old_parameter(self):
+        """Test that include_old=true parameter returns all data including old."""
+        # Create an old shed (8 months ago)
+        eight_months_ago = date.today() - timedelta(days=240)
+        old_shed = Shed.objects.create(
+            serial="VERYOLD-001",
+            width="12",
+            length="20",
+            style="M",
+            status="sold",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Brown",
+            roofing_color="DBla",
+            order_date=eight_months_ago,
+        )
+        
+        # Without parameter, should filter out old data
+        response = self.client.get("/api/sheds/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        
+        # With include_old=true, should return all data
+        response = self.client.get("/api/sheds/?include_old=true")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        
+        # With include_old=false, should filter out old data
+        response = self.client.get("/api/sheds/?include_old=false")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
 
 
 class CalendarEventAPITestCase(TestCase):
