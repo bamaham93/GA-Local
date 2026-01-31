@@ -22,7 +22,8 @@ from typing import Optional
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import NoReverseMatch, reverse
-from inventory.models import Shed
+from inventory.forms import ShedOptionFormSet
+from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
 
 def _find_add_url() -> Optional[str]:
@@ -59,6 +60,15 @@ class AddShedFormIntegrationTests(TestCase):
         self.add_url = _find_add_url()
         if self.add_url is None:
             self.skipTest("No Add Shed view found; cannot run integration test.")
+        self.option_formset_prefix = ShedOptionFormSet(instance=Shed()).prefix
+
+    def _option_formset_management_data(self, total_forms: int = 1) -> dict[str, str]:
+        return {
+            f"{self.option_formset_prefix}-TOTAL_FORMS": str(total_forms),
+            f"{self.option_formset_prefix}-INITIAL_FORMS": "0",
+            f"{self.option_formset_prefix}-MIN_NUM_FORMS": "0",
+            f"{self.option_formset_prefix}-MAX_NUM_FORMS": "1000",
+        }
 
     def test_get_renders_form_with_expected_choices(self):
         """Test that GET request renders form with expected choice labels"""
@@ -68,6 +78,7 @@ class AddShedFormIntegrationTests(TestCase):
 
         # Check that form is in context with the expected fields
         self.assertIn("form", resp.context)
+        self.assertIn("option_formset", resp.context)
         form = resp.context["form"]
 
         # Verify the form has the expected fields
@@ -100,6 +111,7 @@ class AddShedFormIntegrationTests(TestCase):
             "door_location": "",  # blank allowed
             # Any fields your form requires should be added here
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
         # Either a redirect or a 200 with success page; prefer redirect
         self.assertIn(resp.status_code, (302, 303))
@@ -126,6 +138,7 @@ class AddShedFormIntegrationTests(TestCase):
             "roofing_color": Shed.RoofingColor.DUAL_BLACK,
             "status": Shed.Status.INVENTORY,
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
 
         # Should return 200 (re-render form with errors), not redirect
@@ -154,8 +167,34 @@ class AddShedFormIntegrationTests(TestCase):
             "status": Shed.Status.INVENTORY,
             # explicitly omit door_location
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
         self.assertIn(resp.status_code, (302, 303))
         self.assertEqual(Shed.objects.count(), initial + 1)
         obj = Shed.objects.get(serial="INTG-002")
         self.assertIsNone(obj.door_location)
+
+    def test_post_valid_with_options_creates_assignments(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="RV")
+        data = {
+            "serial": "INTG-003",
+            "width": Shed.Width.W10,
+            "length": Shed.Length.L12,
+            "style": Shed.Style.MONTEREY,
+            "siding_painted": "on",
+            "siding_color": Shed.Color.WHITE,
+            "trim_color": Shed.Color.BLACK,
+            "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+            "status": Shed.Status.INVENTORY,
+            f"{self.option_formset_prefix}-0-option": str(option.id),
+            f"{self.option_formset_prefix}-0-quantity": "2",
+            f"{self.option_formset_prefix}-0-note": "Install with trim",
+        }
+        data.update(self._option_formset_management_data())
+        resp = self.client.post(self.add_url, data=data, follow=False)
+
+        self.assertIn(resp.status_code, (302, 303))
+        shed = Shed.objects.get(serial="INTG-003")
+        assignment = ShedOptionAssignment.objects.get(shed=shed, option=option)
+        self.assertEqual(assignment.quantity, 2)
+        self.assertEqual(assignment.note, "Install with trim")
