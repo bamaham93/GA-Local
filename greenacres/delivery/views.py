@@ -121,6 +121,8 @@ def review_load(request, load_id):
         Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
 
     suggested_sheds = get_suggestions(unassigned_sheds, top_used, lower_used)
+    top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
+    lower_capacity_percent = min((lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
 
     return render(
         request,
@@ -132,6 +134,8 @@ def review_load(request, load_id):
             "undecided_sheds": undecided,
             "top_used": top_used,
             "lower_used": lower_used,
+            "top_capacity_percent": top_capacity_percent,
+            "lower_capacity_percent": lower_capacity_percent,
             "suggested_sheds": suggested_sheds,
             "unassigned_sheds": unassigned_sheds,
         },

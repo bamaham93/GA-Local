@@ -79,6 +79,13 @@ Run the Django test suite:
 python manage.py test
 ```
 
+### Troubleshooting dependency installs
+
+If `pip install -r requirements.txt` fails in your environment, confirm your network or
+proxy settings allow access to a Python package index. In restricted environments,
+set `HTTP_PROXY`/`HTTPS_PROXY` or `PIP_INDEX_URL` to point at your approved internal
+package mirror before running `pip install -r requirements.txt`.
+
 ---
 
 ## 🧠 Roadmap / Future work
