@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     dependencies = [
         (
             "inventory",
-            "0033_alter_shed_customer_code_alter_shed_roofing_color_and_more",
+            "0031_alter_shed_door_color_alter_shed_door_location_and_more",
         ),
         ("schedule", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
