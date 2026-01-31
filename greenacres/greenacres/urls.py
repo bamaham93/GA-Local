@@ -22,6 +22,7 @@ from inventory import views
 urlpatterns = [
     path("", views.home, name="home"),
     path("admin/", admin.site.urls),
+    path("api/", include("api.urls")),
     path("reports/", include("reports.urls")),
     path("leadtime/", include("leadtime.urls")),
     path("accounts/", include("accounts.urls")),
