@@ -26,7 +26,7 @@
       <div class="progress mb-2" aria-label="Top deck capacity">
         <div
           id="top-deck-progress"
-          class="progress-bar bg-success"
+          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-success{% endif %}"
           role="progressbar"
           style="width: {{ top_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ top_used }}"
@@ -50,7 +50,7 @@
       <div class="progress mb-2" aria-label="Lower deck capacity">
         <div
           id="lower-deck-progress"
-          class="progress-bar bg-info"
+          class="progress-bar {% if lower_over_capacity %}bg-danger{% else %}bg-info{% endif %}"
           role="progressbar"
           style="width: {{ lower_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ lower_used }}"

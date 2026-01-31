@@ -363,3 +363,12 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="lower-deck-progress"')
         self.assertContains(resp, 'style="width: 85.00%"')
         self.assertContains(resp, 'class="drag-handle')
+
+    def test_review_load_marks_over_capacity_progress_bar(self):
+        self._create_shed("TEST-901", length="11", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, 'id="top-deck-progress"')
+        self.assertContains(resp, "bg-danger")
