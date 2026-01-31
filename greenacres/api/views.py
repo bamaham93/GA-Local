@@ -57,10 +57,10 @@ class ShedViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Shed.objects.all()
     serializer_class = ShedSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    filterset_fields = ["status", "width", "length", "style", "truckload"]
-    search_fields = ["serial", "customer_name", "location"]
-    ordering_fields = ["created_at", "sale_date", "price", "serial"]
-    ordering = ["-created_at"]
+    filterset_fields = ["status", "width", "length", "style", "load"]
+    search_fields = ["serial", "customer_code"]
+    ordering_fields = ["order_date", "pickup_date", "serial"]
+    ordering = ["-order_date"]
 
 
 class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
@@ -74,10 +74,10 @@ class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = CalendarEvent.objects.all()
     serializer_class = CalendarEventSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    filterset_fields = ["event_type", "status", "event_date"]
-    search_fields = ["title", "description"]
-    ordering_fields = ["event_date", "created_at"]
-    ordering = ["-event_date"]
+    filterset_fields = ["kind", "status", "all_day", "truckload"]
+    search_fields = ["title", "notes"]
+    ordering_fields = ["start_dt", "created_at"]
+    ordering = ["-start_dt"]
 
 
 class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
@@ -108,9 +108,9 @@ class CashAuditViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = CashAudit.objects.all()
     serializer_class = CashAuditSerializer
     permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ["date", "user"]
-    ordering_fields = ["date", "created_at"]
-    ordering = ["-date"]
+    filterset_fields = ["user"]
+    ordering_fields = ["created_at"]
+    ordering = ["-created_at"]
 
 
 class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):

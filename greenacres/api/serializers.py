@@ -27,6 +27,8 @@ class UserSerializer(serializers.ModelSerializer):
 class TruckLoadSerializer(serializers.ModelSerializer):
     """Serializer for TruckLoad model."""
 
+    shed_count = serializers.SerializerMethodField()
+
     class Meta:
         model = TruckLoad
         fields = [
@@ -35,19 +37,22 @@ class TruckLoadSerializer(serializers.ModelSerializer):
             "load_number",
             "pickup_date",
             "received_date",
+            "notes",
             "shed_count",
-            "created_at",
-            "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "shed_count"]
+
+    def get_shed_count(self, obj):
+        """Get the count of sheds in this truckload."""
+        return obj.shed_set.count()
 
 
 class ShedSerializer(serializers.ModelSerializer):
     """Serializer for Shed model."""
 
-    truckload = TruckLoadSerializer(read_only=True)
-    truckload_id = serializers.PrimaryKeyRelatedField(
-        queryset=TruckLoad.objects.all(), source="truckload", write_only=True
+    load = TruckLoadSerializer(read_only=True)
+    load_id = serializers.PrimaryKeyRelatedField(
+        queryset=TruckLoad.objects.all(), source="load", write_only=True
     )
 
     class Meta:
@@ -55,23 +60,27 @@ class ShedSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "serial",
+            "customer_code",
             "width",
             "length",
             "style",
+            "NED",
             "status",
-            "color",
-            "location",
-            "price",
-            "sale_date",
-            "customer_name",
-            "customer_phone",
+            "siding_painted",
+            "siding_color",
+            "trim_color",
+            "shutter_color",
+            "door_color",
+            "roofing_color",
+            "door_location",
+            "load",
+            "load_id",
             "notes",
-            "truckload",
-            "truckload_id",
-            "created_at",
-            "updated_at",
+            "order_date",
+            "pickup_date",
+            "planner_assigned_deck",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id"]
 
 
 class CalendarEventSerializer(serializers.ModelSerializer):
@@ -79,22 +88,28 @@ class CalendarEventSerializer(serializers.ModelSerializer):
 
     created_by = UserSerializer(read_only=True)
     updated_by = UserSerializer(read_only=True)
+    truckload = TruckLoadSerializer(read_only=True)
+    display_title = serializers.ReadOnlyField()
 
     class Meta:
         model = CalendarEvent
         fields = [
             "id",
             "title",
-            "description",
-            "event_type",
-            "event_date",
+            "display_title",
+            "start_dt",
+            "end_dt",
+            "all_day",
+            "kind",
             "status",
+            "truckload",
+            "notes",
             "created_by",
             "updated_by",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_by", "updated_by", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_by", "updated_by", "created_at", "updated_at", "display_title"]
 
 
 class LeadTimeSerializer(serializers.ModelSerializer):
@@ -127,11 +142,14 @@ class CashAuditSerializer(serializers.ModelSerializer):
         model = CashAudit
         fields = [
             "id",
-            "date",
-            "user",
-            "cash_counts",
-            "total_cash",
             "created_at",
+            "user",
+            "counts",
+            "subtotals",
+            "total",
+            "ebms_balance",
+            "difference",
+            "notes",
         ]
         read_only_fields = ["id", "user", "created_at"]
 
