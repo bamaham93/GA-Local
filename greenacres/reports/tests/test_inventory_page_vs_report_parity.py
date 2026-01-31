@@ -20,11 +20,13 @@ class InventoryExtraSmokeTests(TestCase):
     def test_row_count_matches_queryset(self):
         r = self.client.get("/inventory/")
         html = r.content.decode("utf-8", errors="ignore")
-        # Count rows by <tbody><tr> occurrences
-        rows_in_table = html.count("<tr>")
-        # There are 1 header row(s) in the page’s first table; subtract them.
-        # If you ever add more header rows, bump this number.
-        data_rows = rows_in_table - 1
+        table_start = html.find('<table class="table table-striped table-hover sortable">')
+        table_end = html.find("</table>", table_start)
+        table_html = html[table_start:table_end] if table_start != -1 else ""
+        # Count rows by <tr> occurrences inside the inventory table only.
+        rows_in_table = table_html.count("<tr>")
+        # There is 1 header row in the inventory table; subtract it.
+        data_rows = max(rows_in_table - 1, 0)
         expected = Shed.objects.filter(status__iexact="inv").count()
         self.assertEqual(
             data_rows, expected, "HTML table row count should match inventory queryset"
