@@ -29,8 +29,18 @@
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </h6>
               {% if load.elk_calendar_header %}
-                <textarea class="form-control form-control-sm font-monospace mb-3" readonly rows="2">
-{{ load.elk_calendar_header }}</textarea>
+                <label class="form-label small text-muted">Elk Calendar Load Header</label>
+                <div class="input-group mb-3">
+                  <textarea
+                    id="elk-load-{{ load.id }}"
+                    class="form-control form-control-sm font-monospace"
+                    readonly
+                    rows="2"
+                  >{{ load.elk_calendar_header }}</textarea>
+                  <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-load-{{ load.id }}" type="button">
+                    Copy
+                  </button>
+                </div>
               {% endif %}
               {% if load.received_date %}
                 <div class="small text-muted mb-3">

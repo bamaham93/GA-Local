@@ -57,3 +57,4 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, elk_code)
         self.assertContains(response, marietta_code)
         self.assertContains(response, load_summary)
+        self.assertContains(response, "Elk Calendar Load Header")
