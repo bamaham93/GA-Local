@@ -180,7 +180,7 @@ ANYMAIL = {
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
-BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "dev")
+BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
 # Shed sale notification recipients
 SHED_NOTIFICATION_EMAIL = os.environ.get(
