@@ -2,7 +2,7 @@
 Test that database indexes are properly configured on the Shed model.
 """
 from django.test import TestCase
-from inventory.models import Shed
+from inventory.models import Shed, TruckLoad
 
 
 class ShedIndexTest(TestCase):
@@ -21,7 +21,7 @@ class ShedIndexTest(TestCase):
         indexes = meta.indexes
 
         # Check that we have the expected number of composite indexes
-        self.assertEqual(len(indexes), 6, "Expected 6 indexes in Meta.indexes")
+        self.assertEqual(len(indexes), 9, "Expected 9 indexes in Meta.indexes")
 
         # Convert indexes to a set of field tuples for easier checking
         index_fields = [tuple(idx.fields) for idx in indexes]
@@ -29,6 +29,12 @@ class ShedIndexTest(TestCase):
         # Check for specific composite indexes
         self.assertIn(("status", "serial"), index_fields,
                       "Missing composite index on (status, serial)")
+        self.assertIn(("status", "pickup_date"), index_fields,
+                      "Missing composite index on (status, pickup_date)")
+        self.assertIn(("status", "load"), index_fields,
+                      "Missing composite index on (status, load)")
+        self.assertIn(("status", "door_location"), index_fields,
+                      "Missing composite index on (status, door_location)")
         self.assertIn(("customer_code",), index_fields,
                       "Missing index on customer_code")
         self.assertIn(("load",), index_fields,
@@ -82,3 +88,19 @@ class ShedIndexTest(TestCase):
             status_serial_index,
             "Composite index on (status, serial) not found"
         )
+
+
+class TruckLoadIndexTest(TestCase):
+    """Test that the TruckLoad model has appropriate database indexes."""
+
+    def test_truckload_has_expected_indexes(self):
+        meta = TruckLoad._meta
+        indexes = meta.indexes
+
+        self.assertEqual(len(indexes), 2, "Expected 2 indexes in Meta.indexes")
+
+        index_fields = [tuple(idx.fields) for idx in indexes]
+        self.assertIn(("pickup_date",), index_fields,
+                      "Missing index on pickup_date")
+        self.assertIn(("received_date",), index_fields,
+                      "Missing index on received_date")

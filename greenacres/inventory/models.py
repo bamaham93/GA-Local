@@ -60,6 +60,10 @@ class TruckLoad(models.Model):
                 ),
             ),
         ]
+        indexes = [
+            models.Index(fields=["pickup_date"]),
+            models.Index(fields=["received_date"]),
+        ]
 
 
 class Shed(models.Model):
@@ -262,6 +266,12 @@ class Shed(models.Model):
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
             models.Index(fields=["status", "serial"]),
+            # Composite index for lifecycle lists by status and pickup date
+            models.Index(fields=["status", "pickup_date"]),
+            # Composite index for review queues filtering by status and load
+            models.Index(fields=["status", "load"]),
+            # Composite index for location filters in inventory explorer
+            models.Index(fields=["status", "door_location"]),
             # Index for customer code lookups
             models.Index(fields=["customer_code"]),
             # Index for load filtering (null checks, foreign key lookups)
