@@ -134,6 +134,24 @@ def loads(request):
         Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
     )
 
+    for load in qs:
+        widest_width = 0
+        total_length = 0
+        for shed in load.shed_set.all():
+            try:
+                width = int(shed.width)
+                length = int(shed.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+        load.elk_calendar_header = (
+            f"Load: #{load.year}-{load.load_number} "
+            f"{widest_width} wide {total_length} ft"
+            if widest_width and total_length
+            else None
+        )
+
     context = {
         "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]).prefetch_related("options"),
         "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related("options"),
