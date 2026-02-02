@@ -28,31 +28,60 @@
               <h6 class="card-subtitle mb-3 text-muted">
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </h6>
-              <div class="small text-muted mb-3">
-                {% for shed in load.shed_set.all %}
-                  {{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM<br>
-                {% endfor %}
-              </div>
               {% if load.received_date %}
                 <div class="small text-muted mb-3">
                   ✅ Received: {{ load.received_date|date:"F j, Y" }}
                 </div>
               {% endif %}
-              <ul class="list-unstyled small">
-                {% for shed in load.shed_set.all %}
-                  <li>
-                    <strong>{{ shed.serial }}</strong>
-                    <br>
-                    <span class="text-muted">
-                      {{ shed.serial }}~{{ shed.invoice_code }}{% if shed.is_kit %}~KIT{% endif %}~{% if shed.customer_code %}{{ shed.customer_code }}{% else %}No Customer{% endif %}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
-                    </span>
-                  </li>
-                {% endfor %}
+              {% if load.shed_set.all %}
+                <div class="d-flex flex-column gap-3">
+                  {% for shed in load.shed_set.all %}
+                    <div class="card border shadow-sm">
+                      <div class="card-header fw-semibold">{{ shed.serial }}</div>
+                      <div class="card-body">
+                        <div class="mb-3">
+                          <label class="form-label small text-muted">Elk Calendar</label>
+                          <div class="input-group">
+                            <input
+                              id="elk-{{ load.id }}-{{ forloop.counter }}"
+                              class="form-control form-control-sm font-monospace"
+                              type="text"
+                              readonly
+                              value="{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM"
+                            >
+                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-{{ forloop.counter }}" type="button">
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label class="form-label small text-muted">Marietta Calendar</label>
+                          <div class="input-group">
+                            <input
+                              id="marietta-{{ load.id }}-{{ forloop.counter }}"
+                              class="form-control form-control-sm font-monospace"
+                              type="text"
+                              readonly
+                              value="{{ shed.serial }}~{{ shed.invoice_code }}{% if shed.is_kit %}~KIT{% endif %}~{% if shed.customer_code %}{{ shed.customer_code }}{% else %}No Customer{% endif %}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM"
+                            >
+                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-{{ forloop.counter }}" type="button">
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <p class="text-muted small">No sheds assigned to this load yet.</p>
+              {% endif %}
+              <div class="small mt-3">
                 <strong>Notes:</strong>
                 {% if load.notes %}
-                <li>{{ load.notes }}</li>
+                  <div>{{ load.notes }}</div>
                 {% endif %}
-              </ul>
+              </div>
             </div>
           </div>
         </div>
@@ -60,4 +89,21 @@
     </div>
   </div>
 </div>
+
+<script>
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    const targetId = btn.getAttribute('data-copy-target');
+    const input = document.getElementById(targetId);
+    if (!input) return;
+    navigator.clipboard.writeText(input.value).then(() => {
+      const original = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => {
+        btn.textContent = original;
+      }, 1200);
+    });
+  });
+</script>
 {% endblock %}
