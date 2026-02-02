@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from django.db.models import IntegerField, QuerySet
-from django.db.models.functions import Cast
+from django.db.models import IntegerField, Q, QuerySet
+from django.db.models.functions import Cast, Trim, Upper
 from inventory.models import Shed
 
 SCOPE_TO_STATUSES = {
@@ -87,9 +87,35 @@ def parse_params(get) -> ExplorerParams:
 
 
 def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
-    # Base: statuses per scope. Sold never included because it’s not in the scope sets.
-    statuses = SCOPE_TO_STATUSES[_clean_scope(params.scope)]
-    qs = Shed.objects.filter(status__in=statuses)
+    # Base: statuses per scope. Sold never included because it's not in the scope sets.
+    scope = _clean_scope(params.scope)
+    statuses = SCOPE_TO_STATUSES[scope]
+    
+    # Filter for GAGA customer codes in pipeline scopes
+    # Normalize by trimming whitespace and uppercasing for case-insensitive comparison
+    if scope == "pipeline":
+        # Pipeline: only GAGA-coded TO_ORDER and ORDERED sheds
+        qs = Shed.objects.filter(status__in=statuses).annotate(
+            customer_code_normalized=Upper(Trim("customer_code"))
+        ).filter(customer_code_normalized="GAGA")
+    elif scope == "both":
+        # Both: all INVENTORY + GAGA-coded pipeline (TO_ORDER, ORDERED)
+        qs = Shed.objects.filter(
+            Q(status=Shed.Status.INVENTORY) |
+            (
+                Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]) &
+                Q(customer_code__isnull=False)
+            )
+        ).annotate(
+            customer_code_normalized=Upper(Trim("customer_code"))
+        ).filter(
+            Q(status=Shed.Status.INVENTORY) |
+            Q(customer_code_normalized="GAGA")
+        )
+    else:
+        # Inventory, sold, or other scopes: no filtering by customer code
+        qs = Shed.objects.filter(status__in=statuses)
+
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
     # (not required for your current default sort, but safe to keep around)
