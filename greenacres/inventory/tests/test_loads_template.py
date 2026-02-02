@@ -48,6 +48,7 @@ class LoadScheduleTemplateTests(TestCase):
             f"{'~KIT' if shed.is_kit else ''}"
             f"~{shed.customer_code}~f/d {shed.pickup_date:%m/%d/%Y}~JMM"
         )
+        load_summary = f"Load: #2025-12 10 wide 12 ft"
 
         self.assertContains(response, 'class="card-header', html=False)
         self.assertContains(response, shed.serial)
@@ -55,3 +56,4 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, "Marietta Calendar")
         self.assertContains(response, elk_code)
         self.assertContains(response, marietta_code)
+        self.assertContains(response, load_summary)

@@ -28,6 +28,10 @@
               <h6 class="card-subtitle mb-3 text-muted">
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </h6>
+              {% if load.elk_calendar_header %}
+                <textarea class="form-control form-control-sm font-monospace mb-3" readonly rows="2">
+{{ load.elk_calendar_header }}</textarea>
+              {% endif %}
               {% if load.received_date %}
                 <div class="small text-muted mb-3">
                   ✅ Received: {{ load.received_date|date:"F j, Y" }}
