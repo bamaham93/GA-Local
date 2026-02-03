@@ -20,7 +20,7 @@ on:
         type: string
         default: 'Manual deployment'
       skip_ci_check:
-        description: 'Skip CI success verification (emergency deployments only)'
+        description: 'Skip CI success verification (USE WITH CAUTION: for emergency deployments only, bypasses safety checks)'
         required: false
         type: boolean
         default: false
@@ -34,8 +34,8 @@ jobs:
     runs-on: [self-hosted, crosscut, prod]
     if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     steps:
-      - name: Log deployment reason
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.reason }}
+      - name: Log deployment info
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           echo "Manual deployment triggered"
           echo "Reason: ${{ inputs.reason }}"
