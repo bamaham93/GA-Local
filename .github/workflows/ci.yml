@@ -5,12 +5,25 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual CI run'
+        required: false
+        type: string
+        default: 'Manual CI trigger'
 
 jobs:
   test:
     runs-on: ubuntu-latest
     services: {}
     steps:
+      - name: Log manual trigger info
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          echo "Manual CI run triggered"
+          echo "Reason: ${{ inputs.reason }}"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
