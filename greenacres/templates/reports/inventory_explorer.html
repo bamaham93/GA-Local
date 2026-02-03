@@ -146,16 +146,18 @@
   </form>
 
   {% if page_obj and page_obj.object_list %}
-    <table class="table table-striped table-hover">
+    <table class="table table-striped table-hover sortable">
       <thead>
         <tr>
           <th>Status</th>
           <th>Serial</th>
-          <th>Size</th>
+          <th>Width</th>
+          <th>Length</th>
           <th>Style</th>
           <th>Siding</th>
           <th>Trim</th>
           <th>Roof</th>
+          <th>Door Location</th>
           <th>Load</th>
         </tr>
       </thead>
@@ -164,11 +166,13 @@
           <tr>
             <td>{{ shed.get_status_display }}</td>
             <td>{{ shed.serial }}</td>
-            <td>{{ shed.width }}x{{ shed.length }}</td>
+            <td>{{ shed.width }}</td>
+            <td>{{ shed.length }}</td>
             <td>{{ shed.get_style_display }}</td>
             <td>{{ shed.get_siding_color_display }}</td>
             <td>{{ shed.get_trim_color_display }}</td>
             <td>{{ shed.get_roofing_color_display }}</td>
+            <td>{{ shed.get_door_location_display|default:"–" }}</td>
             <td>{% if shed.load %}{{ shed.load.load_number }}{% else %}–{% endif %}</td>
           </tr>
         {% endfor %}
@@ -210,4 +214,6 @@
     <div class="alert alert-warning">No sheds match your current filters.</div>
   {% endif %}
 </div>
+
+<script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 {% endblock %}
