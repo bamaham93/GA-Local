@@ -138,11 +138,38 @@
     const btn = e.target.closest('.copy-btn');
     if (!btn) return;
     const text = btn.getAttribute('data-code');
-    navigator.clipboard.writeText(text).then(() => {
+    
+    // Function to show feedback
+    const showFeedback = (success) => {
       const original = btn.textContent;
-      btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = original, 1200);
-    });
+      btn.textContent = success ? 'Copied!' : 'Failed';
+      if (!success) {
+        btn.classList.add('btn-danger');
+        btn.classList.remove('btn-outline-secondary');
+      }
+      setTimeout(() => {
+        btn.textContent = original;
+        if (!success) {
+          btn.classList.remove('btn-danger');
+          btn.classList.add('btn-outline-secondary');
+        }
+      }, 1200);
+    };
+
+    // Try modern clipboard API first
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(() => showFeedback(true))
+        .catch((err) => {
+          console.error('Clipboard API failed:', err);
+          // For data-code attribute, we can't use fallback select/copy
+          // since there's no input element, just show error
+          showFeedback(false);
+        });
+    } else {
+      // No fallback available for data-code pattern
+      showFeedback(false);
+    }
   });
 
   // Deep-link support via #product-code or #vendor-codes

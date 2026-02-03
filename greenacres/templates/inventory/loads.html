@@ -105,19 +105,59 @@
 </div>
 
 <script>
+  // Fallback copy method using document.execCommand
+  function fallbackCopy(element, callback) {
+    try {
+      element.select();
+      element.setSelectionRange(0, element.value.length); // For mobile devices
+      const successful = document.execCommand('copy');
+      callback(successful);
+      if (window.getSelection) {
+        window.getSelection().removeAllRanges();
+      }
+    } catch (err) {
+      console.error('Fallback copy failed:', err);
+      callback(false);
+    }
+  }
+
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.copy-btn');
     if (!btn) return;
     const targetId = btn.getAttribute('data-copy-target');
     const input = document.getElementById(targetId);
     if (!input) return;
-    navigator.clipboard.writeText(input.value).then(() => {
+
+    // Function to show feedback
+    const showFeedback = (success) => {
       const original = btn.textContent;
-      btn.textContent = 'Copied!';
+      btn.textContent = success ? 'Copied!' : 'Failed';
+      if (!success) {
+        btn.classList.add('btn-danger');
+        btn.classList.remove('btn-outline-secondary');
+      }
       setTimeout(() => {
         btn.textContent = original;
+        if (!success) {
+          btn.classList.remove('btn-danger');
+          btn.classList.add('btn-outline-secondary');
+        }
       }, 1200);
-    });
+    };
+
+    // Try modern clipboard API first
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value)
+        .then(() => showFeedback(true))
+        .catch((err) => {
+          console.error('Clipboard API failed:', err);
+          // Fallback to execCommand
+          fallbackCopy(input, showFeedback);
+        });
+    } else {
+      // Use fallback for older browsers
+      fallbackCopy(input, showFeedback);
+    }
   });
 </script>
 {% endblock %}
