@@ -42,7 +42,7 @@ jobs:
           echo "Skip CI check: ${{ inputs.skip_ci_check }}"
 
       - name: Verify CI succeeded (skip for successful workflow_run or if skip_ci_check is true)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check == 'true') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
         uses: actions/github-script@v6
         with:
           script: |
@@ -83,7 +83,7 @@ jobs:
           /bin/bash deploy_directory/deploy.sh
 
       - name: Determine target SHA and verify CI
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check == 'true') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
         id: sha
         uses: actions/github-script@v6
         with:
