@@ -105,6 +105,22 @@
 </div>
 
 <script>
+  // Fallback copy method using document.execCommand
+  function fallbackCopy(element, callback) {
+    try {
+      element.select();
+      element.setSelectionRange(0, element.value.length); // For mobile devices
+      const successful = document.execCommand('copy');
+      callback(successful);
+      if (window.getSelection) {
+        window.getSelection().removeAllRanges();
+      }
+    } catch (err) {
+      console.error('Fallback copy failed:', err);
+      callback(false);
+    }
+  }
+
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.copy-btn');
     if (!btn) return;
@@ -143,21 +159,5 @@
       fallbackCopy(input, showFeedback);
     }
   });
-
-  // Fallback copy method using document.execCommand
-  function fallbackCopy(element, callback) {
-    try {
-      element.select();
-      element.setSelectionRange(0, element.value.length); // For mobile devices
-      const successful = document.execCommand('copy');
-      callback(successful);
-      if (window.getSelection) {
-        window.getSelection().removeAllRanges();
-      }
-    } catch (err) {
-      console.error('Fallback copy failed:', err);
-      callback(false);
-    }
-  }
 </script>
 {% endblock %}
