@@ -37,16 +37,19 @@ class LoadScheduleTemplateTests(TestCase):
 
         elk_code = (
             f"{shed.serial}~{shed.width}x{shed.length}"
-            f"{'NED' if shed.ned else ''}"
+            f"{'NED' if shed.NED else ''}"
             f"{'P' if shed.siding_painted else 'V'}"
             f"{shed.display_abbreviation()}"
             f"{'~KIT' if shed.is_kit else ''}"
             f"~{shed.customer_code}~f/d {shed.pickup_date:%m/%d/%Y}~JMM"
         )
         marietta_code = (
-            f"{shed.serial}~{shed.invoice_code()}"
+            f"Shed~{shed.customer_code}~{shed.width}x{shed.length}"
+            f"{'NED' if shed.NED else ''}"
+            f"{'P' if shed.siding_painted else 'V'}"
+            f"{shed.display_abbreviation()}"
             f"{'~KIT' if shed.is_kit else ''}"
-            f"~{shed.customer_code}~f/d {shed.pickup_date:%m/%d/%Y}~JMM"
+            f"~JMM"
         )
         load_summary = f"Load: #2025-12 10 wide 12 ft"
 

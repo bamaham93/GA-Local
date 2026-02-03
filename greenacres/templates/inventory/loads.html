@@ -77,7 +77,7 @@
                               readonly
                               rows="2"
                               style="white-space: pre-wrap;"
-                            >{{ shed.serial }}~{{ shed.invoice_code }}{% if shed.is_kit %}~KIT{% endif %}~{% if shed.customer_code %}{{ shed.customer_code }}{% else %}No Customer{% endif %}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
+                            >Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM</textarea>
                             <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-{{ forloop.counter }}" type="button">
                               Copy
                             </button>
