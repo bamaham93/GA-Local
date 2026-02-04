@@ -59,7 +59,7 @@ jobs:
 
       - name: Run E2E tests with Playwright
         run: |
-          pytest greenacres/e2e_tests/ -m e2e -v
+          pytest e2e_tests/ -v
 
       - name: Upload Playwright screenshots on failure
         if: failure()

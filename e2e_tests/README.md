@@ -33,21 +33,61 @@ The E2E tests use Playwright to automate browser interactions and test critical 
 ### Run all E2E tests:
 ```bash
 # From repository root
-pytest greenacres/e2e_tests/ -m e2e
+pytest e2e_tests/
 ```
 
 ### Run specific test file:
 ```bash
-pytest greenacres/e2e_tests/test_smoke.py -m e2e
+pytest e2e_tests/test_smoke.py
 ```
 
 ### Run with visible browser (non-headless):
-```bash
-PLAYWRIGHT_HEADLESS=false pytest greenacres/e2e_tests/ -m e2e
-```
+Currently not supported with custom fixtures. Tests run in headless mode.
 
 ### Run all tests except E2E:
 ```bash
+pytest greenacres/ -m "not e2e"
+```
+
+## Test Results
+
+Current test status:
+- ✅ 9 tests passing
+- ⏭️ 1 test skipped (database operation in E2E test with known async context issue)
+
+## Known Issues
+
+### Database Operations in E2E Tests
+
+**Issue**: Tests that perform database operations (e.g., creating test users) within test functions that use Playwright fixtures encounter async context errors.
+
+**Root Cause**: The `sync_playwright()` context manager creates an async event loop internally, even when using the synchronous Playwright API. Django's database operations are strictly synchronous and detect the async context, causing `SynchronousOnlyOperation` errors.
+
+**Workaround**: 
+- Avoid database operations within test functions that use the `page` fixture
+- Pre-create test data in database fixtures or setUp methods that don't use Playwright fixtures
+- Use Django management commands to seed test data before running E2E tests
+
+**Example of problematic code**:
+```python
+def test_login(page: Page, live_server_url: str):
+    User.objects.create_user(...)  # ❌ Fails with async context error
+    page.goto(f"{live_server_url}/login/")
+```
+
+**Recommended approach**:
+```python
+# Use pytest fixtures that don't depend on Playwright
+@pytest.fixture
+def test_user(django_db_blocker):
+    with django_db_blocker.unblock():
+        return User.objects.create_user(...)
+
+def test_login(page: Page, live_server_url: str, test_user):
+    # test_user created outside Playwright context
+    page.goto(f"{live_server_url}/login/")
+```
+
 pytest -m "not e2e"
 ```
 
