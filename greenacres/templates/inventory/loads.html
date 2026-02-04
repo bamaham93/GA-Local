@@ -91,6 +91,11 @@
                             <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-{{ forloop.counter }}" type="button">
                               Copy
                             </button>
+                            {% if shed.google_calendar_url %}
+                            <a href="{{ shed.google_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
+                              📅 Calendar
+                            </a>
+                            {% endif %}
                           </div>
                         </div>
                       </div>
