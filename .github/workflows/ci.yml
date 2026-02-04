@@ -45,6 +45,10 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      - name: Install Playwright browsers
+        run: |
+          playwright install --with-deps chromium
+
       - name: Run migrations
         run: |
           python greenacres/manage.py migrate --noinput
@@ -52,3 +56,15 @@ jobs:
       - name: Run Django tests
         run: |
           python greenacres/manage.py test
+
+      - name: Run E2E tests with Playwright
+        run: |
+          pytest e2e_tests/ -v
+
+      - name: Upload Playwright screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-screenshots
+          path: /tmp/*.png
+          retention-days: 7

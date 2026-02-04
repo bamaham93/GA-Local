@@ -247,3 +247,14 @@ http-client.private.env.json
 
 # Github Copilot persisted session migrations, see: https://github.com/microsoft/copilot-intellij-feedback/issues/712#issuecomment-3322062215
 .idea/**/copilot.data.migration.*.xml
+
+# Playwright
+playwright-report/
+test-results/
+playwright/.cache/
+*.png
+*.jpg
+*.jpeg
+!greenacres/**/static/**/*.png
+!greenacres/**/static/**/*.jpg
+!greenacres/**/static/**/*.jpeg
