@@ -14,6 +14,7 @@ from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
+from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
 from .models import Shed, ShedStatusLog, TruckLoad
 
@@ -32,7 +33,10 @@ def home(request):
     context = {
         "title": "Inventory",
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
-        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial").prefetch_related("options"),
+        "shed_list": Shed.objects.all()
+        .filter(status="inv")
+        .order_by("serial")
+        .prefetch_related("options"),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "form": ShedForm(),
         "option_formset": ShedOptionFormSet(instance=Shed()),
@@ -92,9 +96,13 @@ def wishlist(request):
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
-        "sheds_to_order": Shed.objects.all().filter(status="toord").prefetch_related("options"),
+        "sheds_to_order": Shed.objects.all()
+        .filter(status="toord")
+        .prefetch_related("options"),
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
-        "ordered_sheds": Shed.objects.all().filter(status="ordd").prefetch_related("options"),
+        "ordered_sheds": Shed.objects.all()
+        .filter(status="ordd")
+        .prefetch_related("options"),
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
     }
     return render(request, "inventory/wishlist.html", context=context)
@@ -152,9 +160,29 @@ def loads(request):
             else None
         )
 
+        # Generate Google Calendar URL for the load
+        if load.pickup_date and load.elk_calendar_header:
+            try:
+                load.google_calendar_url = build_google_calendar_event_link(
+                    title=load.elk_calendar_header,
+                    start=load.pickup_date,
+                    end=load.pickup_date,
+                    details=f"Load Details:\n{load.notes or 'No notes'}",
+                    location="",
+                    all_day=True,
+                )
+            except (ValueError, TypeError):
+                load.google_calendar_url = None
+        else:
+            load.google_calendar_url = None
+
     context = {
-        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]).prefetch_related("options"),
-        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related("options"),
+        "ready_to_load": Shed.objects.filter(
+            status__in=["toord", "ordd"]
+        ).prefetch_related("options"),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
+            "options"
+        ),
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
         "years": TruckLoad.objects.values_list("year", flat=True)
@@ -212,7 +240,7 @@ def delete_shed(request, shed_id):
     """
     Delete a shed with confirmation.
     Requires POST request to prevent accidental deletions.
-    
+
     :param shed_id: ID of the shed to delete
     :param request: HTTP request
     :return: Redirect to home page
@@ -254,7 +282,9 @@ def ordered_shed(request, shed_id):
 
 @login_required()
 def sold_sheds(request):
-    context = {"sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")}
+    context = {
+        "sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")
+    }
     return render(request, "inventory/sold_sheds.html", context=context)
 
 
