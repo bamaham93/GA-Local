@@ -153,6 +153,31 @@ def loads(request):
                 continue
             widest_width = max(widest_width, width)
             total_length += length
+
+            # Generate Google Calendar URL for each shed
+            shed_title = (
+                f"{shed.serial} - {shed.width}x{shed.length} "
+                f"{shed.get_style_display()}"
+            )
+            shed_date = shed.pickup_date or load.pickup_date
+            if shed_date:
+                shed_details = f"Customer: {shed.customer_code}\n"
+                if shed.notes:
+                    shed_details += f"Notes: {shed.notes}"
+                try:
+                    shed.google_calendar_url = build_google_calendar_event_link(
+                        title=shed_title,
+                        start=shed_date,
+                        end=shed_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    shed.google_calendar_url = None
+            else:
+                shed.google_calendar_url = None
+
         load.elk_calendar_header = (
             f"Load: #{load.year}-{load.load_number} "
             f"{widest_width} wide {total_length} ft"
