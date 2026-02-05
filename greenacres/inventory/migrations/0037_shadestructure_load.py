@@ -11,11 +11,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RenameIndex(
-            model_name='shadestructure',
-            new_name='inventory_s_structu_7f614f_idx',
-            old_name='inventory_s_structu_1a2b3c_idx',
-        ),
         migrations.AddField(
             model_name='shadestructure',
             name='load',
