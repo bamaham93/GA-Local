@@ -154,19 +154,41 @@ def loads(request):
             widest_width = max(widest_width, width)
             total_length += length
 
-            # Generate Google Calendar URL for each shed
-            shed_title = (
-                f"{shed.serial} - {shed.width}x{shed.length} "
-                f"{shed.get_style_display()}"
-            )
+            # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
                 shed_details = f"Customer: {shed.customer_code}\n"
                 if shed.notes:
                     shed_details += f"Notes: {shed.notes}"
+                
+                # Build Elk calendar title
+                ned_str = "NED" if shed.ned else ""
+                paint_str = "P" if shed.siding_painted else "V"
+                kit_str = "~KIT" if shed.is_kit else ""
+                pickup_str = shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"
+                
+                elk_title = (
+                    f"{shed.serial}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~{shed.customer_code}~f/d {pickup_str}~JMM"
+                )
+                
+                # Build Marietta calendar title
+                marietta_title = (
+                    f"Shed~{shed.customer_code}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~JMM"
+                )
+                
                 try:
-                    shed.google_calendar_url = build_google_calendar_event_link(
-                        title=shed_title,
+                    shed.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=shed_date,
+                        end=shed_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                    shed.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
                         start=shed_date,
                         end=shed_date,
                         details=shed_details,
@@ -174,9 +196,11 @@ def loads(request):
                         all_day=True,
                     )
                 except (ValueError, TypeError):
-                    shed.google_calendar_url = None
+                    shed.elk_calendar_url = None
+                    shed.marietta_calendar_url = None
             else:
-                shed.google_calendar_url = None
+                shed.elk_calendar_url = None
+                shed.marietta_calendar_url = None
 
         load.elk_calendar_header = (
             f"Load: #{load.year}-{load.load_number} "
