@@ -218,3 +218,65 @@ class ShadeStructureModelTest(TestCase):
         )
         self.assertEqual(structure.kit_width, "12.5")
         self.assertEqual(structure.kit_length, "24.75")
+
+    def test_shade_structure_with_truck_load(self):
+        """Test creating a shade structure associated with a TruckLoad."""
+        from inventory.models import TruckLoad
+
+        truck_load = TruckLoad.objects.create(year=2026, load_number=5)
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=truck_load,
+        )
+        self.assertEqual(structure.load, truck_load)
+        self.assertIn(structure, truck_load.shade_structures.all())
+
+    def test_shade_structure_load_null(self):
+        """Test that load field can be null."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.GAZEBO,
+            shape=ShadeStructure.Shape.OCTAGON,
+        )
+        self.assertIsNone(structure.load)
+
+    def test_truck_load_delete_sets_load_null(self):
+        """Test that deleting a TruckLoad sets load to NULL on ShadeStructure."""
+        from inventory.models import TruckLoad
+
+        truck_load = TruckLoad.objects.create(year=2026, load_number=10)
+        structure = ShadeStructure.objects.create(
+            width="14",
+            length="20",
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.OVAL,
+            load=truck_load,
+        )
+        load_id = truck_load.id
+        truck_load.delete()
+
+        # Refresh the structure from the database
+        structure.refresh_from_db()
+        self.assertIsNone(structure.load)
+
+    def test_truck_load_shade_structure_count(self):
+        """Test counting shade structures on a TruckLoad."""
+        from inventory.models import TruckLoad
+
+        truck_load = TruckLoad.objects.create(year=2026, load_number=15)
+
+        # Create multiple shade structures for this load
+        for i in range(3):
+            ShadeStructure.objects.create(
+                width=str(10 + i),
+                length=str(12 + i),
+                structure_style=ShadeStructure.StructureStyle.PAVILION,
+                shape=ShadeStructure.Shape.RECTANGLE,
+                load=truck_load,
+            )
+
+        self.assertEqual(truck_load.shade_structures.count(), 3)

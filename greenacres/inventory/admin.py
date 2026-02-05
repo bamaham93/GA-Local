@@ -57,8 +57,9 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "width",
         "length",
         "kit",
+        "load",
     ]
-    list_filter = ["structure_style", "shape", "kit"]
+    list_filter = ["structure_style", "shape", "kit", "load"]
     search_fields = ["customer_code", "structure_style", "shape", "width", "length"]
     fieldsets = (
         (
@@ -76,6 +77,10 @@ class ShadeStructureAdmin(admin.ModelAdmin):
                 "description": "Kit dimensions (if different from structure dimensions)",
             },
         ),
+        (
+            "Truck Load",
+            {"fields": ("load",)},
+        ),
     )
 
 
@@ -88,6 +93,7 @@ class AdminTruckLoad(admin.ModelAdmin):
         "pickup_date",
         "received_date",
         "shed_count",
+        "shade_structure_count",
     ]
     readonly_fields = []
 
@@ -102,6 +108,11 @@ class AdminTruckLoad(admin.ModelAdmin):
         return obj.shed_set.count()
 
     shed_count.short_description = "Shed Count"
+
+    def shade_structure_count(self, obj):
+        return obj.shade_structures.count()
+
+    shade_structure_count.short_description = "Shade Structure Count"
 
 
 class ShedStatusLogInline(admin.TabularInline):

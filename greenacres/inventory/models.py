@@ -475,6 +475,14 @@ class ShadeStructure(models.Model):
         help_text="Kit length (if different from structure length)",
     )
 
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shade_structures",
+    )
+
     class Meta:
         indexes = [
             models.Index(fields=["customer_code"]),

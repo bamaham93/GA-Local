@@ -146,6 +146,7 @@ class ShadeStructureForm(ModelForm):
             "kit",
             "kit_width",
             "kit_length",
+            "load",
         ]
         widgets = {
             "customer_code": forms.TextInput(attrs={"class": "form-control"}),
@@ -156,4 +157,5 @@ class ShadeStructureForm(ModelForm):
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "load": forms.Select(attrs={"class": "form-control"}),
         }
