@@ -437,12 +437,17 @@ class ShadeStructure(models.Model):
     """
 
     # === Choices as enums ====================================================
-    class Shape(models.TextChoices):
+    class StructureStyle(models.TextChoices):
         PAVILION = "PAV", _("Pavilion")
         PERGOLA = "PERG", _("Pergola")
         GAZEBO = "GAZ", _("Gazebo")
-        LOUVERED = "LOU", _("Louvered")
         CUSTOM = "CUST", _("Custom")
+
+    class Shape(models.TextChoices):
+        DODECAGON = "DODEC", _("Dodecagon")
+        OCTAGON = "OCT", _("Octagon")
+        OVAL = "OVAL", _("Oval")
+        RECTANGLE = "RECT", _("Rectangle")
 
     # === Fields ==============================================================
     customer_code = models.CharField(
@@ -450,6 +455,9 @@ class ShadeStructure(models.Model):
     )
     width = models.CharField(max_length=10, db_index=True)
     length = models.CharField(max_length=10, db_index=True)
+    structure_style = models.CharField(
+        max_length=10, choices=StructureStyle.choices, db_index=True
+    )
     shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
 
     # Kit fields
@@ -470,13 +478,14 @@ class ShadeStructure(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=["customer_code"]),
+            models.Index(fields=["structure_style"]),
             models.Index(fields=["shape"]),
             models.Index(fields=["width", "length"]),
         ]
 
     def __str__(self) -> str:
         kit_suffix = " (Kit)" if self.kit else ""
-        return f"{self.get_shape_display()} {self.width}x{self.length}{kit_suffix}"
+        return f"{self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
 
 
 class ShedStatusLog(models.Model):

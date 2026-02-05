@@ -211,7 +211,8 @@ class ShadeStructureFormTests(TestCase):
         data = {
             "width": "10",
             "length": "12",
-            "shape": ShadeStructure.Shape.PAVILION,
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
             "kit": False,
         }
         form = ShadeStructureForm(data=data)
@@ -220,7 +221,8 @@ class ShadeStructureFormTests(TestCase):
         structure = form.save()
         self.assertEqual(structure.width, "10")
         self.assertEqual(structure.length, "12")
-        self.assertEqual(structure.shape, "PAV")
+        self.assertEqual(structure.structure_style, "PAV")
+        self.assertEqual(structure.shape, "RECT")
         self.assertFalse(structure.kit)
 
     def test_shade_structure_form_with_customer_code(self):
@@ -232,7 +234,8 @@ class ShadeStructureFormTests(TestCase):
             "customer_code": "CUST123",
             "width": "10",
             "length": "12",
-            "shape": ShadeStructure.Shape.PAVILION,
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.OCTAGON,
             "kit": False,
         }
         form = ShadeStructureForm(data=data)
@@ -249,7 +252,8 @@ class ShadeStructureFormTests(TestCase):
         data = {
             "width": "12",
             "length": "16",
-            "shape": ShadeStructure.Shape.PERGOLA,
+            "structure_style": ShadeStructure.StructureStyle.PERGOLA,
+            "shape": ShadeStructure.Shape.OVAL,
             "kit": True,
             "kit_width": "10",
             "kit_length": "14",
@@ -271,7 +275,8 @@ class ShadeStructureFormTests(TestCase):
         data = {
             "width": "11.5",
             "length": "22.75",
-            "shape": ShadeStructure.Shape.CUSTOM,
+            "structure_style": ShadeStructure.StructureStyle.CUSTOM,
+            "shape": ShadeStructure.Shape.DODECAGON,
             "kit": False,
         }
         form = ShadeStructureForm(data=data)
@@ -282,7 +287,7 @@ class ShadeStructureFormTests(TestCase):
         self.assertEqual(structure.length, "22.75")
 
     def test_shade_structure_form_missing_required_fields(self):
-        """Test that ShadeStructureForm requires width, length, and shape."""
+        """Test that ShadeStructureForm requires width, length, structure_style, and shape."""
         from inventory.forms import ShadeStructureForm
 
         # Missing all required fields
@@ -290,9 +295,10 @@ class ShadeStructureFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("width", form.errors)
         self.assertIn("length", form.errors)
+        self.assertIn("structure_style", form.errors)
         self.assertIn("shape", form.errors)
 
-        # Missing just shape
+        # Missing just shape and structure_style
         data = {
             "width": "10",
             "length": "12",

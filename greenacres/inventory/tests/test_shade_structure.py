@@ -15,11 +15,13 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="10",
             length="12",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
         )
         self.assertEqual(structure.width, "10")
         self.assertEqual(structure.length, "12")
-        self.assertEqual(structure.shape, "PAV")
+        self.assertEqual(structure.structure_style, "PAV")
+        self.assertEqual(structure.shape, "RECT")
         self.assertFalse(structure.kit)
         self.assertIsNone(structure.kit_width)
         self.assertIsNone(structure.kit_length)
@@ -30,7 +32,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="10",
             length="12",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.OCTAGON,
             customer_code="CUST123",
         )
         self.assertEqual(structure.customer_code, "CUST123")
@@ -40,7 +43,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="12",
             length="16",
-            shape=ShadeStructure.Shape.PERGOLA,
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.OVAL,
             kit=True,
             kit_width="10",
             kit_length="14",
@@ -54,7 +58,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="10",
             length="12",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
         )
         expected = "Pavilion 10x12"
         self.assertEqual(str(structure), expected)
@@ -64,34 +69,64 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="10",
             length="12",
-            shape=ShadeStructure.Shape.GAZEBO,
+            structure_style=ShadeStructure.StructureStyle.GAZEBO,
+            shape=ShadeStructure.Shape.DODECAGON,
             kit=True,
         )
         expected = "Gazebo 10x12 (Kit)"
         self.assertEqual(str(structure), expected)
+
+    def test_structure_style_display_name(self):
+        """Test that get_structure_style_display returns the proper display name."""
+        structure = ShadeStructure.objects.create(
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+        self.assertEqual(structure.get_structure_style_display(), "Pergola")
 
     def test_shape_display_name(self):
         """Test that get_shape_display returns the proper display name."""
         structure = ShadeStructure.objects.create(
             width="12",
             length="16",
-            shape=ShadeStructure.Shape.LOUVERED,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.OCTAGON,
         )
-        self.assertEqual(structure.get_shape_display(), "Louvered")
+        self.assertEqual(structure.get_shape_display(), "Octagon")
+
+    def test_all_structure_style_choices(self):
+        """Test creating structures with all structure_style options."""
+        styles = [
+            ShadeStructure.StructureStyle.PAVILION,
+            ShadeStructure.StructureStyle.PERGOLA,
+            ShadeStructure.StructureStyle.GAZEBO,
+            ShadeStructure.StructureStyle.CUSTOM,
+        ]
+        for style in styles:
+            structure = ShadeStructure.objects.create(
+                width="10",
+                length="12",
+                structure_style=style,
+                shape=ShadeStructure.Shape.RECTANGLE,
+            )
+            self.assertIsNotNone(structure.pk)
+            self.assertEqual(structure.structure_style, style.value)
 
     def test_all_shape_choices(self):
         """Test creating structures with all shape options."""
         shapes = [
-            ShadeStructure.Shape.PAVILION,
-            ShadeStructure.Shape.PERGOLA,
-            ShadeStructure.Shape.GAZEBO,
-            ShadeStructure.Shape.LOUVERED,
-            ShadeStructure.Shape.CUSTOM,
+            ShadeStructure.Shape.DODECAGON,
+            ShadeStructure.Shape.OCTAGON,
+            ShadeStructure.Shape.OVAL,
+            ShadeStructure.Shape.RECTANGLE,
         ]
         for shape in shapes:
             structure = ShadeStructure.objects.create(
                 width="10",
                 length="12",
+                structure_style=ShadeStructure.StructureStyle.PAVILION,
                 shape=shape,
             )
             self.assertIsNotNone(structure.pk)
@@ -103,7 +138,8 @@ class ShadeStructureModelTest(TestCase):
         structure1 = ShadeStructure.objects.create(
             width="6",
             length="36",
-            shape=ShadeStructure.Shape.CUSTOM,
+            structure_style=ShadeStructure.StructureStyle.CUSTOM,
+            shape=ShadeStructure.Shape.RECTANGLE,
         )
         self.assertEqual(structure1.width, "6")
         self.assertEqual(structure1.length, "36")
@@ -112,7 +148,8 @@ class ShadeStructureModelTest(TestCase):
         structure2 = ShadeStructure.objects.create(
             width="11.5",
             length="22.75",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.OVAL,
         )
         self.assertEqual(structure2.width, "11.5")
         self.assertEqual(structure2.length, "22.75")
@@ -121,7 +158,8 @@ class ShadeStructureModelTest(TestCase):
         structure3 = ShadeStructure.objects.create(
             width="15",
             length="40",
-            shape=ShadeStructure.Shape.PERGOLA,
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.OCTAGON,
         )
         self.assertEqual(structure3.width, "15")
         self.assertEqual(structure3.length, "40")
@@ -131,7 +169,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="12",
             length="16",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
             kit=True,
         )
         self.assertTrue(structure.kit)
@@ -143,7 +182,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="12",
             length="16",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.DODECAGON,
             kit=True,
             kit_width="10",
         )
@@ -156,7 +196,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="12",
             length="16",
-            shape=ShadeStructure.Shape.PAVILION,
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.OVAL,
             kit=True,
             kit_length="14",
         )
@@ -169,7 +210,8 @@ class ShadeStructureModelTest(TestCase):
         structure = ShadeStructure.objects.create(
             width="14.5",
             length="28.25",
-            shape=ShadeStructure.Shape.GAZEBO,
+            structure_style=ShadeStructure.StructureStyle.GAZEBO,
+            shape=ShadeStructure.Shape.OCTAGON,
             kit=True,
             kit_width="12.5",
             kit_length="24.75",
