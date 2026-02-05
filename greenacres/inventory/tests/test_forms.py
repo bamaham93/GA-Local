@@ -209,8 +209,8 @@ class ShadeStructureFormTests(TestCase):
         from inventory.models import ShadeStructure
 
         data = {
-            "width": ShadeStructure.Width.W10,
-            "length": ShadeStructure.Length.L12,
+            "width": "10",
+            "length": "12",
             "shape": ShadeStructure.Shape.PAVILION,
             "kit": False,
         }
@@ -223,18 +223,36 @@ class ShadeStructureFormTests(TestCase):
         self.assertEqual(structure.shape, "PAV")
         self.assertFalse(structure.kit)
 
+    def test_shade_structure_form_with_customer_code(self):
+        """Test that a ShadeStructureForm with customer_code is valid."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "customer_code": "CUST123",
+            "width": "10",
+            "length": "12",
+            "shape": ShadeStructure.Shape.PAVILION,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.customer_code, "CUST123")
+
     def test_shade_structure_form_with_kit(self):
         """Test that a ShadeStructureForm with kit fields is valid."""
         from inventory.forms import ShadeStructureForm
         from inventory.models import ShadeStructure
 
         data = {
-            "width": ShadeStructure.Width.W12,
-            "length": ShadeStructure.Length.L16,
+            "width": "12",
+            "length": "16",
             "shape": ShadeStructure.Shape.PERGOLA,
             "kit": True,
-            "kit_width": ShadeStructure.Width.W10,
-            "kit_length": ShadeStructure.Length.L14,
+            "kit_width": "10",
+            "kit_length": "14",
         }
         form = ShadeStructureForm(data=data)
         self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
@@ -243,6 +261,25 @@ class ShadeStructureFormTests(TestCase):
         self.assertTrue(structure.kit)
         self.assertEqual(structure.kit_width, "10")
         self.assertEqual(structure.kit_length, "14")
+
+    def test_shade_structure_form_with_flexible_dimensions(self):
+        """Test that ShadeStructureForm accepts flexible dimension values."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        # Test with non-standard dimensions
+        data = {
+            "width": "11.5",
+            "length": "22.75",
+            "shape": ShadeStructure.Shape.CUSTOM,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.width, "11.5")
+        self.assertEqual(structure.length, "22.75")
 
     def test_shade_structure_form_missing_required_fields(self):
         """Test that ShadeStructureForm requires width, length, and shape."""

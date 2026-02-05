@@ -137,12 +137,21 @@ class ShadeStructureForm(ModelForm):
 
     class Meta:
         model = ShadeStructure
-        fields = ["width", "length", "shape", "kit", "kit_width", "kit_length"]
+        fields = [
+            "customer_code",
+            "width",
+            "length",
+            "shape",
+            "kit",
+            "kit_width",
+            "kit_length",
+        ]
         widgets = {
-            "width": forms.Select(attrs={"class": "form-control"}),
-            "length": forms.Select(attrs={"class": "form-control"}),
+            "customer_code": forms.TextInput(attrs={"class": "form-control"}),
+            "width": forms.TextInput(attrs={"class": "form-control"}),
+            "length": forms.TextInput(attrs={"class": "form-control"}),
             "shape": forms.Select(attrs={"class": "form-control"}),
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
-            "kit_width": forms.Select(attrs={"class": "form-control"}),
-            "kit_length": forms.Select(attrs={"class": "form-control"}),
+            "kit_width": forms.TextInput(attrs={"class": "form-control"}),
+            "kit_length": forms.TextInput(attrs={"class": "form-control"}),
         }

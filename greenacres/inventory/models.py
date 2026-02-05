@@ -437,34 +437,6 @@ class ShadeStructure(models.Model):
     """
 
     # === Choices as enums ====================================================
-    class Width(models.TextChoices):
-        W6 = "6", "6"
-        W8 = "8", "8"
-        W10 = "10", "10"
-        W12 = "12", "12"
-        W14 = "14", "14"
-        W16 = "16", "16"
-        W18 = "18", "18"
-        W20 = "20", "20"
-        W24 = "24", "24"
-        W30 = "30", "30"
-
-    class Length(models.TextChoices):
-        L6 = "6", "6"
-        L8 = "8", "8"
-        L10 = "10", "10"
-        L12 = "12", "12"
-        L14 = "14", "14"
-        L16 = "16", "16"
-        L18 = "18", "18"
-        L20 = "20", "20"
-        L24 = "24", "24"
-        L28 = "28", "28"
-        L30 = "30", "30"
-        L32 = "32", "32"
-        L34 = "34", "34"
-        L36 = "36", "36"
-
     class Shape(models.TextChoices):
         PAVILION = "PAV", _("Pavilion")
         PERGOLA = "PERG", _("Pergola")
@@ -473,22 +445,23 @@ class ShadeStructure(models.Model):
         CUSTOM = "CUST", _("Custom")
 
     # === Fields ==============================================================
-    width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
-    length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
     shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
 
     # Kit fields
     kit = models.BooleanField(default=False, help_text="Is this a kit?")
     kit_width = models.CharField(
-        max_length=5,
-        choices=Width.choices,
+        max_length=10,
         blank=True,
         null=True,
         help_text="Kit width (if different from structure width)",
     )
     kit_length = models.CharField(
-        max_length=5,
-        choices=Length.choices,
+        max_length=10,
         blank=True,
         null=True,
         help_text="Kit length (if different from structure length)",
@@ -496,6 +469,7 @@ class ShadeStructure(models.Model):
 
     class Meta:
         indexes = [
+            models.Index(fields=["customer_code"]),
             models.Index(fields=["shape"]),
             models.Index(fields=["width", "length"]),
         ]

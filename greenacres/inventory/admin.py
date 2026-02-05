@@ -49,10 +49,14 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     Much simpler than Shed - no options, no status tracking.
     """
 
-    list_display = ["__str__", "shape", "width", "length", "kit"]
+    list_display = ["__str__", "customer_code", "shape", "width", "length", "kit"]
     list_filter = ["shape", "kit"]
-    search_fields = ["shape", "width", "length"]
+    search_fields = ["customer_code", "shape", "width", "length"]
     fieldsets = (
+        (
+            "Customer",
+            {"fields": ("customer_code",)},
+        ),
         ("Dimensions", {"fields": ("width", "length", "shape")}),
         (
             "Kit Information",
