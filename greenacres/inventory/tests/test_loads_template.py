@@ -1,5 +1,5 @@
 from datetime import date
-from urllib.parse import unquote_plus
+from urllib.parse import quote_plus, unquote_plus
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -109,7 +109,6 @@ class LoadScheduleTemplateTests(TestCase):
         # Check that the Elk calendar URL contains the Elk title
         # Google Calendar uses "text=" parameter for the title
         # The URLs are HTML-encoded in the response, so we check for the URL-encoded title
-        from urllib.parse import quote_plus
         elk_title_encoded = quote_plus(elk_title)
         self.assertIn(f"text={elk_title_encoded}", content)
         
