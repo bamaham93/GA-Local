@@ -146,14 +146,3 @@ class ShadeStructureForm(ModelForm):
             "kit_width": forms.Select(attrs={"class": "form-control"}),
             "kit_length": forms.Select(attrs={"class": "form-control"}),
         }
-
-    def clean(self):
-        cleaned = super().clean()
-        kit = cleaned.get("kit")
-        kit_width = cleaned.get("kit_width")
-        kit_length = cleaned.get("kit_length")
-
-        # If kit is True, optionally validate that kit dimensions are provided
-        # (though they are optional fields, so we don't enforce it)
-
-        return cleaned
