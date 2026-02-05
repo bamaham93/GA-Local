@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (Shed, ShedOption, ShedOptionAssignment, ShedStatusLog,
+from .models import (Shed, ShadeStructure, ShedOption, ShedOptionAssignment, ShedStatusLog,
                      TruckLoad)
 
 
@@ -34,6 +34,26 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
+
+
+@admin.register(ShadeStructure)
+class ShadeStructureAdmin(admin.ModelAdmin):
+    """
+    Admin for ShadeStructure model.
+    Much simpler than Shed - no options, no status tracking.
+    """
+    list_display = ["__str__", "shape", "width", "length", "kit"]
+    list_filter = ["shape", "kit"]
+    search_fields = ["shape", "width", "length"]
+    fieldsets = (
+        ("Dimensions", {
+            "fields": ("width", "length", "shape")
+        }),
+        ("Kit Information", {
+            "fields": ("kit", "kit_width", "kit_length"),
+            "description": "Kit dimensions (if different from structure dimensions)"
+        }),
+    )
 
 
 @admin.register(TruckLoad)

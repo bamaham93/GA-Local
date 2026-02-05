@@ -2,7 +2,7 @@
 from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
-from .models import Shed, ShedOption, ShedOptionAssignment
+from .models import Shed, ShadeStructure, ShedOption, ShedOptionAssignment
 
 
 class ShedForm(ModelForm):
@@ -127,3 +127,34 @@ class ShedSoldForm(forms.Form):
                 "Customer code cannot be empty or only whitespace."
             )
         return stripped_code
+
+
+class ShadeStructureForm(ModelForm):
+    """
+    Form for creating and editing shade structures.
+    Much simpler than ShedForm - no serial generation, no options system.
+    """
+    
+    class Meta:
+        model = ShadeStructure
+        fields = ["width", "length", "shape", "kit", "kit_width", "kit_length"]
+        widgets = {
+            "width": forms.Select(attrs={"class": "form-control"}),
+            "length": forms.Select(attrs={"class": "form-control"}),
+            "shape": forms.Select(attrs={"class": "form-control"}),
+            "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "kit_width": forms.Select(attrs={"class": "form-control"}),
+            "kit_length": forms.Select(attrs={"class": "form-control"}),
+        }
+        
+    def clean(self):
+        cleaned = super().clean()
+        kit = cleaned.get("kit")
+        kit_width = cleaned.get("kit_width")
+        kit_length = cleaned.get("kit_length")
+        
+        # If kit is True, optionally validate that kit dimensions are provided
+        # (though they are optional fields, so we don't enforce it)
+        
+        return cleaned
+

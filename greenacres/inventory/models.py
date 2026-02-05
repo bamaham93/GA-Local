@@ -426,6 +426,80 @@ class Shed(models.Model):
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
 
 
+class ShadeStructure(models.Model):
+    """
+    Shade structures are similar to sheds but with fewer attributes.
+    They don't use the Options system or many of the shed-specific fields.
+    """
+    # === Choices as enums ====================================================
+    class Width(models.TextChoices):
+        W6 = "6", "6"
+        W8 = "8", "8"
+        W10 = "10", "10"
+        W12 = "12", "12"
+        W14 = "14", "14"
+        W16 = "16", "16"
+        W18 = "18", "18"
+        W20 = "20", "20"
+        W24 = "24", "24"
+        W30 = "30", "30"
+
+    class Length(models.TextChoices):
+        L6 = "6", "6"
+        L8 = "8", "8"
+        L10 = "10", "10"
+        L12 = "12", "12"
+        L14 = "14", "14"
+        L16 = "16", "16"
+        L18 = "18", "18"
+        L20 = "20", "20"
+        L24 = "24", "24"
+        L28 = "28", "28"
+        L30 = "30", "30"
+        L32 = "32", "32"
+        L34 = "34", "34"
+        L36 = "36", "36"
+
+    class Shape(models.TextChoices):
+        PAVILION = "PAV", _("Pavilion")
+        PERGOLA = "PERG", _("Pergola")
+        GAZEBO = "GAZ", _("Gazebo")
+        LOUVERED = "LOU", _("Louvered")
+        CUSTOM = "CUST", _("Custom")
+
+    # === Fields ==============================================================
+    width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
+    length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
+    shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
+    
+    # Kit fields
+    kit = models.BooleanField(default=False, help_text="Is this a kit?")
+    kit_width = models.CharField(
+        max_length=5, 
+        choices=Width.choices, 
+        blank=True, 
+        null=True,
+        help_text="Kit width (if different from structure width)"
+    )
+    kit_length = models.CharField(
+        max_length=5, 
+        choices=Length.choices, 
+        blank=True, 
+        null=True,
+        help_text="Kit length (if different from structure length)"
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["shape"]),
+            models.Index(fields=["width", "length"]),
+        ]
+
+    def __str__(self) -> str:
+        kit_suffix = " (Kit)" if self.kit else ""
+        return f"{self.get_shape_display()} {self.width}x{self.length}{kit_suffix}"
+
+
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
     changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
