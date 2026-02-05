@@ -198,3 +198,69 @@ class AddShedFormIntegrationTests(TestCase):
         assignment = ShedOptionAssignment.objects.get(shed=shed, option=option)
         self.assertEqual(assignment.quantity, 2)
         self.assertEqual(assignment.note, "Install with trim")
+
+
+class ShadeStructureFormTests(TestCase):
+    """Tests for ShadeStructureForm - simpler than ShedForm, no options."""
+    
+    def test_shade_structure_form_valid(self):
+        """Test that a valid ShadeStructureForm creates a ShadeStructure."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+        
+        data = {
+            'width': ShadeStructure.Width.W10,
+            'length': ShadeStructure.Length.L12,
+            'shape': ShadeStructure.Shape.PAVILION,
+            'kit': False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+        
+        structure = form.save()
+        self.assertEqual(structure.width, "10")
+        self.assertEqual(structure.length, "12")
+        self.assertEqual(structure.shape, "PAV")
+        self.assertFalse(structure.kit)
+    
+    def test_shade_structure_form_with_kit(self):
+        """Test that a ShadeStructureForm with kit fields is valid."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+        
+        data = {
+            'width': ShadeStructure.Width.W12,
+            'length': ShadeStructure.Length.L16,
+            'shape': ShadeStructure.Shape.PERGOLA,
+            'kit': True,
+            'kit_width': ShadeStructure.Width.W10,
+            'kit_length': ShadeStructure.Length.L14,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+        
+        structure = form.save()
+        self.assertTrue(structure.kit)
+        self.assertEqual(structure.kit_width, "10")
+        self.assertEqual(structure.kit_length, "14")
+    
+    def test_shade_structure_form_missing_required_fields(self):
+        """Test that ShadeStructureForm requires width, length, and shape."""
+        from inventory.forms import ShadeStructureForm
+        
+        # Missing all required fields
+        form = ShadeStructureForm(data={})
+        self.assertFalse(form.is_valid())
+        self.assertIn('width', form.errors)
+        self.assertIn('length', form.errors)
+        self.assertIn('shape', form.errors)
+        
+        # Missing just shape
+        data = {
+            'width': '10',
+            'length': '12',
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn('shape', form.errors)
+
