@@ -162,7 +162,7 @@ def loads(request):
                     shed_details += f"Notes: {shed.notes}"
                 
                 # Build Elk calendar title
-                ned_str = "NED" if shed.ned else ""
+                ned_str = "NED" if shed.NED else ""
                 paint_str = "P" if shed.siding_painted else "V"
                 kit_str = "~KIT" if shed.is_kit else ""
                 pickup_str = shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"

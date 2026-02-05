@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import unquote_plus
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -61,3 +62,53 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, marietta_code)
         self.assertContains(response, load_summary)
         self.assertContains(response, "Elk Calendar Load Header")
+
+    def test_calendar_buttons_use_correct_titles(self):
+        """Test that Elk and Marietta calendar buttons use the correct event titles."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=12, pickup_date=date(2025, 9, 1)
+        )
+        shed = Shed.objects.create(
+            serial="LS25001",
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="ABC123",
+            pickup_date=date(2025, 9, 1),
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        # Expected titles for calendar events
+        elk_title = (
+            f"{shed.serial}~{shed.width}x{shed.length}"
+            f"{'NED' if shed.NED else ''}"
+            f"{'P' if shed.siding_painted else 'V'}"
+            f"{shed.display_abbreviation()}"
+            f"{'~KIT' if shed.is_kit else ''}"
+            f"~{shed.customer_code}~f/d {shed.pickup_date:%m/%d/%Y}~JMM"
+        )
+        marietta_title = (
+            f"Shed~{shed.customer_code}~{shed.width}x{shed.length}"
+            f"{'NED' if shed.NED else ''}"
+            f"{'P' if shed.siding_painted else 'V'}"
+            f"{shed.display_abbreviation()}"
+            f"{'~KIT' if shed.is_kit else ''}"
+            f"~JMM"
+        )
+
+        # Decode the response content to check URLs contain the correct titles
+        content = response.content.decode("utf-8")
+        
+        # Check that the Elk calendar URL contains the Elk title
+        # Google Calendar uses "text=" parameter for the title
+        self.assertIn(f"text={unquote_plus(elk_title)}", unquote_plus(content))
+        
+        # Check that the Marietta calendar URL contains the Marietta title
+        self.assertIn(f"text={unquote_plus(marietta_title)}", unquote_plus(content))
