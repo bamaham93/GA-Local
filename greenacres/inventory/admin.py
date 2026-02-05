@@ -1,8 +1,14 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (Shed, ShedOption, ShedOptionAssignment, ShedStatusLog,
-                     TruckLoad)
+from .models import (
+    ShadeStructure,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    ShedStatusLog,
+    TruckLoad,
+)
 
 
 @admin.register(ShedOption)
@@ -36,6 +42,48 @@ class ShedAdmin(admin.ModelAdmin):
     inlines = [ShedOptionAssignmentInline]
 
 
+@admin.register(ShadeStructure)
+class ShadeStructureAdmin(admin.ModelAdmin):
+    """
+    Admin for ShadeStructure model.
+    Much simpler than Shed - no options, no status tracking.
+    """
+
+    list_display = [
+        "__str__",
+        "customer_code",
+        "structure_style",
+        "shape",
+        "width",
+        "length",
+        "kit",
+        "load",
+    ]
+    list_filter = ["structure_style", "shape", "kit", "load"]
+    search_fields = ["customer_code", "structure_style", "shape", "width", "length"]
+    fieldsets = (
+        (
+            "Customer",
+            {"fields": ("customer_code",)},
+        ),
+        (
+            "Structure Details",
+            {"fields": ("structure_style", "shape", "width", "length")},
+        ),
+        (
+            "Kit Information",
+            {
+                "fields": ("kit", "kit_width", "kit_length"),
+                "description": "Kit dimensions (if different from structure dimensions)",
+            },
+        ),
+        (
+            "Truck Load",
+            {"fields": ("load",)},
+        ),
+    )
+
+
 @admin.register(TruckLoad)
 class AdminTruckLoad(admin.ModelAdmin):
     list_display = [
@@ -45,6 +93,7 @@ class AdminTruckLoad(admin.ModelAdmin):
         "pickup_date",
         "received_date",
         "shed_count",
+        "shade_structure_count",
     ]
     readonly_fields = []
 
@@ -59,6 +108,11 @@ class AdminTruckLoad(admin.ModelAdmin):
         return obj.shed_set.count()
 
     shed_count.short_description = "Shed Count"
+
+    def shade_structure_count(self, obj):
+        return obj.shade_structures.count()
+
+    shade_structure_count.short_description = "Shade Structure Count"
 
 
 class ShedStatusLogInline(admin.TabularInline):

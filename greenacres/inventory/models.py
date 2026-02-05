@@ -186,7 +186,9 @@ class Shed(models.Model):
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
-    customer_code = models.CharField(null=True, blank=True, max_length=10, db_index=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -203,7 +205,9 @@ class Shed(models.Model):
     door_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )
-    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices, db_index=True)
+    roofing_color = models.CharField(
+        max_length=10, choices=RoofingColor.choices, db_index=True
+    )
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -297,7 +301,7 @@ class Shed(models.Model):
         Check if this shed is a kit shed.
         A shed is considered a kit if it has a ShedOption whose name equals "kit"
         (case-insensitive) or code="SOBOS".
-        
+
         When `options` have been prefetched (via `prefetch_related("options")`),
         this property computes the result from the in-memory prefetched data to
         avoid extra database queries. Otherwise, it falls back to a database
@@ -312,7 +316,7 @@ class Shed(models.Model):
                 if name.lower() == "kit" or code == "SOBOS":
                     return True
             return False
-        
+
         # Fallback: query the database via the related manager.
         return self.options.filter(
             models.Q(name__iexact="kit") | models.Q(code="SOBOS")
@@ -424,6 +428,72 @@ class Shed(models.Model):
         dimensions = f"{self.width}{self.length}"
 
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
+
+
+class ShadeStructure(models.Model):
+    """
+    Shade structures are similar to sheds but with fewer attributes.
+    They don't use the Options system or many of the shed-specific fields.
+    """
+
+    # === Choices as enums ====================================================
+    class StructureStyle(models.TextChoices):
+        PAVILION = "PAV", _("Pavilion")
+        PERGOLA = "PERG", _("Pergola")
+        GAZEBO = "GAZ", _("Gazebo")
+        CUSTOM = "CUST", _("Custom")
+
+    class Shape(models.TextChoices):
+        DODECAGON = "DODEC", _("Dodecagon")
+        OCTAGON = "OCT", _("Octagon")
+        OVAL = "OVAL", _("Oval")
+        RECTANGLE = "RECT", _("Rectangle")
+
+    # === Fields ==============================================================
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    structure_style = models.CharField(
+        max_length=10, choices=StructureStyle.choices, db_index=True
+    )
+    shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
+
+    # Kit fields
+    kit = models.BooleanField(default=False, help_text="Is this a kit?")
+    kit_width = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from structure width)",
+    )
+    kit_length = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from structure length)",
+    )
+
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shade_structures",
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["customer_code"]),
+            models.Index(fields=["structure_style"]),
+            models.Index(fields=["shape"]),
+            models.Index(fields=["width", "length"]),
+        ]
+
+    def __str__(self) -> str:
+        kit_suffix = " (Kit)" if self.kit else ""
+        return f"{self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
 
 
 class ShedStatusLog(models.Model):
