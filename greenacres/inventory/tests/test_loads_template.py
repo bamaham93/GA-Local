@@ -108,7 +108,11 @@ class LoadScheduleTemplateTests(TestCase):
         
         # Check that the Elk calendar URL contains the Elk title
         # Google Calendar uses "text=" parameter for the title
-        self.assertIn(f"text={unquote_plus(elk_title)}", unquote_plus(content))
+        # The URLs are HTML-encoded in the response, so we check for the URL-encoded title
+        from urllib.parse import quote_plus
+        elk_title_encoded = quote_plus(elk_title)
+        self.assertIn(f"text={elk_title_encoded}", content)
         
         # Check that the Marietta calendar URL contains the Marietta title
-        self.assertIn(f"text={unquote_plus(marietta_title)}", unquote_plus(content))
+        marietta_title_encoded = quote_plus(marietta_title)
+        self.assertIn(f"text={marietta_title_encoded}", content)
