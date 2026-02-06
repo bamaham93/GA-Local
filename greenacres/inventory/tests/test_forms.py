@@ -306,3 +306,66 @@ class ShadeStructureFormTests(TestCase):
         form = ShadeStructureForm(data=data)
         self.assertFalse(form.is_valid())
         self.assertIn("shape", form.errors)
+
+    def test_shade_structure_form_auto_generates_serial(self):
+        """Test that ShadeStructureForm auto-generates serial when blank."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "serial": "",  # Blank serial
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        # Should have auto-generated serial
+        self.assertIsNotNone(structure.serial)
+        self.assertTrue(structure.serial.startswith("CL"))
+
+    def test_shade_structure_form_preserves_manual_serial(self):
+        """Test that ShadeStructureForm preserves manually entered serial."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "serial": "CUSTOM999",
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.serial, "CUSTOM999")
+
+    def test_shade_structure_form_with_order_date(self):
+        """Test that ShadeStructureForm accepts order_date."""
+        from datetime import date
+
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "order_date": "2025-06-15",
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.order_date, date(2025, 6, 15))
+        # Serial should use the order_date year
+        self.assertTrue(structure.serial.startswith("CL25"))
