@@ -95,6 +95,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "greenacres.context_processors.build_info",
             ],
         },
     },
@@ -178,6 +179,8 @@ ANYMAIL = {
     # "MessageStream": "shed-updates",
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
+
+BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
 # Shed sale notification recipients
 SHED_NOTIFICATION_EMAIL = os.environ.get(
