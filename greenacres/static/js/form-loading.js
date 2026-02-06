@@ -125,9 +125,66 @@
                 showLoadingOverlay(options.overlayMessage);
             }
 
-            // For AJAX forms, don't prevent default
+            // For AJAX forms, prevent default and submit via fetch
             if (options.ajax) {
-                return true;
+                e.preventDefault();
+
+                var method = (form.method || 'POST').toUpperCase();
+                var action = form.action || window.location.href;
+                var formData = new FormData(form);
+                var fetchOptions = {
+                    method: method,
+                    body: formData
+                };
+
+                // For GET, encode data into the URL and omit body
+                if (method === 'GET') {
+                    var params = new URLSearchParams(formData).toString();
+                    if (params) {
+                        action += (action.indexOf('?') === -1 ? '?' : '&') + params;
+                    }
+                    delete fetchOptions.body;
+                }
+
+                fetch(action, fetchOptions)
+                    .then(function(response) {
+                        var eventName = response.ok ? 'form:ajaxSuccess' : 'form:ajaxError';
+                        var event = new CustomEvent(eventName, {
+                            detail: {
+                                form: form,
+                                response: response
+                            }
+                        });
+                        form.dispatchEvent(event);
+                        return response;
+                    })
+                    .catch(function(error) {
+                        var errorEvent = new CustomEvent('form:ajaxError', {
+                            detail: {
+                                form: form,
+                                error: error
+                            }
+                        });
+                        form.dispatchEvent(errorEvent);
+                    })
+                    .finally(function() {
+                        form.dataset.submitting = 'false';
+                        if (submitButton) {
+                            restoreButton(submitButton);
+                        }
+                        if (options.showOverlay) {
+                            hideLoadingOverlay();
+                        }
+                        var completeEvent = new CustomEvent('form:ajaxComplete', {
+                            detail: {
+                                form: form
+                            }
+                        });
+                        form.dispatchEvent(completeEvent);
+                    });
+
+                // Prevent normal form submission
+                return false;
             }
 
             // Allow form to submit
