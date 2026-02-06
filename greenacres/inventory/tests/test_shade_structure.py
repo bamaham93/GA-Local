@@ -458,12 +458,8 @@ class ShadeStructureSerialNumberTest(TestCase):
 
     def test_generate_next_serial_different_store(self):
         """Test serial generation for different store numbers."""
-        serial_store4 = ShadeStructure.generate_next_serial(
-            year=2026, store_number="4"
-        )
-        serial_store5 = ShadeStructure.generate_next_serial(
-            year=2026, store_number="5"
-        )
+        serial_store4 = ShadeStructure.generate_next_serial(year=2026, store_number="4")
+        serial_store5 = ShadeStructure.generate_next_serial(year=2026, store_number="5")
 
         self.assertEqual(serial_store4, "CL264001")
         self.assertEqual(serial_store5, "CL265001")

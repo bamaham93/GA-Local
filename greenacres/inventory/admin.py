@@ -1,14 +1,8 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (
-    ShadeStructure,
-    Shed,
-    ShedOption,
-    ShedOptionAssignment,
-    ShedStatusLog,
-    TruckLoad,
-)
+from .models import (ShadeStructure, Shed, ShedOption, ShedOptionAssignment,
+                     ShedStatusLog, TruckLoad)
 
 
 @admin.register(ShedOption)
@@ -61,7 +55,14 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "load",
     ]
     list_filter = ["structure_style", "shape", "kit", "load"]
-    search_fields = ["serial", "customer_code", "structure_style", "shape", "width", "length"]
+    search_fields = [
+        "serial",
+        "customer_code",
+        "structure_style",
+        "shape",
+        "width",
+        "length",
+    ]
     fieldsets = (
         (
             "Serial & Customer",
