@@ -61,8 +61,11 @@ class ShadeStructureModelTest(TestCase):
             structure_style=ShadeStructure.StructureStyle.PAVILION,
             shape=ShadeStructure.Shape.RECTANGLE,
         )
-        expected = "Pavilion 10x12"
-        self.assertEqual(str(structure), expected)
+        str_repr = str(structure)
+        # Should include serial and structure details
+        self.assertIn(structure.serial, str_repr)
+        self.assertIn("Pavilion", str_repr)
+        self.assertIn("10x12", str_repr)
 
     def test_shade_structure_str_representation_with_kit(self):
         """Test the string representation includes kit suffix."""
@@ -73,8 +76,12 @@ class ShadeStructureModelTest(TestCase):
             shape=ShadeStructure.Shape.DODECAGON,
             kit=True,
         )
-        expected = "Gazebo 10x12 (Kit)"
-        self.assertEqual(str(structure), expected)
+        str_repr = str(structure)
+        # Should include serial, structure details, and kit suffix
+        self.assertIn(structure.serial, str_repr)
+        self.assertIn("Gazebo", str_repr)
+        self.assertIn("10x12", str_repr)
+        self.assertIn("(Kit)", str_repr)
 
     def test_structure_style_display_name(self):
         """Test that get_structure_style_display returns the proper display name."""
@@ -280,3 +287,198 @@ class ShadeStructureModelTest(TestCase):
             )
 
         self.assertEqual(truck_load.shade_structures.count(), 3)
+
+
+class ShadeStructureSerialNumberTest(TestCase):
+    """Test serial number generation for shade structures."""
+
+    def test_auto_generate_serial_on_create(self):
+        """Test that serial number is auto-generated when not provided."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+        # Should have auto-generated serial
+        self.assertIsNotNone(structure.serial)
+        self.assertTrue(structure.serial.startswith("CL"))
+        # Should follow format: CL{YY}4{NNN}
+        self.assertEqual(len(structure.serial), 8)  # CL + 2 digits + 1 digit + 3 digits
+
+    def test_serial_includes_current_year(self):
+        """Test that serial includes current year when order_date is not set."""
+        from datetime import datetime
+
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+        current_year_suffix = str(datetime.now().year)[-2:]
+        self.assertTrue(structure.serial.startswith(f"CL{current_year_suffix}"))
+
+    def test_serial_uses_order_date_year(self):
+        """Test that serial uses order_date year when provided."""
+        from datetime import date
+
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            order_date=date(2025, 6, 15),
+        )
+        # Should use 2025, so serial should start with CL25
+        self.assertTrue(structure.serial.startswith("CL25"))
+
+    def test_serial_format_correct(self):
+        """Test that serial follows the exact format CL{YY}{STORE}{NNN}."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+        # Format: CL + 2 digit year + 1 digit store + 3 digit number
+        self.assertEqual(len(structure.serial), 8)
+        self.assertTrue(structure.serial.startswith("CL"))
+        # Last 3 characters should be digits (the sequential number)
+        self.assertTrue(structure.serial[-3:].isdigit())
+
+    def test_serial_sequential_numbering(self):
+        """Test that serial numbers increment sequentially."""
+        structures = []
+        for i in range(3):
+            structure = ShadeStructure.objects.create(
+                width=str(10 + i),
+                length=str(12 + i),
+                structure_style=ShadeStructure.StructureStyle.PAVILION,
+                shape=ShadeStructure.Shape.RECTANGLE,
+            )
+            structures.append(structure)
+
+        # All should have same prefix (year + store)
+        prefix = structures[0].serial[:5]  # CL{YY}{STORE}
+        for structure in structures:
+            self.assertTrue(structure.serial.startswith(prefix))
+
+        # Extract numbers and verify they increment
+        numbers = [int(s.serial[-3:]) for s in structures]
+        self.assertEqual(numbers, [1, 2, 3])
+
+    def test_serial_restarts_each_year(self):
+        """Test that serial numbers restart for each year."""
+        from datetime import date
+
+        # Create structure for 2025
+        structure_2025 = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            order_date=date(2025, 1, 1),
+        )
+        # Create another for 2025
+        structure_2025_2 = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            order_date=date(2025, 6, 1),
+        )
+        # Create structure for 2026
+        structure_2026 = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            order_date=date(2026, 1, 1),
+        )
+
+        # 2025 structures should be numbered 001, 002
+        self.assertEqual(structure_2025.serial[-3:], "001")
+        self.assertEqual(structure_2025_2.serial[-3:], "002")
+        # 2026 structure should restart at 001
+        self.assertEqual(structure_2026.serial[-3:], "001")
+
+    def test_manual_serial_preserved(self):
+        """Test that manually provided serial is preserved."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            serial="CUSTOM123",
+        )
+        self.assertEqual(structure.serial, "CUSTOM123")
+
+    def test_manual_serial_normalized_uppercase(self):
+        """Test that manually provided serial is normalized to uppercase."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            serial="custom456",
+        )
+        self.assertEqual(structure.serial, "CUSTOM456")
+
+    def test_whitespace_serial_auto_generated(self):
+        """Test that whitespace-only serial triggers auto-generation."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            serial="   ",
+        )
+        # Should have auto-generated serial, not whitespace
+        self.assertTrue(structure.serial.startswith("CL"))
+        self.assertNotEqual(structure.serial, "   ")
+
+    def test_generate_next_serial_method(self):
+        """Test the generate_next_serial class method."""
+        # Test with specific year
+        serial = ShadeStructure.generate_next_serial(year=2026, store_number="4")
+        self.assertEqual(serial, "CL264001")
+
+        # Create a structure and test again
+        ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            serial="CL264001",
+        )
+
+        serial2 = ShadeStructure.generate_next_serial(year=2026, store_number="4")
+        self.assertEqual(serial2, "CL264002")
+
+    def test_generate_next_serial_different_store(self):
+        """Test serial generation for different store numbers."""
+        serial_store4 = ShadeStructure.generate_next_serial(
+            year=2026, store_number="4"
+        )
+        serial_store5 = ShadeStructure.generate_next_serial(
+            year=2026, store_number="5"
+        )
+
+        self.assertEqual(serial_store4, "CL264001")
+        self.assertEqual(serial_store5, "CL265001")
+
+    def test_str_representation_includes_serial(self):
+        """Test that string representation includes serial number."""
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+        str_repr = str(structure)
+        # Should include serial
+        self.assertIn(structure.serial, str_repr)
+        # Should also include structure details
+        self.assertIn("Pavilion", str_repr)
+        self.assertIn("10x12", str_repr)

@@ -50,21 +50,22 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     """
 
     list_display = [
-        "__str__",
+        "serial",
         "customer_code",
         "structure_style",
         "shape",
         "width",
         "length",
         "kit",
+        "order_date",
         "load",
     ]
     list_filter = ["structure_style", "shape", "kit", "load"]
-    search_fields = ["customer_code", "structure_style", "shape", "width", "length"]
+    search_fields = ["serial", "customer_code", "structure_style", "shape", "width", "length"]
     fieldsets = (
         (
-            "Customer",
-            {"fields": ("customer_code",)},
+            "Serial & Customer",
+            {"fields": ("serial", "customer_code", "order_date")},
         ),
         (
             "Structure Details",
