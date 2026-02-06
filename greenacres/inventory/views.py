@@ -598,8 +598,18 @@ def receive_load(request, load_id):
         )
         return redirect(request.META.get("HTTP_REFERER", "loads"))
 
+    # Determine the received date
+    # Use today's date, but ensure it's not before the pickup date (DB constraint)
+    today = timezone.now().date()
+    if load.pickup_date and load.pickup_date > today:
+        # Load pickup is scheduled for future, use pickup date as received date
+        received_date = load.pickup_date
+    else:
+        # Normal case: use today
+        received_date = today
+
     # Mark the load as received
-    load.received_date = timezone.now().date()
+    load.received_date = received_date
     load.save(update_fields=["received_date"])
 
     # Get all ordered sheds in this load and process them
