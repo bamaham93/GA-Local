@@ -50,8 +50,8 @@
                     <td>{{ shed.get_roofing_color_display }}</td>
                     <td>{{ shed.get_status_display }}</td>
                     <td></td>
-                    <td><a href="{% url 'filled_form' shed.id %}" onclick="FormLoading.showLoadingOverlay('Generating buildsheet PDF...'); return true;"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
-                    <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
+                    <td><a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary" onclick="FormLoading.showLoadingOverlay('Generating buildsheet PDF...'); return true;">Buildsheet</a></td>
+                    <td><a href="{% url 'edit_shed' shed.id %}" class="btn btn-soft-warning">Edit</a></td>
                     <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
                 </tr>
         {% endfor %}
