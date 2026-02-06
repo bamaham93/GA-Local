@@ -620,11 +620,11 @@ def receive_load(request, load_id):
         # Apply the same GAGA logic as receive_shed
         code = (shed.customer_code or "").strip().upper()
         dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
-        
+
         shed.status = dest_status
         shed._status_changed_by = request.user
         shed.save(update_fields=["status"])
-        
+
         # NOTE: Log creation is handled automatically by pre_save signal (signals.py)
         # No need to create ShedStatusLog manually here
         received_count += 1
