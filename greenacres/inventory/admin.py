@@ -43,6 +43,8 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     Much simpler than Shed - no options, no status tracking.
     """
 
+    change_list_template = "admin/inventory/shadestructure_changelist.html"
+    
     list_display = [
         "serial",
         "customer_code",
