@@ -145,3 +145,208 @@ class ReceiveShedViewTests(TestCase):
         self.post_receive(s1.id)
         load.refresh_from_db()
         self.assertIsNone(load.received_date)
+
+
+class ReceiveLoadViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="tester", password="x")
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    # ---------- helpers ----------
+    def make_shed(self, **overrides) -> Shed:
+        """Create a minimal valid Shed with your enums/required fields."""
+        defaults = dict(
+            serial="TST123",
+            customer_code="GAGA",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+        defaults.update(overrides)
+        return Shed.objects.create(**defaults)
+
+    def post_receive_load(self, load_id: int):
+        """POST to the receive_load endpoint."""
+        url = reverse("receive_load", kwargs={"load_id": load_id})
+        return self.client.post(url, HTTP_REFERER=reverse("loads"))
+
+    # ---------- tests ----------
+    def test_receive_load_marks_load_and_all_sheds(self):
+        """Test that receiving a load marks the load and all ordered sheds."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=1, pickup_date=date.today()
+        )
+        
+        # Create multiple ordered sheds with different customer codes
+        shed1 = self.make_shed(
+            serial="LOAD001A",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        shed2 = self.make_shed(
+            serial="LOAD001B",
+            customer_code="ACME",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        shed3 = self.make_shed(
+            serial="LOAD001C",
+            customer_code="  gAgA  ",  # test case-insensitive
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+
+        self.assertIsNone(load.received_date)
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        # Refresh and check load
+        load.refresh_from_db()
+        self.assertIsNotNone(load.received_date)
+        self.assertEqual(load.received_date, date.today())
+
+        # Check all sheds were processed correctly
+        shed1.refresh_from_db()
+        shed2.refresh_from_db()
+        shed3.refresh_from_db()
+
+        # GAGA should go to inventory
+        self.assertEqual(shed1.status, Shed.Status.INVENTORY)
+        self.assertEqual(shed3.status, Shed.Status.INVENTORY)
+        
+        # Other codes should go to sold
+        self.assertEqual(shed2.status, Shed.Status.SOLD)
+
+        # Verify logs were created for all sheds (signal creates them)
+        log1 = ShedStatusLog.objects.filter(shed=shed1).latest("timestamp")
+        self.assertEqual(log1.old_status, Shed.Status.ORDERED)
+        self.assertEqual(log1.new_status, Shed.Status.INVENTORY)
+        self.assertEqual(log1.changed_by, self.user)
+
+        log2 = ShedStatusLog.objects.filter(shed=shed2).latest("timestamp")
+        self.assertEqual(log2.old_status, Shed.Status.ORDERED)
+        self.assertEqual(log2.new_status, Shed.Status.SOLD)
+        self.assertEqual(log2.changed_by, self.user)
+
+    def test_receive_load_idempotent_already_received(self):
+        """Test that receiving an already-received load is idempotent."""
+        # received_date must be >= pickup_date due to constraint
+        pickup = date(2025, 1, 10)
+        received = date(2025, 1, 15)
+        
+        load = TruckLoad.objects.create(
+            year=2025,
+            load_number=2,
+            pickup_date=pickup,
+            received_date=received,
+        )
+        
+        shed = self.make_shed(
+            serial="LOAD002A",
+            customer_code="GAGA",
+            status=Shed.Status.INVENTORY,  # already processed
+            load=load,
+        )
+
+        before_count = ShedStatusLog.objects.filter(shed=shed).count()
+        
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        # Load should still have the same received date
+        load.refresh_from_db()
+        self.assertEqual(load.received_date, received)
+
+        # Shed should remain unchanged
+        shed.refresh_from_db()
+        self.assertEqual(shed.status, Shed.Status.INVENTORY)
+        
+        # No new logs should be created
+        after_count = ShedStatusLog.objects.filter(shed=shed).count()
+        self.assertEqual(before_count, after_count)
+
+    def test_receive_load_only_processes_ordered_sheds(self):
+        """Test that only ORDERED sheds are processed, not other statuses."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=3, pickup_date=date.today()
+        )
+        
+        # Create sheds in various statuses
+        shed_ordered = self.make_shed(
+            serial="LOAD003A",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        shed_inventory = self.make_shed(
+            serial="LOAD003B",
+            customer_code="GAGA",
+            status=Shed.Status.INVENTORY,
+            load=load,
+        )
+        shed_sold = self.make_shed(
+            serial="LOAD003C",
+            customer_code="ACME",
+            status=Shed.Status.SOLD,
+            load=load,
+        )
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        # Refresh all sheds
+        shed_ordered.refresh_from_db()
+        shed_inventory.refresh_from_db()
+        shed_sold.refresh_from_db()
+
+        # Only the ordered shed should have been processed
+        self.assertEqual(shed_ordered.status, Shed.Status.INVENTORY)
+        self.assertEqual(shed_inventory.status, Shed.Status.INVENTORY)  # unchanged
+        self.assertEqual(shed_sold.status, Shed.Status.SOLD)  # unchanged
+
+        # Only the ordered shed should have a log entry
+        self.assertTrue(ShedStatusLog.objects.filter(shed=shed_ordered).exists())
+        self.assertFalse(ShedStatusLog.objects.filter(shed=shed_inventory).exists())
+        self.assertFalse(ShedStatusLog.objects.filter(shed=shed_sold).exists())
+
+    def test_receive_load_with_blank_customer_code(self):
+        """Test that sheds with blank customer code go to sold."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=4, pickup_date=date.today()
+        )
+        
+        shed = self.make_shed(
+            serial="LOAD004A",
+            customer_code=None,
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+
+        self.post_receive_load(load.id)
+
+        shed.refresh_from_db()
+        self.assertEqual(shed.status, Shed.Status.SOLD)
+
+    def test_receive_load_with_no_sheds(self):
+        """Test that receiving a load with no sheds still marks the load."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=5, pickup_date=date.today()
+        )
+
+        self.assertIsNone(load.received_date)
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        load.refresh_from_db()
+        self.assertIsNotNone(load.received_date)

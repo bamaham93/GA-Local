@@ -30,4 +30,5 @@ urlpatterns = [
         name="mark_shed_reviewed",
     ),
     path("sheds/<int:shed_id>/receive/", views.receive_shed, name="receive_shed"),
+    path("loads/<int:load_id>/receive/", views.receive_load, name="receive_load"),
 ]

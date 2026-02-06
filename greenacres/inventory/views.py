@@ -578,3 +578,59 @@ def receive_shed(request, shed_id):
         f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "wishlist"))
+
+
+@login_required()
+@require_POST
+def receive_load(request, load_id):
+    """
+    Receive an entire truck load at once.
+    Marks the load as received and cascades to all ordered sheds in the load.
+    Rule: GAGA -> Inventory; any other/blank code -> Sold (same as receive_shed).
+    """
+    load = get_object_or_404(TruckLoad, pk=load_id)
+
+    # Check if load is already received
+    if load.received_date:
+        messages.info(
+            request,
+            f"Load {load} was already received on {load.received_date.strftime('%B %d, %Y')}.",
+        )
+        return redirect(request.META.get("HTTP_REFERER", "loads"))
+
+    # Determine the received date
+    # Use today's date, but ensure it's not before the pickup date (DB constraint)
+    today = timezone.now().date()
+    if load.pickup_date and load.pickup_date > today:
+        # Load pickup is scheduled for future, use pickup date as received date
+        received_date = load.pickup_date
+    else:
+        # Normal case: use today
+        received_date = today
+
+    # Mark the load as received
+    load.received_date = received_date
+    load.save(update_fields=["received_date"])
+
+    # Get all ordered sheds in this load and process them
+    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
+    received_count = 0
+
+    for shed in ordered_sheds:
+        # Apply the same GAGA logic as receive_shed
+        code = (shed.customer_code or "").strip().upper()
+        dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+        shed.status = dest_status
+        shed._status_changed_by = request.user
+        shed.save(update_fields=["status"])
+
+        # NOTE: Log creation is handled automatically by pre_save signal (signals.py)
+        # No need to create ShedStatusLog manually here
+        received_count += 1
+
+    messages.success(
+        request,
+        f"Received Load {load} with {received_count} shed(s) on {load.received_date.strftime('%B %d, %Y')}.",
+    )
+    return redirect(request.META.get("HTTP_REFERER", "loads"))
