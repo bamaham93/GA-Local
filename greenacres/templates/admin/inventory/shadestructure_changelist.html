@@ -30,9 +30,13 @@
             const cells = row.querySelectorAll('td, th');
             // list_display has: serial(0), customer_code(1), structure_style(2), shape(3), width(4), length(5), kit(6), order_date(7), load(8)
             // But in the rendered table, there's a checkbox column first, so kit is at index 7
+            // NOTE: This index is hardcoded based on the current list_display order.
+            // If columns are reordered in admin.py, this index must be updated.
             if (cells.length > 7) {
                 const kitCell = cells[7];
                 // Django renders BooleanField with an img tag (icon-yes.svg or icon-no.svg)
+                // NOTE: This relies on Django's standard admin boolean rendering.
+                // If Django changes its admin icons, this selector may need updating.
                 const isKit = kitCell.querySelector('img[src*="icon-yes"]') !== null;
                 if (isKit) {
                     row.setAttribute('data-kit', 'True');
