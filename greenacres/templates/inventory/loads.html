@@ -56,6 +56,13 @@
                 <div class="small text-muted mb-3">
                   ✅ Received: {{ load.received_date|date:"F j, Y" }}
                 </div>
+              {% else %}
+                <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-soft-info btn-sm w-100">
+                    ✅ Receive Load
+                  </button>
+                </form>
               {% endif %}
               {% if load.shed_set.all %}
                 <div class="d-flex flex-column gap-3">
