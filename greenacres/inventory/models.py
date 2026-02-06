@@ -266,6 +266,20 @@ class Shed(models.Model):
         help_text="Manual override for load planning",
     )
 
+    # Kit fields
+    kit_width = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from shed width) for load planning",
+    )
+    kit_length = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from shed length) for load planning",
+    )
+
     class Meta:
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
