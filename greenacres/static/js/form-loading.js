@@ -23,7 +23,22 @@
         
         // Set loading state
         button.disabled = true;
-        button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>' + loadingText;
+        
+        // Clear button content
+        button.innerHTML = '';
+        
+        // Create spinner element using DOM methods to prevent XSS
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner-border spinner-border-sm me-2';
+        spinner.setAttribute('role', 'status');
+        spinner.setAttribute('aria-hidden', 'true');
+        
+        // Create text node for loading message
+        const textNode = document.createTextNode(loadingText);
+        
+        // Append elements
+        button.appendChild(spinner);
+        button.appendChild(textNode);
     }
 
     /**
