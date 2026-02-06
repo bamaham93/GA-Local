@@ -53,14 +53,28 @@
         const overlay = document.createElement('div');
         overlay.id = 'global-loading-overlay';
         overlay.className = 'loading-overlay';
-        overlay.innerHTML = `
-            <div class="loading-content">
-                <div class="spinner-border text-primary mb-3" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                <div class="loading-message">${message}</div>
-            </div>
-        `;
+
+        const content = document.createElement('div');
+        content.className = 'loading-content';
+
+        const spinner = document.createElement('div');
+        spinner.className = 'spinner-border text-primary mb-3';
+        spinner.setAttribute('role', 'status');
+
+        const spinnerText = document.createElement('span');
+        spinnerText.className = 'visually-hidden';
+        spinnerText.textContent = 'Loading...';
+
+        spinner.appendChild(spinnerText);
+
+        const messageEl = document.createElement('div');
+        messageEl.className = 'loading-message';
+        messageEl.textContent = message;
+
+        content.appendChild(spinner);
+        content.appendChild(messageEl);
+
+        overlay.appendChild(content);
         
         document.body.appendChild(overlay);
     }
