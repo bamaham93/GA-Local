@@ -530,13 +530,13 @@ class ShadeStructure(models.Model):
         prefix = f"CL{year_suffix}{store_number}"
         prefix_len = len(prefix)
 
-        # Find all structures for this year and store, then find the highest number
-        # Using startswith since serials are normalized to uppercase on save
+        # Find all structures for this year and store with exact format match
+        # The regex ensures we only match serials with exactly 3 digits after the prefix
         existing_structures = cls.objects.filter(
-            serial__startswith=prefix,
-            serial__regex=rf"^{prefix}\d{{3}}$",  # Ensure exact format match
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Exact format: prefix + 3 digits
         )
 
+        # Find the maximum sequential number
         max_number = 0
         for structure in existing_structures:
             try:
