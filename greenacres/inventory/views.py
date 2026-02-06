@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
-from .models import Shed, ShedStatusLog, TruckLoad
+from .models import Shed, ShadeStructure, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
 
@@ -137,14 +137,17 @@ def loads(request):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    # Order newest first; prefetch sheds and their options for template loop
+    # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
-        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
+        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
+        "shade_structures"
     )
 
     for load in qs:
         widest_width = 0
         total_length = 0
+        
+        # Process sheds
         for shed in load.shed_set.all():
             try:
                 width = int(shed.width)
@@ -201,6 +204,73 @@ def loads(request):
             else:
                 shed.elk_calendar_url = None
                 shed.marietta_calendar_url = None
+
+        # Process shade structures
+        for structure in load.shade_structures.all():
+            try:
+                # Use kit dimensions if available, otherwise use structure dimensions
+                if structure.kit and structure.kit_width:
+                    width = int(structure.kit_width)
+                else:
+                    width = int(structure.width)
+                
+                if structure.kit and structure.kit_length:
+                    length = int(structure.kit_length)
+                else:
+                    length = int(structure.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+            # Generate Google Calendar URLs for shade structures
+            structure_date = structure.order_date or load.pickup_date
+            if structure_date:
+                structure_details = f"Customer: {structure.customer_code}\n" if structure.customer_code else ""
+                structure_details += f"Type: {structure.get_structure_style_display()}\n"
+                structure_details += f"Shape: {structure.get_shape_display()}"
+                
+                # Build Elk calendar title for shade structure
+                kit_str = "~KIT" if structure.kit else ""
+                # Use kit dimensions if available for display
+                display_width = structure.kit_width if (structure.kit and structure.kit_width) else structure.width
+                display_length = structure.kit_length if (structure.kit and structure.kit_length) else structure.length
+                pickup_str = structure.order_date.strftime("%m/%d/%Y") if structure.order_date else "TBD"
+                
+                elk_title = (
+                    f"{structure.serial}~{display_width}x{display_length}"
+                    f"{kit_str}~{structure.customer_code or 'N/A'}~f/d {pickup_str}~JMM"
+                )
+                
+                # Build Marietta calendar title for shade structure
+                marietta_title = (
+                    f"Shade~{structure.customer_code or 'N/A'}~{display_width}x{display_length}"
+                    f"{kit_str}~JMM"
+                )
+                
+                try:
+                    structure.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                    structure.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    structure.elk_calendar_url = None
+                    structure.marietta_calendar_url = None
+            else:
+                structure.elk_calendar_url = None
+                structure.marietta_calendar_url = None
 
         load.elk_calendar_header = (
             f"Load: #{load.year}-{load.load_number} "
