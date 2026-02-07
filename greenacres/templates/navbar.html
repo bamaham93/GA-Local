@@ -76,6 +76,10 @@
           </a>
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
+              {% if user.is_staff %}
+                <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
+                <li><hr class="dropdown-divider"></li>
+              {% endif %}
               <li>
                 <form id="logout-form" method="post" action="{% url 'logout' %}" class="dropdown-item p-0">
                   {% csrf_token %}
