@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
-from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
+from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import Shed, ShadeStructure, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
@@ -704,3 +704,95 @@ def receive_load(request, load_id):
         f"Received Load {load} with {received_count} shed(s) on {load.received_date.strftime('%B %d, %Y')}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "loads"))
+
+
+# ============================================================================
+# Shade Structure Views
+# ============================================================================
+
+
+@login_required
+def add_shade_structure(request):
+    """
+    Create a new shade structure.
+    Simpler than add_shed - no options formset needed.
+    """
+    if request.method == "POST":
+        form = ShadeStructureForm(request.POST)
+        if form.is_valid():
+            structure = form.save()
+            messages.success(
+                request,
+                f"You have successfully created shade structure {structure.serial}!",
+            )
+            return redirect("shade_structures")
+    else:
+        form = ShadeStructureForm()
+
+    return render(
+        request,
+        "inventory/add_shade_structure.html",
+        {
+            "form": form,
+            "title": "Add Shade Structure",
+        },
+    )
+
+
+@login_required
+def edit_shade_structure(request, structure_id):
+    """
+    Edit an existing shade structure.
+    Similar to edit_shed but simpler - no options to manage.
+    """
+    structure = get_object_or_404(ShadeStructure, pk=structure_id)
+
+    if request.method == "POST":
+        form = ShadeStructureForm(request.POST, instance=structure)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Shade structure {structure.serial} updated!")
+            return redirect("shade_structures")
+    else:
+        form = ShadeStructureForm(instance=structure)
+
+    return render(
+        request,
+        "inventory/edit_shade_structure.html",
+        {
+            "form": form,
+            "structure": structure,
+            "title": "Edit Shade Structure",
+        },
+    )
+
+
+@login_required
+@require_POST
+def delete_shade_structure(request, structure_id):
+    """
+    Delete a shade structure with confirmation.
+    Requires POST request to prevent accidental deletions.
+
+    :param structure_id: ID of the shade structure to delete
+    :param request: HTTP request
+    :return: Redirect to shade structures list
+    """
+    structure = get_object_or_404(ShadeStructure, pk=structure_id)
+    serial = structure.serial
+    structure.delete()
+    messages.success(request, f"You've deleted shade structure {serial}.")
+    return redirect("shade_structures")
+
+
+@login_required
+def shade_structures(request):
+    """
+    List all shade structures.
+    Similar to sold_sheds view but for shade structures.
+    """
+    context = {
+        "structures": ShadeStructure.objects.all().order_by("-order_date", "-serial"),
+        "title": "Shade Structures",
+    }
+    return render(request, "inventory/shade_structures.html", context=context)

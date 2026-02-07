@@ -1,0 +1,135 @@
+{# templates/inventory/add_shade_structure.html #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+  <h1>Add Shade Structure</h1>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <form method="post" class="needs-validation" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Serial & Customer</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.serial.id_for_label }}" class="form-label">Serial Number</label>
+            {{ form.serial }}
+            {% if form.serial.help_text %}
+              <div class="form-text">{{ form.serial.help_text }}</div>
+            {% endif %}
+            {{ form.serial.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.customer_code.id_for_label }}" class="form-label">Customer Code</label>
+            {{ form.customer_code }}
+            {{ form.customer_code.errors }}
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.order_date.id_for_label }}" class="form-label">Order Date</label>
+            {{ form.order_date }}
+            {{ form.order_date.errors }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Structure Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.structure_style.id_for_label }}" class="form-label">Structure Style</label>
+            {{ form.structure_style }}
+            {{ form.structure_style.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.shape.id_for_label }}" class="form-label">Shape</label>
+            {{ form.shape }}
+            {{ form.shape.errors }}
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.width.id_for_label }}" class="form-label">Width</label>
+            {{ form.width }}
+            {{ form.width.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.length.id_for_label }}" class="form-label">Length</label>
+            {{ form.length }}
+            {{ form.length.errors }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Kit Information</h5>
+      </div>
+      <div class="card-body">
+        <div class="mb-3 form-check">
+          {{ form.kit }}
+          <label class="form-check-label" for="{{ form.kit.id_for_label }}">
+            Is this a kit?
+          </label>
+          {{ form.kit.errors }}
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.kit_width.id_for_label }}" class="form-label">Kit Width</label>
+            {{ form.kit_width }}
+            {% if form.kit_width.help_text %}
+              <div class="form-text">{{ form.kit_width.help_text }}</div>
+            {% endif %}
+            {{ form.kit_width.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.kit_length.id_for_label }}" class="form-label">Kit Length</label>
+            {{ form.kit_length }}
+            {% if form.kit_length.help_text %}
+              <div class="form-text">{{ form.kit_length.help_text }}</div>
+            {% endif %}
+            {{ form.kit_length.errors }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Truck Load</h5>
+      </div>
+      <div class="card-body">
+        <div class="mb-3">
+          <label for="{{ form.load.id_for_label }}" class="form-label">Load</label>
+          {{ form.load }}
+          {{ form.load.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between">
+      <a href="{% url 'shade_structures' %}" class="btn btn-secondary">Cancel</a>
+      <button type="submit" class="btn btn-primary">Save Shade Structure</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
