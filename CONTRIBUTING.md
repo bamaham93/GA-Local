@@ -81,4 +81,25 @@ Use feature branches to prevent accidental deployment of experimental features i
 
 ---
 
+## Database Migrations
+
+**Critical**: All database schema changes MUST be made through Django's migration system.
+
+### Making Schema Changes
+1. Modify the model in Django code (e.g., `models.py`)
+2. Create migration: `python manage.py makemigrations`
+3. Review the generated migration file
+4. Test locally: `python manage.py migrate`
+5. Commit the migration file to git
+6. Other developers/environments sync by running `python manage.py migrate`
+
+### What NOT to Do
+- ❌ Never manually modify database schema with SQL or database tools
+- ❌ Never skip or selectively apply migrations between environments
+- ❌ Never modify migration files after they've been applied
+
+See `MIGRATION_NOTES.md` for detailed guidelines and examples.
+
+---
+
 Thank you for helping us maintain and improve `GA-Local` while prioritizing stability, reliability, and security. For any questions regarding AI contributions, please reach out to the repository maintainers.

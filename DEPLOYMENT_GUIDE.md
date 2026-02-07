@@ -81,6 +81,8 @@ pip install -r requirements.txt
 
 ### Step 4: Run Migrations
 
+**⚠️ CRITICAL**: Always apply database migrations using Django's migration system. Never manually modify the database schema.
+
 Apply the new database migrations:
 
 ```bash
@@ -91,6 +93,8 @@ python manage.py migrate
 cd greenacres
 python manage.py migrate
 ```
+
+> **Important**: This step ensures the database schema stays in sync with the code. All schema changes must go through Django migrations to maintain consistency across development, testing, and production environments. See `MIGRATION_NOTES.md` for detailed best practices.
 
 **Expected Output:**
 ```
