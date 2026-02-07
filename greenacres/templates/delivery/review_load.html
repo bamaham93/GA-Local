@@ -46,7 +46,7 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
-        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
           <li class="list-group-item d-flex align-items-center ps-5 bg-light">
             <span class="me-2 text-muted" aria-hidden="true">└─</span>
@@ -98,7 +98,7 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
-        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
           <li class="list-group-item d-flex align-items-center ps-5 bg-light">
             <span class="me-2 text-muted" aria-hidden="true">└─</span>
@@ -143,7 +143,7 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
-        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
           <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
             <span class="me-2 text-muted" aria-hidden="true">└─</span>
