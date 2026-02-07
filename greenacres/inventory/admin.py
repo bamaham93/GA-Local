@@ -34,6 +34,8 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
+    autocomplete_fields = ["contained_in_shed"]
+    search_fields = ["serial", "customer_code"]
 
 
 @admin.register(ShadeStructure)
@@ -79,6 +81,13 @@ class ShadeStructureAdmin(admin.ModelAdmin):
             {
                 "fields": ("kit", "kit_width", "kit_length"),
                 "description": "Kit dimensions (if different from structure dimensions)",
+            },
+        ),
+        (
+            "Container Relationship",
+            {
+                "fields": ("contained_in_shed",),
+                "description": "If this structure is shipped inside another shed, select the container shed",
             },
         ),
         (

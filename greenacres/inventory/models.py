@@ -279,6 +279,16 @@ class Shed(models.Model):
         null=True,
         help_text="Kit length (if different from shed length) for load planning",
     )
+    
+    # Container relationship - for when a kit shed is shipped inside another shed
+    contained_in_shed = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_items",
+        help_text="The built shed that contains this kit shed during shipping",
+    )
 
     class Meta:
         indexes = [
@@ -499,6 +509,16 @@ class ShadeStructure(models.Model):
         blank=True,
         null=True,
         help_text="Kit length (if different from structure length)",
+    )
+    
+    # Container relationship - for when a shade structure is shipped inside a shed
+    contained_in_shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_shade_structures",
+        help_text="The built shed that contains this shade structure during shipping",
     )
 
     load = models.ForeignKey(

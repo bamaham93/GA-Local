@@ -122,11 +122,12 @@ def get_item_serial(item):
 def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
 
-    assigned_sheds = Shed.objects.filter(load=load)
-    assigned_shade_structures = ShadeStructure.objects.filter(load=load)
-    unassigned_sheds = Shed.objects.filter(status="ordd", load__isnull=True)
+    # Exclude items that are contained within other sheds from the main lists
+    assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
+    assigned_shade_structures = ShadeStructure.objects.filter(load=load, contained_in_shed__isnull=True)
+    unassigned_sheds = Shed.objects.filter(status="ordd", load__isnull=True, contained_in_shed__isnull=True)
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
-    unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True)
+    unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
 
     top_deck = []
     lower_deck = []

@@ -46,6 +46,28 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
+        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
         <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
@@ -76,6 +98,28 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
+        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
         <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
@@ -99,6 +143,28 @@
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
+        {% if item.contained_items.exists or item.contained_shade_structures.exists %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% endfor %}
       </ul>
     </div>
