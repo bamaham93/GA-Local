@@ -18,15 +18,16 @@ GA-Local is a Django web app built to manage custom shed inventory for Green Acr
 - 📬 Email automation hooks for notifications (toggleable)
 - 🧾 Reports app for sold-sheds reporting (HTML, PDF planned)
 - 📦 Clearance shed matching using serial numbers
+- 🔌 REST API for external integrations (read-only access to inventory, schedules, lead times)
 
 ---
 
-## 📁 Project layout (top-level)
+## 📁 Project layout
 
-- `greenacres/` — Django project and apps (inventory, webtools, reports, etc.)
+- `greenacres/` — Django project and apps (inventory, webtools, reports, schedule, api, etc.)
 - `manage.py` — repo-root wrapper that forwards to `greenacres.manage`
 - `requirements.txt` — dependency list
-- `templates/`, `static/` — frontend assets
+- `e2e_tests/` — End-to-end tests using Playwright
 
 ---
 
@@ -52,7 +53,7 @@ On Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 ```
 
 3. Install dependencies and run migrations:
@@ -60,13 +61,18 @@ python -m venv .venv
 ```bash
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py runserver
 ```
 
 4. Create a superuser:
 
 ```bash
 python manage.py createsuperuser
+```
+
+5. Run the development server:
+
+```bash
+python manage.py runserver
 ```
 
 ---
@@ -81,105 +87,90 @@ python manage.py test
 
 ### End-to-End Tests
 
-The repository includes Playwright-based E2E tests to verify critical user workflows and prevent UI/UX regressions.
+The repository includes Playwright-based E2E tests. See [e2e_tests/README.md](e2e_tests/README.md) for details.
 
-**Prerequisites:**
-1. Install Playwright browsers (one-time setup):
-   ```bash
-   playwright install chromium
-   ```
-
-**Run E2E tests:**
+**Quick start:**
 ```bash
-# Run all E2E tests
+playwright install chromium
 pytest e2e_tests/
-
-# Run specific test file
-pytest e2e_tests/test_smoke.py
 ```
 
-For more details, see [e2e_tests/README.md](e2e_tests/README.md)
+---
 
-### Troubleshooting dependency installs
+## 🔌 REST API
 
-If `pip install -r requirements.txt` fails in your environment, confirm your network or
-proxy settings allow access to a Python package index. In restricted environments,
-set `HTTP_PROXY`/`HTTPS_PROXY` or `PIP_INDEX_URL` to point at your approved internal
-package mirror before running `pip install -r requirements.txt`.
+The application includes a REST API for external integrations. Access the browsable API at `/api/` when logged in.
+
+**For complete API documentation**, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+
+**Key endpoints:**
+- `/api/truckloads/` - Truck loads with shed counts
+- `/api/sheds/` - Shed inventory with filtering
+- `/api/events/` - Calendar events
+- `/api/leadtimes/` - Vendor lead times
+
+**Quick start:**
+```bash
+# Get authentication token
+curl -X POST http://your-domain.com/api/auth/token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "user", "password": "pass"}'
+
+# Use token for authenticated requests
+curl -H "Authorization: Token your-token" http://your-domain.com/api/sheds/
+```
 
 ---
 
-## 🧠 Roadmap / Future work
+## 🚀 Deployment
 
-- Status change logging
-- Vinyl buildsheet support
-- Clearance scraping improvements
-- Two-step buildsheet review enhancements
-- PDF report generation for sold sheds
-- Marketing email toggle for sold sheds
-- Drag-and-drop buildsheet layout editor
-- Option model integration and DTO/log support for scraping pipeline
+For production deployment:
+
+```bash
+# Backup database first
+cp db.sqlite3 db.sqlite3.backup.$(date +%Y%m%d)
+
+# Pull latest code
+git pull origin main
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run migrations (REQUIRED for schema changes)
+python manage.py migrate
+
+# Collect static files
+python manage.py collectstatic --noinput
+
+# Restart server
+sudo systemctl restart your-service-name
+```
+
+**⚠️ CRITICAL**: Always use Django migrations for database schema changes. Never manually modify the database.
 
 ---
 
-## 📦 Backup & Caching
+## 🤝 Contributing
 
-- Uses Django caching to reduce scraping load and repeated work.
-- Consider scheduled database backups (docs/backup.md planned).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines, including:
+- Code standards and testing requirements
+- Database migration best practices
+- Security and data safety rules
+- AI/Copilot contribution guidelines
 
 ---
 
 ## 📅 Pickup Date Propagation
 
-The system automatically propagates pickup dates from TruckLoad to Shed models using Django signals (`inventory/signals.py`).
+The system automatically propagates pickup dates from TruckLoad to Shed models using Django signals.
 
-### How It Works
-
-When you set or change a `pickup_date` on a TruckLoad:
-- ✅ Automatically updates all sheds assigned to that load
-- ✅ Only updates sheds with NULL pickup_date OR sheds matching the old date
-- ✅ Preserves custom pickup dates on individual sheds
-
-```python
-# Setting pickup date on load automatically propagates to sheds
-load.pickup_date = date(2025, 11, 20)
-load.save()  # All sheds on load now have pickup_date = 2025-11-20
-
-# Unless shed has custom date
-shed.pickup_date = date(2025, 12, 1)  # Preserved during load updates
-```
-
-### Date Fields
-
-**TruckLoad:**
-- `pickup_date` - Scheduled pickup from manufacturer (propagates to sheds)
-- `received_date` - Actual arrival at location
-
-**Shed:**
-- `order_date` - When ordered
-- `pickup_date` - Auto-propagated from TruckLoad OR manual override
-
-**Calendar Integration:**
-- `LOAD_PICKUP` event tracks pickup_date
-- `LOAD_ARRIVAL` event tracks received_date
-
-**Note:** There is no "estimated arrival" field. The `received_date` is set only when the load actually arrives.
+**How it works:**
+- Setting `pickup_date` on a TruckLoad automatically updates all sheds on that load
+- Preserves custom pickup dates on individual sheds
+- Integrates with calendar events for tracking
 
 ---
 
 ## ⚠️ Note about `manage.py`
 
-The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at the repository root forwards to `greenacres.manage` so commands like `python manage.py test` also run from the repo root. Prefer editing `greenacres/manage.py` for management behavior changes and use `python -m greenacres.manage <command>` in automation to avoid ambiguity.
-
----
-
-## ✅ High-impact cleanup & performance recommendations
-
-1. Dependencies & CI: Clean and pin `requirements.txt` (remove duplicates, choose a single PDF/HTML library), add `pre-commit` and a GitHub Actions CI workflow to run tests and linting on every PR.
-2. Observability & correctness: Replace ad-hoc `print()` calls with structured `logging` and a central logging config; add metrics and error reporting (Sentry) for production.
-3. Performance & scaling: Add DB indexes for frequently filtered/sorted columns, move expensive scraping/reporting to background workers (Celery/RQ) with rate-limiting, and cache heavy views/data; serve static assets via WhiteNoise or a CDN and compress/optimize images.
-4. Project hygiene: Remove or ignore editor/OS-specific artifacts, consolidate the entrypoints, and ensure env vars are used (dotenv) rather than hard-coded secrets.
-
----
-
-If helpful, pick one recommendation (dependencies, logging, background tasks, or CI) and I can open a small PR to implement it.
+The canonical Django entrypoint is `greenacres/manage.py`. The wrapper at the repository root forwards to `greenacres.manage`. Use `python -m greenacres.manage <command>` in automation to avoid ambiguity.
