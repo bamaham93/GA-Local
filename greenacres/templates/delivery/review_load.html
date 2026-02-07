@@ -35,13 +35,41 @@
         ></div>
       </div>
       <ul class="list-group" id="top-deck">
-        {% for shed in top_deck %}
-        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        {% for item in top_deck %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
+          <span>
+            {{ item.serial }}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
-        <li class="list-group-item text-muted">No sheds assigned</li>
+        <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
       </ul>
     </div>
@@ -59,13 +87,41 @@
         ></div>
       </div>
       <ul class="list-group" id="lower-deck">
-        {% for shed in lower_deck %}
-        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        {% for item in lower_deck %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
+          <span>
+            {{ item.serial }}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
-        <li class="list-group-item text-muted">No sheds assigned</li>
+        <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
       </ul>
     </div>
@@ -76,11 +132,39 @@
     <div class="col">
       <h4 class="text-warning">Assigned to Load (Unplaced)</h4>
       <ul class="list-group" id="undecided">
-        {% for shed in undecided_sheds %}
-        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        {% for item in undecided_sheds %}
+        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
+          <span>
+            {{ item.serial }}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% endfor %}
       </ul>
     </div>
@@ -104,7 +188,7 @@
   </div>
 
   <div class="row">
-    <div class="col">
+    <div class="col-md-6">
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
         {% for shed in unassigned_sheds %}
@@ -114,6 +198,23 @@
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="col-md-6">
+      <h4>Unassigned Shade Structures</h4>
+      <ul class="list-group" id="unassigned-shade">
+        {% for structure in unassigned_shade_structures %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ structure.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>
+            {{ structure.serial }}
+            <span class="badge bg-info">Shade Structure</span>
+            ({% if structure.kit_length %}{{ structure.kit_length }} ft (kit){% else %}{{ structure.length }} ft{% endif %})
+          </span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">No unassigned shade structures</li>
         {% endfor %}
       </ul>
     </div>
@@ -137,7 +238,7 @@
     });
   });
 
-  ['top-deck', 'lower-deck', 'unassigned'].forEach(deckId => {
+  ['top-deck', 'lower-deck', 'unassigned', 'unassigned-shade'].forEach(deckId => {
     const deck = document.getElementById(deckId);
     deck.addEventListener('dragover', e => e.preventDefault());
     deck.addEventListener('drop', e => {

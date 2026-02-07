@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
-from .models import Shed, ShedStatusLog, TruckLoad
+from .models import Shed, ShadeStructure, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
 
@@ -137,14 +137,17 @@ def loads(request):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    # Order newest first; prefetch sheds and their options for template loop
+    # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
-        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
+        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
+        "shade_structures"
     )
 
     for load in qs:
         widest_width = 0
         total_length = 0
+        
+        # Process sheds
         for shed in load.shed_set.all():
             try:
                 width = int(shed.width)
@@ -201,6 +204,73 @@ def loads(request):
             else:
                 shed.elk_calendar_url = None
                 shed.marietta_calendar_url = None
+
+        # Process shade structures
+        for structure in load.shade_structures.all():
+            try:
+                # Use kit dimensions if available, otherwise use structure dimensions
+                if structure.kit and structure.kit_width:
+                    width = int(structure.kit_width)
+                else:
+                    width = int(structure.width)
+                
+                if structure.kit and structure.kit_length:
+                    length = int(structure.kit_length)
+                else:
+                    length = int(structure.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+            # Generate Google Calendar URLs for shade structures
+            structure_date = structure.order_date or load.pickup_date
+            if structure_date:
+                structure_details = f"Customer: {structure.customer_code}\n" if structure.customer_code else ""
+                structure_details += f"Type: {structure.get_structure_style_display()}\n"
+                structure_details += f"Shape: {structure.get_shape_display()}"
+                
+                # Build Elk calendar title for shade structure
+                kit_str = "~KIT" if structure.kit else ""
+                # Use kit dimensions if available for display
+                display_width = structure.kit_width if (structure.kit and structure.kit_width) else structure.width
+                display_length = structure.kit_length if (structure.kit and structure.kit_length) else structure.length
+                pickup_str = structure.order_date.strftime("%m/%d/%Y") if structure.order_date else "TBD"
+                
+                elk_title = (
+                    f"{structure.serial}~{display_width}x{display_length}"
+                    f"{kit_str}~{structure.customer_code or 'N/A'}~f/d {pickup_str}~JMM"
+                )
+                
+                # Build Marietta calendar title for shade structure
+                marietta_title = (
+                    f"Shade~{structure.customer_code or 'N/A'}~{display_width}x{display_length}"
+                    f"{kit_str}~JMM"
+                )
+                
+                try:
+                    structure.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                    structure.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    structure.elk_calendar_url = None
+                    structure.marietta_calendar_url = None
+            else:
+                structure.elk_calendar_url = None
+                structure.marietta_calendar_url = None
 
         load.elk_calendar_header = (
             f"Load: #{load.year}-{load.load_number} "
@@ -578,3 +648,59 @@ def receive_shed(request, shed_id):
         f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "wishlist"))
+
+
+@login_required()
+@require_POST
+def receive_load(request, load_id):
+    """
+    Receive an entire truck load at once.
+    Marks the load as received and cascades to all ordered sheds in the load.
+    Rule: GAGA -> Inventory; any other/blank code -> Sold (same as receive_shed).
+    """
+    load = get_object_or_404(TruckLoad, pk=load_id)
+
+    # Check if load is already received
+    if load.received_date:
+        messages.info(
+            request,
+            f"Load {load} was already received on {load.received_date.strftime('%B %d, %Y')}.",
+        )
+        return redirect(request.META.get("HTTP_REFERER", "loads"))
+
+    # Determine the received date
+    # Use today's date, but ensure it's not before the pickup date (DB constraint)
+    today = timezone.now().date()
+    if load.pickup_date and load.pickup_date > today:
+        # Load pickup is scheduled for future, use pickup date as received date
+        received_date = load.pickup_date
+    else:
+        # Normal case: use today
+        received_date = today
+
+    # Mark the load as received
+    load.received_date = received_date
+    load.save(update_fields=["received_date"])
+
+    # Get all ordered sheds in this load and process them
+    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
+    received_count = 0
+
+    for shed in ordered_sheds:
+        # Apply the same GAGA logic as receive_shed
+        code = (shed.customer_code or "").strip().upper()
+        dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+        shed.status = dest_status
+        shed._status_changed_by = request.user
+        shed.save(update_fields=["status"])
+
+        # NOTE: Log creation is handled automatically by pre_save signal (signals.py)
+        # No need to create ShedStatusLog manually here
+        received_count += 1
+
+    messages.success(
+        request,
+        f"Received Load {load} with {received_count} shed(s) on {load.received_date.strftime('%B %d, %Y')}.",
+    )
+    return redirect(request.META.get("HTTP_REFERER", "loads"))

@@ -2,7 +2,7 @@
 from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
-from .models import Shed, ShedOption, ShedOptionAssignment
+from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
 
 class ShedForm(ModelForm):
@@ -127,3 +127,53 @@ class ShedSoldForm(forms.Form):
                 "Customer code cannot be empty or only whitespace."
             )
         return stripped_code
+
+
+class ShadeStructureForm(ModelForm):
+    """
+    Form for creating and editing shade structures.
+    Much simpler than ShedForm - no options system.
+    """
+
+    # Override serial field to make it optional
+    serial = forms.CharField(
+        max_length=10,
+        required=False,
+        help_text="Leave blank to auto-generate (format: CL{YY}{STORE}{NNN}, e.g., CL264001)",
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Auto-generated if blank (e.g., CL264001)",
+                "class": "form-control",
+            }
+        ),
+    )
+
+    class Meta:
+        model = ShadeStructure
+        fields = [
+            "serial",
+            "customer_code",
+            "order_date",
+            "width",
+            "length",
+            "structure_style",
+            "shape",
+            "kit",
+            "kit_width",
+            "kit_length",
+            "load",
+        ]
+        widgets = {
+            "customer_code": forms.TextInput(attrs={"class": "form-control"}),
+            "order_date": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+            "width": forms.TextInput(attrs={"class": "form-control"}),
+            "length": forms.TextInput(attrs={"class": "form-control"}),
+            "structure_style": forms.Select(attrs={"class": "form-control"}),
+            "shape": forms.Select(attrs={"class": "form-control"}),
+            "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "kit_width": forms.TextInput(attrs={"class": "form-control"}),
+            "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "load": forms.Select(attrs={"class": "form-control"}),
+        }

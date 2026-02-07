@@ -1,0 +1,49 @@
+{% extends "admin/change_list.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+    /* Kit shade structure row styling - same as kit sheds */
+    /* Override Django admin's table row styling for kit shade structures */
+    #result_list tbody tr[data-kit="True"],
+    #result_list tbody tr[data-kit="True"] td,
+    #result_list tbody tr[data-kit="True"] th {
+        background-color: #fff3cd !important; /* Light yellow background */
+    }
+    
+    #result_list tbody tr[data-kit="True"]:hover,
+    #result_list tbody tr[data-kit="True"]:hover td,
+    #result_list tbody tr[data-kit="True"]:hover th {
+        background-color: #ffe69c !important; /* Slightly darker yellow on hover */
+    }
+</style>
+{% endblock %}
+
+{% block result_list %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Add data-kit attribute to rows based on the kit column value
+        const rows = document.querySelectorAll('#result_list tbody tr');
+        rows.forEach(function(row) {
+            // Find the kit column
+            // The first cell is the checkbox, so we need to account for that
+            const cells = row.querySelectorAll('td, th');
+            // list_display has: serial(0), customer_code(1), structure_style(2), shape(3), width(4), length(5), kit(6), order_date(7), load(8)
+            // But in the rendered table, there's a checkbox column first, so kit is at index 7
+            // NOTE: This index is hardcoded based on the current list_display order.
+            // If columns are reordered in admin.py, this index must be updated.
+            if (cells.length > 7) {
+                const kitCell = cells[7];
+                // Django renders BooleanField with an img tag (icon-yes.svg or icon-no.svg)
+                // NOTE: This relies on Django's standard admin boolean rendering.
+                // If Django changes its admin icons, this selector may need updating.
+                const isKit = kitCell.querySelector('img[src*="icon-yes"]') !== null;
+                if (isKit) {
+                    row.setAttribute('data-kit', 'True');
+                }
+            }
+        });
+    });
+</script>
+{{ block.super }}
+{% endblock %}

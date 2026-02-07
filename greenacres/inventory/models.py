@@ -60,6 +60,10 @@ class TruckLoad(models.Model):
                 ),
             ),
         ]
+        indexes = [
+            models.Index(fields=["pickup_date"]),
+            models.Index(fields=["received_date"]),
+        ]
 
 
 class Shed(models.Model):
@@ -186,7 +190,9 @@ class Shed(models.Model):
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
-    customer_code = models.CharField(null=True, blank=True, max_length=10, db_index=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -203,7 +209,9 @@ class Shed(models.Model):
     door_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )
-    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices, db_index=True)
+    roofing_color = models.CharField(
+        max_length=10, choices=RoofingColor.choices, db_index=True
+    )
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -258,10 +266,40 @@ class Shed(models.Model):
         help_text="Manual override for load planning",
     )
 
+    # Kit fields
+    kit_width = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from shed width) for load planning",
+    )
+    kit_length = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from shed length) for load planning",
+    )
+    
+    # Container relationship - for when a kit shed is shipped inside another shed
+    contained_in_shed = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_items",
+        help_text="The built shed that contains this kit shed during shipping",
+    )
+
     class Meta:
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
             models.Index(fields=["status", "serial"]),
+            # Composite index for lifecycle lists by status and pickup date
+            models.Index(fields=["status", "pickup_date"]),
+            # Composite index for review queues filtering by status and load
+            models.Index(fields=["status", "load"]),
+            # Composite index for location filters in inventory explorer
+            models.Index(fields=["status", "door_location"]),
             # Index for customer code lookups
             models.Index(fields=["customer_code"]),
             # Index for load filtering (null checks, foreign key lookups)
@@ -297,7 +335,7 @@ class Shed(models.Model):
         Check if this shed is a kit shed.
         A shed is considered a kit if it has a ShedOption whose name equals "kit"
         (case-insensitive) or code="SOBOS".
-        
+
         When `options` have been prefetched (via `prefetch_related("options")`),
         this property computes the result from the in-memory prefetched data to
         avoid extra database queries. Otherwise, it falls back to a database
@@ -312,7 +350,7 @@ class Shed(models.Model):
                 if name.lower() == "kit" or code == "SOBOS":
                     return True
             return False
-        
+
         # Fallback: query the database via the related manager.
         return self.options.filter(
             models.Q(name__iexact="kit") | models.Q(code="SOBOS")
@@ -424,6 +462,156 @@ class Shed(models.Model):
         dimensions = f"{self.width}{self.length}"
 
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
+
+
+class ShadeStructure(models.Model):
+    """
+    Shade structures are similar to sheds but with fewer attributes.
+    They don't use the Options system or many of the shed-specific fields.
+    """
+
+    # === Choices as enums ====================================================
+    class StructureStyle(models.TextChoices):
+        PAVILION = "PAV", _("Pavilion")
+        PERGOLA = "PERG", _("Pergola")
+        GAZEBO = "GAZ", _("Gazebo")
+        CUSTOM = "CUST", _("Custom")
+
+    class Shape(models.TextChoices):
+        DODECAGON = "DODEC", _("Dodecagon")
+        OCTAGON = "OCT", _("Octagon")
+        OVAL = "OVAL", _("Oval")
+        RECTANGLE = "RECT", _("Rectangle")
+
+    # === Fields ==============================================================
+    serial = models.CharField(max_length=10, db_index=True, blank=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    structure_style = models.CharField(
+        max_length=10, choices=StructureStyle.choices, db_index=True
+    )
+    shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
+    order_date = models.DateField(blank=True, null=True)
+
+    # Kit fields
+    kit = models.BooleanField(default=False, help_text="Is this a kit?")
+    kit_width = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from structure width)",
+    )
+    kit_length = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from structure length)",
+    )
+    
+    # Container relationship - for when a shade structure is shipped inside a shed
+    contained_in_shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_shade_structures",
+        help_text="The built shed that contains this shade structure during shipping",
+    )
+
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shade_structures",
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["serial"]),
+            models.Index(fields=["customer_code"]),
+            models.Index(fields=["structure_style"]),
+            models.Index(fields=["shape"]),
+            models.Index(fields=["width", "length"]),
+            models.Index(fields=["order_date"]),
+        ]
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: CL{YY}{STORE}{NNN}
+        Example: CL264001 (CL + year 26 + store 4 + structure 001)
+
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+
+        Returns:
+            The next available serial number
+
+        Note:
+            This method has a potential race condition if multiple structures are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
+        """
+        if year is None:
+            year = datetime.now().year
+
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"CL{year_suffix}{store_number}"
+        prefix_len = len(prefix)
+
+        # Find all structures for this year and store with exact format match
+        # The regex ensures we only match serials with exactly 3 digits after the prefix
+        existing_structures = cls.objects.filter(
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Exact format: prefix + 3 digits
+        )
+
+        # Find the maximum sequential number
+        max_number = 0
+        for structure in existing_structures:
+            try:
+                # Get the number after the prefix (should be 3 digits)
+                number_str = structure.serial[prefix_len:]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
+            except (ValueError, IndexError):
+                # Skip serials that don't match the expected format
+                continue
+
+        next_number = max_number + 1
+
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
+
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping structure creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
+        """
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
+            # Use order_date year if available, otherwise current year
+            year = self.order_date.year if self.order_date else datetime.now().year
+            self.serial = self.generate_next_serial(year=year)
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
+
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        kit_suffix = " (Kit)" if self.kit else ""
+        return f"{self.serial} - {self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
 
 
 class ShedStatusLog(models.Model):
