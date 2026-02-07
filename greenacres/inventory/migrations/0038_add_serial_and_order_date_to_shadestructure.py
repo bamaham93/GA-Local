@@ -7,7 +7,8 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("inventory", "0037_merge_20260207_1037"),
+        ("inventory", "0034_add_high_traffic_indexes"),
+        ("inventory", "0036_rename_shape_add_structure_style"),
     ]
 
     operations = [
