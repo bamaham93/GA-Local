@@ -83,22 +83,89 @@ Use feature branches to prevent accidental deployment of experimental features i
 
 ## Database Migrations
 
-**Critical**: All database schema changes MUST be made through Django's migration system.
+**⚠️ CRITICAL**: All database schema changes MUST be made through Django's migration system. Never manually modify the database schema using SQL, database tools, or direct database access.
+
+### Why This Matters
+
+1. **Reproducibility**: Migrations ensure all environments (development, testing, production) have identical database schemas
+2. **Version Control**: Migration files are tracked in git, providing a complete history of schema changes
+3. **Rollback Safety**: Django migrations can be reversed if needed
+4. **Team Synchronization**: Other developers can apply the same changes by running migrations
+5. **Deployment Consistency**: Production deployments apply the same migrations that were tested in development
 
 ### Making Schema Changes
-1. Modify the model in Django code (e.g., `models.py`)
-2. Create migration: `python manage.py makemigrations`
-3. Review the generated migration file
-4. Test locally: `python manage.py migrate`
-5. Commit the migration file to git
-6. Other developers/environments sync by running `python manage.py migrate`
+
+1. **Modify the model** in your Django code (e.g., `models.py`)
+2. **Create a migration**:
+   ```bash
+   cd greenacres
+   python manage.py makemigrations
+   ```
+3. **Review the migration file** that was created in `migrations/`
+4. **Test the migration** locally:
+   ```bash
+   python manage.py migrate
+   ```
+5. **Commit the migration file** to git:
+   ```bash
+   git add inventory/migrations/XXXX_*.py
+   git commit -m "Add migration for new field"
+   ```
+6. **Push to repository** so others can use it
+
+### Applying Migrations
+
+On any machine (dev, test, prod), simply run:
+```bash
+cd greenacres
+python manage.py migrate
+```
+
+This ensures all environments stay synchronized.
 
 ### What NOT to Do
-- ❌ Never manually modify database schema with SQL or database tools
-- ❌ Never skip or selectively apply migrations between environments
-- ❌ Never modify migration files after they've been applied
 
-See `MIGRATION_NOTES.md` for detailed guidelines and examples.
+❌ **Never** manually create/modify database tables or columns using:
+- SQL commands (`ALTER TABLE`, `CREATE TABLE`, etc.)
+- Database GUI tools (pgAdmin, MySQL Workbench, DB Browser for SQLite)
+- Direct database file modifications
+- Custom scripts that bypass Django's migration system
+
+❌ **Never** skip migrations or apply them selectively in production while applying different ones in development
+
+❌ **Never** modify migration files after they've been applied to any environment
+
+### Common Scenarios
+
+#### Scenario: Need to add a new field
+✅ **Correct**: Modify the model, run `makemigrations`, test, commit the migration file  
+❌ **Wrong**: Add the column directly in the database
+
+#### Scenario: Production database is missing a column
+✅ **Correct**: Run `python manage.py migrate` to apply pending migrations  
+❌ **Wrong**: Manually add the column with SQL
+
+#### Scenario: Migration conflict or error
+✅ **Correct**: Fix the migration file, test it, then apply it  
+❌ **Wrong**: Apply part of the migration manually and skip the rest
+
+### Checking Migration Status
+
+To see which migrations have been applied:
+```bash
+python manage.py showmigrations
+```
+
+Applied migrations show `[X]`, pending ones show `[ ]`.
+
+### Troubleshooting
+
+If you encounter migration errors:
+
+1. **Check which migrations are applied**: `python manage.py showmigrations`
+2. **Never fix by manual SQL** - instead, create a new migration that handles the edge case
+3. **For conflicting migrations**: Create a custom RunPython migration that checks state before modifying
+4. **Document any special cases** in the migration file with comments
 
 ---
 
