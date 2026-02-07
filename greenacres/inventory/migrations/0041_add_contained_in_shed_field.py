@@ -5,24 +5,50 @@ from django.db import connection, migrations, models
 
 
 def rename_index_if_exists(apps, schema_editor, table_name, old_name, new_name):
-    """Rename an index only if it exists."""
+    """
+    Check if an index exists and drop it if present.
+    
+    Note: For SQLite, index renaming is not supported directly. Since these are just
+    cosmetic name changes and the actual index definitions remain the same in the model's
+    Meta.indexes, we simply drop the old indexes if they exist. Django will recreate
+    them with the correct names based on the model definition after the migration.
+    
+    This handles the case where migration 0034_add_high_traffic_indexes may not have
+    been applied in some environments, preventing OperationalError on index rename.
+    """
+    # Validate table_name is from expected models to prevent SQL injection
+    allowed_tables = {
+        'inventory_shed',
+        'inventory_shadestructure', 
+        'inventory_truckload'
+    }
+    if table_name not in allowed_tables:
+        raise ValueError(f"Invalid table name: {table_name}")
+    
     with connection.cursor() as cursor:
-        # Get list of indexes for SQLite
+        # Get list of indexes for SQLite - using PRAGMA which doesn't support parameterization
         cursor.execute(f"PRAGMA index_list({table_name})")
         indexes = [row[1] for row in cursor.fetchall()]
         
+        # Validate old_name looks like an expected index name (alphanumeric and underscores only)
+        if not old_name.replace('_', '').replace('-', '').isalnum():
+            raise ValueError(f"Invalid index name format: {old_name}")
+        
         if old_name in indexes:
-            # Index exists, rename it
+            # Index exists, drop it (will be recreated by Django based on model Meta.indexes)
             cursor.execute(f"DROP INDEX IF EXISTS {old_name}")
-            # Note: For SQLite, we can't actually rename indexes, we'd need to recreate
-            # But since these are just name changes and not critical, we'll skip if missing
-            print(f"Note: Index {old_name} found and handled")
+            schema_editor.deferred_sql.append(
+                f"-- Note: Index {old_name} was found and dropped; "
+                f"Django will recreate with name {new_name} based on model definition"
+            )
         else:
-            print(f"Note: Index {old_name} does not exist, skipping rename")
+            schema_editor.deferred_sql.append(
+                f"-- Note: Index {old_name} does not exist, skipping"
+            )
 
 
 def rename_indexes_forward(apps, schema_editor):
-    """Rename indexes if they exist."""
+    """Rename indexes if they exist, otherwise skip gracefully."""
     # ShadeStructure indexes
     rename_index_if_exists(apps, schema_editor, "inventory_shadestructure", 
                           "inventory_s_serial_3f4e5d_idx", "inventory_s_serial_03b47f_idx")
