@@ -34,10 +34,10 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="shadestructure",
-            index=models.Index(fields=["serial"], name="inventory_s_serial_abc123_idx"),
+            index=models.Index(fields=["serial"], name="inventory_s_serial_3f4e5d_idx"),
         ),
         migrations.AddIndex(
             model_name="shadestructure",
-            index=models.Index(fields=["order_date"], name="inventory_s_order_d_def456_idx"),
+            index=models.Index(fields=["order_date"], name="inventory_s_order_d_6a7b8c_idx"),
         ),
     ]
