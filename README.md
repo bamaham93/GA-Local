@@ -79,6 +79,27 @@ Run the Django test suite:
 python manage.py test
 ```
 
+### End-to-End Tests
+
+The repository includes Playwright-based E2E tests to verify critical user workflows and prevent UI/UX regressions.
+
+**Prerequisites:**
+1. Install Playwright browsers (one-time setup):
+   ```bash
+   playwright install chromium
+   ```
+
+**Run E2E tests:**
+```bash
+# Run all E2E tests
+pytest e2e_tests/
+
+# Run specific test file
+pytest e2e_tests/test_smoke.py
+```
+
+For more details, see [e2e_tests/README.md](e2e_tests/README.md)
+
 ### Troubleshooting dependency installs
 
 If `pip install -r requirements.txt` fails in your environment, confirm your network or
