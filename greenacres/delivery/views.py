@@ -78,11 +78,16 @@ def load_list(request):
 def get_item_effective_length(item):
     """
     Calculate effective length for sheds or shade structures.
-    For shade structures, use kit dimensions if available, otherwise use structure dimensions.
+    For both sheds and shade structures, use kit dimensions if available, otherwise use structure dimensions.
     """
     if isinstance(item, Shed):
+        # Use kit dimensions if available, otherwise use shed dimensions
+        if item.is_kit and item.kit_length:
+            length = Decimal(item.kit_length)
+        else:
+            length = Decimal(item.length)
         margin = STANDARD_MARGIN + (NED_MARGIN if item.NED else Decimal(0))
-        return Decimal(item.length) + margin
+        return length + margin
     elif isinstance(item, ShadeStructure):
         # Use kit dimensions if available, otherwise use structure dimensions
         if item.kit and item.kit_length:
@@ -97,6 +102,9 @@ def get_item_effective_length(item):
 def get_item_display_length(item):
     """Get display length for an item (for template display)."""
     if isinstance(item, Shed):
+        # Show kit dimensions if available
+        if item.is_kit and item.kit_length:
+            return f"{item.kit_length} (kit)"
         return item.length
     elif isinstance(item, ShadeStructure):
         # Show kit dimensions if available

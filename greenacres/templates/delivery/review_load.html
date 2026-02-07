@@ -43,7 +43,7 @@
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% endif %}
-            ({% if item.kit and item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
         {% empty %}
@@ -73,7 +73,7 @@
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% endif %}
-            ({% if item.kit and item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
         {% empty %}
@@ -96,7 +96,7 @@
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% endif %}
-            ({% if item.kit and item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
         </li>
         {% endfor %}
@@ -144,7 +144,7 @@
           <span>
             {{ structure.serial }}
             <span class="badge bg-info">Shade Structure</span>
-            ({% if structure.kit and structure.kit_length %}{{ structure.kit_length }} ft (kit){% else %}{{ structure.length }} ft{% endif %})
+            ({% if structure.kit_length %}{{ structure.kit_length }} ft (kit){% else %}{{ structure.length }} ft{% endif %})
           </span>
         </li>
         {% empty %}

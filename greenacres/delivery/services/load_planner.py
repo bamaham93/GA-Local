@@ -11,7 +11,11 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
     suggestions = []
 
     for shed in unassigned_sheds:
-        length = Decimal(shed.length)
+        # Use kit dimensions if available, otherwise use shed dimensions
+        if shed.is_kit and shed.kit_length:
+            length = Decimal(shed.kit_length)
+        else:
+            length = Decimal(shed.length)
         margin = STANDARD_MARGIN + (NED_MARGIN if shed.NED else Decimal(0))
         effective_length = length + margin
 
