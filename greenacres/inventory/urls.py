@@ -32,15 +32,15 @@ urlpatterns = [
     path("sheds/<int:shed_id>/receive/", views.receive_shed, name="receive_shed"),
     path("loads/<int:load_id>/receive/", views.receive_load, name="receive_load"),
     # Shade Structure URLs
-    path("shade_structures", views.shade_structures, name="shade_structures"),
-    path("add_shade_structure", views.add_shade_structure, name="add_shade_structure"),
+    path("shade_structures/", views.shade_structures, name="shade_structures"),
+    path("add_shade_structure/", views.add_shade_structure, name="add_shade_structure"),
     path(
-        "edit_shade_structure/<int:structure_id>",
+        "edit_shade_structure/<int:structure_id>/",
         views.edit_shade_structure,
         name="edit_shade_structure",
     ),
     path(
-        "delete_shade_structure/<int:structure_id>",
+        "delete_shade_structure/<int:structure_id>/",
         views.delete_shade_structure,
         name="delete_shade_structure",
     ),
