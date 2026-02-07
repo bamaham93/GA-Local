@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("inventory", "0039_add_serial_and_order_date_to_shadestructure"),
+        ("inventory", "0038_add_serial_and_order_date_to_shadestructure"),
     ]
 
     operations = [
