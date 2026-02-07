@@ -26,12 +26,15 @@ def rename_index_if_exists(apps, schema_editor, table_name, old_name, new_name):
         raise ValueError(f"Invalid table name: {table_name}")
     
     with connection.cursor() as cursor:
-        # Get list of indexes for SQLite - using PRAGMA which doesn't support parameterization
+        # SECURITY NOTE: PRAGMA statements in SQLite do not support parameterized queries.
+        # We mitigate SQL injection risk by validating table_name against a strict whitelist above.
+        # This is a known limitation of SQLite's PRAGMA syntax.
         cursor.execute(f"PRAGMA index_list({table_name})")
         indexes = [row[1] for row in cursor.fetchall()]
         
         # Validate old_name looks like an expected index name (alphanumeric and underscores only)
-        if not old_name.replace('_', '').replace('-', '').isalnum():
+        # Django-generated index names don't contain hyphens, so we exclude them for security
+        if not old_name.replace('_', '').isalnum():
             raise ValueError(f"Invalid index name format: {old_name}")
         
         if old_name in indexes:

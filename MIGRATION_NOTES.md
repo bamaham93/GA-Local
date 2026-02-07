@@ -1,5 +1,22 @@
 # Migration Notes
 
+**Table of Contents**
+- [Recent Migration History](#recent-migration-history)
+- [Migration Best Practices and Guidelines](#migration-best-practices-and-guidelines)
+  - [Critical Rule](#critical-rule-always-use-django-migration-tools)
+  - [Why This Matters](#why-this-matters)
+  - [The Correct Workflow](#the-correct-workflow)
+  - [What NOT To Do](#what-not-to-do)
+  - [Common Scenarios](#common-scenarios)
+  - [Checking Migration Status](#checking-migration-status)
+  - [Troubleshooting](#troubleshooting)
+  - [Example: Migration 0041 Fix](#example-migration-0041-fix)
+  - [Adding New Fields](#adding-new-fields-step-by-step)
+
+---
+
+## Recent Migration History
+
 ## 2026-01-26: High-traffic index additions
 - Added indexes on `inventory.TruckLoad` for `pickup_date` and `received_date`.
 - Added composite indexes on `inventory.Shed` for `(status, pickup_date)`, `(status, load)`, and `(status, door_location)`.
