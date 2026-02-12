@@ -4,7 +4,6 @@ Tests for buildsheet PDF generation, ensuring the image file path is resolved co
 """
 import os
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -72,7 +71,7 @@ class BuildsheetGenerationTests(TestCase):
         This is an end-to-end test of the fix.
         """
         # Create a user and login
-        user = User.objects.create_user(username="testuser", password="testpass")
+        User.objects.create_user(username="testuser", password="testpass")
         self.client.login(username="testuser", password="testpass")
         
         # Request the filled form for the shed
