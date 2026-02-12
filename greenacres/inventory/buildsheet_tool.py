@@ -2,6 +2,7 @@ import logging
 import os
 from io import BytesIO
 
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from reportlab.lib.colors import black, red, white
 from reportlab.lib.units import inch
@@ -205,8 +206,10 @@ class Buildsheet:
         self.shed = shed
         self.buffer = BytesIO()
 
+        # Use absolute path based on Django BASE_DIR to ensure the image can be found
+        # regardless of current working directory
         image_path = os.path.join(
-            "greenacres/inventory/T1-11 Build Sheet - Lantz_page-0001.jpg"
+            settings.BASE_DIR, "inventory", "T1-11 Build Sheet - Lantz_page-0001.jpg"
         )
         self.image_path = image_path
         self.img = ImageReader(image_path)
