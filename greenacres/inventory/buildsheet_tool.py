@@ -208,11 +208,12 @@ class Buildsheet:
 
         # Use absolute path based on Django BASE_DIR to ensure the image can be found
         # regardless of current working directory
-        image_path = os.path.join(
-            settings.BASE_DIR, "inventory", "T1-11 Build Sheet - Lantz_page-0001.jpg"
+        self.image_path = os.path.join(
+            settings.BASE_DIR,
+            "inventory",
+            "T1-11 Build Sheet - Lantz_page-0001.jpg",
         )
-        self.image_path = image_path
-        self.img = ImageReader(image_path)
+        self.img = ImageReader(self.image_path)
 
     def has_option_code(self, code: str) -> bool:
         return self.shed.option_links.filter(option__code__iexact=code).exists()
