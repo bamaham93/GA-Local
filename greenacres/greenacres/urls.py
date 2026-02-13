@@ -35,4 +35,5 @@ urlpatterns = [
     path("reference/", include("reference.urls")),
     path("reports/", include("reports.urls")),
     path("schedule/", include("schedule.urls")),
+    path("notifications/", include("notifications.urls")),
 ]

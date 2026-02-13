@@ -218,6 +218,9 @@ def review_load(request, load_id):
 @require_POST
 def reassign_shed(request, shed_id, deck):
     """Handle reassignment of sheds or shade structures to different decks."""
+    from delivery.validators import LoadValidator
+    from notifications.services import NotificationService
+    
     # Try to get shed first, then shade structure
     shed = None
     shade_structure = None
@@ -253,6 +256,20 @@ def reassign_shed(request, shed_id, deck):
             elif shade_structure:
                 shade_structure.load = load
                 shade_structure.save()
+            
+            # Validate the load after assignment
+            validator = LoadValidator()
+            failures = validator.validate_load(load)
+            
+            # Create notifications for any validation failures
+            for failure in failures:
+                NotificationService.create(
+                    message=failure.message,
+                    severity=failure.severity,
+                    category="load_validation",
+                    user=request.user,
+                    context_object=load,
+                )
         except Exception:
             return HttpResponseBadRequest("Could not determine load")
 
