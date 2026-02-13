@@ -13,6 +13,10 @@ self.addEventListener('install', (event) => {
         console.log('Opened cache');
         return cache.addAll(urlsToCache);
       })
+      .then(() => {
+        console.log('Cache installation complete');
+        return self.skipWaiting();
+      })
       .catch((error) => {
         console.error('Cache installation failed:', error);
         throw error;
@@ -23,16 +27,21 @@ self.addEventListener('install', (event) => {
 // Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys()
+      .then((cacheNames) => {
+        return Promise.all(
+          cacheNames.map((cacheName) => {
+            if (cacheName !== CACHE_NAME) {
+              console.log('Deleting old cache:', cacheName);
+              return caches.delete(cacheName);
+            }
+          })
+        );
+      })
+      .then(() => {
+        console.log('Claiming clients');
+        return self.clients.claim();
+      })
   );
 });
 
@@ -48,8 +57,13 @@ self.addEventListener('fetch', (event) => {
           (acceptHeader && acceptHeader.includes('text/html'))) {
         try {
           const networkResponse = await fetch(request);
-          // Cache successful responses
-          if (networkResponse && networkResponse.status === 200) {
+          // Cache successful responses, excluding sensitive paths
+          const url = new URL(request.url);
+          const isSensitive = url.pathname.startsWith('/admin/') || 
+                             url.pathname.startsWith('/api/') ||
+                             url.pathname.includes('/auth/');
+          
+          if (networkResponse && networkResponse.status === 200 && !isSensitive) {
             const cache = await caches.open(CACHE_NAME);
             cache.put(request, networkResponse.clone());
           }
