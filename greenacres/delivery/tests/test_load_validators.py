@@ -1,0 +1,273 @@
+"""Tests for load validation system."""
+from decimal import Decimal
+from django.test import TestCase
+from django.contrib.auth.models import User
+from inventory.models import Shed, ShadeStructure, TruckLoad
+from delivery.validators import (
+    ValidationRule,
+    ValidationResult,
+    MaxLoadLengthRule,
+    LoadValidator,
+)
+
+
+class MaxLoadLengthRuleTest(TestCase):
+    """Test the MaxLoadLengthRule validator."""
+    
+    def setUp(self):
+        self.load = TruckLoad.objects.create(year=2026, load_number=1)
+    
+    def test_load_within_limit(self):
+        """Test that loads within 52 feet pass validation."""
+        # Create sheds with total length under 52 feet
+        shed1 = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        shed2 = Shed.objects.create(
+            serial="TEST002",
+            width="10",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        rule = MaxLoadLengthRule()
+        result = rule.validate(self.load, [shed1, shed2])
+        
+        # With margins (0.5 each), total is ~41 feet, should pass
+        self.assertIsNone(result)
+    
+    def test_load_exceeds_limit(self):
+        """Test that loads exceeding 52 feet fail validation."""
+        # Create sheds that exceed 52 feet total
+        shed1 = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="30",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        shed2 = Shed.objects.create(
+            serial="TEST002",
+            width="10",
+            length="24",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        rule = MaxLoadLengthRule()
+        result = rule.validate(self.load, [shed1, shed2])
+        
+        # Total: 30 + 0.5 + 24 + 0.5 = 55 feet, should fail
+        self.assertIsNotNone(result)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.severity, "warning")
+        self.assertIn("52", result.message)
+        self.assertIn("55", result.message)
+    
+    def test_load_with_ned_margin(self):
+        """Test that NED flag adds additional margin."""
+        shed = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="51",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+            NED=True,  # Adds 0.25 extra margin
+        )
+        
+        rule = MaxLoadLengthRule()
+        result = rule.validate(self.load, [shed])
+        
+        # Total: 51 + 0.5 + 0.25 = 51.75, should pass
+        self.assertIsNone(result)
+    
+    def test_load_with_kit_dimensions(self):
+        """Test that kit dimensions are used when available."""
+        # Create a kit shed with different kit dimensions
+        from inventory.models import ShedOption
+        
+        kit_option = ShedOption.objects.create(name="kit", code="SOBOS")
+        
+        shed = Shed.objects.create(
+            serial="TEST001",
+            width="12",
+            length="32",  # Actual shed dimensions
+            kit_length="10",  # Kit is smaller when disassembled
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        shed.options.add(kit_option)
+        
+        # Add another regular shed
+        shed2 = Shed.objects.create(
+            serial="TEST002",
+            width="12",
+            length="40",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        rule = MaxLoadLengthRule()
+        # Need to prefetch options for is_kit to work properly
+        from django.db.models import Prefetch
+        sheds = Shed.objects.filter(id__in=[shed.id, shed2.id]).prefetch_related('options')
+        
+        result = rule.validate(self.load, list(sheds))
+        
+        # Total: 10 (kit) + 0.5 + 40 + 0.5 = 51, should pass
+        self.assertIsNone(result)
+    
+    def test_load_with_shade_structures(self):
+        """Test validation with shade structures."""
+        structure = ShadeStructure.objects.create(
+            serial="SS001",
+            width="12",
+            length="30",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+        )
+        
+        shed = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="24",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        rule = MaxLoadLengthRule()
+        result = rule.validate(self.load, [structure, shed])
+        
+        # Total: 30 + 0.5 + 24 + 0.5 = 55, should fail
+        self.assertIsNotNone(result)
+        self.assertFalse(result.passed)
+
+
+class LoadValidatorTest(TestCase):
+    """Test the LoadValidator service."""
+    
+    def setUp(self):
+        self.load = TruckLoad.objects.create(year=2026, load_number=1)
+    
+    def test_validator_with_default_rules(self):
+        """Test validator uses default rules."""
+        validator = LoadValidator()
+        self.assertEqual(len(validator.rules), 1)
+        self.assertIsInstance(validator.rules[0], MaxLoadLengthRule)
+    
+    def test_validator_with_custom_rules(self):
+        """Test validator with custom rules."""
+        custom_rule = MaxLoadLengthRule(max_feet=Decimal("40"))
+        validator = LoadValidator(rules=[custom_rule])
+        self.assertEqual(len(validator.rules), 1)
+    
+    def test_validate_passing_load(self):
+        """Test validating a load that passes all rules."""
+        shed = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        validator = LoadValidator()
+        failures = validator.validate_load(self.load)
+        
+        self.assertEqual(len(failures), 0)
+        self.assertFalse(validator.has_failures(self.load))
+    
+    def test_validate_failing_load(self):
+        """Test validating a load that fails validation."""
+        # Create oversized load
+        for i in range(3):
+            Shed.objects.create(
+                serial=f"TEST{i:03d}",
+                width="10",
+                length="20",
+                style=Shed.Style.CLASSIC,
+                siding_color=Shed.Color.WHITE,
+                trim_color=Shed.Color.BLACK,
+                roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+                status=Shed.Status.ORDERED,
+                load=self.load,
+            )
+        
+        validator = LoadValidator()
+        failures = validator.validate_load(self.load)
+        
+        self.assertEqual(len(failures), 1)
+        self.assertTrue(validator.has_failures(self.load))
+        self.assertIsInstance(failures[0], ValidationResult)
+    
+    def test_get_load_items(self):
+        """Test getting all items from a load."""
+        shed = Shed.objects.create(
+            serial="TEST001",
+            width="10",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        
+        structure = ShadeStructure.objects.create(
+            serial="SS001",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+        )
+        
+        validator = LoadValidator()
+        items = validator._get_load_items(self.load)
+        
+        self.assertEqual(len(items), 2)
+        self.assertIn(shed, items)
+        self.assertIn(structure, items)

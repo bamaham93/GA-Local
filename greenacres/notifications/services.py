@@ -54,21 +54,23 @@ class NotificationService:
         Get active (non-dismissed) notifications.
         
         Args:
-            user: Filter by user (None for system-wide)
+            user: Filter by user (None for system-wide only)
             category: Filter by category
             severity: Filter by severity
             
         Returns:
             QuerySet of active notifications
         """
+        from django.db.models import Q
+        
         queryset = Notification.objects.filter(dismissed=False)
         
         if user is not None:
             # Get user-specific OR system-wide notifications
-            queryset = queryset.filter(user__in=[user, None])
+            queryset = queryset.filter(Q(user=user) | Q(user__isnull=True))
         else:
             # Only system-wide
-            queryset = queryset.filter(user=None)
+            queryset = queryset.filter(user__isnull=True)
         
         if category:
             queryset = queryset.filter(category=category)
