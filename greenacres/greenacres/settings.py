@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "conditions",
     "webtools",
     "api",
+    "notifications",  # New notification system
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
