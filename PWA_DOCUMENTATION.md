@@ -186,7 +186,7 @@ To modify the cache strategy:
 
 1. **Edit** `greenacres/static/sw.js`
 2. **Update** the `urlsToCache` array to include/exclude assets
-3. **Change** the `CACHE_NAME` to force cache refresh (e.g., `crosscut-v2`)
+3. **Increment** the `VERSION` constant to force cache refresh (e.g., change `'1'` to `'2'`)
 4. **Modify** fetch event handler logic as needed
 5. **Run collectstatic**:
    ```bash
@@ -213,9 +213,9 @@ To cache additional resources:
    ];
    ```
 
-3. **Update cache version**:
+3. **Increment cache version**:
    ```javascript
-   const CACHE_NAME = 'crosscut-v2';  // Increment version
+   const VERSION = '2';  // Increment version
    ```
 
 4. **Run collectstatic** and reload

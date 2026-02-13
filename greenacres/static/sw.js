@@ -1,5 +1,6 @@
 // Service Worker for CrossCut PWA
-const CACHE_NAME = 'crosscut-v1';
+const VERSION = '1';
+const CACHE_NAME = `crosscut-v${VERSION}`;
 const urlsToCache = [
   '/',
   '/static/css/stylesheet.css',
@@ -46,8 +47,9 @@ self.addEventListener('fetch', (event) => {
       const { request } = event;
       
       // Network-first strategy for HTML pages
+      const acceptHeader = request.headers.get('accept');
       if (request.mode === 'navigate' || 
-          request.headers.get('accept').includes('text/html')) {
+          (acceptHeader && acceptHeader.includes('text/html'))) {
         try {
           const networkResponse = await fetch(request);
           // Cache successful responses
