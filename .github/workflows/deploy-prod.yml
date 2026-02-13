@@ -9,12 +9,13 @@ permissions:
   contents: read
 
 on:
-  # Automatically trigger deployment after CI workflow completes successfully on main
-  # This runs WITHOUT requiring manual approval
   workflow_run:
     workflows: ["CI"]
     types:
       - completed
+    # Only listen for CI runs on the main branch
+    branches:
+      - main
 
   # Allow manual dispatch for ad-hoc deployments
   # Manual dispatch still verifies CI succeeded unless skip_ci_check is enabled
