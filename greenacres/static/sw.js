@@ -3,11 +3,6 @@ const VERSION = '1';
 const CACHE_NAME = `crosscut-v${VERSION}`;
 const urlsToCache = [
   '/',
-  '/static/css/stylesheet.css',
-  '/static/img/CrossCut_BG_Light.png',
-  '/static/img/favicon.png',
-  '/static/icons/icon-192x192.png',
-  '/static/icons/icon-512x512.png'
 ];
 
 // Install event - cache essential assets
