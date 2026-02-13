@@ -20,6 +20,7 @@ self.addEventListener('install', (event) => {
       })
       .catch((error) => {
         console.error('Cache installation failed:', error);
+        throw error;
       })
   );
 });
