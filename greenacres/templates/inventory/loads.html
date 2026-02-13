@@ -9,18 +9,6 @@
     </button>
   </div>
 
-  <!-- Ready to Load -->
-  <div class="mb-5">
-    <h2 class="h4 mb-3">🚚 Ready to Load</h2>
-    <ul class="list-group shadow-sm rounded-3">
-      {% for shed in ready_to_load %}
-        <li class="list-group-item">
-          {{ shed.serial }} – {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
-        </li>
-      {% endfor %}
-    </ul>
-  </div>
-
   <!-- Load Schedule with Pickup Dates -->
   <div class="mb-5">
     <h2 class="h4 mb-3">📦 Load Schedule</h2>
@@ -184,6 +172,18 @@
         </div>
       {% endfor %}
     </div>
+  </div>
+
+  <!-- Ready to Load -->
+  <div class="mb-5">
+    <h2 class="h4 mb-3">🚚 Ready to Load</h2>
+    <ul class="list-group shadow-sm rounded-3">
+      {% for shed in ready_to_load %}
+        <li class="list-group-item">
+          {{ shed.serial }} – {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
+        </li>
+      {% endfor %}
+    </ul>
   </div>
 </div>
 
