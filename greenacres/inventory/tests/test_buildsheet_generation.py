@@ -108,5 +108,5 @@ class BuildsheetGenerationTests(TestCase):
         expected_filename = f"{self.shed.serial}.pdf"
         self.assertIn(expected_filename, content_disposition, 
                       f"Content-Disposition should contain filename '{expected_filename}'")
-        self.assertIn("attachment", content_disposition,
-                      "Content-Disposition should indicate attachment for download")
+        self.assertIn("inline", content_disposition,
+                      "Content-Disposition should indicate inline for viewer display")
