@@ -545,7 +545,7 @@ def filled_form(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id)
     buildsheet = Buildsheet(shed)
     pdf = buildsheet.generate()
-    return FileResponse(pdf, content_type="application/pdf")
+    return FileResponse(pdf, as_attachment=True, filename=f"{shed.serial}.pdf", content_type="application/pdf")
 
 
 @login_required()

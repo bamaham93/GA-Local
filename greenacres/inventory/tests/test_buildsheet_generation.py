@@ -88,3 +88,25 @@ class BuildsheetGenerationTests(TestCase):
         self.assertGreater(len(content), 0)
         # Verify it's a PDF
         self.assertTrue(content.startswith(b'%PDF'), "Response should contain a PDF")
+
+    def test_filled_form_pdf_filename_matches_serial(self):
+        """
+        Verify that the PDF filename matches the shed serial number.
+        """
+        # Create a user and login
+        User.objects.create_user(username="testuser2", password="testpass")
+        self.client.login(username="testuser2", password="testpass")
+        
+        # Request the filled form for the shed
+        response = self.client.get(reverse("filled_form", args=[self.shed.pk]))
+        
+        # Should return 200 OK
+        self.assertEqual(response.status_code, 200)
+        
+        # Verify filename in Content-Disposition header matches serial number
+        content_disposition = response.get("Content-Disposition", "")
+        expected_filename = f"{self.shed.serial}.pdf"
+        self.assertIn(expected_filename, content_disposition, 
+                      f"Content-Disposition should contain filename '{expected_filename}'")
+        self.assertIn("attachment", content_disposition,
+                      "Content-Disposition should indicate attachment for download")
