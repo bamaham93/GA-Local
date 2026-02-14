@@ -75,12 +75,12 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(serializer.data)
 
 
-class ShedViewSet(viewsets.ReadOnlyModelViewSet):
+class ShedViewSet(viewsets.ModelViewSet):
     """
-    API endpoint for viewing Shed data.
+    API endpoint for viewing and creating Shed data.
     
-    Provides list and detail views for sheds.
-    Read-only access for external applications.
+    Provides list, detail, create, update, and delete views for sheds.
+    Read-only access for unauthenticated users, write access for authenticated users.
     Only returns data from the last 6 months or future data by default.
     
     Query Parameters:
