@@ -5,12 +5,11 @@ These serializers define how model instances are converted to/from JSON
 for the REST API endpoints.
 """
 
-from rest_framework import serializers
 from django.contrib.auth.models import User
-
-from inventory.models import TruckLoad, Shed, ShedOption, ShedOptionAssignment
-from schedule.models import CalendarEvent
+from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 from leadtime.models import LeadTime
+from rest_framework import serializers
+from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
 
 
@@ -48,7 +47,7 @@ class TruckLoadSerializer(serializers.ModelSerializer):
 
 class ShedOptionSerializer(serializers.ModelSerializer):
     """Serializer for ShedOption model."""
-    
+
     class Meta:
         model = ShedOption
         fields = ["id", "name", "code"]
@@ -57,14 +56,12 @@ class ShedOptionSerializer(serializers.ModelSerializer):
 
 class ShedOptionAssignmentSerializer(serializers.ModelSerializer):
     """Serializer for assigning options to sheds with quantity and notes."""
-    
+
     option_id = serializers.PrimaryKeyRelatedField(
-        queryset=ShedOption.objects.all(),
-        source="option",
-        write_only=True
+        queryset=ShedOption.objects.all(), source="option", write_only=True
     )
     option = ShedOptionSerializer(read_only=True)
-    
+
     class Meta:
         model = ShedOptionAssignment
         fields = ["id", "option", "option_id", "quantity", "note"]
@@ -76,11 +73,17 @@ class ShedSerializer(serializers.ModelSerializer):
 
     load = TruckLoadSerializer(read_only=True)
     load_id = serializers.PrimaryKeyRelatedField(
-        queryset=TruckLoad.objects.all(), source="load", write_only=True, required=False, allow_null=True
+        queryset=TruckLoad.objects.all(),
+        source="load",
+        write_only=True,
+        required=False,
+        allow_null=True,
     )
-    
+
     # Add nested options field
-    options = ShedOptionAssignmentSerializer(source="option_links", many=True, required=False)
+    options = ShedOptionAssignmentSerializer(
+        source="option_links", many=True, required=False
+    )
 
     class Meta:
         model = Shed
@@ -109,27 +112,27 @@ class ShedSerializer(serializers.ModelSerializer):
             "options",  # NEW FIELD
         ]
         read_only_fields = ["id"]
-    
+
     def create(self, validated_data):
         """Create shed with nested options."""
         options_data = validated_data.pop("option_links", [])
         shed = Shed.objects.create(**validated_data)
-        
+
         # Create option assignments
         for option_data in options_data:
             ShedOptionAssignment.objects.create(shed=shed, **option_data)
-        
+
         return shed
-    
+
     def update(self, instance, validated_data):
         """Update shed and replace options."""
         options_data = validated_data.pop("option_links", None)
-        
+
         # Update shed fields
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
-        
+
         # Update options if provided
         if options_data is not None:
             # Clear existing options
@@ -137,7 +140,7 @@ class ShedSerializer(serializers.ModelSerializer):
             # Create new options
             for option_data in options_data:
                 ShedOptionAssignment.objects.create(shed=instance, **option_data)
-        
+
         return instance
 
 
@@ -167,7 +170,14 @@ class CalendarEventSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_by", "updated_by", "created_at", "updated_at", "display_title"]
+        read_only_fields = [
+            "id",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+            "display_title",
+        ]
 
 
 class LeadTimeSerializer(serializers.ModelSerializer):

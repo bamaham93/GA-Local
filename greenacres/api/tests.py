@@ -8,13 +8,12 @@ from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from leadtime.models import LeadTime
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
-
-from inventory.models import TruckLoad, Shed, ShedOption, ShedOptionAssignment
 from schedule.models import CalendarEvent
-from leadtime.models import LeadTime
 from webtools.models import SerialAlias
 
 
@@ -55,9 +54,7 @@ class TruckLoadAPITestCase(TestCase):
         # Use a recent date (within last month)
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=date.today().year, 
-            load_number=1, 
-            pickup_date=recent_date
+            year=date.today().year, load_number=1, pickup_date=recent_date
         )
 
     def test_list_truckloads(self):
@@ -79,11 +76,9 @@ class TruckLoadAPITestCase(TestCase):
         # Create an old truckload (8 months ago)
         eight_months_ago = date.today() - timedelta(days=240)
         old_truckload = TruckLoad.objects.create(
-            year=eight_months_ago.year, 
-            load_number=99, 
-            pickup_date=eight_months_ago
+            year=eight_months_ago.year, load_number=99, pickup_date=eight_months_ago
         )
-        
+
         response = self.client.get("/api/truckloads/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # Should only return the recent truckload, not the old one
@@ -95,11 +90,9 @@ class TruckLoadAPITestCase(TestCase):
         # Create a recent truckload (2 months ago)
         two_months_ago = date.today() - timedelta(days=60)
         recent_truckload = TruckLoad.objects.create(
-            year=date.today().year, 
-            load_number=2, 
-            pickup_date=two_months_ago
+            year=date.today().year, load_number=2, pickup_date=two_months_ago
         )
-        
+
         response = self.client.get("/api/truckloads/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # Should return both recent truckloads
@@ -110,21 +103,19 @@ class TruckLoadAPITestCase(TestCase):
         # Create an old truckload (8 months ago)
         eight_months_ago = date.today() - timedelta(days=240)
         old_truckload = TruckLoad.objects.create(
-            year=eight_months_ago.year, 
-            load_number=99, 
-            pickup_date=eight_months_ago
+            year=eight_months_ago.year, load_number=99, pickup_date=eight_months_ago
         )
-        
+
         # Without parameter, should filter out old data
         response = self.client.get("/api/truckloads/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
-        
+
         # With include_old=true, should return all data
         response = self.client.get("/api/truckloads/?include_old=true")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 2)
-        
+
         # With include_old=false, should filter out old data
         response = self.client.get("/api/truckloads/?include_old=false")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -191,9 +182,7 @@ class ShedAPITestCase(TestCase):
         # Use a recent date
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=date.today().year, 
-            load_number=1, 
-            pickup_date=recent_date
+            year=date.today().year, load_number=1, pickup_date=recent_date
         )
         self.shed = Shed.objects.create(
             serial="TEST-001",
@@ -258,7 +247,7 @@ class ShedAPITestCase(TestCase):
             roofing_color="DBla",
             order_date=eight_months_ago,
         )
-        
+
         response = self.client.get("/api/sheds/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # Should only return the recent shed, not the old one
@@ -281,7 +270,7 @@ class ShedAPITestCase(TestCase):
             roofing_color="DBla",
             order_date=two_months_ago,
         )
-        
+
         response = self.client.get("/api/sheds/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         # Should return both recent sheds
@@ -303,17 +292,17 @@ class ShedAPITestCase(TestCase):
             roofing_color="DBla",
             order_date=eight_months_ago,
         )
-        
+
         # Without parameter, should filter out old data
         response = self.client.get("/api/sheds/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
-        
+
         # With include_old=true, should return all data
         response = self.client.get("/api/sheds/?include_old=true")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 2)
-        
+
         # With include_old=false, should filter out old data
         response = self.client.get("/api/sheds/?include_old=false")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -327,9 +316,7 @@ class CalendarEventAPITestCase(TestCase):
         self.client = APIClient()
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=date.today().year, 
-            load_number=1, 
-            pickup_date=recent_date
+            year=date.today().year, load_number=1, pickup_date=recent_date
         )
         # The signal will auto-create a LOAD_PICKUP event, so we don't need to create one manually
 
@@ -391,9 +378,9 @@ class APIPaginationTestCase(TestCase):
         # Use current year to ensure they pass the date filter
         for i in range(60):
             TruckLoad.objects.create(
-                year=date.today().year, 
+                year=date.today().year,
                 load_number=i + 1,
-                pickup_date=date.today() - timedelta(days=30)  # 1 month ago
+                pickup_date=date.today() - timedelta(days=30),  # 1 month ago
             )
 
     def test_pagination(self):
@@ -423,15 +410,13 @@ class ShedCreateAPITestCase(TestCase):
             username="testuser", password="testpass123"
         )
         self.token = Token.objects.create(user=self.user)
-        
+
         # Create a truckload for testing
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
-            year=date.today().year,
-            load_number=1,
-            pickup_date=recent_date
+            year=date.today().year, load_number=1, pickup_date=recent_date
         )
-        
+
         # Create test shed options
         self.option1 = ShedOption.objects.create(name="Window", code="WIN")
         self.option2 = ShedOption.objects.create(name="Shelf", code="SHF")
@@ -439,7 +424,7 @@ class ShedCreateAPITestCase(TestCase):
     def test_create_shed_without_options_authenticated(self):
         """Test creating a shed without options (authenticated user)."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         data = {
             "width": "12",
             "length": "20",
@@ -452,7 +437,7 @@ class ShedCreateAPITestCase(TestCase):
             "door_location": "gable",
             "order_date": str(date.today()),
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn("id", response.data)
@@ -460,7 +445,7 @@ class ShedCreateAPITestCase(TestCase):
         self.assertEqual(response.data["width"], "12")
         self.assertEqual(response.data["length"], "20")
         self.assertEqual(response.data["status"], "wl")
-        
+
         # Verify shed was created in database
         shed = Shed.objects.get(id=response.data["id"])
         self.assertEqual(shed.width, "12")
@@ -470,7 +455,7 @@ class ShedCreateAPITestCase(TestCase):
     def test_create_shed_with_options(self):
         """Test creating a shed with options."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         data = {
             "width": "12",
             "length": "20",
@@ -483,34 +468,26 @@ class ShedCreateAPITestCase(TestCase):
             "door_location": "gable",
             "order_date": str(date.today()),
             "options": [
-                {
-                    "option_id": self.option1.id,
-                    "quantity": 2,
-                    "note": "Front windows"
-                },
-                {
-                    "option_id": self.option2.id,
-                    "quantity": 1,
-                    "note": ""
-                }
-            ]
+                {"option_id": self.option1.id, "quantity": 2, "note": "Front windows"},
+                {"option_id": self.option2.id, "quantity": 1, "note": ""},
+            ],
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn("id", response.data)
         self.assertIn("options", response.data)
         self.assertEqual(len(response.data["options"]), 2)
-        
+
         # Verify options in response
         self.assertEqual(response.data["options"][0]["option"]["name"], "Window")
         self.assertEqual(response.data["options"][0]["quantity"], 2)
         self.assertEqual(response.data["options"][0]["note"], "Front windows")
-        
+
         # Verify in database
         shed = Shed.objects.get(id=response.data["id"])
         self.assertEqual(shed.option_links.count(), 2)
-        
+
         assignment1 = shed.option_links.get(option=self.option1)
         self.assertEqual(assignment1.quantity, 2)
         self.assertEqual(assignment1.note, "Front windows")
@@ -527,14 +504,14 @@ class ShedCreateAPITestCase(TestCase):
             "trim_color": "Brown",
             "roofing_color": "DBla",
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_create_shed_with_load(self):
         """Test creating a shed with a truckload association."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         data = {
             "width": "12",
             "length": "20",
@@ -547,7 +524,7 @@ class ShedCreateAPITestCase(TestCase):
             "load_id": self.truckload.id,
             "order_date": str(date.today()),
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIsNotNone(response.data["load"])
@@ -556,7 +533,7 @@ class ShedCreateAPITestCase(TestCase):
     def test_create_shed_serial_autogenerated(self):
         """Test that serial number is auto-generated if not provided."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         data = {
             "width": "12",
             "length": "20",
@@ -567,7 +544,7 @@ class ShedCreateAPITestCase(TestCase):
             "trim_color": "Brown",
             "roofing_color": "DBla",
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIsNotNone(response.data["serial"])
@@ -576,20 +553,20 @@ class ShedCreateAPITestCase(TestCase):
     def test_create_shed_validation_error(self):
         """Test that validation errors return 400 Bad Request."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         # Missing required fields
         data = {
             "width": "12",
             # Missing length, style, status, etc.
         }
-        
+
         response = self.client.post("/api/sheds/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_update_shed_with_options(self):
         """Test updating a shed with options replaces existing options."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         # Create a shed with one option
         shed = Shed.objects.create(
             width="12",
@@ -602,12 +579,9 @@ class ShedCreateAPITestCase(TestCase):
             roofing_color="DBla",
         )
         ShedOptionAssignment.objects.create(
-            shed=shed,
-            option=self.option1,
-            quantity=1,
-            note="Original"
+            shed=shed, option=self.option1, quantity=1, note="Original"
         )
-        
+
         # Update with different options
         data = {
             "width": "12",
@@ -619,20 +593,16 @@ class ShedCreateAPITestCase(TestCase):
             "trim_color": "Brown",
             "roofing_color": "DBla",
             "options": [
-                {
-                    "option_id": self.option2.id,
-                    "quantity": 3,
-                    "note": "Updated option"
-                }
-            ]
+                {"option_id": self.option2.id, "quantity": 3, "note": "Updated option"}
+            ],
         }
-        
+
         response = self.client.put(f"/api/sheds/{shed.id}/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "ordd")
         self.assertEqual(len(response.data["options"]), 1)
         self.assertEqual(response.data["options"][0]["option"]["id"], self.option2.id)
-        
+
         # Verify in database
         shed.refresh_from_db()
         self.assertEqual(shed.option_links.count(), 1)
@@ -641,7 +611,7 @@ class ShedCreateAPITestCase(TestCase):
     def test_update_shed_without_options_field(self):
         """Test updating a shed without options field preserves existing options."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         # Create a shed with an option
         shed = Shed.objects.create(
             width="12",
@@ -654,12 +624,9 @@ class ShedCreateAPITestCase(TestCase):
             roofing_color="DBla",
         )
         ShedOptionAssignment.objects.create(
-            shed=shed,
-            option=self.option1,
-            quantity=1,
-            note="Original"
+            shed=shed, option=self.option1, quantity=1, note="Original"
         )
-        
+
         # Update without options field
         data = {
             "width": "12",
@@ -671,11 +638,11 @@ class ShedCreateAPITestCase(TestCase):
             "trim_color": "Brown",
             "roofing_color": "DBla",
         }
-        
+
         response = self.client.put(f"/api/sheds/{shed.id}/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "ordd")
-        
+
         # Options should be preserved
         shed.refresh_from_db()
         self.assertEqual(shed.option_links.count(), 1)
@@ -695,12 +662,9 @@ class ShedCreateAPITestCase(TestCase):
             order_date=date.today(),
         )
         ShedOptionAssignment.objects.create(
-            shed=shed,
-            option=self.option1,
-            quantity=2,
-            note="Test note"
+            shed=shed, option=self.option1, quantity=2, note="Test note"
         )
-        
+
         response = self.client.get(f"/api/sheds/{shed.id}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("options", response.data)
@@ -712,7 +676,7 @@ class ShedCreateAPITestCase(TestCase):
     def test_delete_shed_authenticated(self):
         """Test that authenticated users can delete sheds."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
-        
+
         shed = Shed.objects.create(
             width="12",
             length="20",
@@ -723,10 +687,10 @@ class ShedCreateAPITestCase(TestCase):
             trim_color="Brown",
             roofing_color="DBla",
         )
-        
+
         response = self.client.delete(f"/api/sheds/{shed.id}/")
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        
+
         # Verify shed was deleted
         self.assertFalse(Shed.objects.filter(id=shed.id).exists())
 
@@ -742,11 +706,9 @@ class ShedCreateAPITestCase(TestCase):
             trim_color="Brown",
             roofing_color="DBla",
         )
-        
+
         response = self.client.delete(f"/api/sheds/{shed.id}/")
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        
+
         # Verify shed was not deleted
         self.assertTrue(Shed.objects.filter(id=shed.id).exists())
-
-
