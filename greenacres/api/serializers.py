@@ -6,6 +6,7 @@ for the REST API endpoints.
 """
 
 from django.contrib.auth.models import User
+from django.db import transaction
 from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import serializers
@@ -116,11 +117,13 @@ class ShedSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         """Create shed with nested options."""
         options_data = validated_data.pop("option_links", [])
-        shed = Shed.objects.create(**validated_data)
 
-        # Create option assignments
-        for option_data in options_data:
-            ShedOptionAssignment.objects.create(shed=shed, **option_data)
+        with transaction.atomic():
+            shed = Shed.objects.create(**validated_data)
+
+            # Create option assignments
+            for option_data in options_data:
+                ShedOptionAssignment.objects.create(shed=shed, **option_data)
 
         return shed
 
@@ -128,18 +131,19 @@ class ShedSerializer(serializers.ModelSerializer):
         """Update shed and replace options."""
         options_data = validated_data.pop("option_links", None)
 
-        # Update shed fields
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
+        with transaction.atomic():
+            # Update shed fields
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
 
-        # Update options if provided
-        if options_data is not None:
-            # Clear existing options
-            instance.option_links.all().delete()
-            # Create new options
-            for option_data in options_data:
-                ShedOptionAssignment.objects.create(shed=instance, **option_data)
+            # Update options if provided
+            if options_data is not None:
+                # Clear existing options
+                instance.option_links.all().delete()
+                # Create new options
+                for option_data in options_data:
+                    ShedOptionAssignment.objects.create(shed=instance, **option_data)
 
         return instance
 
