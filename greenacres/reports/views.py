@@ -64,7 +64,7 @@ def sold_shed_report(request):
     year = _to_int(request.GET.get("year"), 1900, 9999)
     month = _to_int(request.GET.get("month"), 1, 12)
 
-    sheds = Shed.objects.filter(status="sold")
+    sheds = Shed.objects.filter(status=Shed.Status.SOLD)
     if year is not None:
         sheds = sheds.filter(pickup_date__year=year)
     if month is not None:
