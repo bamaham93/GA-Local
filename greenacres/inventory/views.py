@@ -402,7 +402,7 @@ def ordered_shed(request, shed_id):
 @login_required()
 def sold_sheds(request):
     context = {
-        "sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")
+        "sheds": Shed.objects.all().filter(status=Shed.Status.SOLD).prefetch_related("options")
     }
     return render(request, "inventory/sold_sheds.html", context=context)
 
@@ -443,7 +443,7 @@ def send_me_an_email(request, shed_id):
     :return:
     """
     shed = get_object_or_404(Shed, pk=shed_id)
-    shed.status = "sold"
+    shed.status = Shed.Status.SOLD
     shed._status_changed_by = request.user
     shed.save()
     # serial_number available for template rendering where needed
