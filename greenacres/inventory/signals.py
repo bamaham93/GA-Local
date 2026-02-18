@@ -42,11 +42,18 @@ def log_status_change(sender, instance, **kwargs):
 def notify_marketing_on_sale(sender, instance, created, **kwargs):
     """
     Send email to marketing team when shed status changes to 'sold'.
+    Suppresses email when receiving customer sheds (ORDERED -> SOLD transition)
+    since this is just logistics, not an actual sale.
     """
     # Only send email if status changed to 'sold' (not on creation)
     if not created and hasattr(instance, "_old_status"):
         old_status = instance._old_status
         if instance.status == Shed.Status.SOLD and old_status != Shed.Status.SOLD:
+            # Skip email if this is a receive workflow (ORDERED -> SOLD)
+            # This happens when customer sheds arrive; it's not a new sale
+            if old_status == Shed.Status.ORDERED:
+                return
+            
             try:
                 # Send HTML Email
                 html_content = render_to_string(
