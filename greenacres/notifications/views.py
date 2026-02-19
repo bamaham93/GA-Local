@@ -1,4 +1,5 @@
 from django.http import JsonResponse
+from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
@@ -14,16 +15,30 @@ def get_notifications(request):
     """
     notifications = NotificationService.get_active(user=request.user)
     
-    data = [
-        {
-            "id": notif.id,
-            "message": notif.message,
-            "severity": notif.severity,
-            "category": notif.category,
-            "created_at": notif.created_at.isoformat(),
-        }
-        for notif in notifications
-    ]
+    data = []
+    for notif in notifications:
+        action_url = None
+        if (
+            notif.category == "load_validation"
+            and notif.object_id
+            and notif.content_type
+            and notif.content_type.model == "truckload"
+        ):
+            try:
+                action_url = reverse("review_load", args=[notif.object_id])
+            except NoReverseMatch:
+                action_url = None
+
+        data.append(
+            {
+                "id": notif.id,
+                "message": notif.message,
+                "severity": notif.severity,
+                "category": notif.category,
+                "created_at": notif.created_at.isoformat(),
+                "action_url": action_url,
+            }
+        )
     
     return JsonResponse({"notifications": data})
 

@@ -1,10 +1,10 @@
 """Tests for the notifications app."""
 from django.test import TestCase
 from django.contrib.auth.models import User
-from django.utils import timezone
+from django.urls import reverse
 from notifications.models import Notification
 from notifications.services import NotificationService
-from inventory.models import TruckLoad
+from inventory.models import Shed, TruckLoad
 
 
 class NotificationModelTest(TestCase):
@@ -182,3 +182,69 @@ class NotificationServiceTest(TestCase):
         count = NotificationService.get_count(user=self.user)
         self.assertEqual(count, 2)
 
+
+
+class NotificationViewsTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="viewuser", password="testpass")
+        self.client.force_login(self.user)
+
+    def test_load_validation_notification_includes_review_link(self):
+        load = TruckLoad.objects.create(year=2026, load_number=7)
+        NotificationService.create(
+            message="Load too long",
+            severity="warning",
+            category="load_validation",
+            user=self.user,
+            context_object=load,
+        )
+
+        resp = self.client.get(reverse("notifications:get_notifications"))
+        self.assertEqual(resp.status_code, 200)
+
+        data = resp.json()["notifications"]
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["action_url"], reverse("review_load", args=[load.id]))
+
+
+    def test_load_validation_non_truckload_context_has_no_action_link(self):
+        shed = Shed.objects.create(
+            serial="LSCTX001",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+        )
+        NotificationService.create(
+            message="Mismatched context",
+            severity="warning",
+            category="load_validation",
+            user=self.user,
+            context_object=shed,
+        )
+
+        resp = self.client.get(reverse("notifications:get_notifications"))
+        self.assertEqual(resp.status_code, 200)
+
+        data = resp.json()["notifications"]
+        self.assertEqual(len(data), 1)
+        self.assertIsNone(data[0]["action_url"])
+
+    def test_non_load_validation_notification_has_no_action_link(self):
+        NotificationService.create(
+            message="Inventory note",
+            severity="info",
+            category="inventory",
+            user=self.user,
+        )
+
+        resp = self.client.get(reverse("notifications:get_notifications"))
+        self.assertEqual(resp.status_code, 200)
+
+        data = resp.json()["notifications"]
+        self.assertEqual(len(data), 1)
+        self.assertIsNone(data[0]["action_url"])

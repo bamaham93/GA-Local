@@ -149,14 +149,6 @@ def loads(request):
         
         # Process sheds
         for shed in load.shed_set.all():
-            try:
-                width = int(shed.width)
-                length = int(shed.length)
-            except (TypeError, ValueError):
-                continue
-            widest_width = max(widest_width, width)
-            total_length += length
-
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
@@ -205,24 +197,20 @@ def loads(request):
                 shed.elk_calendar_url = None
                 shed.marietta_calendar_url = None
 
-        # Process shade structures
-        for structure in load.shade_structures.all():
+            # Exclude items that are physically contained in another shed
+            # from load footprint calculations to avoid double-counting.
+            if shed.contained_in_shed_id:
+                continue
             try:
-                # Use kit dimensions if available, otherwise use structure dimensions
-                if structure.kit and structure.kit_width:
-                    width = int(structure.kit_width)
-                else:
-                    width = int(structure.width)
-                
-                if structure.kit and structure.kit_length:
-                    length = int(structure.kit_length)
-                else:
-                    length = int(structure.length)
+                width = int(shed.width)
+                length = int(shed.length)
             except (TypeError, ValueError):
                 continue
             widest_width = max(widest_width, width)
             total_length += length
 
+        # Process shade structures
+        for structure in load.shade_structures.all():
             # Generate Google Calendar URLs for shade structures
             structure_date = structure.order_date or load.pickup_date
             if structure_date:
@@ -271,6 +259,18 @@ def loads(request):
             else:
                 structure.elk_calendar_url = None
                 structure.marietta_calendar_url = None
+
+            # Exclude shade structures shipped inside another shed from the
+            # trailer footprint math.
+            if structure.contained_in_shed_id:
+                continue
+            try:
+                width = int(structure.kit_width) if (structure.kit and structure.kit_width) else int(structure.width)
+                length = int(structure.kit_length) if (structure.kit and structure.kit_length) else int(structure.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
 
         load.elk_calendar_header = (
             f"Load: #{load.year}-{load.load_number} "
