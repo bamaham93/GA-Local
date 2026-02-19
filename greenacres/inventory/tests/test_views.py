@@ -148,6 +148,88 @@ class InventoryLoadsViewTests(TestCase):
         self.assertIn(with_shed, loads)
 
 
+class InventoryLoadLengthCalculationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="lenuser", password="pw")
+        self.client.force_login(self.user)
+
+    def test_load_header_excludes_contained_items_from_total_length(self):
+        load = TruckLoad.objects.create(
+            year=2025,
+            load_number=33,
+            pickup_date=date(2025, 8, 20),
+        )
+        container_shed = Shed.objects.create(
+            serial="S-CONTAINER",
+            width="12",
+            length="20",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=load,
+        )
+        Shed.objects.create(
+            serial="S-CONTAINED",
+            width="8",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=load,
+            contained_in_shed=container_shed,
+        )
+
+        resp = self.client.get(reverse("loads"))
+        load_ctx = list(resp.context["truck_loads"])[0]
+
+        self.assertEqual(load_ctx.elk_calendar_header, "Load: #2025-33 12 wide 20 ft")
+
+    def test_contained_items_still_get_calendar_urls(self):
+        load = TruckLoad.objects.create(
+            year=2025,
+            load_number=34,
+            pickup_date=date(2025, 8, 21),
+        )
+        container_shed = Shed.objects.create(
+            serial="S-CONTAINER-2",
+            width="12",
+            length="20",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=load,
+        )
+        contained_shed = Shed.objects.create(
+            serial="S-CONTAINED-2",
+            width="8",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            load=load,
+            contained_in_shed=container_shed,
+        )
+
+        resp = self.client.get(reverse("loads"))
+        load_ctx = list(resp.context["truck_loads"])[0]
+        sheds = {shed.serial: shed for shed in load_ctx.shed_set.all()}
+
+        self.assertIsNotNone(sheds[contained_shed.serial].elk_calendar_url)
+        self.assertIsNotNone(sheds[contained_shed.serial].marietta_calendar_url)
+
+
 class SellShedViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="testuser", password="testpass")

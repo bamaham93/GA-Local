@@ -16,7 +16,8 @@
             <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
         <div class="toast-body">
-            <!-- Message content -->
+            <span class="toast-message"></span>
+            <a class="toast-action-link d-none ms-2" href="#">Review load</a>
         </div>
     </div>
 </template>
@@ -103,8 +104,13 @@ function showToast(notification) {
     };
     toastElement.querySelector('.toast-title').textContent = titleMap[notification.severity] || 'Notification';
     
-    // Set message
-    toastElement.querySelector('.toast-body').textContent = notification.message;
+    // Set message and optional action link
+    toastElement.querySelector('.toast-message').textContent = notification.message;
+    const actionLink = toastElement.querySelector('.toast-action-link');
+    if (notification.action_url) {
+        actionLink.href = notification.action_url;
+        actionLink.classList.remove('d-none');
+    }
     
     // Set time
     const timeAgo = getTimeAgo(new Date(notification.created_at));

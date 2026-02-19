@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import importlib.util
 import os
 from pathlib import Path
 
@@ -171,8 +172,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 
-# Anymail/Postmark Email Config
-EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+# Email backend configuration
+# Defaults to local SMTP backend in development/test environments where
+# django-anymail may not be installed.
+_DEFAULT_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+if importlib.util.find_spec("anymail"):
+    _DEFAULT_EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", _DEFAULT_EMAIL_BACKEND)
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
 ANYMAIL = {
