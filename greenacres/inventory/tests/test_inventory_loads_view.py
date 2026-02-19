@@ -46,6 +46,13 @@ class InventoryLoadsViewTests(TestCase):
         self.assertIn(received, loads)
         self.assertNotIn(scheduled, loads)
 
+    def test_load_header_links_to_review_page(self):
+        load = self._load(num=7, pickup=date(2025, 8, 1))
+
+        resp = self.client.get(reverse("loads"))
+        self.assertContains(resp, reverse("review_load", args=[load.id]))
+        self.assertContains(resp, f">{load.year} Load {load.load_number}<", html=False)
+
 
 class DeliveryLoadListViewTests(TestCase):
     def setUp(self):
@@ -63,18 +70,18 @@ class DeliveryLoadListViewTests(TestCase):
     def test_default_shows_only_pickup_set_and_not_received(self):
         scheduled = self._load(num=1, pickup=date(2025, 8, 1))
         received = self._load(num=2, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp = self.client.get(reverse("load_list"))
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
         self.assertIn(scheduled, loads)
         self.assertNotIn(received, loads)
 
     def test_scope_all_and_received_require_pickup(self):
         scheduled = self._load(num=1, pickup=date(2025, 8, 1))
         received = self._load(num=2, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp_all = self.client.get(reverse("load_list"), {"scope": "all"})
-        self.assertIn(scheduled, list(resp_all.context["loads"]))
-        self.assertIn(received, list(resp_all.context["loads"]))
+        resp_all = self.client.get(reverse("loads"), {"scope": "all"})
+        self.assertIn(scheduled, list(resp_all.context["truck_loads"]))
+        self.assertIn(received, list(resp_all.context["truck_loads"]))
 
-        resp_recv = self.client.get(reverse("load_list"), {"scope": "received"})
-        self.assertIn(received, list(resp_recv.context["loads"]))
-        self.assertNotIn(scheduled, list(resp_recv.context["loads"]))
+        resp_recv = self.client.get(reverse("loads"), {"scope": "received"})
+        self.assertIn(received, list(resp_recv.context["truck_loads"]))
+        self.assertNotIn(scheduled, list(resp_recv.context["truck_loads"]))

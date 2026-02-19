@@ -105,8 +105,8 @@ class InventoryLoadsViewTests(TestCase):
                 self._load(num=2, pickup=None, received=date(2025, 8, 5))
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
 
-        resp = self.client.get(reverse("load_list"))
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l1, loads)
         self.assertNotIn(l3, loads)
 
@@ -119,8 +119,8 @@ class InventoryLoadsViewTests(TestCase):
             with transaction.atomic():
                 self._load(num=2, pickup=None, received=date(2025, 8, 5))
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp = self.client.get(reverse("load_list"), {"scope": "all"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"scope": "all"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l1, loads)
         self.assertIn(l3, loads)
 
@@ -133,8 +133,8 @@ class InventoryLoadsViewTests(TestCase):
         # valid
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
 
-        resp = self.client.get(reverse("load_list"), {"scope": "received"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"scope": "received"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l3, loads)
 
     def test_year_filter(self):
@@ -182,30 +182,30 @@ class DeliveryLoadListViewTests(TestCase):
         l1 = self._load(2024, 1, pickup=date(2024, 1, 1))
         l2 = self._load(2025, 2, pickup=date(2025, 1, 1))
         l3 = self._load(2025, 3, pickup=date(2025, 2, 1))
-        resp = self.client.get(reverse("load_list"))
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
         self.assertEqual(loads, [l3, l2, l1])
 
     def test_scope_and_pickup_requirement(self):
         sched = self._load(2025, 1, pickup=date(2025, 8, 1))
         recv = self._load(2025, 3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp = self.client.get(reverse("load_list"))  # default scheduled
-        self.assertIn(sched, list(resp.context["loads"]))
-        self.assertNotIn(recv, list(resp.context["loads"]))
-        resp_all = self.client.get(reverse("load_list"), {"scope": "all"})
-        loads_all = list(resp_all.context["loads"])
+        resp = self.client.get(reverse("loads"))  # default scheduled
+        self.assertIn(sched, list(resp.context["truck_loads"]))
+        self.assertNotIn(recv, list(resp.context["truck_loads"]))
+        resp_all = self.client.get(reverse("loads"), {"scope": "all"})
+        loads_all = list(resp_all.context["truck_loads"])
         self.assertIn(sched, loads_all)
         self.assertIn(recv, loads_all)
-        resp_recv = self.client.get(reverse("load_list"), {"scope": "received"})
-        loads_recv = list(resp_recv.context["loads"])
+        resp_recv = self.client.get(reverse("loads"), {"scope": "received"})
+        loads_recv = list(resp_recv.context["truck_loads"])
         self.assertIn(recv, loads_recv)
         self.assertNotIn(sched, loads_recv)
 
     def test_year_filter(self):
         l2024 = self._load(2024, 1, pickup=date(2024, 1, 1))
         l2025 = self._load(2025, 1, pickup=date(2025, 1, 1))
-        resp = self.client.get(reverse("load_list"), {"year": "2024", "scope": "all"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"year": "2024", "scope": "all"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l2024, loads)
         self.assertNotIn(l2025, loads)
 

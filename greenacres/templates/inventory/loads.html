@@ -17,7 +17,7 @@
         <div class="col-12 col-md-6 col-lg-4">
           <div class="card shadow-sm h-100">
             <div class="card-body">
-              <h5 class="card-title">{{ load.year }} Load {{ load.load_number }}</h5>
+              <h5 class="card-title"><a href="{% url 'review_load' load.id %}">{{ load.year }} Load {{ load.load_number }}</a></h5>
               <h6 class="card-subtitle mb-3 text-muted">
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </h6>
