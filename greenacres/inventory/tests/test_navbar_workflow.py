@@ -1,0 +1,55 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+
+User = get_user_model()
+
+
+class NavbarWorkflowTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="navuser", password="pw")
+        self.client.force_login(self.user)
+
+    def test_workflow_dropdown_shows_expected_order(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+
+        content = response.content.decode()
+
+        expected_items = [
+            "Workflow",
+            "1. Shed Creation",
+            "2. Transportation &amp; Receiving",
+            "3. Inventory",
+            "4. Sold Sheds",
+        ]
+
+        for item in expected_items:
+            self.assertIn(item, content)
+
+        positions = [content.index(item) for item in expected_items[1:]]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_default_keeps_existing_menus_with_guided_toggle_available(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn("Loads", content)
+        self.assertIn("Inventory", content)
+        self.assertIn("Web Tools", content)
+        self.assertIn("Use Guided Menu", content)
+        self.assertNotIn("Use Full Menu", content)
+
+    def test_guided_mode_replaces_legacy_menus_with_escape_hatch(self):
+        response = self.client.get(reverse("home"), {"nav": "guided"})
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn("Workflow", content)
+        self.assertIn("Use Full Menu", content)
+
+        self.assertNotIn("Load Planning Tool", content)
+        self.assertNotIn("Shed List Tool", content)
+        self.assertNotIn("Leadtime", content)
