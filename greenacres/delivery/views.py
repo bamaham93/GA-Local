@@ -24,57 +24,6 @@ def make_load(request):
     return render(request, "delivery/make_load.html", context=context)
 
 
-def load_list(request):
-    """List TruckLoads with flexible filters.
-
-    Requirement: Only show loads that HAVE a pickup date (hide loads without one).
-    Default is *scheduled* (pickup set & not received).
-
-    Supported params:
-      - ?scope=scheduled|received|all (default: scheduled)
-      - ?year=YYYY (optional)
-    """
-    scope = (request.GET.get("scope") or "scheduled").lower()
-    year_param = request.GET.get("year")
-
-    qs = TruckLoad.objects.all()
-
-    # Optional year filter
-    if year_param:
-        try:
-            qs = qs.filter(year=int(year_param))
-        except (TypeError, ValueError):
-            pass
-
-    # Enforce pickup_date presence for *all* scopes on this page
-    if scope == "received":
-        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
-    elif scope in ("open", "scheduled"):
-        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-        scope = "scheduled"  # normalize
-    elif scope == "all":
-        qs = qs.filter(pickup_date__isnull=False)
-    else:
-        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-        scope = "scheduled"
-
-    # Newest first
-    loads = qs.order_by("-year", "-load_number")
-
-    context = {
-        "loads": loads,
-        "truck_loads": loads,  # back-compat if templates expect this
-        "years": TruckLoad.objects.values_list("year", flat=True)
-        .distinct()
-        .order_by("-year"),
-        "active_year": (
-            int(year_param) if (year_param and year_param.isdigit()) else None
-        ),
-        "scope": scope,
-    }
-    return render(request, "delivery/load_list.html", context)
-
-
 def get_item_effective_length(item):
     """
     Calculate effective length for sheds or shade structures.

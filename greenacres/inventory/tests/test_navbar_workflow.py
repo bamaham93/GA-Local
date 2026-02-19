@@ -53,3 +53,12 @@ class NavbarWorkflowTests(TestCase):
         self.assertNotIn("Load Planning Tool", content)
         self.assertNotIn("Shed List Tool", content)
         self.assertNotIn("Leadtime", content)
+
+    def test_loads_menu_uses_single_link_without_all_truck_loads_entry(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('href="/loads/"', content)
+        self.assertNotIn("All Truck Loads", content)
+        self.assertNotIn("Load Planning Tool", content)
