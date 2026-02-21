@@ -76,20 +76,16 @@ def add_shed(request):
         form = ShedForm()
         formset = ShedOptionFormSet(instance=Shed())
 
-    shed_list = list(Shed.objects.filter(status="wl").prefetch_related("options"))
-    sheds_to_order = list(
-        Shed.objects.filter(status="toord").prefetch_related("options")
-    )
     return render(
         request,
         "inventory/add_shed.html",
         {
             "form": form,
             "option_formset": formset,
-            "shed_list": shed_list,
-            "wishlist_count": len(shed_list),
-            "sheds_to_order": sheds_to_order,
-            "to_order_count": len(sheds_to_order),
+            "shed_list": Shed.objects.filter(status="wl").prefetch_related("options"),
+            "wishlist_count": Shed.objects.filter(status="wl").count(),
+            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related("options"),
+            "to_order_count": Shed.objects.filter(status="toord").count(),
         },
     )
 
