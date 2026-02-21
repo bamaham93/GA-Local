@@ -94,6 +94,12 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIn(">12<", form_html)
         self.assertIn(">16<", form_html)
 
+        # Verify new context variables for wishlist/to-order shed display
+        self.assertIn("shed_list", resp.context)
+        self.assertIn("wishlist_count", resp.context)
+        self.assertIn("sheds_to_order", resp.context)
+        self.assertIn("to_order_count", resp.context)
+
     def test_post_valid_creates_shed_and_redirects(self):
         initial = Shed.objects.count()
         data = {

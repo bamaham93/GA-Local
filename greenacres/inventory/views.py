@@ -70,7 +70,7 @@ def add_shed(request):
             formset.instance = shed
             formset.save()
             messages.success(request, "You have successfully created a shed!")
-            return redirect("home")  # or redirect where you want after success
+            return redirect("add_shed")
         # invalid POST falls through to render with errors (200)
     else:
         form = ShedForm()
@@ -79,7 +79,14 @@ def add_shed(request):
     return render(
         request,
         "inventory/add_shed.html",
-        {"form": form, "option_formset": formset},
+        {
+            "form": form,
+            "option_formset": formset,
+            "shed_list": Shed.objects.filter(status="wl").prefetch_related("options"),
+            "wishlist_count": Shed.objects.filter(status="wl").count(),
+            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related("options"),
+            "to_order_count": Shed.objects.filter(status="toord").count(),
+        },
     )
 
 
