@@ -271,3 +271,98 @@ class LoadValidatorTest(TestCase):
         self.assertEqual(len(items), 2)
         self.assertIn(shed, items)
         self.assertIn(structure, items)
+
+    def test_contained_shed_excluded_from_load_items(self):
+        """Sheds stored inside another shed should not appear in load items."""
+        container_shed = Shed.objects.create(
+            serial="CONTAINER001",
+            width="12",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        contained_shed = Shed.objects.create(
+            serial="CONTAINED001",
+            width="8",
+            length="10",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+            contained_in_shed=container_shed,
+        )
+
+        validator = LoadValidator()
+        items = validator._get_load_items(self.load)
+
+        self.assertIn(container_shed, items)
+        self.assertNotIn(contained_shed, items)
+
+    def test_contained_shed_not_counted_in_length_validation(self):
+        """A shed stored inside another shed must not inflate the total load length."""
+        # Container shed: 30 ft. On its own, 30 + 0.5 = 30.5 ft — well under 52.
+        container_shed = Shed.objects.create(
+            serial="CONTAINER002",
+            width="12",
+            length="30",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        # Contained shed: 24 ft. If incorrectly counted, total = 55 ft > 52.
+        Shed.objects.create(
+            serial="CONTAINED002",
+            width="10",
+            length="24",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+            contained_in_shed=container_shed,
+        )
+
+        rule = MaxLoadLengthRule()
+        result = rule.validate(self.load, LoadValidator()._get_load_items(self.load))
+
+        # Only the container counts (30 + 0.5 = 30.5), so validation must pass.
+        self.assertIsNone(result)
+
+    def test_contained_shade_structure_excluded_from_load_items(self):
+        """Shade structures stored inside a shed should not appear in load items."""
+        container_shed = Shed.objects.create(
+            serial="CONTAINER003",
+            width="12",
+            length="20",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        contained_structure = ShadeStructure.objects.create(
+            serial="SS_CONTAINED001",
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+            contained_in_shed=container_shed,
+        )
+
+        validator = LoadValidator()
+        items = validator._get_load_items(self.load)
+
+        self.assertIn(container_shed, items)
+        self.assertNotIn(contained_structure, items)
