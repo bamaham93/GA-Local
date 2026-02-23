@@ -3,6 +3,37 @@
 {% block section1 %}
 <div class="container py-4">
   <h1 class="mb-4">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
+
+  <div class="card mb-4">
+    <div class="card-header">
+      <strong>Load Dates</strong>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{% url 'update_load_dates' load.id %}">
+        {% csrf_token %}
+        <div class="row g-3 align-items-end">
+          <div class="col-auto">
+            <label for="{{ dates_form.pickup_date.id_for_label }}" class="form-label">Pickup Date</label>
+            {{ dates_form.pickup_date }}
+            {% if dates_form.pickup_date.errors %}
+              <div class="text-danger small">{{ dates_form.pickup_date.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-auto">
+            <label for="{{ dates_form.received_date.id_for_label }}" class="form-label">Received Date</label>
+            {{ dates_form.received_date }}
+            {% if dates_form.received_date.errors %}
+              <div class="text-danger small">{{ dates_form.received_date.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Save Dates</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="alert alert-info" role="note">
     <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
     deck. Use the handle icon to grab a shed and drop it into another list.

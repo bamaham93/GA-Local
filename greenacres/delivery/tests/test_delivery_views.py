@@ -372,3 +372,62 @@ class ReviewLoadViewTests(TestCase):
 
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, "bg-danger")
+
+    def test_review_load_shows_dates_form(self):
+        """The review_load page should display the dates form with current values."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("dates_form", resp.context)
+        self.assertContains(resp, "Pickup Date")
+        self.assertContains(resp, "Received Date")
+        self.assertContains(resp, 'action="')
+
+
+class UpdateLoadDatesViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner3", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(
+            year=2025, load_number=200, pickup_date=date(2025, 6, 1)
+        )
+
+    def test_get_not_allowed(self):
+        resp = self.client.get(reverse("update_load_dates", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_update_pickup_date(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-07-15", "received_date": ""},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 15))
+
+    def test_update_both_dates(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-08-01", "received_date": "2025-08-05"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 8, 1))
+        self.assertEqual(self.load.received_date, date(2025, 8, 5))
+
+    def test_invalid_dates_does_not_update(self):
+        """received_date before pickup_date should not save (form validation)."""
+        original_pickup = self.load.pickup_date
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-08-05", "received_date": "2025-08-01"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, original_pickup)
+
+    def test_404_for_nonexistent_load(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[99999]),
+            {"pickup_date": "2025-08-01"},
+        )
+        self.assertEqual(resp.status_code, 404)

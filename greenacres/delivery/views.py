@@ -1,9 +1,10 @@
 # file: delivery/views.py
 from decimal import Decimal
 
+from delivery.forms import TruckLoadDatesForm
 from delivery.services.load_planner import get_suggestions
 from django.http import HttpResponse, HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from inventory.models import Shed, ShadeStructure, TruckLoad
 
@@ -70,6 +71,7 @@ def get_item_serial(item):
 
 def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
+    dates_form = TruckLoadDatesForm(instance=load)
 
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
@@ -146,6 +148,7 @@ def review_load(request, load_id):
         "delivery/review_load.html",
         {
             "load": load,
+            "dates_form": dates_form,
             "top_deck": top_deck,
             "lower_deck": lower_deck,
             "undecided_sheds": undecided,
@@ -223,3 +226,20 @@ def reassign_shed(request, shed_id, deck):
             return HttpResponseBadRequest("Could not determine load")
 
     return HttpResponse("OK")
+
+
+@require_POST
+def update_load_dates(request, load_id):
+    from django.contrib import messages
+
+    load = get_object_or_404(TruckLoad, id=load_id)
+    form = TruckLoadDatesForm(request.POST, instance=load)
+    if form.is_valid():
+        form.save()
+    else:
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        for field in form:
+            for error in field.errors:
+                messages.error(request, f"{field.label}: {error}")
+    return redirect("review_load", load_id=load_id)
