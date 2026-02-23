@@ -157,6 +157,10 @@ class LoadValidator:
     def _get_load_items(self, load) -> List:
         """
         Get all sheds and shade structures assigned to a load.
+
+        Items that are physically stored inside another shed (contained_in_shed
+        is set) are excluded so they do not count towards load length or any
+        other load calculations.
         
         Args:
             load: TruckLoad instance
@@ -166,13 +170,13 @@ class LoadValidator:
         """
         items = []
         
-        # Get sheds
+        # Get sheds - exclude those contained within another shed
         if hasattr(load, 'shed_set'):
-            items.extend(list(load.shed_set.all()))
+            items.extend(list(load.shed_set.filter(contained_in_shed__isnull=True)))
         
-        # Get shade structures
+        # Get shade structures - exclude those contained within another shed
         if hasattr(load, 'shade_structures'):
-            items.extend(list(load.shade_structures.all()))
+            items.extend(list(load.shade_structures.filter(contained_in_shed__isnull=True)))
         
         return items
     
