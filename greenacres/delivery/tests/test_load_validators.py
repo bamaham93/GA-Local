@@ -366,3 +366,90 @@ class LoadValidatorTest(TestCase):
 
         self.assertIn(container_shed, items)
         self.assertNotIn(contained_structure, items)
+
+    def test_extra_load_item_on_deck_included_in_validation(self):
+        """Extra load items on deck should count toward validation length."""
+        from inventory.models import ExtraLoadItem
+
+        ExtraLoadItem.objects.create(
+            name="Sectional Sofa",
+            serial="FURN-001",
+            width="8",
+            length="30",
+            load=self.load,
+        )
+        Shed.objects.create(
+            serial="TESTEXTRA001",
+            width="10",
+            length="24",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+
+        failures = LoadValidator().validate_load(self.load)
+        self.assertEqual(len(failures), 1)
+
+    def test_extra_load_item_contained_in_shed_excluded_from_validation(self):
+        """Contained extra load items should not count toward validation length."""
+        from inventory.models import ExtraLoadItem
+
+        container = Shed.objects.create(
+            serial="CONTAINER004",
+            width="10",
+            length="24",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        item = ExtraLoadItem.objects.create(
+            name="Dining Set",
+            serial="FURN-002",
+            width="8",
+            length="40",
+            load=self.load,
+        )
+        item.contained_in_sheds.add(container)
+
+        failures = LoadValidator().validate_load(self.load)
+        self.assertEqual(len(failures), 0)
+
+    def test_shed_shipment_part_split_across_two_loads(self):
+        """Shipment parts for one shed on two loads should both be counted."""
+        from inventory.models import ShedShipmentPart
+
+        other_load = TruckLoad.objects.create(year=2026, load_number=2)
+        shed = Shed.objects.create(
+            serial="DUBWIDE001",
+            width="24",
+            length="36",
+            style=Shed.Style.DOUBLE_WIDE_GARAGE,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+        )
+
+        ShedShipmentPart.objects.create(
+            shed=shed,
+            part_name="A",
+            width="12",
+            length="18",
+            load=self.load,
+        )
+        ShedShipmentPart.objects.create(
+            shed=shed,
+            part_name="B",
+            width="12",
+            length="18",
+            load=other_load,
+        )
+
+        self.assertEqual(len(LoadValidator()._get_load_items(self.load)), 1)
+        self.assertEqual(len(LoadValidator()._get_load_items(other_load)), 1)

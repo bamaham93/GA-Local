@@ -177,7 +177,19 @@ class LoadValidator:
         # Get shade structures - exclude those contained within another shed
         if hasattr(load, 'shade_structures'):
             items.extend(list(load.shade_structures.filter(contained_in_shed__isnull=True)))
-        
+
+        # Extra items count only when not contained in any shed
+        if hasattr(load, "extra_load_items"):
+            for item in load.extra_load_items.all():
+                if item.contained_in_sheds.count() == 0:
+                    items.append(item)
+
+        # Shed shipment parts count only when not contained in any shed
+        if hasattr(load, "shed_shipment_parts"):
+            for part in load.shed_shipment_parts.all():
+                if part.contained_in_sheds.count() == 0:
+                    items.append(part)
+
         return items
     
     def has_failures(self, load) -> bool:

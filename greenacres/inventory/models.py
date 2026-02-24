@@ -614,6 +614,74 @@ class ShadeStructure(models.Model):
         return f"{self.serial} - {self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
 
 
+class ExtraLoadItem(models.Model):
+    """General-purpose cargo item that can ship on a load or inside one/more sheds."""
+
+    name = models.CharField(max_length=120)
+    serial = models.CharField(max_length=30, blank=True, db_index=True)
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    notes = models.TextField(blank=True, null=True)
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="extra_load_items",
+    )
+    contained_in_sheds = models.ManyToManyField(
+        "Shed",
+        blank=True,
+        related_name="contained_extra_items",
+        help_text="Sheds that contain all/part of this load item during shipping",
+    )
+
+    @property
+    def on_deck(self) -> bool:
+        return self.contained_in_sheds.count() == 0
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial or self.name
+
+
+class ShedShipmentPart(models.Model):
+    """Shippable part of a shed so one shed can move on multiple loads."""
+
+    shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.CASCADE,
+        related_name="shipment_parts",
+    )
+    part_name = models.CharField(max_length=50, blank=True)
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shed_shipment_parts",
+    )
+    contained_in_sheds = models.ManyToManyField(
+        "Shed",
+        blank=True,
+        related_name="contained_shed_parts",
+        help_text="Sheds that contain this part during shipping",
+    )
+
+    @property
+    def serial(self) -> str:
+        suffix = f"-{self.part_name}" if self.part_name else ""
+        return f"{self.shed.serial}{suffix}"
+
+    @property
+    def on_deck(self) -> bool:
+        return self.contained_in_sheds.count() == 0
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial
+
+
 class ShedStatusLog(models.Model):
     shed = models.ForeignKey(Shed, on_delete=models.CASCADE)
     changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)

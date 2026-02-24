@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
-from .models import Shed, ShadeStructure, ShedStatusLog, TruckLoad
+from .models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, ShedStatusLog, TruckLoad
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +147,10 @@ def loads(request):
     # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
         Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
-        "shade_structures"
+        "shade_structures",
+        "extra_load_items__contained_in_sheds",
+        "shed_shipment_parts__contained_in_sheds",
+        "shed_shipment_parts__shed",
     )
 
     for load in qs:
@@ -274,6 +277,29 @@ def loads(request):
             try:
                 width = int(structure.kit_width) if (structure.kit and structure.kit_width) else int(structure.width)
                 length = int(structure.kit_length) if (structure.kit and structure.kit_length) else int(structure.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+
+        for extra_item in load.extra_load_items.all():
+            if not extra_item.on_deck:
+                continue
+            try:
+                width = int(extra_item.width)
+                length = int(extra_item.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+        for shed_part in load.shed_shipment_parts.all():
+            if not shed_part.on_deck:
+                continue
+            try:
+                width = int(shed_part.width)
+                length = int(shed_part.length)
             except (TypeError, ValueError):
                 continue
             widest_width = max(widest_width, width)
