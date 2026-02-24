@@ -1,8 +1,9 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (ShadeStructure, Shed, ShedOption, ShedOptionAssignment,
-                     ShedStatusLog, TruckLoad)
+from .models import (ExtraLoadItem, ShadeStructure, Shed, ShedOption,
+                     ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
+                     TruckLoad)
 
 
 @admin.register(ShedOption)
@@ -126,6 +127,23 @@ class AdminTruckLoad(admin.ModelAdmin):
         return obj.shade_structures.count()
 
     shade_structure_count.short_description = "Shade Structure Count"
+
+
+@admin.register(ExtraLoadItem)
+class ExtraLoadItemAdmin(admin.ModelAdmin):
+    list_display = ["name", "serial", "width", "length", "load", "on_deck"]
+    list_filter = ["load"]
+    search_fields = ["name", "serial", "notes"]
+    filter_horizontal = ["contained_in_sheds"]
+
+
+@admin.register(ShedShipmentPart)
+class ShedShipmentPartAdmin(admin.ModelAdmin):
+    list_display = ["serial", "shed", "part_name", "width", "length", "load", "on_deck"]
+    list_filter = ["load"]
+    search_fields = ["shed__serial", "part_name"]
+    autocomplete_fields = ["shed", "load"]
+    filter_horizontal = ["contained_in_sheds"]
 
 
 class ShedStatusLogInline(admin.TabularInline):

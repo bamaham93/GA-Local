@@ -52,7 +52,7 @@
                   </button>
                 </form>
               {% endif %}
-              {% if load.shed_set.all or load.shade_structures.all %}
+              {% if load.shed_set.all or load.shade_structures.all or load.extra_load_items.all or load.shed_shipment_parts.all %}
                 <div class="d-flex flex-column gap-3">
                   {% for shed in load.shed_set.all %}
                     <div class="card border shadow-sm">
@@ -156,10 +156,57 @@
                         </div>
                       </div>
                     </div>
+{% endfor %}
+                  {% for item in load.extra_load_items.all %}
+                    <div class="card border shadow-sm">
+                      <div class="card-header fw-semibold">
+                        {{ item.serial|default:item.name }}
+                        <span class="badge bg-secondary">Other Load</span>
+                      </div>
+                      <div class="card-body">
+                        <div class="small text-muted">{{ item.name }}</div>
+                        <div class="fw-semibold">{{ item.width }}x{{ item.length }}</div>
+                        {% if item.contained_in_sheds.all %}
+                          <div class="small text-muted mt-1">
+                            Contained in:
+                            {% for container in item.contained_in_sheds.all %}
+                              {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                            {% endfor %}
+                          </div>
+                        {% else %}
+                          <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                        {% endif %}
+                        {% if item.notes %}
+                          <div class="small mt-2">{{ item.notes }}</div>
+                        {% endif %}
+                      </div>
+                    </div>
+                  {% endfor %}
+                  {% for part in load.shed_shipment_parts.all %}
+                    <div class="card border shadow-sm">
+                      <div class="card-header fw-semibold">
+                        {{ part.serial }}
+                        <span class="badge bg-dark">Shed Part</span>
+                      </div>
+                      <div class="card-body">
+                        <div class="small text-muted">Part of {{ part.shed.serial }}</div>
+                        <div class="fw-semibold">{{ part.width }}x{{ part.length }}</div>
+                        {% if part.contained_in_sheds.all %}
+                          <div class="small text-muted mt-1">
+                            Contained in:
+                            {% for container in part.contained_in_sheds.all %}
+                              {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                            {% endfor %}
+                          </div>
+                        {% else %}
+                          <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                        {% endif %}
+                      </div>
+                    </div>
                   {% endfor %}
                 </div>
               {% else %}
-                <p class="text-muted small">No sheds or shade structures assigned to this load yet.</p>
+                <p class="text-muted small">No items assigned to this load yet.</p>
               {% endif %}
               <div class="small mt-3">
                 <strong>Notes:</strong>
@@ -230,6 +277,8 @@
               >{% for load in truck_loads %}{{ load.year }} Load {{ load.load_number }} - Pickup: {{ load.pickup_date|date:"m/d/Y" }}{% if load.notes %} - {{ load.notes }}{% endif %}
 {% for shed in load.shed_set.all %}  • {{ shed.serial }} - {{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }} - {{ shed.customer_code }}{% if shed.pickup_date %} - f/d {{ shed.pickup_date|date:"m/d/Y" }}{% endif %}
 {% endfor %}{% for structure in load.shade_structures.all %}  • {{ structure.serial }} (Shade) - {% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %} KIT{% endif %} - {{ structure.customer_code|default:"N/A" }}{% if structure.order_date %} - f/d {{ structure.order_date|date:"m/d/Y" }}{% endif %}
+{% endfor %}{% for item in load.extra_load_items.all %}  • {{ item.serial|default:item.name }} (Other) - {{ item.width }}x{{ item.length }}{% if item.contained_in_sheds.all %} - contained{% else %} - on deck{% endif %}
+{% endfor %}{% for part in load.shed_shipment_parts.all %}  • {{ part.serial }} (Shed Part) - {{ part.width }}x{{ part.length }}{% if part.contained_in_sheds.all %} - contained{% else %} - on deck{% endif %}
 {% endfor %}{% if not forloop.last %}
 {% endif %}{% endfor %}</textarea>
               <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-detailed" type="button">
@@ -250,6 +299,8 @@
               >{% for load in truck_loads %}{% if load.elk_calendar_header %}{{ load.elk_calendar_header }}
 {% endif %}{% for shed in load.shed_set.all %}{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
 {% endfor %}{% for structure in load.shade_structures.all %}{{ structure.serial }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~{{ structure.customer_code|default:"N/A" }}~f/d {% if structure.order_date %}{{ structure.order_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
+{% endfor %}{% for item in load.extra_load_items.all %}{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}
+{% endfor %}{% for part in load.shed_shipment_parts.all %}{{ part.serial }}~{{ part.width }}x{{ part.length }}~PART~{{ part.shed.serial }}
 {% endfor %}{% if not forloop.last %}
 {% endif %}{% endfor %}</textarea>
               <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-elk" type="button">
@@ -269,6 +320,8 @@
                 style="white-space: pre-wrap;"
               >{% for load in truck_loads %}{% for shed in load.shed_set.all %}Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM
 {% endfor %}{% for structure in load.shade_structures.all %}Shade~{{ structure.customer_code|default:"N/A" }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~JMM
+{% endfor %}{% for item in load.extra_load_items.all %}Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM
+{% endfor %}{% for part in load.shed_shipment_parts.all %}Part~{{ part.serial }}~{{ part.width }}x{{ part.length }}~{{ part.shed.serial }}~JMM
 {% endfor %}{% if not forloop.last %}
 {% endif %}{% endfor %}</textarea>
               <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-marietta" type="button">
