@@ -1,11 +1,11 @@
 from datetime import date
-from urllib.parse import quote_plus, unquote_plus
+from urllib.parse import quote_plus
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from inventory.models import Shed, TruckLoad
+from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, TruckLoad
 
 User = get_user_model()
 
@@ -115,3 +115,49 @@ class LoadScheduleTemplateTests(TestCase):
         # Check that the Marietta calendar URL contains the Marietta title
         marietta_title_encoded = quote_plus(marietta_title)
         self.assertIn(f"text={marietta_title_encoded}", content)
+
+    def test_load_cards_and_copy_modal_include_other_load_items(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=14, pickup_date=date(2025, 9, 3)
+        )
+        container = Shed.objects.create(
+            serial="LS25010",
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="ABC123",
+            pickup_date=date(2025, 9, 3),
+            load=load,
+        )
+        item = ExtraLoadItem.objects.create(
+            name="Patio Furniture",
+            serial="FURN900",
+            width="6",
+            length="10",
+            load=load,
+            notes="Keep wrapped",
+        )
+        item.contained_in_sheds.add(container)
+        part = ShedShipmentPart.objects.create(
+            shed=container,
+            part_name="Wall Section",
+            width="8",
+            length="12",
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, "Other Load")
+        self.assertContains(response, "Shed Part")
+        self.assertContains(response, "Patio Furniture")
+        self.assertContains(response, "Contained in:")
+        self.assertContains(response, "Keep wrapped")
+        self.assertContains(response, "on deck")
+        self.assertContains(response, "FURN900~6x10~OTHER~Patio Furniture")
+        self.assertContains(response, "Part~LS25010-Wall Section~8x12~LS25010~JMM")
