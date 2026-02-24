@@ -338,3 +338,58 @@ class ContainedItemsLoadPlanningTests(TestCase):
         
         self.assertIn(kit_shed, all_items, "Container kit shed should be on a deck")
         self.assertNotIn(nested_kit, all_items, "Nested kit should NOT be on a deck separately")
+
+    def test_extra_load_item_can_be_contained_in_multiple_sheds(self):
+        """One extra item can be assigned to multiple container sheds."""
+        from inventory.models import ExtraLoadItem
+
+        shed_a = self._create_shed("BUILT-200", width="12", length="16", load=self.load)
+        shed_b = self._create_shed("BUILT-201", width="12", length="16", load=self.load)
+        item = ExtraLoadItem.objects.create(
+            name="Sectional",
+            serial="FURN-MULTI",
+            width="8",
+            length="10",
+            load=self.load,
+        )
+        item.contained_in_sheds.add(shed_a, shed_b)
+
+        self.assertEqual(item.contained_in_sheds.count(), 2)
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        all_items = resp.context["top_deck"] + resp.context["lower_deck"]
+        self.assertNotIn(item, all_items)
+
+    def test_on_deck_extra_load_item_counts_in_review_load_capacity(self):
+        """An on-deck extra load item contributes to deck usage."""
+        from inventory.models import ExtraLoadItem
+
+        ExtraLoadItem.objects.create(
+            name="Patio Set",
+            serial="FURN-DECK",
+            width="8",
+            length="9",
+            load=self.load,
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["top_used"], Decimal("9.5"))
+
+    def test_shed_shipment_parts_can_ship_on_different_loads(self):
+        """Parts for same shed can be split to different loads."""
+        from inventory.models import ShedShipmentPart
+
+        load_two = TruckLoad.objects.create(year=2025, load_number=101, pickup_date=date(2025, 9, 2))
+        shed = self._create_shed("DWSPLIT", width="24", length="36")
+        part_a = ShedShipmentPart.objects.create(shed=shed, part_name="A", width="12", length="18", load=self.load)
+        part_b = ShedShipmentPart.objects.create(shed=shed, part_name="B", width="12", length="18", load=load_two)
+
+        resp_one = self.client.get(reverse("review_load", args=[self.load.id]))
+        resp_two = self.client.get(reverse("review_load", args=[load_two.id]))
+
+        self.assertEqual(resp_one.status_code, 200)
+        self.assertEqual(resp_two.status_code, 200)
+        self.assertIn(part_a, resp_one.context["lower_deck"] + resp_one.context["top_deck"])
+        self.assertIn(part_b, resp_two.context["lower_deck"] + resp_two.context["top_deck"])

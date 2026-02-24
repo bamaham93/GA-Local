@@ -6,7 +6,7 @@ from delivery.services.load_planner import get_suggestions
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from inventory.models import Shed, ShadeStructure, TruckLoad
+from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
@@ -26,10 +26,7 @@ def make_load(request):
 
 
 def get_item_effective_length(item):
-    """
-    Calculate effective length for sheds or shade structures.
-    For both sheds and shade structures, use kit dimensions if available, otherwise use structure dimensions.
-    """
+    """Calculate effective length for any shippable item."""
     if isinstance(item, Shed):
         # Use kit dimensions if available, otherwise use shed dimensions
         if item.is_kit and item.kit_length:
@@ -44,8 +41,9 @@ def get_item_effective_length(item):
             length = Decimal(item.kit_length)
         else:
             length = Decimal(item.length)
-        # Shade structures use standard margin (no NED)
         return length + STANDARD_MARGIN
+    elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
+        return Decimal(item.length) + STANDARD_MARGIN
     return Decimal(0)
 
 
@@ -61,12 +59,14 @@ def get_item_display_length(item):
         if item.kit and item.kit_length:
             return f"{item.kit_length} (kit)"
         return item.length
+    elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
+        return item.length
     return "N/A"
 
 
 def get_item_serial(item):
-    """Get serial for an item."""
-    return item.serial
+    """Get display identifier for an item."""
+    return getattr(item, "serial", None) or getattr(item, "name", "N/A")
 
 
 def review_load(request, load_id):
@@ -76,9 +76,14 @@ def review_load(request, load_id):
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
     assigned_shade_structures = ShadeStructure.objects.filter(load=load, contained_in_shed__isnull=True)
+    assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related("contained_in_sheds")
+    assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related("contained_in_sheds", "shed")
+
     unassigned_sheds = Shed.objects.filter(status="ordd", load__isnull=True, contained_in_shed__isnull=True)
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
     unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
+    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
+    unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
 
     top_deck = []
     lower_deck = []
@@ -132,9 +137,33 @@ def review_load(request, load_id):
         else:
             undecided.append(structure)
 
-    # Combine unassigned items for suggestions
-    all_unassigned = list(unassigned_sheds) + list(unassigned_shade_structures)
-    
+    # Process assigned extra/partial cargo
+
+
+    for extra_item in assigned_extra_items:
+        if extra_item.on_deck:
+            effective_length = get_item_effective_length(extra_item)
+            if effective_length + top_used <= TOP_DECK_LENGTH:
+                top_deck.append(extra_item)
+                top_used += effective_length
+            elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+                lower_deck.append(extra_item)
+                lower_used += effective_length
+            else:
+                undecided.append(extra_item)
+
+    for shed_part in assigned_shed_parts:
+        if shed_part.on_deck:
+            effective_length = get_item_effective_length(shed_part)
+            if effective_length + top_used <= TOP_DECK_LENGTH:
+                top_deck.append(shed_part)
+                top_used += effective_length
+            elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+                lower_deck.append(shed_part)
+                lower_used += effective_length
+            else:
+                undecided.append(shed_part)
+
     # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
     suggested_sheds = get_suggestions(unassigned_sheds, top_used, lower_used)
     
@@ -161,6 +190,8 @@ def review_load(request, load_id):
             "suggested_sheds": suggested_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,
+            "unassigned_extra_items": unassigned_extra_items,
+            "unassigned_shed_parts": unassigned_shed_parts,
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
         },
