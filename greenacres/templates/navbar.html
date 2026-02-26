@@ -22,7 +22,6 @@
             <li><a class="dropdown-item" href="{% url 'add_shed' %}">1. Shed Creation</a></li>
             <li><a class="dropdown-item" href="{% url 'loads' %}">2. Transportation &amp; Receiving</a></li>
             <li><a class="dropdown-item" href="{% url 'home' %}">3. Inventory</a></li>
-            <li><a class="dropdown-item" href="{% url 'sold_sheds' %}">4. Sold Sheds</a></li>
           </ul>
         </li>
 
@@ -43,8 +42,7 @@
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'shade_structures' %}">Shade Structures</a></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="{% url 'sold_sheds' %}">Sold Sheds List</a></li>
-            <li><a class="dropdown-item" href="{% url 'sold_shed_report' %}">Sold Sheds Report</a></li>
+            <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}?scope=sold">Sold Sheds</a></li>
             <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}">Inventory Explorer</a></li>
           </ul>
         </li>

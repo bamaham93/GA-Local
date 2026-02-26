@@ -36,6 +36,8 @@ class ExplorerParams:
     serial_contains: str = ""
     customer_code_contains: str = ""
     note_contains: str = ""
+    sold_year: Optional[int] = None
+    sold_month: Optional[int] = None
 
     # exact-match filters (AND/ALL)
     width: Optional[str] = None
@@ -74,11 +76,24 @@ def parse_params(get) -> ExplorerParams:
         val = (get.get(key) or "").strip()
         kwargs[key] = val or None
 
+    def _to_int(value, min_value=None, max_value=None):
+        try:
+            n = int(value)
+        except (TypeError, ValueError):
+            return None
+        if min_value is not None and n < min_value:
+            return None
+        if max_value is not None and n > max_value:
+            return None
+        return n
+
     return ExplorerParams(
         scope=scope,
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
+        sold_year=_to_int(get.get("year"), 1900, 9999),
+        sold_month=_to_int(get.get("month"), 1, 12),
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
@@ -115,6 +130,12 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     else:
         # Inventory, sold, or other scopes: no filtering by customer code
         qs = Shed.objects.filter(status__in=statuses)
+
+    if scope == "sold":
+        if params.sold_year is not None:
+            qs = qs.filter(pickup_date__year=params.sold_year)
+        if params.sold_month is not None:
+            qs = qs.filter(pickup_date__month=params.sold_month)
 
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
