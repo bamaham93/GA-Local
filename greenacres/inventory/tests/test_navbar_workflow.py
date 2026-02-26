@@ -43,13 +43,13 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Use Guided Menu", content)
         self.assertNotIn("Use Full Menu", content)
 
-    def test_checklist_menu_links_to_loads_page(self):
+    def test_checklist_menu_links_to_checklists_page(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
         self.assertIn('>Checklist<', content)
-        self.assertIn('href="/loads/"', content)
+        self.assertIn('href="/inventory/checklists"', content)
 
     def test_guided_mode_replaces_legacy_menus_with_escape_hatch(self):
         response = self.client.get(reverse("home"), {"nav": "guided"})
