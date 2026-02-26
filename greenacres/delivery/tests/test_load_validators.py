@@ -393,6 +393,21 @@ class LoadValidatorTest(TestCase):
         failures = LoadValidator().validate_load(self.load)
         self.assertEqual(len(failures), 1)
 
+    def test_extra_load_item_without_length_is_ignored_in_validation(self):
+        """Extra items with unknown length should not break or fail validation."""
+        from inventory.models import ExtraLoadItem
+
+        ExtraLoadItem.objects.create(
+            name="Unknown Cargo",
+            serial="FURN-UNK",
+            width="",
+            length="",
+            load=self.load,
+        )
+
+        failures = LoadValidator().validate_load(self.load)
+        self.assertEqual(len(failures), 0)
+
     def test_extra_load_item_contained_in_shed_excluded_from_validation(self):
         """Contained extra load items should not count toward validation length."""
         from inventory.models import ExtraLoadItem

@@ -2,7 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import TestCase
-from inventory.models import Shed, ShedOption, TruckLoad
+from inventory.models import ExtraLoadItem, Shed, ShedOption, TruckLoad
 
 
 class ShedModelTest(TestCase):
@@ -72,3 +72,11 @@ class ShedModelTest(TestCase):
         kit_option = ShedOption.objects.create(name="Some Other Name", code="SOBOS")
         self.shed.options.add(kit_option)
         self.assertTrue(self.shed.is_kit)
+
+
+class ExtraLoadItemModelTest(TestCase):
+    def test_width_and_length_are_optional(self):
+        item = ExtraLoadItem.objects.create(name="Pending Details", width="", length="")
+
+        self.assertEqual(item.width, "")
+        self.assertEqual(item.length, "")

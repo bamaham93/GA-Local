@@ -377,6 +377,24 @@ class ContainedItemsLoadPlanningTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.context["top_used"], Decimal("9.5"))
 
+
+    def test_on_deck_extra_load_item_without_length_does_not_consume_capacity(self):
+        """Extra items without dimensions should be allowed and not consume deck length."""
+        from inventory.models import ExtraLoadItem
+
+        ExtraLoadItem.objects.create(
+            name="TBD Item",
+            serial="FURN-TBD",
+            width="",
+            length="",
+            load=self.load,
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["top_used"], Decimal("0"))
+        self.assertEqual(resp.context["lower_used"], Decimal("0"))
+
     def test_shed_shipment_parts_can_ship_on_different_loads(self):
         """Parts for same shed can be split to different loads."""
         from inventory.models import ShedShipmentPart

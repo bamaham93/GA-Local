@@ -619,8 +619,8 @@ class ExtraLoadItem(models.Model):
 
     name = models.CharField(max_length=120)
     serial = models.CharField(max_length=30, blank=True, db_index=True)
-    width = models.CharField(max_length=10, db_index=True)
-    length = models.CharField(max_length=10, db_index=True)
+    width = models.CharField(max_length=10, db_index=True, blank=True)
+    length = models.CharField(max_length=10, db_index=True, blank=True)
     notes = models.TextField(blank=True, null=True)
     load = models.ForeignKey(
         "TruckLoad",
