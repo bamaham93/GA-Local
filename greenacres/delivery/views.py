@@ -43,6 +43,8 @@ def get_item_effective_length(item):
             length = Decimal(item.length)
         return length + STANDARD_MARGIN
     elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
+        if not item.length:
+            return Decimal(0)
         return Decimal(item.length) + STANDARD_MARGIN
     return Decimal(0)
 
@@ -60,7 +62,7 @@ def get_item_display_length(item):
             return f"{item.kit_length} (kit)"
         return item.length
     elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
-        return item.length
+        return item.length or "Unknown"
     return "N/A"
 
 

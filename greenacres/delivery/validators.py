@@ -88,6 +88,8 @@ class MaxLoadLengthRule(ValidationRule):
                 # ShadeStructure kit
                 length = Decimal(item.kit_length)
             else:
+                if not item.length:
+                    continue
                 length = Decimal(item.length)
             
             # Add margins
