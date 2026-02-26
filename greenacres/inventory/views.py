@@ -162,10 +162,20 @@ def loads(request):
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
-                shed_details = f"Customer: {shed.customer_code}\n"
+                shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
+
+                if shed.contained_in_shed_id:
+                    shed_detail_lines.insert(
+                        0, f"Contained inside of {shed.contained_in_shed.serial}"
+                    )
+
+                if load.notes:
+                    shed_detail_lines.append(f"Load Notes: {load.notes}")
                 if shed.notes:
-                    shed_details += f"Notes: {shed.notes}"
-                
+                    shed_detail_lines.append(f"Shed Notes: {shed.notes}")
+
+                shed_details = "\n".join(shed_detail_lines)
+
                 # Build Elk calendar title
                 ned_str = "NED" if shed.NED else ""
                 paint_str = "P" if shed.siding_painted else "V"
