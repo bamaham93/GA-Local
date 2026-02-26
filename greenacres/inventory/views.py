@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import Prefetch
+from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -16,9 +17,97 @@ from django.views.decorators.http import require_POST
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
-from .models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, ShedStatusLog, TruckLoad
+from .models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    ShedStatusLog,
+    TruckLoad,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _checklist_target_and_category(obj):
+    checklist_type = getattr(obj, "checklist_type", "default") or "default"
+    if isinstance(obj, Shed):
+        return ChecklistTemplate.TargetType.SHED, obj.style, checklist_type
+    if isinstance(obj, ShadeStructure):
+        return ChecklistTemplate.TargetType.SHADE_STRUCTURE, obj.structure_style, checklist_type
+    if isinstance(obj, ExtraLoadItem):
+        return ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, obj.category, checklist_type
+    return None, None, None
+
+
+def _get_checklist_payload(obj):
+    target_type, category_key, checklist_type = _checklist_target_and_category(obj)
+    if not target_type or not category_key:
+        return {"template": None, "items": []}
+
+    template = (
+        ChecklistTemplate.objects.filter(
+            target_type=target_type,
+            category_key=category_key,
+            checklist_type=checklist_type,
+            is_active=True,
+        )
+        .prefetch_related("items")
+        .first()
+    )
+    if not template:
+        return {"template": None, "items": []}
+
+    template_items = list(template.items.all())
+    if not template_items:
+        return {"template": template, "items": []}
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    existing_states = {
+        state.template_item_id: state
+        for state in ChecklistItemState.objects.filter(
+            template_item__in=template_items,
+            content_type=content_type,
+            object_id=obj.id,
+        )
+    }
+
+    missing_states = [
+        ChecklistItemState(
+            template_item=item,
+            content_type=content_type,
+            object_id=obj.id,
+        )
+        for item in template_items
+        if item.id not in existing_states
+    ]
+    if missing_states:
+        ChecklistItemState.objects.bulk_create(missing_states, ignore_conflicts=True)
+        existing_states = {
+            state.template_item_id: state
+            for state in ChecklistItemState.objects.filter(
+                template_item__in=template_items,
+                content_type=content_type,
+                object_id=obj.id,
+            )
+        }
+
+    items = []
+    for item in template_items:
+        state = existing_states.get(item.id)
+        items.append(
+            {
+                "template_item_id": item.id,
+                "label": item.label,
+                "is_completed": bool(state and state.is_completed),
+                "completed_at": state.completed_at if state else None,
+                "completed_by": state.completed_by.username if (state and state.completed_by_id) else "",
+            }
+        )
+
+    return {"template": template, "items": items}
 
 
 # Create your views here.
@@ -523,6 +612,78 @@ def sell_shed(request, shed_id):
         )
 
     return JsonResponse({"success": False, "errors": form.errors}, status=400)
+
+
+@login_required
+def checklist_data(request, target_type, object_id):
+    model_map = {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+    model = model_map.get(target_type)
+    if not model:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = get_object_or_404(model, pk=object_id)
+    payload = _get_checklist_payload(obj)
+    template = payload["template"]
+    items = payload["items"]
+
+    completed_count = sum(1 for item in items if item["is_completed"])
+    return JsonResponse(
+        {
+            "template_name": template.name if template else "",
+            "target_type": target_type,
+            "object_id": object_id,
+            "items": items,
+            "completed_count": completed_count,
+            "total_count": len(items),
+        }
+    )
+
+
+@login_required
+@require_POST
+def checklist_toggle(request, target_type, object_id, template_item_id):
+    model_map = {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+    model = model_map.get(target_type)
+    if not model:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = get_object_or_404(model, pk=object_id)
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    if template_item_id not in valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    content_type = ContentType.objects.get_for_model(model)
+    state, _ = ChecklistItemState.objects.get_or_create(
+        template_item_id=template_item_id,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    state.is_completed = not state.is_completed
+    if state.is_completed:
+        state.completed_at = timezone.now()
+        state.completed_by = request.user
+    else:
+        state.completed_at = None
+        state.completed_by = None
+    state.save(update_fields=["is_completed", "completed_at", "completed_by"])
+
+    return JsonResponse(
+        {
+            "template_item_id": template_item_id,
+            "is_completed": state.is_completed,
+            "completed_at": state.completed_at.isoformat() if state.completed_at else None,
+            "completed_by": state.completed_by.username if state.completed_by_id else "",
+        }
+    )
 
 
 @login_required()

@@ -21,6 +21,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
@@ -221,6 +223,12 @@ class Shed(models.Model):
     )
 
     status = models.CharField(max_length=10, choices=Status.choices, db_index=True)
+    checklist_type = models.CharField(
+        max_length=50,
+        default="default",
+        db_index=True,
+        help_text="Checklist workflow variant for this shed.",
+    )
 
     options = models.ManyToManyField(
         "inventory.ShedOption",
@@ -495,6 +503,12 @@ class ShadeStructure(models.Model):
     )
     shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
     order_date = models.DateField(blank=True, null=True)
+    checklist_type = models.CharField(
+        max_length=50,
+        default="default",
+        db_index=True,
+        help_text="Checklist workflow variant for this shade structure.",
+    )
 
     # Kit fields
     kit = models.BooleanField(default=False, help_text="Is this a kit?")
@@ -617,7 +631,24 @@ class ShadeStructure(models.Model):
 class ExtraLoadItem(models.Model):
     """General-purpose cargo item that can ship on a load or inside one/more sheds."""
 
+    class Category(models.TextChoices):
+        FURNITURE = "furniture", _("Furniture")
+        SHADE_COMPONENT = "shade_component", _("Shade Component")
+        MISC = "misc", _("Misc")
+
     name = models.CharField(max_length=120)
+    category = models.CharField(
+        max_length=32,
+        choices=Category.choices,
+        default=Category.FURNITURE,
+        db_index=True,
+    )
+    checklist_type = models.CharField(
+        max_length=50,
+        default="default",
+        db_index=True,
+        help_text="Checklist workflow variant for this extra load item.",
+    )
     serial = models.CharField(max_length=30, blank=True, db_index=True)
     width = models.CharField(max_length=10, db_index=True, blank=True)
     length = models.CharField(max_length=10, db_index=True, blank=True)
@@ -680,6 +711,81 @@ class ShedShipmentPart(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.serial
+
+
+class ChecklistTemplate(models.Model):
+    class TargetType(models.TextChoices):
+        SHED = "shed", _("Shed")
+        SHADE_STRUCTURE = "shade_structure", _("Shade Structure")
+        EXTRA_LOAD_ITEM = "extra_load_item", _("Extra Load Item")
+
+    name = models.CharField(max_length=120)
+    target_type = models.CharField(max_length=32, choices=TargetType.choices, db_index=True)
+    category_key = models.CharField(
+        max_length=50,
+        db_index=True,
+        help_text="Category/style key. Example: Shed style value or extra item category value.",
+    )
+    checklist_type = models.CharField(
+        max_length=50,
+        default="default",
+        db_index=True,
+        help_text="Checklist workflow variant key (e.g. default, premium, warranty).",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["target_type", "category_key", "checklist_type"],
+                condition=models.Q(is_active=True),
+                name="uniq_active_checklist_template_per_category",
+            )
+        ]
+        ordering = ["target_type", "category_key", "checklist_type", "name"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.get_target_type_display()} · {self.category_key} · {self.checklist_type}"
+
+
+class ChecklistTemplateItem(models.Model):
+    template = models.ForeignKey(
+        ChecklistTemplate,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    label = models.CharField(max_length=200)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.label
+
+
+class ChecklistItemState(models.Model):
+    template_item = models.ForeignKey(
+        ChecklistTemplateItem,
+        related_name="states",
+        on_delete=models.CASCADE,
+    )
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    completed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        unique_together = [("template_item", "content_type", "object_id")]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"]),
+            models.Index(fields=["is_completed"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.template_item} [{self.object_id}]"
 
 
 class ShedStatusLog(models.Model):
