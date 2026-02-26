@@ -1,0 +1,180 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    ShadeStructure,
+    Shed,
+    TruckLoad,
+)
+
+User = get_user_model()
+
+
+class ChecklistEndpointTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="check-user", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(year=2026, load_number=1, pickup_date=date(2026, 1, 2))
+
+    def test_shed_checklist_data_creates_persistent_states(self):
+        shed = Shed.objects.create(
+            serial="LS264001",
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Classic Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+        )
+        ChecklistTemplateItem.objects.create(template=template, label="Anchors installed", sort_order=1)
+        ChecklistTemplateItem.objects.create(template=template, label="Door adjusted", sort_order=2)
+
+        response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["total_count"], 2)
+        self.assertEqual(payload["completed_count"], 0)
+        self.assertEqual(ChecklistItemState.objects.count(), 2)
+
+        response_2 = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+        self.assertEqual(response_2.status_code, 200)
+        self.assertEqual(ChecklistItemState.objects.count(), 2)
+
+    def test_toggle_endpoint_updates_completion_and_user(self):
+        structure = ShadeStructure.objects.create(
+            serial="CL264001",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Pavilion Checklist",
+            target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
+            category_key=ShadeStructure.StructureStyle.PAVILION,
+        )
+        item = ChecklistTemplateItem.objects.create(template=template, label="Posts secured", sort_order=1)
+
+        self.client.get(reverse("checklist_data", args=["shade_structure", structure.id]))
+        toggle_url = reverse("checklist_toggle", args=["shade_structure", structure.id, item.id])
+
+        first = self.client.post(toggle_url)
+        self.assertEqual(first.status_code, 200)
+        self.assertTrue(first.json()["is_completed"])
+
+        state = ChecklistItemState.objects.get(template_item=item)
+        self.assertTrue(state.is_completed)
+        self.assertEqual(state.completed_by, self.user)
+        self.assertIsNotNone(state.completed_at)
+
+        second = self.client.post(toggle_url)
+        self.assertEqual(second.status_code, 200)
+        state.refresh_from_db()
+        self.assertFalse(state.is_completed)
+        self.assertIsNone(state.completed_by)
+        self.assertIsNone(state.completed_at)
+
+    def test_extra_load_item_category_maps_to_category_template(self):
+        extra = ExtraLoadItem.objects.create(
+            name="Patio Set",
+            category=ExtraLoadItem.Category.FURNITURE,
+            width="10",
+            length="8",
+            load=self.load,
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Furniture Checklist",
+            target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
+            category_key=ExtraLoadItem.Category.FURNITURE,
+        )
+        ChecklistTemplateItem.objects.create(template=template, label="Wrapped", sort_order=1)
+
+        response = self.client.get(reverse("checklist_data", args=["extra_load_item", extra.id]))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["template_name"], "Furniture Checklist")
+        self.assertEqual(payload["total_count"], 1)
+    def test_extra_load_item_uses_matching_checklist_type_template(self):
+        extra = ExtraLoadItem.objects.create(
+            name="Patio Premium",
+            category=ExtraLoadItem.Category.FURNITURE,
+            checklist_type="premium",
+            load=self.load,
+        )
+        default_template = ChecklistTemplate.objects.create(
+            name="Furniture Default",
+            target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
+            category_key=ExtraLoadItem.Category.FURNITURE,
+            checklist_type="default",
+        )
+        premium_template = ChecklistTemplate.objects.create(
+            name="Furniture Premium",
+            target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
+            category_key=ExtraLoadItem.Category.FURNITURE,
+            checklist_type="premium",
+        )
+        ChecklistTemplateItem.objects.create(template=default_template, label="Default step", sort_order=1)
+        ChecklistTemplateItem.objects.create(template=premium_template, label="Premium step", sort_order=1)
+
+        response = self.client.get(reverse("checklist_data", args=["extra_load_item", extra.id]))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+
+        self.assertEqual(payload["template_name"], "Furniture Premium")
+        self.assertEqual(payload["total_count"], 1)
+        self.assertEqual(payload["items"][0]["label"], "Premium step")
+
+
+
+
+class ChecklistTemplateRenderingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="viewer", password="pw")
+        self.client.force_login(self.user)
+
+    def test_loads_page_renders_checklist_panels(self):
+        load = TruckLoad.objects.create(year=2026, load_number=2, pickup_date=date(2026, 2, 3))
+        shed = Shed.objects.create(
+            serial="LS264099",
+            width="10",
+            length="12",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        ShadeStructure.objects.create(
+            serial="CL264099",
+            width="10",
+            length="10",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=load,
+        )
+        ExtraLoadItem.objects.create(name="Outdoor Chairs", load=load)
+
+        response = self.client.get(reverse("loads"))
+        self.assertContains(
+            response,
+            f'data-checklist-target="shed" data-checklist-object-id="{shed.id}"',
+            html=False,
+        )
+        self.assertContains(response, 'data-checklist-target="shade_structure"', html=False)
+        self.assertContains(response, 'data-checklist-target="extra_load_item"', html=False)
