@@ -153,6 +153,12 @@ def loads(request):
         "shed_shipment_parts__shed",
     )
 
+    def _parse_dimension(value):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return None
+
     for load in qs:
         widest_width = 0
         total_length = 0
@@ -294,15 +300,55 @@ def loads(request):
 
 
         for extra_item in load.extra_load_items.all():
+            item_date = load.pickup_date
+            if item_date:
+                item_details = [f"Item: {extra_item.name}"]
+                if load.notes:
+                    item_details.append(f"Load Notes: {load.notes}")
+                if extra_item.notes:
+                    item_details.append(f"Item Notes: {extra_item.notes}")
+
+                elk_title = (
+                    f"{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~OTHER~{extra_item.name}"
+                )
+                marietta_title = (
+                    f"Other~{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~{extra_item.name}~JMM"
+                )
+
+                try:
+                    extra_item.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=item_date,
+                        end=item_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                    extra_item.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=item_date,
+                        end=item_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                except (TypeError, ValueError):
+                    extra_item.elk_calendar_url = None
+                    extra_item.marietta_calendar_url = None
+            else:
+                extra_item.elk_calendar_url = None
+                extra_item.marietta_calendar_url = None
+
             if not extra_item.on_deck:
                 continue
-            try:
-                width = int(extra_item.width)
-                length = int(extra_item.length)
-            except (TypeError, ValueError):
-                continue
-            widest_width = max(widest_width, width)
-            total_length += length
+            width = _parse_dimension(extra_item.width)
+            length = _parse_dimension(extra_item.length)
+            if width is not None:
+                widest_width = max(widest_width, width)
+            if length is not None:
+                total_length += length
 
         for shed_part in load.shed_shipment_parts.all():
             if not shed_part.on_deck:
@@ -315,12 +361,13 @@ def loads(request):
             widest_width = max(widest_width, width)
             total_length += length
 
-        load.elk_calendar_header = (
-            f"Load: #{load.year}-{load.load_number} "
-            f"{widest_width} wide {total_length} ft"
-            if widest_width and total_length
-            else None
-        )
+        if total_length:
+            width_segment = f"{widest_width} wide " if widest_width else ""
+            load.elk_calendar_header = (
+                f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
+            )
+        else:
+            load.elk_calendar_header = None
 
         # Generate Google Calendar URL for the load
         if load.pickup_date and load.elk_calendar_header:
