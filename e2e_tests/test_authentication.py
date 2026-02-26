@@ -2,7 +2,10 @@
 E2E tests for user authentication flows.
 """
 import pytest
-from playwright.sync_api import Page, expect
+
+playwright = pytest.importorskip("playwright.sync_api", reason="Playwright is required for e2e tests")
+expect = playwright.expect
+Page = playwright.Page
 
 
 @pytest.mark.e2e
