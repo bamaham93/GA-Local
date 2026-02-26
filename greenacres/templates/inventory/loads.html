@@ -164,7 +164,47 @@
                         <span class="badge bg-secondary">Other Load</span>
                       </div>
                       <div class="card-body">
-                        <div class="small text-muted">{{ item.name }}</div>
+                        <div class="mb-3">
+                          <label class="form-label small text-muted">Elk Calendar</label>
+                          <div class="input-group">
+                            <textarea
+                              id="elk-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                              class="form-control form-control-sm font-monospace"
+                              readonly
+                              rows="2"
+                              style="white-space: pre-wrap;"
+                            >{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}</textarea>
+                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                              Copy
+                            </button>
+                            {% if item.elk_calendar_url %}
+                            <a href="{{ item.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                              📅 Calendar
+                            </a>
+                            {% endif %}
+                          </div>
+                        </div>
+                        <div>
+                          <label class="form-label small text-muted">Marietta Calendar</label>
+                          <div class="input-group">
+                            <textarea
+                              id="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                              class="form-control form-control-sm font-monospace"
+                              readonly
+                              rows="2"
+                              style="white-space: pre-wrap;"
+                            >Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM</textarea>
+                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                              Copy
+                            </button>
+                            {% if item.marietta_calendar_url %}
+                            <a href="{{ item.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                              📅 Calendar
+                            </a>
+                            {% endif %}
+                          </div>
+                        </div>
+                        <div class="small text-muted mt-2">{{ item.name }}</div>
                         <div class="fw-semibold">{{ item.width }}x{{ item.length }}</div>
                         {% if item.contained_in_sheds.all %}
                           <div class="small text-muted mt-1">

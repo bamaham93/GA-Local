@@ -163,6 +163,30 @@ class LoadScheduleTemplateTests(TestCase):
         )
         self.assertIn(f"details={details}", content)
 
+    def test_other_load_item_calendar_buttons_use_correct_titles(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=21, pickup_date=date(2025, 9, 11)
+        )
+        item = ExtraLoadItem.objects.create(
+            name="Generator",
+            serial="GEN-21",
+            width="6",
+            length="8",
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        elk_title = f"{item.serial}~{item.width}x{item.length}~OTHER~{item.name}"
+        marietta_title = (
+            f"Other~{item.serial}~{item.width}x{item.length}~{item.name}~JMM"
+        )
+
+        self.assertIn(f"text={quote_plus(elk_title)}", content)
+        self.assertIn(f"text={quote_plus(marietta_title)}", content)
+
+
     def test_load_cards_and_copy_modal_include_other_load_items(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=14, pickup_date=date(2025, 9, 3)
@@ -207,4 +231,24 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, "Keep wrapped")
         self.assertContains(response, "on deck")
         self.assertContains(response, "FURN900~6x10~OTHER~Patio Furniture")
+        self.assertContains(response, "Other~FURN900~6x10~Patio Furniture~JMM")
+        self.assertContains(response, "data-copy-target=\"elk-14-extra-item-1\"")
+        self.assertContains(response, "data-copy-target=\"marietta-14-extra-item-1\"")
         self.assertContains(response, "Part~LS25010-Wall Section~8x12~LS25010~JMM")
+
+    def test_on_deck_extra_item_length_counts_when_width_missing(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=20, pickup_date=date(2025, 9, 10)
+        )
+        ExtraLoadItem.objects.create(
+            name="Long Pipe",
+            serial="PIPE-1",
+            width="",
+            length="16",
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, "Load: #2025-20 16 ft")
+
