@@ -9,6 +9,7 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
+    path("checklists", views.loads, name="checklists"),
     path(
         "checklists/<str:target_type>/<int:object_id>/",
         views.checklist_data,
