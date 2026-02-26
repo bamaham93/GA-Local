@@ -8,7 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption
 from reportlab.lib import colors
@@ -60,22 +60,10 @@ class NumberedCanvas(canvas.Canvas):
 
 
 def sold_shed_report(request):
-    # Parse & validate; ignore bad inputs
-    year = _to_int(request.GET.get("year"), 1900, 9999)
-    month = _to_int(request.GET.get("month"), 1, 12)
-
-    sheds = Shed.objects.filter(status=Shed.Status.SOLD)
-    if year is not None:
-        sheds = sheds.filter(pickup_date__year=year)
-    if month is not None:
-        sheds = sheds.filter(pickup_date__month=month)
-
-    context = {
-        "sheds": sheds.order_by("-pickup_date"),
-        "year": year,
-        "month": month,
-    }
-    return render(request, "reports/sold_report.html", context)
+    query = request.GET.copy()
+    query["scope"] = "sold"
+    url = f"/reports/explorer/?{query.urlencode()}"
+    return redirect(url)
 
 
 # def inventory_report(request):
@@ -215,7 +203,10 @@ def inventory_report(request):
 @login_required
 def inventory_explorer(request):
     params = parse_params(request.GET)
-    qs = build_queryset(params).order_by("status", "serial")
+    if params.scope == "sold":
+        qs = build_queryset(params).order_by("-pickup_date", "serial")
+    else:
+        qs = build_queryset(params).order_by("status", "serial")
 
     count = qs.count()
     paginator = Paginator(qs, 50)
@@ -246,5 +237,6 @@ def inventory_explorer(request):
         "color_choices": Shed.Color.choices,
         "roof_choices": Shed.RoofingColor.choices,
         "door_location_choices": Shed.DoorLocation.choices,
+        "is_sold_scope": params.scope == "sold",
     }
     return render(request, "reports/inventory_explorer.html", context)

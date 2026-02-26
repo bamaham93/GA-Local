@@ -315,3 +315,55 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         # Should NOT show pipeline sheds
         self.assertNotIn("TO-GAGA1", html)
         self.assertNotIn("TO-OTHER1", html)
+
+
+class InventoryExplorerSoldScopeDateFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.user = User.objects.create_user(
+            username="sold_scope_tester",
+            password="testpass123",
+            is_staff=True,
+        )
+        Shed.objects.create(
+            serial="SOLD-2024-02",
+            width="10",
+            length="12",
+            style="M",
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.SOLD,
+            pickup_date="2024-02-05",
+            customer_code="ABC",
+        )
+        Shed.objects.create(
+            serial="SOLD-2023-06",
+            width="10",
+            length="12",
+            style="M",
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.SOLD,
+            pickup_date="2023-06-12",
+            customer_code="XYZ",
+        )
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_sold_scope_year_and_month_filters_apply(self):
+        response = self.client.get(reverse("inventory_explorer"), {"scope": "sold", "year": "2024", "month": "2"})
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+        self.assertIn("SOLD-2024-02", html)
+        self.assertNotIn("SOLD-2023-06", html)
+
+    def test_sold_scope_displays_customer_and_pickup_columns(self):
+        response = self.client.get(reverse("inventory_explorer"), {"scope": "sold"})
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+        self.assertIn("Customer Code", html)
+        self.assertIn("Pickup Date", html)

@@ -22,7 +22,6 @@ class NavbarWorkflowTests(TestCase):
             "1. Shed Creation",
             "2. Transportation &amp; Receiving",
             "3. Inventory",
-            "4. Sold Sheds",
         ]
 
         for item in expected_items:
@@ -30,6 +29,7 @@ class NavbarWorkflowTests(TestCase):
 
         positions = [content.index(item) for item in expected_items[1:]]
         self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("4. Sold Sheds", content)
 
     def test_default_keeps_existing_menus_with_guided_toggle_available(self):
         response = self.client.get(reverse("home"))
@@ -62,3 +62,15 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn('href="/loads/"', content)
         self.assertNotIn("All Truck Loads", content)
         self.assertNotIn("Load Planning Tool", content)
+
+
+    def test_inventory_menu_has_single_sold_entry_linked_to_explorer(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('href="/reports/explorer/?scope=sold"', content)
+        self.assertEqual(content.count('href="/reports/explorer/?scope=sold"'), 1)
+        self.assertIn('>Sold Sheds<', content)
+        self.assertNotIn('Sold Sheds List', content)
+        self.assertNotIn('Sold Sheds Explorer', content)
