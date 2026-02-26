@@ -116,6 +116,53 @@ class LoadScheduleTemplateTests(TestCase):
         marietta_title_encoded = quote_plus(marietta_title)
         self.assertIn(f"text={marietta_title_encoded}", content)
 
+
+    def test_calendar_details_include_containment_and_load_notes(self):
+        container_load = TruckLoad.objects.create(
+            year=2025, load_number=99, pickup_date=date(2025, 10, 1), notes="Deliver before noon"
+        )
+        container = Shed.objects.create(
+            serial="LSC0001",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="CON123",
+            load=container_load,
+        )
+        kit = Shed.objects.create(
+            serial="LSK0001",
+            width="8",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="KIT123",
+            notes="Wrap tightly",
+            contained_in_shed=container,
+            pickup_date=date(2025, 10, 1),
+            load=container_load,
+            is_kit=True,
+        )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        details = quote_plus(
+            f"Contained inside of {container.serial}\n"
+            f"Customer: {kit.customer_code}\n"
+            f"Load Notes: {container_load.notes}\n"
+            f"Shed Notes: {kit.notes}"
+        )
+        self.assertIn(f"details={details}", content)
+
     def test_load_cards_and_copy_modal_include_other_load_items(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=14, pickup_date=date(2025, 9, 3)
