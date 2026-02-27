@@ -29,6 +29,9 @@ class ShedForm(ModelForm):
             "reviewed_at_2",
             "options",  # through M2M
         ]
+        widgets = {
+            "checklist_type": forms.Select(attrs={"class": "form-control"}),
+        }
 
 
 class ShedOptionAssignmentForm(ModelForm):
@@ -162,6 +165,7 @@ class ShadeStructureForm(ModelForm):
             "kit",
             "kit_width",
             "kit_length",
+            "checklist_type",
             "load",
         ]
         widgets = {
@@ -177,5 +181,6 @@ class ShadeStructureForm(ModelForm):
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "checklist_type": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }

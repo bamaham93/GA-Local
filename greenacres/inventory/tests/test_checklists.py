@@ -1,12 +1,15 @@
 from datetime import date
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
+from inventory.forms import ShadeStructureForm, ShedForm
 from inventory.models import (
     ChecklistItemState,
     ChecklistTemplate,
+    ChecklistVariant,
     ChecklistTemplateItem,
     ExtraLoadItem,
     ShadeStructure,
@@ -113,20 +116,20 @@ class ChecklistEndpointTests(TestCase):
         extra = ExtraLoadItem.objects.create(
             name="Patio Premium",
             category=ExtraLoadItem.Category.FURNITURE,
-            checklist_type="premium",
+            checklist_type=ChecklistVariant.PREMIUM,
             load=self.load,
         )
         default_template = ChecklistTemplate.objects.create(
             name="Furniture Default",
             target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
             category_key=ExtraLoadItem.Category.FURNITURE,
-            checklist_type="default",
+            checklist_type=ChecklistVariant.DEFAULT,
         )
         premium_template = ChecklistTemplate.objects.create(
             name="Furniture Premium",
             target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
             category_key=ExtraLoadItem.Category.FURNITURE,
-            checklist_type="premium",
+            checklist_type=ChecklistVariant.PREMIUM,
         )
         ChecklistTemplateItem.objects.create(template=default_template, label="Default step", sort_order=1)
         ChecklistTemplateItem.objects.create(template=premium_template, label="Premium step", sort_order=1)
@@ -140,6 +143,40 @@ class ChecklistEndpointTests(TestCase):
         self.assertEqual(payload["items"][0]["label"], "Premium step")
 
 
+
+class ChecklistVariantValidationTests(TestCase):
+    def test_model_choices_reject_invalid_checklist_variant(self):
+        shed = Shed(
+            serial="LS264333",
+            width="10",
+            length="12",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            checklist_type="vip",
+        )
+
+        with self.assertRaises(ValidationError):
+            shed.full_clean()
+
+    def test_model_choices_accept_valid_variants(self):
+        template = ChecklistTemplate(
+            name="Template",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+            checklist_type=ChecklistVariant.PREMIUM,
+        )
+
+        template.full_clean()
+
+    def test_forms_render_checklist_variant_as_select(self):
+        shed_form = ShedForm()
+        shade_form = ShadeStructureForm()
+
+        self.assertEqual(shed_form.fields["checklist_type"].widget.__class__.__name__, "Select")
+        self.assertEqual(shade_form.fields["checklist_type"].widget.__class__.__name__, "Select")
 
 
 class ChecklistTemplateRenderingTests(TestCase):
