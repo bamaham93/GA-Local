@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="fw-bold text-primary mb-0">Global Checklists</h1>
+    <div class="small text-muted">{{ completed_rows }}/{{ total_rows }} lists fully complete</div>
+  </div>
+
+  <div class="alert alert-light border small mb-4">
+    Use <strong>Select All</strong> to choose every item in a checklist, then apply bulk complete or reset.
+  </div>
+
+  {% if groups %}
+    <div class="d-flex flex-column gap-4">
+      {% for group in groups %}
+        <section class="card shadow-sm">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <div>
+              {% if group.load %}
+                <strong>{{ group.load.year }} Load {{ group.load.load_number }}</strong>
+                <span class="text-muted ms-2">Pickup {{ group.load.pickup_date|date:"M j, Y" }}</span>
+              {% else %}
+                <strong>Unassigned Load</strong>
+              {% endif %}
+            </div>
+            <span class="badge bg-secondary">{{ group.rows|length }} checklist{{ group.rows|length|pluralize }}</span>
+          </div>
+          <div class="card-body d-flex flex-column gap-3">
+            {% for row in group.rows %}
+              {% include 'inventory/partials/checklist_row.html' with row=row %}
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="alert alert-info">No checklist-enabled items found.</div>
+  {% endif %}
+</div>
+
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script>
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-select-all]');
+    if (!button) return;
+    const row = button.closest('[data-checklist-row]');
+    row.querySelectorAll('.checklist-item-select').forEach((box) => {
+      box.checked = true;
+    });
+  });
+
+  function selectedItems(row) {
+    return Array.from(row.querySelectorAll('.checklist-item-select:checked')).map((el) => el.value);
+  }
+
+  function setBulkState(button, isCompleted) {
+    const row = button.closest('[data-checklist-row]');
+    const selected = selectedItems(row);
+    if (!selected.length) {
+      return;
+    }
+    row.querySelector('input[name="bulk_state"]').value = isCompleted ? 'true' : 'false';
+  }
+
+  document.addEventListener('click', function (event) {
+    const complete = event.target.closest('[data-bulk-complete]');
+    if (complete) {
+      setBulkState(complete, true);
+    }
+    const reset = event.target.closest('[data-bulk-reset]');
+    if (reset) {
+      setBulkState(reset, false);
+    }
+  });
+</script>
+{% endblock %}

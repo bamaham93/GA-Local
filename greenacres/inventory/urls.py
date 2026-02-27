@@ -9,7 +9,22 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
-    path("checklists", views.loads, name="checklists"),
+    path("checklists", views.checklists, name="checklists"),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/row/",
+        views.checklist_row,
+        name="checklist_row",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/set/",
+        views.checklist_set_item,
+        name="checklist_set_item",
+    ),
+    path(
+        "checklists/bulk-update/",
+        views.checklist_bulk_update,
+        name="checklist_bulk_update",
+    ),
     path(
         "checklists/<str:target_type>/<int:object_id>/",
         views.checklist_data,
