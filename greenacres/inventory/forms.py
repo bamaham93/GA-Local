@@ -154,6 +154,7 @@ class ShadeStructureForm(ModelForm):
             "serial",
             "customer_code",
             "order_date",
+            "checklist_type",
             "width",
             "length",
             "structure_style",
@@ -168,6 +169,7 @@ class ShadeStructureForm(ModelForm):
             "order_date": forms.DateInput(
                 attrs={"class": "form-control", "type": "date"}
             ),
+            "checklist_type": forms.TextInput(attrs={"class": "form-control"}),
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),
             "structure_style": forms.Select(attrs={"class": "form-control"}),

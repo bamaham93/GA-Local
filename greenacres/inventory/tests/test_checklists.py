@@ -244,3 +244,104 @@ class ChecklistDashboardTests(TestCase):
         two = ChecklistItemState.objects.get(template_item=self.item_two, object_id=self.shed.id)
         self.assertTrue(one.is_completed)
         self.assertFalse(two.is_completed)
+
+
+class ShadeStructureChecklistTypeFlowTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="shade-check-user", password="pw")
+        self.client.force_login(self.user)
+
+    def _base_payload(self, **overrides):
+        payload = {
+            "serial": "",
+            "customer_code": "",
+            "order_date": "",
+            "checklist_type": "default",
+            "width": "12",
+            "length": "16",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": "",
+            "kit_width": "",
+            "kit_length": "",
+            "load": "",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_add_shade_structure_post_persists_checklist_type(self):
+        response = self.client.post(
+            reverse("add_shade_structure"),
+            data=self._base_payload(checklist_type="premium"),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        structure = ShadeStructure.objects.get()
+        self.assertEqual(structure.checklist_type, "premium")
+
+    def test_edit_shade_structure_post_updates_checklist_type(self):
+        structure = ShadeStructure.objects.create(
+            serial="CL264111",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            checklist_type="default",
+        )
+
+        response = self.client.post(
+            reverse("edit_shade_structure", args=[structure.id]),
+            data=self._base_payload(serial=structure.serial, checklist_type="premium"),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        structure.refresh_from_db()
+        self.assertEqual(structure.checklist_type, "premium")
+
+    def test_checklist_data_uses_matching_variant_after_form_update(self):
+        structure = ShadeStructure.objects.create(
+            serial="CL264222",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            checklist_type="default",
+        )
+        default_template = ChecklistTemplate.objects.create(
+            name="Pavilion Default",
+            target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
+            category_key=ShadeStructure.StructureStyle.PAVILION,
+            checklist_type="default",
+        )
+        premium_template = ChecklistTemplate.objects.create(
+            name="Pavilion Premium",
+            target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
+            category_key=ShadeStructure.StructureStyle.PAVILION,
+            checklist_type="premium",
+        )
+        ChecklistTemplateItem.objects.create(
+            template=default_template,
+            label="Default pavilion step",
+            sort_order=1,
+        )
+        ChecklistTemplateItem.objects.create(
+            template=premium_template,
+            label="Premium pavilion step",
+            sort_order=1,
+        )
+
+        edit_response = self.client.post(
+            reverse("edit_shade_structure", args=[structure.id]),
+            data=self._base_payload(serial=structure.serial, checklist_type="premium"),
+        )
+        self.assertEqual(edit_response.status_code, 302)
+
+        checklist_response = self.client.get(
+            reverse("checklist_data", args=["shade_structure", structure.id])
+        )
+        self.assertEqual(checklist_response.status_code, 200)
+
+        payload = checklist_response.json()
+        self.assertEqual(payload["template_name"], "Pavilion Premium")
+        self.assertEqual(payload["total_count"], 1)
+        self.assertEqual(payload["items"][0]["label"], "Premium pavilion step")
