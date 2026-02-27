@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.html import strip_tags
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
@@ -108,6 +108,55 @@ def _get_checklist_payload(obj):
         )
 
     return {"template": template, "items": items}
+
+
+def _checklist_model_map():
+    return {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+
+
+def _resolve_checklist_object(target_type, object_id):
+    model = _checklist_model_map().get(target_type)
+    if not model:
+        return None
+    return get_object_or_404(model, pk=object_id)
+
+
+def _build_dashboard_row(target_type, obj):
+    payload = _get_checklist_payload(obj)
+    items = payload["items"]
+    completed_count = sum(1 for item in items if item["is_completed"])
+    load = getattr(obj, "load", None)
+    return {
+        "target_type": target_type,
+        "object": obj,
+        "template_name": payload["template"].name if payload["template"] else "",
+        "items": items,
+        "completed_count": completed_count,
+        "total_count": len(items),
+        "load": load,
+        "item_name": getattr(obj, "serial", "") or getattr(obj, "name", str(obj)),
+    }
+
+
+def _dashboard_groups(rows):
+    groups = {}
+    for row in rows:
+        load = row["load"]
+        key = load.id if load else f"no-load-{row['target_type']}-{row['object'].id}"
+        if key not in groups:
+            groups[key] = {"load": load, "rows": []}
+        groups[key]["rows"].append(row)
+    def sort_key(group):
+        load = group["load"]
+        if not load:
+            return (1, "", 0)
+        pickup = load.pickup_date.isoformat() if load.pickup_date else "9999-12-31"
+        return (0, pickup, load.load_number)
+    return sorted(groups.values(), key=sort_key)
 
 
 # Create your views here.
@@ -612,6 +661,109 @@ def sell_shed(request, shed_id):
         )
 
     return JsonResponse({"success": False, "errors": form.errors}, status=400)
+
+
+
+@login_required()
+def checklists(request):
+    sheds = list(Shed.objects.select_related("load").filter(load__isnull=False))
+    structures = list(ShadeStructure.objects.select_related("load").filter(load__isnull=False))
+    extras = list(ExtraLoadItem.objects.select_related("load").filter(load__isnull=False))
+
+    rows = []
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure) for structure in structures)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item) for item in extras)
+
+    groups = _dashboard_groups(rows)
+    context = {
+        "groups": groups,
+        "total_rows": len(rows),
+        "completed_rows": sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"]),
+    }
+    return render(request, "inventory/checklists.html", context)
+
+
+@login_required
+@require_GET
+def checklist_row(request, target_type, object_id):
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_set_item(request, target_type, object_id, template_item_id):
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    if template_item_id not in valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    desired_state = request.POST.get("is_completed") == "true"
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    state, _ = ChecklistItemState.objects.get_or_create(
+        template_item_id=template_item_id,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    state.is_completed = desired_state
+    if state.is_completed:
+        state.completed_at = timezone.now()
+        state.completed_by = request.user
+    else:
+        state.completed_at = None
+        state.completed_by = None
+    state.save(update_fields=["is_completed", "completed_at", "completed_by"])
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_bulk_update(request):
+    target_type = request.POST.get("target_type", "")
+    object_id = request.POST.get("object_id")
+    desired_state = request.POST.get("bulk_state") == "true"
+
+    if not object_id or not object_id.isdigit():
+        return JsonResponse({"error": "Invalid checklist object."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, int(object_id))
+    if not obj:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    selected_ids = {
+        int(item_id)
+        for item_id in request.POST.getlist("item_ids")
+        if item_id.isdigit() and int(item_id) in valid_item_ids
+    }
+    if not selected_ids:
+        row = _build_dashboard_row(target_type, obj)
+        return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistItemState.objects.filter(
+        template_item_id__in=selected_ids,
+        content_type=content_type,
+        object_id=obj.id,
+    ).update(
+        is_completed=desired_state,
+        completed_at=timezone.now() if desired_state else None,
+        completed_by=request.user if desired_state else None,
+    )
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
 
 
 @login_required

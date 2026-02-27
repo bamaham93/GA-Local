@@ -178,3 +178,69 @@ class ChecklistTemplateRenderingTests(TestCase):
         )
         self.assertContains(response, 'data-checklist-target="shade_structure"', html=False)
         self.assertContains(response, 'data-checklist-target="extra_load_item"', html=False)
+
+
+class ChecklistDashboardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="dash-user", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(year=2026, load_number=8, pickup_date=date(2026, 3, 4))
+        self.shed = Shed.objects.create(
+            serial="LS264700",
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Classic Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+        )
+        self.item_one = ChecklistTemplateItem.objects.create(template=template, label="Anchors installed", sort_order=1)
+        self.item_two = ChecklistTemplateItem.objects.create(template=template, label="Door adjusted", sort_order=2)
+
+    def test_checklists_page_renders_dashboard_without_inventory_sections(self):
+        response = self.client.get(reverse("checklists"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Global Checklists")
+        self.assertContains(response, self.shed.serial)
+        self.assertNotContains(response, "To Order")
+        self.assertNotContains(response, "Download Inventory Report")
+
+    def test_set_item_endpoint_updates_single_item_and_returns_row_fragment(self):
+        self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
+        response = self.client.post(
+            reverse("checklist_set_item", args=["shed", self.shed.id, self.item_one.id]),
+            {"is_completed": "true"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "1/2")
+
+        state = ChecklistItemState.objects.get(template_item=self.item_one, object_id=self.shed.id)
+        self.assertTrue(state.is_completed)
+
+    def test_bulk_update_updates_only_selected_items(self):
+        self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "shed",
+                "object_id": str(self.shed.id),
+                "bulk_state": "true",
+                "item_ids": [str(self.item_one.id)],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "1/2")
+
+        one = ChecklistItemState.objects.get(template_item=self.item_one, object_id=self.shed.id)
+        two = ChecklistItemState.objects.get(template_item=self.item_two, object_id=self.shed.id)
+        self.assertTrue(one.is_completed)
+        self.assertFalse(two.is_completed)
