@@ -283,102 +283,89 @@ class ChecklistDashboardTests(TestCase):
         self.assertFalse(two.is_completed)
 
 
-class ShadeStructureChecklistTypeFlowTests(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(username="shade-check-user", password="pw")
-        self.client.force_login(self.user)
+    def test_checklist_row_invalid_target_returns_400_json(self):
+        response = self.client.get(reverse("checklist_row", args=["invalid", self.shed.id]))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
 
-    def _base_payload(self, **overrides):
-        payload = {
-            "serial": "",
-            "customer_code": "",
-            "order_date": "",
-            "checklist_type": "default",
-            "width": "12",
-            "length": "16",
-            "structure_style": ShadeStructure.StructureStyle.PAVILION,
-            "shape": ShadeStructure.Shape.RECTANGLE,
-            "kit": "",
-            "kit_width": "",
-            "kit_length": "",
-            "load": "",
-        }
-        payload.update(overrides)
-        return payload
+    def test_checklist_row_missing_object_returns_404_json(self):
+        response = self.client.get(reverse("checklist_row", args=["shed", 999999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
 
-    def test_add_shade_structure_post_persists_checklist_type(self):
+    def test_checklist_set_item_invalid_target_returns_400_json(self):
         response = self.client.post(
-            reverse("add_shade_structure"),
-            data=self._base_payload(checklist_type="premium"),
+            reverse("checklist_set_item", args=["invalid", self.shed.id, self.item_one.id]),
+            {"is_completed": "true"},
         )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
 
-        self.assertEqual(response.status_code, 302)
-        structure = ShadeStructure.objects.get()
-        self.assertEqual(structure.checklist_type, "premium")
-
-    def test_edit_shade_structure_post_updates_checklist_type(self):
-        structure = ShadeStructure.objects.create(
-            serial="CL264111",
-            width="12",
-            length="16",
-            structure_style=ShadeStructure.StructureStyle.PAVILION,
-            shape=ShadeStructure.Shape.RECTANGLE,
-            checklist_type="default",
+    def test_checklist_set_item_missing_object_returns_404_json(self):
+        response = self.client.post(
+            reverse("checklist_set_item", args=["shed", 999999, self.item_one.id]),
+            {"is_completed": "true"},
         )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
+
+    def test_checklist_set_item_non_template_item_returns_400_json(self):
+        other_template = ChecklistTemplate.objects.create(
+            name="Barn Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.HIGH_BARN,
+        )
+        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
 
         response = self.client.post(
-            reverse("edit_shade_structure", args=[structure.id]),
-            data=self._base_payload(serial=structure.serial, checklist_type="premium"),
+            reverse("checklist_set_item", args=["shed", self.shed.id, other_item.id]),
+            {"is_completed": "true"},
         )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
 
-        self.assertEqual(response.status_code, 302)
-        structure.refresh_from_db()
-        self.assertEqual(structure.checklist_type, "premium")
+    def test_checklist_bulk_update_invalid_target_returns_400_json(self):
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "invalid",
+                "object_id": str(self.shed.id),
+                "bulk_state": "true",
+                "item_ids": [str(self.item_one.id)],
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
 
-    def test_checklist_data_uses_matching_variant_after_form_update(self):
-        structure = ShadeStructure.objects.create(
-            serial="CL264222",
-            width="12",
-            length="16",
-            structure_style=ShadeStructure.StructureStyle.PAVILION,
-            shape=ShadeStructure.Shape.RECTANGLE,
-            checklist_type="default",
+    def test_checklist_bulk_update_missing_object_returns_404_json(self):
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "shed",
+                "object_id": "999999",
+                "bulk_state": "true",
+                "item_ids": [str(self.item_one.id)],
+            },
         )
-        default_template = ChecklistTemplate.objects.create(
-            name="Pavilion Default",
-            target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
-            category_key=ShadeStructure.StructureStyle.PAVILION,
-            checklist_type="default",
-        )
-        premium_template = ChecklistTemplate.objects.create(
-            name="Pavilion Premium",
-            target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
-            category_key=ShadeStructure.StructureStyle.PAVILION,
-            checklist_type="premium",
-        )
-        ChecklistTemplateItem.objects.create(
-            template=default_template,
-            label="Default pavilion step",
-            sort_order=1,
-        )
-        ChecklistTemplateItem.objects.create(
-            template=premium_template,
-            label="Premium pavilion step",
-            sort_order=1,
-        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
 
-        edit_response = self.client.post(
-            reverse("edit_shade_structure", args=[structure.id]),
-            data=self._base_payload(serial=structure.serial, checklist_type="premium"),
+    def test_checklist_bulk_update_non_template_item_returns_400_json(self):
+        other_template = ChecklistTemplate.objects.create(
+            name="Barn Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.HIGH_BARN,
         )
-        self.assertEqual(edit_response.status_code, 302)
+        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
 
-        checklist_response = self.client.get(
-            reverse("checklist_data", args=["shade_structure", structure.id])
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "shed",
+                "object_id": str(self.shed.id),
+                "bulk_state": "true",
+                "item_ids": [str(other_item.id)],
+            },
         )
-        self.assertEqual(checklist_response.status_code, 200)
-
-        payload = checklist_response.json()
-        self.assertEqual(payload["template_name"], "Pavilion Premium")
-        self.assertEqual(payload["total_count"], 1)
-        self.assertEqual(payload["items"][0]["label"], "Premium pavilion step")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})

@@ -123,7 +123,7 @@ def _resolve_checklist_object(target_type, object_id):
     model = _checklist_model_map().get(target_type)
     if not model:
         return None
-    return get_object_or_404(model, pk=object_id)
+    return model.objects.filter(pk=object_id).first()
 
 
 def _build_dashboard_row(target_type, obj):
@@ -688,9 +688,13 @@ def checklists(request):
 @login_required
 @require_GET
 def checklist_row(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
     obj = _resolve_checklist_object(target_type, object_id)
     if not obj:
-        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
     row = _build_dashboard_row(target_type, obj)
     return render(request, "inventory/partials/checklist_row.html", {"row": row})
 
@@ -698,9 +702,12 @@ def checklist_row(request, target_type, object_id):
 @login_required
 @require_POST
 def checklist_set_item(request, target_type, object_id, template_item_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
     obj = _resolve_checklist_object(target_type, object_id)
     if not obj:
-        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
 
     payload = _get_checklist_payload(obj)
     valid_item_ids = {item["template_item_id"] for item in payload["items"]}
@@ -730,6 +737,12 @@ def checklist_set_item(request, target_type, object_id, template_item_id):
 @login_required
 @require_POST
 def checklist_bulk_update(request):
+    """
+    Error response contract for checklist dashboard endpoints:
+    - invalid target_type -> 400 JSON {"error": "Invalid checklist target."}
+    - non-existent object_id -> 404 JSON {"error": "Checklist object not found."}
+    - non-template item IDs -> 400 JSON {"error": "Checklist item not configured for this object."}
+    """
     target_type = request.POST.get("target_type", "")
     object_id = request.POST.get("object_id")
     desired_state = request.POST.get("bulk_state") == "true"
@@ -737,17 +750,22 @@ def checklist_bulk_update(request):
     if not object_id or not object_id.isdigit():
         return JsonResponse({"error": "Invalid checklist object."}, status=400)
 
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
     obj = _resolve_checklist_object(target_type, int(object_id))
     if not obj:
-        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
 
     payload = _get_checklist_payload(obj)
     valid_item_ids = {item["template_item_id"] for item in payload["items"]}
-    selected_ids = {
-        int(item_id)
-        for item_id in request.POST.getlist("item_ids")
-        if item_id.isdigit() and int(item_id) in valid_item_ids
-    }
+    raw_item_ids = request.POST.getlist("item_ids")
+    parsed_item_ids = {int(item_id) for item_id in raw_item_ids if item_id.isdigit()}
+
+    if parsed_item_ids - valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    selected_ids = parsed_item_ids & valid_item_ids
     if not selected_ids:
         row = _build_dashboard_row(target_type, obj)
         return render(request, "inventory/partials/checklist_row.html", {"row": row})
