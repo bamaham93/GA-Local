@@ -20,6 +20,7 @@ from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import (
     ChecklistItemState,
     ChecklistTemplate,
+    ChecklistVariant,
     ExtraLoadItem,
     Shed,
     ShedShipmentPart,
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 
 def _checklist_target_and_category(obj):
-    checklist_type = getattr(obj, "checklist_type", "default") or "default"
+    checklist_type = getattr(obj, "checklist_type", ChecklistVariant.DEFAULT) or ChecklistVariant.DEFAULT
     if isinstance(obj, Shed):
         return ChecklistTemplate.TargetType.SHED, obj.style, checklist_type
     if isinstance(obj, ShadeStructure):
