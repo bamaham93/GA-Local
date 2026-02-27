@@ -44,6 +44,14 @@
             {{ form.order_date }}
             {{ form.order_date.errors }}
           </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.checklist_type.id_for_label }}" class="form-label">Checklist Variant</label>
+            {{ form.checklist_type }}
+            {% if form.checklist_type.help_text %}
+              <div class="form-text">{{ form.checklist_type.help_text }}</div>
+            {% endif %}
+            {{ form.checklist_type.errors }}
+          </div>
         </div>
       </div>
     </div>

@@ -32,6 +32,12 @@ def _proper_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.strip().split())
 
 
+class ChecklistVariant(models.TextChoices):
+    DEFAULT = "default", _("Default")
+    PREMIUM = "premium", _("Premium")
+    WARRANTY = "warranty", _("Warranty")
+
+
 class TruckLoad(models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
@@ -225,7 +231,8 @@ class Shed(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, db_index=True)
     checklist_type = models.CharField(
         max_length=50,
-        default="default",
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.DEFAULT,
         db_index=True,
         help_text="Checklist workflow variant for this shed.",
     )
@@ -505,7 +512,8 @@ class ShadeStructure(models.Model):
     order_date = models.DateField(blank=True, null=True)
     checklist_type = models.CharField(
         max_length=50,
-        default="default",
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.DEFAULT,
         db_index=True,
         help_text="Checklist workflow variant for this shade structure.",
     )
@@ -645,7 +653,8 @@ class ExtraLoadItem(models.Model):
     )
     checklist_type = models.CharField(
         max_length=50,
-        default="default",
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.DEFAULT,
         db_index=True,
         help_text="Checklist workflow variant for this extra load item.",
     )
@@ -728,7 +737,8 @@ class ChecklistTemplate(models.Model):
     )
     checklist_type = models.CharField(
         max_length=50,
-        default="default",
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.DEFAULT,
         db_index=True,
         help_text="Checklist workflow variant key (e.g. default, premium, warranty).",
     )

@@ -61,7 +61,7 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "load",
         "checklist_type",
     ]
-    list_filter = ["structure_style", "shape", "kit", "load"]
+    list_filter = ["structure_style", "shape", "kit", "checklist_type", "load"]
     search_fields = [
         "serial",
         "customer_code",
@@ -77,7 +77,7 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         ),
         (
             "Structure Details",
-            {"fields": ("structure_style", "shape", "width", "length")},
+            {"fields": ("structure_style", "shape", "width", "length", "checklist_type")},
         ),
         (
             "Kit Information",
