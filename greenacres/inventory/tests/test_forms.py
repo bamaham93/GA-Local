@@ -231,6 +231,17 @@ class ShadeStructureFormTests(TestCase):
         self.assertEqual(structure.shape, "RECT")
         self.assertFalse(structure.kit)
 
+    def test_shade_structure_form_includes_checklist_type_field(self):
+        """Test that ShadeStructureForm exposes checklist_type with bootstrap widget."""
+        from inventory.forms import ShadeStructureForm
+
+        form = ShadeStructureForm()
+        self.assertIn("checklist_type", form.fields)
+        self.assertEqual(
+            form.fields["checklist_type"].widget.attrs.get("class"),
+            "form-control",
+        )
+
     def test_shade_structure_form_with_customer_code(self):
         """Test that a ShadeStructureForm with customer_code is valid."""
         from inventory.forms import ShadeStructureForm
