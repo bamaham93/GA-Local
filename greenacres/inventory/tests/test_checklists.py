@@ -244,3 +244,91 @@ class ChecklistDashboardTests(TestCase):
         two = ChecklistItemState.objects.get(template_item=self.item_two, object_id=self.shed.id)
         self.assertTrue(one.is_completed)
         self.assertFalse(two.is_completed)
+
+
+    def test_checklist_row_invalid_target_returns_400_json(self):
+        response = self.client.get(reverse("checklist_row", args=["invalid", self.shed.id]))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
+
+    def test_checklist_row_missing_object_returns_404_json(self):
+        response = self.client.get(reverse("checklist_row", args=["shed", 999999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
+
+    def test_checklist_set_item_invalid_target_returns_400_json(self):
+        response = self.client.post(
+            reverse("checklist_set_item", args=["invalid", self.shed.id, self.item_one.id]),
+            {"is_completed": "true"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
+
+    def test_checklist_set_item_missing_object_returns_404_json(self):
+        response = self.client.post(
+            reverse("checklist_set_item", args=["shed", 999999, self.item_one.id]),
+            {"is_completed": "true"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
+
+    def test_checklist_set_item_non_template_item_returns_400_json(self):
+        other_template = ChecklistTemplate.objects.create(
+            name="Barn Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.HIGH_BARN,
+        )
+        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
+
+        response = self.client.post(
+            reverse("checklist_set_item", args=["shed", self.shed.id, other_item.id]),
+            {"is_completed": "true"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
+
+    def test_checklist_bulk_update_invalid_target_returns_400_json(self):
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "invalid",
+                "object_id": str(self.shed.id),
+                "bulk_state": "true",
+                "item_ids": [str(self.item_one.id)],
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist target."})
+
+    def test_checklist_bulk_update_missing_object_returns_404_json(self):
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "shed",
+                "object_id": "999999",
+                "bulk_state": "true",
+                "item_ids": [str(self.item_one.id)],
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Checklist object not found."})
+
+    def test_checklist_bulk_update_non_template_item_returns_400_json(self):
+        other_template = ChecklistTemplate.objects.create(
+            name="Barn Shed QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.HIGH_BARN,
+        )
+        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
+
+        response = self.client.post(
+            reverse("checklist_bulk_update"),
+            {
+                "target_type": "shed",
+                "object_id": str(self.shed.id),
+                "bulk_state": "true",
+                "item_ids": [str(other_item.id)],
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
