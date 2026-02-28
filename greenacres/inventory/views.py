@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
+from django.core.paginator import Paginator
 from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, JsonResponse
@@ -784,15 +785,22 @@ def checklists(request):
     elif status_filter == "complete":
         rows = [row for row in rows if row["items"] and all(item["is_completed"] for item in row["items"])]
 
-    groups = _dashboard_groups(rows)
+    total_rows = len(rows)
+    completed_rows = sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"])
+
+    paginator = Paginator(rows, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    groups = _dashboard_groups(page_obj.object_list)
+
     context = {
         "groups": groups,
-        "total_rows": len(rows),
-        "completed_rows": sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"]),
+        "total_rows": total_rows,
+        "completed_rows": completed_rows,
         "checklist_type_choices": ChecklistVariant.choices,
         "selected_checklist_type": checklist_type_filter,
         "selected_step": request.GET.get("step", ""),
         "selected_step_status": status_filter,
+        "page_obj": page_obj,
     }
     return render(request, "inventory/checklists.html", context)
 
