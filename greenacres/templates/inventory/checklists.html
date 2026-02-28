@@ -7,9 +7,34 @@
     <div class="small text-muted">{{ completed_rows }}/{{ total_rows }} lists fully complete</div>
   </div>
 
-  <div class="alert alert-light border small mb-4">
-    Use <strong>Select All</strong> to choose every item in a checklist, then apply bulk complete or reset.
-  </div>
+  <form method="get" class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Checklist Type</label>
+        <select name="checklist_type" class="form-select">
+          <option value="">All</option>
+          {% for value, label in checklist_type_choices %}
+            <option value="{{ value }}" {% if selected_checklist_type == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label mb-1">Step contains</label>
+        <input type="text" name="step" class="form-control" value="{{ selected_step }}" placeholder="e.g. anchors">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Step Status</label>
+        <select name="step_status" class="form-select">
+          <option value="open" {% if selected_step_status == 'open' %}selected{% endif %}>Open</option>
+          <option value="all" {% if selected_step_status == 'all' %}selected{% endif %}>All</option>
+          <option value="complete" {% if selected_step_status == 'complete' %}selected{% endif %}>Complete</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary w-100">Filter</button>
+      </div>
+    </div>
+  </form>
 
   {% if groups %}
     <div class="d-flex flex-column gap-4">

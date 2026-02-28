@@ -33,9 +33,10 @@ def _proper_case(s: str) -> str:
 
 
 class ChecklistVariant(models.TextChoices):
-    DEFAULT = "default", _("Default")
-    PREMIUM = "premium", _("Premium")
-    WARRANTY = "warranty", _("Warranty")
+    ORDERED_SHED = "ordered_shed", _("Ordered Shed")
+    STOCK_SHED = "stock_shed", _("Stock Shed")
+    BUILD_ON_SITE = "build_on_site", _("Build On Site")
+    CLW_STRUCTURE = "clw_structure", _("CLW Structure")
 
 
 class TruckLoad(models.Model):
@@ -232,7 +233,7 @@ class Shed(models.Model):
     checklist_type = models.CharField(
         max_length=50,
         choices=ChecklistVariant.choices,
-        default=ChecklistVariant.DEFAULT,
+        default=ChecklistVariant.ORDERED_SHED,
         db_index=True,
         help_text="Checklist workflow variant for this shed.",
     )
@@ -513,7 +514,7 @@ class ShadeStructure(models.Model):
     checklist_type = models.CharField(
         max_length=50,
         choices=ChecklistVariant.choices,
-        default=ChecklistVariant.DEFAULT,
+        default=ChecklistVariant.ORDERED_SHED,
         db_index=True,
         help_text="Checklist workflow variant for this shade structure.",
     )
@@ -654,7 +655,7 @@ class ExtraLoadItem(models.Model):
     checklist_type = models.CharField(
         max_length=50,
         choices=ChecklistVariant.choices,
-        default=ChecklistVariant.DEFAULT,
+        default=ChecklistVariant.ORDERED_SHED,
         db_index=True,
         help_text="Checklist workflow variant for this extra load item.",
     )
@@ -738,7 +739,7 @@ class ChecklistTemplate(models.Model):
     checklist_type = models.CharField(
         max_length=50,
         choices=ChecklistVariant.choices,
-        default=ChecklistVariant.DEFAULT,
+        default=ChecklistVariant.ORDERED_SHED,
         db_index=True,
         help_text="Checklist workflow variant key (e.g. default, premium, warranty).",
     )
@@ -796,6 +797,28 @@ class ChecklistItemState(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.template_item} [{self.object_id}]"
+
+
+class ChecklistTemplateAssignment(models.Model):
+    template = models.ForeignKey(
+        ChecklistTemplate,
+        related_name="assignments",
+        on_delete=models.CASCADE,
+    )
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("template", "content_type", "object_id")]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.template} -> {self.content_type}:{self.object_id}"
 
 
 class ShedStatusLog(models.Model):
