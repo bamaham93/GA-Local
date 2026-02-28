@@ -62,14 +62,18 @@ option_coords_painted = {
     "Both": (510, 975),
 }
 
-# Map your Option.CODE → the form key in option_coords_painted
+# Canonical option mapping notes:
+# - Bubble names in the mapping values must match keys in Buildsheet.option_coords_painted.
+# - Option codes are normalized to uppercase before OPTION_CODE_TO_FORM_KEY lookup.
+# - When adding options: add/update the code and/or name mapping here, add the bubble
+#   key to Buildsheet.option_coords_painted when needed, and cover the change with tests.
 OPTION_CODE_TO_FORM_KEY = {
     # --- doors (map to style-only bubbles on the sheet) ---
     "SONED3": "Raised Panel Door",  # 3' Deluxe Door
     "SONEDD4": "Raised Panel Door",  # 4' Deluxe Double Doors
     "SODDD5": "Raised Panel Door",  # 5' Deluxe Double Door
     "SONEDDD6": "Raised Panel Door",  # 6' Deluxe Double Door
-    "SOD36x76": "Standard Door",  # 3' Prehung Door W/o Window
+    "SOD36X76": "Standard Door",  # 3' Prehung Door W/o Window
     "SOD5": "Standard Door",  # 5' Prehung Door W/o Window
     "SOD6": "Standard Door",  # 6' Prehung Door W/o
     "SODD3": "Standard Door",  # 3' Dutch Door  (no special bubble on this form)
@@ -97,11 +101,18 @@ OPTION_CODE_TO_FORM_KEY = {
     # --- not rendered on this sheet (skip): siding types, raised wall heights, vinyl shutters, window box
 }
 
-# Optional name→bubble fallback (only where codes were “-” in your list)
+# Optional name→bubble fallback (only where codes are unavailable)
 OPTION_NAME_TO_FORM_KEY = {
     "country dormer": "Country Dormer",
     # Add more name → bubble pairs here as needed (keep lowercased keys)
 }
+
+
+def validate_option_mapping_keys() -> list[str]:
+    """Return mapped form keys that do not exist in Buildsheet.option_coords_painted."""
+    mapped_keys = set(OPTION_CODE_TO_FORM_KEY.values()) | set(OPTION_NAME_TO_FORM_KEY.values())
+    valid_keys = set(Buildsheet.option_coords_painted.keys())
+    return sorted(key for key in mapped_keys if key not in valid_keys)
 
 
 def draw_color(color, item):
@@ -165,42 +176,6 @@ class Buildsheet:
         "24x36 Windows": (1940, 1120, 150, 75),
         "30x36 Windows": (1940, 1040, 150, 75),
     }
-
-    # OPTION_CODE_TO_FORM_KEY = {
-    #     # --- doors (style bubbles only) ---
-    #     "SONED3": "Raised Panel Door",  # 3' Deluxe
-    #     "SONEDDD4": "Raised Panel Door",  # 4' Deluxe Double (note extra D)
-    #     "SODDD5": "Raised Panel Door",  # 5' Deluxe Double
-    #     "SONEDDD6": "Raised Panel Door",  # 6' Deluxe Double
-    #     "SOD36X76": "Standard Door",  # 3' Prehung w/o Window (X uppercased)
-    #     "SOD5": "Standard Door",  # 5' Prehung w/o Window
-    #     "SOD6": "Standard Door",  # 6' Prehung w/o Window
-    #     "SODD3": "Standard Door",  # 3' Dutch Door (closest style bubble)
-    #
-    #     # Floors
-    #     "SOTF": "PT Floor",
-    #     "": "",
-    #
-    #     # --- vents ---
-    #     "SODGV": "Deluxe Vent - Half Moon",
-    #     "SOGV": "Garden Gable Vent",
-    #     "SPOGV": "Gable Vent",
-    #
-    #     # --- cupolas ---
-    #     "SOC21": "Medium Cupola",
-    #     "SOC25": "Large Cupola",
-    #
-    #     # --- kit ---
-    #     "SOBOS": "KIT",
-    #
-    #     # --- windows (sizes & misc) ---
-    #     "SOW1827": "18x27 Windows",
-    #     "SOW1836": "18x36 Windows",
-    #     "SOW2436": "24x36 Windows",
-    #     "SOW2447": "24X47 Windows",
-    #     "SOW3036": "30x36 Windows",
-    #     "SOOW": "Octagon Windows",
-    # }
 
     def __init__(self, shed: Shed):
         self.shed = shed
