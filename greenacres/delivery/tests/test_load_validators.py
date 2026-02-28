@@ -7,6 +7,7 @@ from delivery.validators import (
     ValidationRule,
     ValidationResult,
     MaxLoadLengthRule,
+    LoadValidationContext,
     LoadValidator,
 )
 
@@ -44,7 +45,7 @@ class MaxLoadLengthRuleTest(TestCase):
         )
         
         rule = MaxLoadLengthRule()
-        result = rule.validate(self.load, [shed1, shed2])
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed1, shed2]))
         
         # With margins (0.5 each), total is ~41 feet, should pass
         self.assertIsNone(result)
@@ -76,7 +77,7 @@ class MaxLoadLengthRuleTest(TestCase):
         )
         
         rule = MaxLoadLengthRule()
-        result = rule.validate(self.load, [shed1, shed2])
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed1, shed2]))
         
         # Total: 30 + 0.5 + 24 + 0.5 = 55 feet, should fail
         self.assertIsNotNone(result)
@@ -101,7 +102,7 @@ class MaxLoadLengthRuleTest(TestCase):
         )
         
         rule = MaxLoadLengthRule()
-        result = rule.validate(self.load, [shed])
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed]))
         
         # Total: 51 + 0.5 + 0.25 = 51.75, should pass
         self.assertIsNone(result)
@@ -145,7 +146,7 @@ class MaxLoadLengthRuleTest(TestCase):
         from django.db.models import Prefetch
         sheds = Shed.objects.filter(id__in=[shed.id, shed2.id]).prefetch_related('options')
         
-        result = rule.validate(self.load, list(sheds))
+        result = rule.validate(LoadValidationContext(load=self.load, items=list(sheds)))
         
         # Total: 10 (kit) + 0.5 + 40 + 0.5 = 51, should pass
         self.assertIsNone(result)
@@ -174,7 +175,7 @@ class MaxLoadLengthRuleTest(TestCase):
         )
         
         rule = MaxLoadLengthRule()
-        result = rule.validate(self.load, [structure, shed])
+        result = rule.validate(LoadValidationContext(load=self.load, items=[structure, shed]))
         
         # Total: 30 + 0.5 + 24 + 0.5 = 55, should fail
         self.assertIsNotNone(result)
@@ -333,7 +334,7 @@ class LoadValidatorTest(TestCase):
         )
 
         rule = MaxLoadLengthRule()
-        result = rule.validate(self.load, LoadValidator()._get_load_items(self.load))
+        result = rule.validate(LoadValidationContext(load=self.load, items=LoadValidator()._get_load_items(self.load)))
 
         # Only the container counts (30 + 0.5 = 30.5), so validation must pass.
         self.assertIsNone(result)
