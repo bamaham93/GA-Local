@@ -402,6 +402,13 @@ class ChecklistAssignmentTests(TestCase):
         ChecklistTemplateItem.objects.create(template=self.template_a, label="Ordered Step", sort_order=1)
         ChecklistTemplateItem.objects.create(template=self.template_b, label="Build Step", sort_order=1)
 
+    def test_assignment_dropdown_shows_human_readable_template_labels(self):
+        response = self.client.get(reverse("checklists"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ordered Shed Checklist (Ordered Shed)")
+        self.assertContains(response, "Build On Site Checklist (Build On Site)")
+        self.assertNotContains(response, "ordered_shed")
+
     def test_manual_template_assignment_endpoint_assigns_and_renders_row(self):
         response = self.client.post(
             reverse("checklist_assign_template", args=["shed", self.shed.id]),
