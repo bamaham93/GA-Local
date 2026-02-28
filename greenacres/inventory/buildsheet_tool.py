@@ -91,6 +91,8 @@ OPTION_CODE_TO_FORM_KEY = {
     "SPOGV": "Gable Vent",
     "SORV": "Ridge Vent",
     "SORVENT": "Roll Vent",
+    # --- floors ---
+    "SOTF": "PT Floor",
     # --- cupolas ---
     "SOC21": "Medium Cupola",
     "SOC25": "Large Cupola",
