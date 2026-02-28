@@ -203,13 +203,17 @@ def _build_dashboard_row(target_type, obj):
     completed_count = sum(1 for item in items if item["is_completed"])
     load = getattr(obj, "load", None)
     assigned_template_ids = [template.id for template in payload["templates"]]
+    # Build available templates, constrained by the object's category_key when available.
+    templates_qs = ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
+    category_key = getattr(obj, "category_key", None)
+    if category_key is not None:
+        templates_qs = templates_qs.filter(category_key=category_key)
     available_templates = [
         {
             "id": template.id,
             "label": f"{template.name} ({template.get_checklist_type_display()})",
         }
-        for template in ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
-        .order_by("name")
+        for template in templates_qs.order_by("name")
     ]
     return {
         "target_type": target_type,
