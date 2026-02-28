@@ -76,6 +76,15 @@ OPTION_CODE_TO_FORM_KEY = {
     # --- dormers ---
     # "SOTD": "Shed Dormer",           # Transom Dormer (uncomment only if that’s the right bubble)
     # name-based mapping for Country Dormer is below
+    # --- floor / joist options ---
+    "SOTF": "PT Floor",
+    "SO12OC": "J12",
+    "SO8OC": "J8",
+    "SOJ12": "J12",
+    "SOJ8": "J8",
+    "SOJ12OC": "J12",
+    "SOJ8OC": "J8",
+
     # --- vents ---
     "SODGV": "Deluxe Vent - Half Moon",  # Deluxe Gable Vent - Half Moon
     "SOGV": "Garden Gable Vent",  # Deluxe Garden Gable Vent
