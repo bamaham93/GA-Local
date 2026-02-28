@@ -464,3 +464,47 @@ class ChecklistAssignmentTests(TestCase):
         response = self.client.get(reverse("checklists"), {"step": "Ordered"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.shed.serial)
+
+    def test_checklists_available_templates_uses_precomputed_cache(self):
+        """Templates are precomputed in a single query and all active templates for a
+        target_type are available in the assignment dropdown (no N+1 per row)."""
+        from django.db import connection, reset_queries
+        from django.test.utils import override_settings
+
+        # Create a second shed so N+1 would produce >1 available-templates query.
+        Shed.objects.create(
+            serial="LS264812",
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+        )
+
+        with override_settings(DEBUG=True):
+            reset_queries()
+            response = self.client.get(reverse("checklists"))
+
+        self.assertEqual(response.status_code, 200)
+        # Both templates appear in the available-templates dropdown.
+        self.assertContains(response, "Ordered Shed Checklist (Ordered Shed)")
+        self.assertContains(response, "Build On Site Checklist (Build On Site)")
+        # The N+1 pattern: one query per shed filtered by target_type to populate
+        # the assignment dropdown. With the precomputed cache this should be absent.
+        per_shed_available_queries = [
+            q for q in connection.queries
+            if "inventory_checklisttemplate" in q["sql"]
+            and '"target_type" =' in q["sql"]
+            and "JOIN" not in q["sql"]
+            and "LIMIT 1" not in q["sql"]
+        ]
+        self.assertEqual(
+            len(per_shed_available_queries),
+            0,
+            msg=(
+                "Expected 0 per-row available_templates queries (N+1 eliminated); "
+                f"got {len(per_shed_available_queries)}"
+            ),
+        )

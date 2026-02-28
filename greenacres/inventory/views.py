@@ -197,24 +197,27 @@ def _resolve_checklist_object(target_type, object_id):
     return model.objects.filter(pk=object_id).first()
 
 
-def _build_dashboard_row(target_type, obj):
+def _build_dashboard_row(target_type, obj, templates_cache=None):
     payload = _get_checklist_payload(obj)
     items = payload["items"]
     completed_count = sum(1 for item in items if item["is_completed"])
     load = getattr(obj, "load", None)
     assigned_template_ids = [template.id for template in payload["templates"]]
     # Build available templates, constrained by the object's category_key when available.
-    templates_qs = ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
     category_key = getattr(obj, "category_key", None)
-    if category_key is not None:
-        templates_qs = templates_qs.filter(category_key=category_key)
-    available_templates = [
-        {
-            "id": template.id,
-            "label": f"{template.name} ({template.get_checklist_type_display()})",
-        }
-        for template in templates_qs.order_by("name")
-    ]
+    if templates_cache is not None:
+        available_templates = templates_cache.get((target_type, category_key), [])
+    else:
+        templates_qs = ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
+        if category_key is not None:
+            templates_qs = templates_qs.filter(category_key=category_key)
+        available_templates = [
+            {
+                "id": template.id,
+                "label": f"{template.name} ({template.get_checklist_type_display()})",
+            }
+            for template in templates_qs.order_by("name")
+        ]
     return {
         "target_type": target_type,
         "object": obj,
@@ -758,10 +761,19 @@ def checklists(request):
     structures = list(ShadeStructure.objects.select_related("load"))
     extras = list(ExtraLoadItem.objects.select_related("load"))
 
+    # Precompute available templates once to avoid N+1 queries in _build_dashboard_row.
+    # Cache is keyed by (target_type, category_key); the (target_type, None) key collects
+    # all templates for a target_type, covering objects that have no category_key attribute.
+    templates_cache = {}
+    for template in ChecklistTemplate.objects.filter(is_active=True).order_by("name"):
+        entry = {"id": template.id, "label": f"{template.name} ({template.get_checklist_type_display()})"}
+        templates_cache.setdefault((template.target_type, template.category_key), []).append(entry)
+        templates_cache.setdefault((template.target_type, None), []).append(entry)
+
     rows = []
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds)
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure) for structure in structures)
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item) for item in extras)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed, templates_cache) for shed in sheds)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure, templates_cache) for structure in structures)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item, templates_cache) for item in extras)
 
     checklist_type_filter = request.GET.get("checklist_type", "")
     step_filter = request.GET.get("step", "").strip().lower()
