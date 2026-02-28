@@ -200,7 +200,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 # Staff-only workbench for validating configuration rules before wider rollout.
-ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=False)
+ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
 
 # Shed sale notification recipients
 SHED_NOTIFICATION_EMAIL = os.environ.get(
