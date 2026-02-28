@@ -11,6 +11,21 @@ urlpatterns = [
     path("loads", views.loads, name="loads"),
     path("checklists", views.checklists, name="checklists"),
     path(
+        "checklists/<str:target_type>/<int:object_id>/detail/",
+        views.checklist_detail,
+        name="checklist_detail",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/assign/",
+        views.checklist_assign_template,
+        name="checklist_assign_template",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/templates/<int:template_id>/remove/",
+        views.checklist_remove_template,
+        name="checklist_remove_template",
+    ),
+    path(
         "checklists/<str:target_type>/<int:object_id>/row/",
         views.checklist_row,
         name="checklist_row",

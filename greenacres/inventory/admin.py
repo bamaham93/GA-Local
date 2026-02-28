@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateItem,
+from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
                      ExtraLoadItem, ShadeStructure, Shed, ShedOption,
                      ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
@@ -191,3 +191,10 @@ class ChecklistItemStateAdmin(admin.ModelAdmin):
     list_display = ["template_item", "content_type", "object_id", "is_completed", "completed_by", "completed_at"]
     list_filter = ["content_type", "is_completed"]
     search_fields = ["template_item__label", "object_id"]
+
+
+@admin.register(ChecklistTemplateAssignment)
+class ChecklistTemplateAssignmentAdmin(admin.ModelAdmin):
+    list_display = ["template", "content_type", "object_id", "created_by", "created_at"]
+    list_filter = ["content_type", "template"]
+    search_fields = ["template__name", "object_id"]

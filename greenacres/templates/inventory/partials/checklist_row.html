@@ -5,16 +5,54 @@
 >
   <div class="d-flex justify-content-between align-items-start mb-2">
     <div>
-      <div class="fw-semibold">{{ row.item_name }}</div>
+      <div class="fw-semibold">
+        <a href="{% url 'checklist_detail' row.target_type row.object.id %}">{{ row.item_name }}</a>
+      </div>
       <div class="small text-muted text-uppercase">{{ row.target_type|cut:"_" }}</div>
-      {% if row.template_name %}
-        <div class="small text-muted">{{ row.template_name }}</div>
+      {% if row.template_names %}
+        <div class="small text-muted">{{ row.template_names|join:", " }}</div>
       {% endif %}
     </div>
     <span class="badge {% if row.total_count and row.completed_count == row.total_count %}bg-success{% else %}bg-warning text-dark{% endif %}">
       {{ row.completed_count }}/{{ row.total_count }}
     </span>
   </div>
+
+  <form
+    hx-post="{% url 'checklist_assign_template' row.target_type row.object.id %}"
+    hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+    hx-swap="outerHTML"
+    class="d-flex gap-2 mb-2"
+  >
+    {% csrf_token %}
+    <select name="template_id" class="form-select form-select-sm">
+      <option value="">Assign checklist...</option>
+      {% for template in row.available_templates %}
+        {% if template.id not in row.assigned_template_ids %}
+          <option value="{{ template.id }}">{{ template.label }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-outline-primary btn-sm">Assign</button>
+  </form>
+
+  {% if row.assigned_template_ids %}
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      {% for template in row.available_templates %}
+        {% if template.id in row.assigned_template_ids %}
+          <form
+            hx-post="{% url 'checklist_remove_template' row.target_type row.object.id template.id %}"
+            hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+            hx-swap="outerHTML"
+            class="d-inline"
+          >
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Remove {{ template.label }}</button>
+          </form>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
 
   {% if row.items %}
     <form
@@ -47,7 +85,7 @@
               name="is_completed"
               value="true"
             >
-            <span class="small">{{ item.label }}</span>
+            <span class="small">{{ item.template_name }} · {{ item.label }}</span>
           </label>
         {% endfor %}
       </div>

@@ -20,6 +20,7 @@ from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import (
     ChecklistItemState,
     ChecklistTemplate,
+    ChecklistTemplateAssignment,
     ChecklistVariant,
     ExtraLoadItem,
     Shed,
@@ -33,7 +34,10 @@ logger = logging.getLogger(__name__)
 
 
 def _checklist_target_and_category(obj):
-    checklist_type = getattr(obj, "checklist_type", ChecklistVariant.DEFAULT) or ChecklistVariant.DEFAULT
+    checklist_type = (
+        getattr(obj, "checklist_type", ChecklistVariant.ORDERED_SHED)
+        or ChecklistVariant.ORDERED_SHED
+    )
     if isinstance(obj, Shed):
         return ChecklistTemplate.TargetType.SHED, obj.style, checklist_type
     if isinstance(obj, ShadeStructure):
@@ -43,12 +47,69 @@ def _checklist_target_and_category(obj):
     return None, None, None
 
 
-def _get_checklist_payload(obj):
+def _auto_assign_templates(obj):
     target_type, category_key, checklist_type = _checklist_target_and_category(obj)
     if not target_type or not category_key:
-        return {"template": None, "items": []}
+        return []
+
+    auto_type = None
+    if isinstance(obj, Shed) and obj.is_kit:
+        auto_type = ChecklistVariant.BUILD_ON_SITE
+    if isinstance(obj, ShadeStructure) and obj.kit:
+        auto_type = ChecklistVariant.CLW_STRUCTURE
+
+    if not auto_type:
+        return []
 
     template = (
+        ChecklistTemplate.objects.filter(
+            target_type=target_type,
+            category_key=category_key,
+            checklist_type=auto_type,
+            is_active=True,
+        )
+        .first()
+    )
+    if not template:
+        return []
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    return [template]
+
+
+def _assigned_templates_for_object(obj):
+    target_type, category_key, checklist_type = _checklist_target_and_category(obj)
+    if not target_type or not category_key:
+        return []
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    templates = list(
+        ChecklistTemplate.objects.filter(
+            assignments__content_type=content_type,
+            assignments__object_id=obj.id,
+            is_active=True,
+        )
+        .prefetch_related("items")
+        .distinct()
+        .order_by("name")
+    )
+    if templates:
+        return templates
+
+    auto_templates = _auto_assign_templates(obj)
+    if auto_templates:
+        return list(
+            ChecklistTemplate.objects.filter(id__in=[template.id for template in auto_templates])
+            .prefetch_related("items")
+            .order_by("name")
+        )
+
+    fallback = (
         ChecklistTemplate.objects.filter(
             target_type=target_type,
             category_key=category_key,
@@ -58,12 +119,19 @@ def _get_checklist_payload(obj):
         .prefetch_related("items")
         .first()
     )
-    if not template:
-        return {"template": None, "items": []}
+    return [fallback] if fallback else []
 
-    template_items = list(template.items.all())
+
+def _get_checklist_payload(obj):
+    templates = [template for template in _assigned_templates_for_object(obj) if template]
+    if not templates:
+        return {"templates": [], "items": []}
+
+    template_items = []
+    for template in templates:
+        template_items.extend(list(template.items.all()))
     if not template_items:
-        return {"template": template, "items": []}
+        return {"templates": templates, "items": []}
 
     content_type = ContentType.objects.get_for_model(obj.__class__)
     existing_states = {
@@ -96,19 +164,22 @@ def _get_checklist_payload(obj):
         }
 
     items = []
-    for item in template_items:
-        state = existing_states.get(item.id)
-        items.append(
-            {
-                "template_item_id": item.id,
-                "label": item.label,
-                "is_completed": bool(state and state.is_completed),
-                "completed_at": state.completed_at if state else None,
-                "completed_by": state.completed_by.username if (state and state.completed_by_id) else "",
-            }
-        )
+    for template in templates:
+        for item in template.items.all():
+            state = existing_states.get(item.id)
+            items.append(
+                {
+                    "template_item_id": item.id,
+                    "template_id": template.id,
+                    "template_name": template.name,
+                    "label": item.label,
+                    "is_completed": bool(state and state.is_completed),
+                    "completed_at": state.completed_at if state else None,
+                    "completed_by": state.completed_by.username if (state and state.completed_by_id) else "",
+                }
+            )
 
-    return {"template": template, "items": items}
+    return {"templates": templates, "items": items}
 
 
 def _checklist_model_map():
@@ -131,12 +202,24 @@ def _build_dashboard_row(target_type, obj):
     items = payload["items"]
     completed_count = sum(1 for item in items if item["is_completed"])
     load = getattr(obj, "load", None)
+    assigned_template_ids = [template.id for template in payload["templates"]]
+    available_templates = [
+        {
+            "id": template.id,
+            "label": f"{template.name} ({template.get_checklist_type_display()})",
+        }
+        for template in ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
+        .order_by("name")
+    ]
     return {
         "target_type": target_type,
         "object": obj,
-        "template_name": payload["template"].name if payload["template"] else "",
+        "template_names": [template.name for template in payload["templates"]],
+        "assigned_template_ids": assigned_template_ids,
+        "available_templates": available_templates,
         "items": items,
         "completed_count": completed_count,
+        "open_count": len(items) - completed_count,
         "total_count": len(items),
         "load": load,
         "item_name": getattr(obj, "serial", "") or getattr(obj, "name", str(obj)),
@@ -667,20 +750,45 @@ def sell_shed(request, shed_id):
 
 @login_required()
 def checklists(request):
-    sheds = list(Shed.objects.select_related("load").filter(load__isnull=False))
-    structures = list(ShadeStructure.objects.select_related("load").filter(load__isnull=False))
-    extras = list(ExtraLoadItem.objects.select_related("load").filter(load__isnull=False))
+    sheds = list(Shed.objects.select_related("load"))
+    structures = list(ShadeStructure.objects.select_related("load"))
+    extras = list(ExtraLoadItem.objects.select_related("load"))
 
     rows = []
     rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds)
     rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure) for structure in structures)
     rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item) for item in extras)
 
+    checklist_type_filter = request.GET.get("checklist_type", "")
+    step_filter = request.GET.get("step", "").strip().lower()
+    status_filter = request.GET.get("step_status", "open")
+
+    if checklist_type_filter:
+        rows = [
+            row for row in rows
+            if getattr(row["object"], "checklist_type", "") == checklist_type_filter
+        ]
+
+    if step_filter:
+        rows = [
+            row for row in rows
+            if any(step_filter in item["label"].lower() for item in row["items"])
+        ]
+
+    if status_filter == "open":
+        rows = [row for row in rows if any(not item["is_completed"] for item in row["items"])]
+    elif status_filter == "complete":
+        rows = [row for row in rows if row["items"] and all(item["is_completed"] for item in row["items"])]
+
     groups = _dashboard_groups(rows)
     context = {
         "groups": groups,
         "total_rows": len(rows),
         "completed_rows": sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"]),
+        "checklist_type_choices": ChecklistVariant.choices,
+        "selected_checklist_type": checklist_type_filter,
+        "selected_step": request.GET.get("step", ""),
+        "selected_step_status": status_filter,
     }
     return render(request, "inventory/checklists.html", context)
 
@@ -694,6 +802,75 @@ def checklist_row(request, target_type, object_id):
     obj = _resolve_checklist_object(target_type, object_id)
     if not obj:
         return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_GET
+def checklist_detail(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/checklist_detail.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_assign_template(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    template_id = request.POST.get("template_id", "")
+    if not template_id.isdigit():
+        return JsonResponse({"error": "Invalid checklist template."}, status=400)
+
+    template = ChecklistTemplate.objects.filter(
+        id=int(template_id),
+        target_type=target_type,
+        is_active=True,
+    ).first()
+    if not template:
+        return JsonResponse({"error": "Invalid checklist template."}, status=400)
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=obj.id,
+        defaults={"created_by": request.user},
+    )
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_remove_template(request, target_type, object_id, template_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.filter(
+        template_id=template_id,
+        content_type=content_type,
+        object_id=obj.id,
+    ).delete()
 
     row = _build_dashboard_row(target_type, obj)
     return render(request, "inventory/partials/checklist_row.html", {"row": row})
@@ -798,13 +975,13 @@ def checklist_data(request, target_type, object_id):
 
     obj = get_object_or_404(model, pk=object_id)
     payload = _get_checklist_payload(obj)
-    template = payload["template"]
     items = payload["items"]
 
     completed_count = sum(1 for item in items if item["is_completed"])
     return JsonResponse(
         {
-            "template_name": template.name if template else "",
+            "template_name": payload["templates"][0].name if payload["templates"] else "",
+            "template_names": [template.name for template in payload["templates"]],
             "target_type": target_type,
             "object_id": object_id,
             "items": items,

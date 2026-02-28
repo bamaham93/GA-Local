@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="fw-bold text-primary mb-0">Checklist Detail</h1>
+    <a href="{% url 'checklists' %}" class="btn btn-outline-secondary btn-sm">Back to Dashboard</a>
+  </div>
+  {% include 'inventory/partials/checklist_row.html' with row=row %}
+</div>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+{% endblock %}
