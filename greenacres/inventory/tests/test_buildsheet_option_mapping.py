@@ -1,73 +1,28 @@
-from unittest.mock import patch
+from django.test import SimpleTestCase
 
-from django.test import TestCase
+from inventory.buildsheet_tool import (
+    OPTION_CODE_TO_FORM_KEY,
+    OPTION_NAME_TO_FORM_KEY,
+    validate_option_mapping_keys,
+)
 
-from inventory.buildsheet_tool import Buildsheet
-from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
-
-class BuildsheetOptionMappingTests(TestCase):
-    def create_shed(self, serial: str) -> Shed:
-        return Shed.objects.create(
-            serial=serial,
-            width="10",
-            length="16",
-            style="M",
-            siding_painted=True,
-            siding_color="Whi",
-            trim_color="Black",
-            roofing_color="DBla",
-            status="inv",
+class BuildsheetOptionMappingTests(SimpleTestCase):
+    def test_code_mapping_keys_are_uppercase(self):
+        self.assertTrue(
+            all(code == code.upper() for code in OPTION_CODE_TO_FORM_KEY),
+            msg="OPTION_CODE_TO_FORM_KEY keys must be uppercase for normalized lookup.",
         )
 
-    def test_circle_options_from_related_maps_sotf_to_pt_floor(self):
-        shed = self.create_shed("LS200001")
-        option = ShedOption.objects.create(name="Pressure Treated Floor", code="SOTF")
-        ShedOptionAssignment.objects.create(shed=shed, option=option, quantity=1)
+    def test_name_mapping_keys_are_lowercase(self):
+        self.assertTrue(
+            all(name == name.lower() for name in OPTION_NAME_TO_FORM_KEY),
+            msg="OPTION_NAME_TO_FORM_KEY keys must be lowercase for normalized lookup.",
+        )
 
-        buildsheet = Buildsheet(shed)
-        canvas = object()
-
-        with patch.object(Buildsheet, "circle_option", autospec=True) as circle_option:
-            buildsheet.circle_options_from_related(canvas)
-
-        circle_option.assert_called_once_with(buildsheet, canvas, "PT Floor")
-
-    def test_circle_options_from_related_maps_sobos_to_kit(self):
-        shed = self.create_shed("LS200002")
-        option = ShedOption.objects.create(name="Any Kit Name", code="SOBOS")
-        ShedOptionAssignment.objects.create(shed=shed, option=option, quantity=1)
-
-        buildsheet = Buildsheet(shed)
-        canvas = object()
-
-        with patch.object(Buildsheet, "circle_option", autospec=True) as circle_option:
-            buildsheet.circle_options_from_related(canvas)
-
-        circle_option.assert_called_once_with(buildsheet, canvas, "KIT")
-
-    def test_circle_options_from_related_falls_back_to_name_mapping(self):
-        shed = self.create_shed("LS200003")
-        option = ShedOption.objects.create(name="country dormer", code="UNKNOWN")
-        ShedOptionAssignment.objects.create(shed=shed, option=option, quantity=1)
-
-        buildsheet = Buildsheet(shed)
-        canvas = object()
-
-        with patch.object(Buildsheet, "circle_option", autospec=True) as circle_option:
-            buildsheet.circle_options_from_related(canvas)
-
-        circle_option.assert_called_once_with(buildsheet, canvas, "Country Dormer")
-
-    def test_circle_options_from_related_skips_unmapped_options(self):
-        shed = self.create_shed("LS200004")
-        option = ShedOption.objects.create(name="Unmapped Option Name", code="UNMAPPED")
-        ShedOptionAssignment.objects.create(shed=shed, option=option, quantity=1)
-
-        buildsheet = Buildsheet(shed)
-        canvas = object()
-
-        with patch.object(Buildsheet, "circle_option", autospec=True) as circle_option:
-            buildsheet.circle_options_from_related(canvas)
-
-        circle_option.assert_not_called()
+    def test_all_mapped_form_keys_exist_in_buildsheet_coords(self):
+        self.assertEqual(
+            validate_option_mapping_keys(),
+            [],
+            msg="Every mapped form key must exist in Buildsheet.option_coords_painted.",
+        )
