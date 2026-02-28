@@ -29,7 +29,7 @@
       <option value="">Assign checklist...</option>
       {% for template in row.available_templates %}
         {% if template.id not in row.assigned_template_ids %}
-          <option value="{{ template.id }}">{{ template.label }}</option>
+          <option value="{{ template.id }}">{{ template.name }} ({{ template.checklist_type }})</option>
         {% endif %}
       {% endfor %}
     </select>
