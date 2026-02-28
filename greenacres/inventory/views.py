@@ -283,7 +283,7 @@ def home(request):
 def add_shed(request):
     if request.method == "POST":
         form = ShedForm(request.POST)
-        formset = ShedOptionFormSet(request.POST, instance=Shed())
+        formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
         if form.is_valid() and formset.is_valid():
             shed = form.save()
             formset.instance = shed
@@ -631,7 +631,7 @@ def edit_shed(request, shed_id):
     )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
-        formset = ShedOptionFormSet(request.POST, instance=shed)
+        formset = ShedOptionFormSet(request.POST, instance=shed, parent_form=form)
         if form.is_valid() and formset.is_valid():
             form.save()
             formset.save()

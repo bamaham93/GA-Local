@@ -2,6 +2,7 @@
 from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
+from .config_checker import build_configuration_context, get_default_configuration_checker
 from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
 
@@ -32,6 +33,29 @@ class ShedForm(ModelForm):
         widgets = {
             "checklist_type": forms.Select(attrs={"class": "form-control"}),
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        checker = get_default_configuration_checker()
+        instance = self.instance or Shed()
+
+        selected_options = ()
+        if instance.pk:
+            selected_options = instance.option_links.select_related("option").all()
+
+        context = build_configuration_context(
+            object_context=instance,
+            selected_options=selected_options,
+            style=cleaned_data.get("style"),
+            width=cleaned_data.get("width"),
+            length=cleaned_data.get("length"),
+        )
+
+        for violation in checker.check(context):
+            self.add_error(None, f"{violation.message} [{violation.code}]")
+
+        return cleaned_data
 
 
 class ShedOptionAssignmentForm(ModelForm):
@@ -80,13 +104,50 @@ class BaseShedOptionFormSet(BaseInlineFormSet):
     - Never create a ShedOptionAssignment with a null option
     """
 
+    def __init__(self, *args, parent_form: forms.Form | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.parent_form = parent_form
+
     def clean(self):
         super().clean()
-        # No extra global validation for now; we just rely on per-form clean.
-        # Forms that have self.cleaned_data['DELETE'] = True will be skipped on save.
-        # Forms with an option selected will be saved.
-        # We don't raise errors here to keep behavior simple.
-        return
+        if any(self.errors):
+            return
+
+        checker = get_default_configuration_checker()
+        selected_options = []
+
+        for form in self.forms:
+            cleaned_data = getattr(form, "cleaned_data", None) or {}
+            if cleaned_data.get("DELETE"):
+                continue
+            option = cleaned_data.get("option")
+            if not option:
+                continue
+            selected_options.append(
+                {
+                    "code": option.code,
+                    "name": option.name,
+                    "quantity": cleaned_data.get("quantity") or 1,
+                }
+            )
+
+        parent_cleaned_data = (
+            getattr(self.parent_form, "cleaned_data", {}) if self.parent_form else {}
+        )
+
+        context = build_configuration_context(
+            object_context=self.instance or Shed(),
+            selected_options=selected_options,
+            style=parent_cleaned_data.get("style"),
+            width=parent_cleaned_data.get("width"),
+            length=parent_cleaned_data.get("length"),
+        )
+
+        for violation in checker.check(context):
+            message = f"{violation.message} [{violation.code}]"
+            self.add_error(None, message)
+            if self.parent_form is not None:
+                self.parent_form.add_error(None, message)
 
 
 ShedOptionFormSet = inlineformset_factory(
