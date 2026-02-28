@@ -98,6 +98,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "greenacres.context_processors.build_info",
+                "greenacres.context_processors.feature_flags",
             ],
         },
     },
@@ -189,6 +190,17 @@ ANYMAIL = {
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
 BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Staff-only workbench for validating configuration rules before wider rollout.
+ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
 
 # Shed sale notification recipients
 SHED_NOTIFICATION_EMAIL = os.environ.get(

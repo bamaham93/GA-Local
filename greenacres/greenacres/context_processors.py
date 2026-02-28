@@ -8,3 +8,12 @@ def build_info(request):
     if build_number.isdigit():
         build_number = build_number.zfill(6)
     return {"build_number": build_number}
+
+
+
+def feature_flags(request):
+    return {
+        "ENABLE_CONFIG_VALIDATION_LAB": bool(
+            getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False)
+        )
+    }

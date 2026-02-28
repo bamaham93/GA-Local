@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
-from django.http import FileResponse, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -241,6 +241,40 @@ def _dashboard_groups(rows):
 
 
 # Create your views here.
+
+
+@login_required()
+def config_validation_lab(request):
+    """Staff-only preview page for composable configuration validation warnings."""
+    if not getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False) or not request.user.is_staff:
+        raise Http404()
+
+    from .config_validators import ShedConfigurationValidator, build_shed_configuration_context
+
+    sheds = (
+        Shed.objects.all()
+        .prefetch_related("option_links__option", "options")
+        .order_by("-id")[:25]
+    )
+
+    validator = ShedConfigurationValidator()
+    rows = []
+    for shed in sheds:
+        context = build_shed_configuration_context(shed, option_assignments=shed.option_links.all())
+        failures = validator.validate(context)
+        rows.append({"shed": shed, "failures": failures})
+
+    return render(
+        request,
+        "inventory/config_validation_lab.html",
+        {
+            "title": "Config Validation Lab",
+            "rows": rows,
+            "feature_flag_enabled": True,
+        },
+    )
+
+
 @login_required()
 def home(request):
     """

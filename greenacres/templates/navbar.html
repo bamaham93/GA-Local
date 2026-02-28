@@ -100,6 +100,9 @@
             {% if user.is_authenticated %}
               {% if user.is_staff %}
                 <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
+                {% if ENABLE_CONFIG_VALIDATION_LAB %}
+                  <li><a class="dropdown-item" href="{% url 'config_validation_lab' %}">Config Validation Lab</a></li>
+                {% endif %}
                 <li><hr class="dropdown-divider"></li>
               {% endif %}
               <li>
