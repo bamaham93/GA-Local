@@ -424,6 +424,26 @@ class ChecklistAssignmentTests(TestCase):
         )
         self.assertContains(response, "Ordered Shed Checklist")
 
+    def test_assign_rejects_template_with_mismatched_category_key(self):
+        wrong_category_template = ChecklistTemplate.objects.create(
+            name="Barn Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.DUTCH_BARN,
+            checklist_type=ChecklistVariant.ORDERED_SHED,
+        )
+        response = self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(wrong_category_template.id)},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Invalid checklist template."})
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(
+                template=wrong_category_template,
+                object_id=self.shed.id,
+            ).exists()
+        )
+
     def test_manual_template_removal_endpoint_unassigns_template(self):
         ChecklistTemplateAssignment.objects.create(
             template=self.template_a,

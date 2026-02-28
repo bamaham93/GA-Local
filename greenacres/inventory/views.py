@@ -839,11 +839,15 @@ def checklist_assign_template(request, target_type, object_id):
     if not template_id.isdigit():
         return JsonResponse({"error": "Invalid checklist template."}, status=400)
 
-    template = ChecklistTemplate.objects.filter(
-        id=int(template_id),
-        target_type=target_type,
-        is_active=True,
-    ).first()
+    _, category_key, _ = _checklist_target_and_category(obj)
+    template_filter = {
+        "id": int(template_id),
+        "target_type": target_type,
+        "is_active": True,
+    }
+    if category_key is not None:
+        template_filter["category_key"] = category_key
+    template = ChecklistTemplate.objects.filter(**template_filter).first()
     if not template:
         return JsonResponse({"error": "Invalid checklist template."}, status=400)
 
