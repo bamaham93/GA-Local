@@ -404,6 +404,16 @@ class UpdateLoadDatesViewTests(TestCase):
         self.load.refresh_from_db()
         self.assertEqual(self.load.pickup_date, date(2025, 7, 15))
 
+    def test_update_dates_accepts_us_format(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "07-20-2025", "received_date": "07-22-2025"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 20))
+        self.assertEqual(self.load.received_date, date(2025, 7, 22))
+
     def test_update_both_dates(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
