@@ -4,8 +4,27 @@ from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
 from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
+US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
+
 
 class ShedForm(ModelForm):
+    order_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%m-%d-%Y",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+    pickup_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%m-%d-%Y",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+
     # Override serial field to make it optional
     serial = forms.CharField(
         max_length=10,
@@ -133,6 +152,15 @@ class ShedSoldForm(forms.Form):
 
 
 class ShadeStructureForm(ModelForm):
+    order_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%m-%d-%Y",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+
     """
     Form for creating and editing shade structures.
     Much simpler than ShedForm - no options system.
@@ -170,9 +198,6 @@ class ShadeStructureForm(ModelForm):
         ]
         widgets = {
             "customer_code": forms.TextInput(attrs={"class": "form-control"}),
-            "order_date": forms.DateInput(
-                attrs={"class": "form-control", "type": "date"}
-            ),
             "checklist_type": forms.TextInput(attrs={"class": "form-control"}),
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),

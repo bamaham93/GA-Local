@@ -18,6 +18,8 @@ Auth:
 from __future__ import annotations
 
 from typing import Optional
+from datetime import date
+
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
@@ -179,6 +181,28 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertEqual(Shed.objects.count(), initial + 1)
         obj = Shed.objects.get(serial="INTG-002")
         self.assertIsNone(obj.door_location)
+
+    def test_post_accepts_us_date_format_for_shed_dates(self):
+        data = {
+            "serial": "INTG-004",
+            "width": Shed.Width.W10,
+            "length": Shed.Length.L12,
+            "style": Shed.Style.MONTEREY,
+            "siding_painted": "on",
+            "siding_color": Shed.Color.WHITE,
+            "trim_color": Shed.Color.BLACK,
+            "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+            "status": Shed.Status.INVENTORY,
+            "order_date": "06-10-2025",
+            "pickup_date": "06-15-2025",
+        }
+        data.update(self._option_formset_management_data())
+        resp = self.client.post(self.add_url, data=data, follow=False)
+
+        self.assertIn(resp.status_code, (302, 303))
+        shed = Shed.objects.get(serial="INTG-004")
+        self.assertEqual(shed.order_date, date(2025, 6, 10))
+        self.assertEqual(shed.pickup_date, date(2025, 6, 15))
 
     def test_post_valid_with_options_creates_assignments(self):
         option = ShedOption.objects.create(name="Ridge Vent", code="RV")
@@ -363,6 +387,24 @@ class ShadeStructureFormTests(TestCase):
 
         structure = form.save()
         self.assertEqual(structure.serial, "CUSTOM999")
+
+    def test_shade_structure_form_accepts_us_order_date_format(self):
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "order_date": "06-15-2025",
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.order_date, date(2025, 6, 15))
 
     def test_shade_structure_form_with_order_date(self):
         """Test that ShadeStructureForm accepts order_date."""

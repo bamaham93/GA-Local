@@ -3,19 +3,30 @@ from django.core.exceptions import ValidationError
 
 from inventory.models import TruckLoad
 
+US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
+
 
 class TruckLoadDatesForm(forms.ModelForm):
+    pickup_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%m-%d-%Y",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+    received_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%m-%d-%Y",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+
     class Meta:
         model = TruckLoad
         fields = ["pickup_date", "received_date"]
-        widgets = {
-            "pickup_date": forms.DateInput(
-                attrs={"class": "form-control", "type": "date"}
-            ),
-            "received_date": forms.DateInput(
-                attrs={"class": "form-control", "type": "date"}
-            ),
-        }
 
     def clean(self):
         cleaned_data = super().clean()
