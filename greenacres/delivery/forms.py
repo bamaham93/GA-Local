@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 
 from inventory.models import TruckLoad
 
-US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
+US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
 
 
 class TruckLoadDatesForm(forms.ModelForm):
@@ -11,7 +11,7 @@ class TruckLoadDatesForm(forms.ModelForm):
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
         widget=forms.DateInput(
-            format="%m-%d-%Y",
+            format="%Y-%m-%d",
             attrs={"class": "form-control", "type": "date"},
         ),
     )
@@ -19,7 +19,7 @@ class TruckLoadDatesForm(forms.ModelForm):
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
         widget=forms.DateInput(
-            format="%m-%d-%Y",
+            format="%Y-%m-%d",
             attrs={"class": "form-control", "type": "date"},
         ),
     )
