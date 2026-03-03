@@ -98,6 +98,7 @@ class ShedSerializer(serializers.ModelSerializer):
             "NED",
             "status",
             "siding_painted",
+            "lp_smart_siding",
             "siding_color",
             "trim_color",
             "shutter_color",

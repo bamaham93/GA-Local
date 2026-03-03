@@ -23,6 +23,7 @@ ALLOWED_FIELDS = {
     "width": "width",
     "length": "length",
     "style": "style",
+    "lp_smart_siding": "lp_smart_siding",
     "siding_color": "siding_color",
     "trim_color": "trim_color",
     "roofing_color": "roofing_color",
@@ -43,6 +44,7 @@ class ExplorerParams:
     width: Optional[str] = None
     length: Optional[str] = None
     style: Optional[str] = None
+    lp_smart_siding: Optional[bool] = None
     siding_color: Optional[str] = None
     trim_color: Optional[str] = None
     roofing_color: Optional[str] = None
@@ -73,8 +75,17 @@ def parse_params(get) -> ExplorerParams:
 
     kwargs = {}
     for key in ALLOWED_FIELDS.keys():
+        if key == "lp_smart_siding":
+            continue
         val = (get.get(key) or "").strip()
         kwargs[key] = val or None
+
+    lp_smart_siding_raw = (get.get("lp_smart_siding") or "").strip().lower()
+    lp_smart_siding = None
+    if lp_smart_siding_raw == "true":
+        lp_smart_siding = True
+    elif lp_smart_siding_raw == "false":
+        lp_smart_siding = False
 
     def _to_int(value, min_value=None, max_value=None):
         try:
@@ -94,6 +105,7 @@ def parse_params(get) -> ExplorerParams:
         note_contains=(get.get("notes") or "").strip(),
         sold_year=_to_int(get.get("year"), 1900, 9999),
         sold_month=_to_int(get.get("month"), 1, 12),
+        lp_smart_siding=lp_smart_siding,
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
@@ -148,7 +160,7 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     # Exact-match field filters (AND)
     for param_field, model_field in ALLOWED_FIELDS.items():
         value = getattr(params, param_field)
-        if value:
+        if value is not None and value != "":
             qs = qs.filter(**{model_field: value})
 
     # Simple search (AND with other filters)

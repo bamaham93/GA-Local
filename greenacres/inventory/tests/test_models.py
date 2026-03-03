@@ -45,6 +45,15 @@ class ShedModelTest(TestCase):
         self.shed.reviewed_by_2 = self.user2
         self.assertTrue(self.shed.is_fully_reviewed())
 
+    def test_lp_smart_siding_defaults_false(self):
+        self.assertFalse(self.shed.lp_smart_siding)
+
+    def test_lp_smart_siding_can_be_enabled(self):
+        self.shed.lp_smart_siding = True
+        self.shed.save()
+        self.shed.refresh_from_db()
+        self.assertTrue(self.shed.lp_smart_siding)
+
     def test_is_kit_property_false_by_default(self):
         """Test that a shed without kit option is not a kit."""
         self.assertFalse(self.shed.is_kit)

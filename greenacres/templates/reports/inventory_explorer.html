@@ -56,6 +56,15 @@
       </select>
     </div>
 
+    <div class="col-md-3">
+      <label class="form-label">LP Smart Siding</label>
+      <select class="form-select" name="lp_smart_siding">
+        <option value="" {% if params.lp_smart_siding == None %}selected{% endif %}>Any</option>
+        <option value="true" {% if params.lp_smart_siding is True %}selected{% endif %}>Yes</option>
+        <option value="false" {% if params.lp_smart_siding is False %}selected{% endif %}>No</option>
+      </select>
+    </div>
+
     <!-- Colors -->
     <div class="col-md-3">
       <label class="form-label">Siding Color</label>
@@ -168,6 +177,7 @@
           <th>Length</th>
           <th>Style</th>
           <th>Siding</th>
+          <th>LP Smart Siding</th>
           <th>Trim</th>
           <th>Roof</th>
           <th>Door Location</th>
@@ -187,6 +197,7 @@
             <td>{{ shed.length }}</td>
             <td>{{ shed.get_style_display }}</td>
             <td>{{ shed.get_siding_color_display }}</td>
+            <td>{% if shed.lp_smart_siding %}Yes{% else %}No{% endif %}</td>
             <td>{{ shed.get_trim_color_display }}</td>
             <td>{{ shed.get_roofing_color_display }}</td>
             <td>{{ shed.get_door_location_display|default:"–" }}</td>
