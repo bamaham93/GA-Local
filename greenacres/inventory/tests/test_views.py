@@ -266,6 +266,17 @@ class SellShedViewTests(TestCase):
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
 
+    def test_sell_shed_normalizes_customer_code_to_uppercase(self):
+        """Shed sale customer code should be normalized before save."""
+        resp = self.client.post(
+            reverse("sell_shed", args=[self.shed.serial]),
+            {"customer_code": "  abC123  "},
+        )
+        self.assertEqual(resp.status_code, 200)
+
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.customer_code, "ABC123")
+
     def test_sell_shed_without_customer_code(self):
         """Shed cannot be sold without a customer code (required field)."""
         resp = self.client.post(

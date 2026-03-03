@@ -2,7 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import TestCase
-from inventory.models import ExtraLoadItem, Shed, ShedOption, TruckLoad
+from inventory.models import ExtraLoadItem, ShadeStructure, Shed, ShedOption, TruckLoad
 
 
 class ShedModelTest(TestCase):
@@ -83,9 +83,48 @@ class ShedModelTest(TestCase):
         self.assertTrue(self.shed.is_kit)
 
 
+    def test_customer_code_normalized_uppercase_on_save(self):
+        self.shed.customer_code = "  abC123  "
+        self.shed.save()
+        self.shed.refresh_from_db()
+
+        self.assertEqual(self.shed.customer_code, "ABC123")
+
+    def test_blank_customer_code_normalized_to_none(self):
+        self.shed.customer_code = "   "
+        self.shed.save()
+        self.shed.refresh_from_db()
+
+        self.assertIsNone(self.shed.customer_code)
+
+
 class ExtraLoadItemModelTest(TestCase):
     def test_width_and_length_are_optional(self):
         item = ExtraLoadItem.objects.create(name="Pending Details", width="", length="")
 
         self.assertEqual(item.width, "")
         self.assertEqual(item.length, "")
+
+
+class ShadeStructureCustomerCodeNormalizationTests(TestCase):
+    def test_customer_code_normalized_uppercase_on_save(self):
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            customer_code="  abc789  ",
+        )
+
+        self.assertEqual(structure.customer_code, "ABC789")
+
+    def test_blank_customer_code_normalized_to_none(self):
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            customer_code="   ",
+        )
+
+        self.assertIsNone(structure.customer_code)
