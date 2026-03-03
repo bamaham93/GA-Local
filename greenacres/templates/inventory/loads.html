@@ -125,6 +125,12 @@
                         {% endif %}
                       </div>
                       <div class="card-body">
+                        <div class="small text-muted mb-2">
+                          👤 Customer: {{ structure.customer_code|default:"N/A" }}
+                          {% if structure.order_date %}
+                            <span class="ms-2">📅 Order: {{ structure.order_date|date:"F j, Y" }}</span>
+                          {% endif %}
+                        </div>
                         <div class="mb-3">
                           <label class="form-label small text-muted">Elk Calendar</label>
                           <div class="input-group">
