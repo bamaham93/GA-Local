@@ -277,7 +277,7 @@ class ReviewLoadViewTests(TestCase):
             year=2025, load_number=100, pickup_date=date(2025, 9, 1)
         )
 
-    def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code=""):
+    def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code="", **kwargs):
         """Helper to create a shed for testing."""
         return Shed.objects.create(
             serial=serial,
@@ -292,6 +292,7 @@ class ReviewLoadViewTests(TestCase):
             load=load,
             planner_assigned_deck=deck,
             customer_code=customer_code,
+            **kwargs,
         )
 
     def test_review_load_auto_assigns_unassigned_sheds(self):
@@ -367,6 +368,32 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'style="width: 85.00%"')
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, 'Customer: CUST900')
+
+
+    def test_review_load_shows_shed_planning_code_next_to_customer(self):
+        self._create_shed(
+            "TEST-910",
+            length="12",
+            width="10",
+            load=self.load,
+            deck="top",
+            customer_code="CUST910",
+            style="AFram",
+            ned=True,
+        )
+        self._create_shed(
+            "TEST-911",
+            length="8",
+            width="10",
+            customer_code="CUST911",
+            style="M",
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPAFNED1012")
+        self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
     def test_review_load_marks_over_capacity_progress_bar(self):
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
