@@ -23,7 +23,14 @@ class ShadeStructureLoadPlanningTests(TestCase):
         )
 
     def _create_shade_structure(
-        self, width="10", length="12", load=None, kit=False, kit_width=None, kit_length=None
+        self,
+        width="10",
+        length="12",
+        load=None,
+        kit=False,
+        kit_width=None,
+        kit_length=None,
+        customer_code=None,
     ):
         """Helper to create a shade structure for testing."""
         return ShadeStructure.objects.create(
@@ -35,6 +42,7 @@ class ShadeStructureLoadPlanningTests(TestCase):
             kit=kit,
             kit_width=kit_width,
             kit_length=kit_length,
+            customer_code=customer_code,
         )
 
     def _create_shed(self, serial, length="10", width="10", load=None, deck=None):
@@ -126,6 +134,16 @@ class ShadeStructureLoadPlanningTests(TestCase):
             unassigned_shade_structures,
             "Assigned shade structure should not appear in unassigned list",
         )
+
+    def test_review_load_displays_customer_id_for_shade_structures(self):
+        structure = self._create_shade_structure(
+            width="10", length="8", load=self.load, customer_code="SHADE-CUST"
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, structure.serial)
+        self.assertContains(resp, "Customer: SHADE-CUST")
 
     def test_reassign_shade_structure_to_load(self):
         """Test that shade structures can be reassigned to loads via POST."""
@@ -294,3 +312,4 @@ class ShadeStructureTruckLoadViewTests(TestCase):
         # Check that the response contains shade structure information
         self.assertContains(resp, structure.serial)
         self.assertContains(resp, "Shade Structure")
+        self.assertContains(resp, f"👤 Customer: {structure.customer_code}")

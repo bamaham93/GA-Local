@@ -70,7 +70,7 @@
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
-            {{ item.serial }}
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% elif item.name %}
@@ -126,7 +126,7 @@
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
-            {{ item.serial }}
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% elif item.name %}
@@ -175,7 +175,7 @@
         <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
-            {{ item.serial }}
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}
             {% if item.structure_style %}
               <span class="badge bg-info">Shade Structure</span>
             {% elif item.name %}
@@ -221,7 +221,7 @@
         {% for shed in suggested_sheds %}
         <li class="list-group-item list-group-item-success d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No suggestions</li>
@@ -237,7 +237,7 @@
         {% for shed in unassigned_sheds %}
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }} ({{ shed.length }} ft)</span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
@@ -251,7 +251,7 @@
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ structure.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
-            {{ structure.serial }}
+            {{ structure.serial }}{% if structure.customer_code %} — Customer: {{ structure.customer_code }}{% endif %}
             <span class="badge bg-info">Shade Structure</span>
             ({% if structure.kit_length %}{{ structure.kit_length }} ft (kit){% else %}{{ structure.length }} ft{% endif %})
           </span>
@@ -267,7 +267,7 @@
         {% for item in unassigned_extra_items %}
         <li class="list-group-item d-flex align-items-center">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ item.serial|default:item.name }} <span class="badge bg-primary">Extra Load Item</span> ({{ item.length }} ft)</span>
+          <span>{{ item.serial|default:item.name }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %} <span class="badge bg-primary">Extra Load Item</span> ({{ item.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned extra load items</li>
@@ -280,7 +280,7 @@
         {% for part in unassigned_shed_parts %}
         <li class="list-group-item d-flex align-items-center">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ part.serial }} <span class="badge bg-dark">Shed Part</span> ({{ part.length }} ft)</span>
+          <span>{{ part.serial }}{% if part.customer_code %} — Customer: {{ part.customer_code }}{% endif %} <span class="badge bg-dark">Shed Part</span> ({{ part.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned shed shipment parts</li>

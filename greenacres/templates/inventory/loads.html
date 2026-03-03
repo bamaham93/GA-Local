@@ -57,10 +57,16 @@
                   {% for shed in load.shed_set.all %}
                     <div class="card border shadow-sm">
                       <div class="card-header fw-semibold">
-                        {{ shed.serial }}
+                        <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>
                         <span class="badge bg-primary">Shed</span>
                       </div>
                       <div class="card-body">
+                        <div class="small text-muted mb-2">
+                          👤 Customer: {{ shed.customer_code|default:"N/A" }}
+                          {% if shed.pickup_date %}
+                            <span class="ms-2">📅 Pickup: {{ shed.pickup_date|date:"F j, Y" }}</span>
+                          {% endif %}
+                        </div>
                         <div class="mb-3">
                           <label class="form-label small text-muted">Elk Calendar</label>
                           <div class="input-group">
