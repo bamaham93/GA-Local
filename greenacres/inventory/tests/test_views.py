@@ -4,6 +4,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from inventory.forms import ShedOptionFormSet
 from inventory.models import Shed, TruckLoad
 
 User = get_user_model()
@@ -335,3 +336,69 @@ class DeleteShedViewTests(TestCase):
         
         # Verify shed was not deleted
         self.assertTrue(Shed.objects.filter(id=self.shed.id).exists())
+
+
+class EditShedDateRegressionTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="editor", password="pass")
+        self.client.force_login(self.user)
+        self.shed = Shed.objects.create(
+            serial="LS000300",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="inv",
+        )
+
+    def _option_formset_management_data(self):
+        formset = ShedOptionFormSet(instance=self.shed)
+        prefix = formset.prefix
+        return {
+            f"{prefix}-TOTAL_FORMS": str(formset.total_form_count()),
+            f"{prefix}-INITIAL_FORMS": str(formset.initial_form_count()),
+            f"{prefix}-MIN_NUM_FORMS": "0",
+            f"{prefix}-MAX_NUM_FORMS": "1000",
+        }
+
+    def test_edit_shed_post_persists_iso_dates(self):
+        post_data = {
+            "serial": self.shed.serial,
+            "width": self.shed.width,
+            "length": self.shed.length,
+            "style": self.shed.style,
+            "siding_painted": "on",
+            "siding_color": self.shed.siding_color,
+            "trim_color": self.shed.trim_color,
+            "roofing_color": self.shed.roofing_color,
+            "status": self.shed.status,
+            "order_date": "2025-06-10",
+            "pickup_date": "2025-06-15",
+        }
+        post_data.update(self._option_formset_management_data())
+
+        response = self.client.post(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id}),
+            data=post_data,
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.order_date, date(2025, 6, 10))
+        self.assertEqual(self.shed.pickup_date, date(2025, 6, 15))
+
+    def test_edit_shed_get_displays_html5_date_values(self):
+        self.shed.order_date = date(2025, 6, 10)
+        self.shed.pickup_date = date(2025, 6, 15)
+        self.shed.save(update_fields=["order_date", "pickup_date"])
+
+        response = self.client.get(reverse("edit_shed", kwargs={"shed_id": self.shed.id}))
+
+        self.assertContains(response, 'name="order_date"')
+        self.assertContains(response, 'value="2025-06-10"')
+        self.assertContains(response, 'name="pickup_date"')
+        self.assertContains(response, 'value="2025-06-15"')

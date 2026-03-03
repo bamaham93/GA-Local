@@ -110,3 +110,23 @@ class BuildsheetGenerationTests(TestCase):
                       f"Content-Disposition should contain filename '{expected_filename}'")
         self.assertIn("inline", content_disposition,
                       "Content-Disposition should indicate inline for viewer display")
+
+    def test_buildsheet_writes_order_and_pickup_dates(self):
+        """Verify buildsheet renderer emits order and pickup dates in MM/DD/YYYY format."""
+        from datetime import date
+        from unittest.mock import patch
+
+        self.shed.order_date = date(2025, 6, 10)
+        self.shed.pickup_date = date(2025, 6, 15)
+
+        captured_strings = []
+
+        def _record_draw_string(self_canvas, x, y, text):
+            captured_strings.append(text)
+
+        with patch("reportlab.pdfgen.canvas.Canvas.drawString", autospec=True, side_effect=_record_draw_string):
+            buildsheet = Buildsheet(self.shed)
+            buildsheet.generate()
+
+        self.assertIn("06/10/2025", captured_strings)
+        self.assertIn("06/15/2025", captured_strings)
