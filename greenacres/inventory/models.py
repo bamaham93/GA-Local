@@ -480,6 +480,19 @@ class Shed(models.Model):
 
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
 
+    def planning_code(self) -> str:
+        """Return compact style+dimension code for load-planning displays."""
+        ned_suffix = "NED" if self.NED else ""
+        # Use kit dimensions for planning when available, to match planner/load UI.
+        if self.is_kit and self.kit_width and self.kit_length:
+            width, length = self.kit_width, self.kit_length
+        else:
+            width, length = self.width, self.length
+        return (
+            f"S{'P' if self.siding_painted else 'V'}"
+            f"{self.display_abbreviation()}{ned_suffix}{width}{length}"
+        )
+
 
 class ShadeStructure(models.Model):
     """
