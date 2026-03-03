@@ -230,10 +230,17 @@ def reassign_shed(request, shed_id, deck):
             shade_structure.load = None
             shade_structure.save()
     else:
-        referring_url = request.META.get("HTTP_REFERER", "")
+        load_id = request.POST.get("load_id")
+
+        if not load_id:
+            referring_url = request.META.get("HTTP_REFERER", "")
+            try:
+                load_id = referring_url.strip("/").split("/")[-2]
+            except Exception:
+                load_id = None
+
         try:
-            load_id = int(referring_url.strip("/").split("/")[-2])
-            load = TruckLoad.objects.get(id=load_id)
+            load = TruckLoad.objects.get(id=int(load_id))
             if shed:
                 shed.planner_assigned_deck = deck
                 shed.load = load

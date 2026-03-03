@@ -300,6 +300,8 @@
     alertBanner.classList.remove('d-none');
   };
 
+  const currentLoadId = '{{ load.id }}';
+
   document.querySelectorAll('[draggable=true]').forEach(item => {
     item.addEventListener('dragstart', e => {
       e.dataTransfer.setData('text/plain', item.dataset.shedId);
@@ -316,8 +318,10 @@
       fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
         method: 'POST',
         headers: {
-          'X-CSRFToken': '{{ csrf_token }}'
-        }
+          'X-CSRFToken': '{{ csrf_token }}',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({ load_id: currentLoadId })
       })
         .then(response => {
           if (!response.ok) {

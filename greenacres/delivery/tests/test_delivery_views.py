@@ -252,6 +252,14 @@ class ReassignShedHttpTests(TestCase):
         self.assertEqual(self.shed.planner_assigned_deck, "top")
         self.assertEqual(self.shed.load_id, self.load.id)
 
+    def test_assign_top_sets_deck_and_load_with_posted_load_id(self):
+        url = reverse("reassign_shed", args=[self.shed.id, "top"])
+        resp = self.client.post(url, {"load_id": str(self.load.id)})
+        self.assertEqual(resp.status_code, 200)
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.planner_assigned_deck, "top")
+        self.assertEqual(self.shed.load_id, self.load.id)
+
     def test_unassign_clears_deck_and_load(self):
         # prime state
         self.shed.planner_assigned_deck = "lower"
