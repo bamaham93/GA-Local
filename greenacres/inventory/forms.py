@@ -6,6 +6,7 @@ from .config_checker import build_configuration_context, get_default_configurati
 from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
 US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
+HTML5_DATE_FORMAT = "%Y-%m-%d"
 
 
 class ShedForm(ModelForm):
@@ -13,7 +14,7 @@ class ShedForm(ModelForm):
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
         widget=forms.DateInput(
-            format="%m-%d-%Y",
+            format=HTML5_DATE_FORMAT,
             attrs={"class": "form-control", "type": "date"},
         ),
     )
@@ -21,7 +22,7 @@ class ShedForm(ModelForm):
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
         widget=forms.DateInput(
-            format="%m-%d-%Y",
+            format=HTML5_DATE_FORMAT,
             attrs={"class": "form-control", "type": "date"},
         ),
     )
@@ -217,7 +218,7 @@ class ShadeStructureForm(ModelForm):
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
         widget=forms.DateInput(
-            format="%m-%d-%Y",
+            format=HTML5_DATE_FORMAT,
             attrs={"class": "form-control", "type": "date"},
         ),
     )
