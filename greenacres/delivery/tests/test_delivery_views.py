@@ -279,7 +279,7 @@ class ReviewLoadViewTests(TestCase):
 
     def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code="", **kwargs):
         """Helper to create a shed for testing."""
-        return Shed.objects.create(
+        defaults = dict(
             serial=serial,
             width=width,
             length=length,
@@ -292,8 +292,9 @@ class ReviewLoadViewTests(TestCase):
             load=load,
             planner_assigned_deck=deck,
             customer_code=customer_code,
-            **kwargs,
         )
+        defaults.update(kwargs)
+        return Shed.objects.create(**defaults)
 
     def test_review_load_auto_assigns_unassigned_sheds(self):
         """Sheds without planner_assigned_deck should be auto-assigned."""
@@ -379,7 +380,7 @@ class ReviewLoadViewTests(TestCase):
             deck="top",
             customer_code="CUST910",
             style="AFram",
-            ned=True,
+            NED=True,
         )
         self._create_shed(
             "TEST-911",
