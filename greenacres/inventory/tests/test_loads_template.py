@@ -56,6 +56,8 @@ class LoadScheduleTemplateTests(TestCase):
 
         self.assertContains(response, 'class="card-header', html=False)
         self.assertContains(response, shed.serial)
+        self.assertContains(response, f'href="{reverse("edit_shed", args=[shed.id])}"')
+        self.assertContains(response, f"👤 Customer: {shed.customer_code}")
         self.assertContains(response, "Elk Calendar")
         self.assertContains(response, "Marietta Calendar")
         self.assertContains(response, elk_code)

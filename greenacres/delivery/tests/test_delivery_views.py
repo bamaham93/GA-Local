@@ -277,7 +277,7 @@ class ReviewLoadViewTests(TestCase):
             year=2025, load_number=100, pickup_date=date(2025, 9, 1)
         )
 
-    def _create_shed(self, serial, length="10", width="10", load=None, deck=None):
+    def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code=""):
         """Helper to create a shed for testing."""
         return Shed.objects.create(
             serial=serial,
@@ -291,6 +291,7 @@ class ReviewLoadViewTests(TestCase):
             status="ordd",
             load=load,
             planner_assigned_deck=deck,
+            customer_code=customer_code,
         )
 
     def test_review_load_auto_assigns_unassigned_sheds(self):
@@ -352,7 +353,9 @@ class ReviewLoadViewTests(TestCase):
         )
 
     def test_review_load_includes_drag_drop_help_and_progress(self):
-        self._create_shed("TEST-900", length="8", load=self.load, deck="top")
+        self._create_shed(
+            "TEST-900", length="8", load=self.load, deck="top", customer_code="CUST900"
+        )
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
@@ -363,6 +366,7 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="lower-deck-progress"')
         self.assertContains(resp, 'style="width: 85.00%"')
         self.assertContains(resp, 'class="drag-handle')
+        self.assertContains(resp, 'Customer: CUST900')
 
     def test_review_load_marks_over_capacity_progress_bar(self):
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
