@@ -439,6 +439,10 @@ class Shed(models.Model):
             # Normalize serial to uppercase
             self.serial = self.serial.strip().upper()
 
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
+
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
@@ -643,6 +647,10 @@ class ShadeStructure(models.Model):
         else:
             # Normalize serial to uppercase
             self.serial = self.serial.strip().upper()
+
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
 
         super().save(*args, **kwargs)
 

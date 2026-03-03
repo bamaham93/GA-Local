@@ -192,6 +192,8 @@ class ShedSoldForm(forms.Form):
                 "class": "form-control",
                 "placeholder": "Enter customer code",
                 "required": "required",
+                "style": "text-transform: uppercase;",
+                "oninput": "this.value = this.value.toUpperCase();",
             }
         ),
         error_messages={"required": "Customer code is required to sell a shed."},
@@ -209,7 +211,7 @@ class ShedSoldForm(forms.Form):
             raise forms.ValidationError(
                 "Customer code cannot be empty or only whitespace."
             )
-        return stripped_code
+        return stripped_code.upper()
 
 
 class ShadeStructureForm(ModelForm):
@@ -258,7 +260,13 @@ class ShadeStructureForm(ModelForm):
             "load",
         ]
         widgets = {
-            "customer_code": forms.TextInput(attrs={"class": "form-control"}),
+            "customer_code": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "text-transform: uppercase;",
+                    "oninput": "this.value = this.value.toUpperCase();",
+                }
+            ),
             "checklist_type": forms.TextInput(attrs={"class": "form-control"}),
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),
