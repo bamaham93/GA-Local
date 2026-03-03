@@ -46,6 +46,10 @@ class InventoryExplorerDropdownTests(TestCase):
         self.assertIn('value="M"', html)  # Monterey
         self.assertIn('value="DBarn"', html)  # Dutch Barn
 
+        self.assertIn('<select class="form-select" name="lp_smart_siding">', html)
+        self.assertIn('value="true"', html)
+        self.assertIn('value="false"', html)
+
         # Colors: check a couple representative color stored values
         self.assertIn('<select class="form-select" name="siding_color">', html)
         self.assertIn('value="Whi"', html)  # White
