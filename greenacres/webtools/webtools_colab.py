@@ -44,13 +44,14 @@ def run() -> list:
         badge = shed.find("span").text
         serial = re.search(r"LS\d{6}", shed_img_link)
         description = shed.find("img")["alt"][0:-1]
-        # shed_link = shed.find('href', class_='woocommerce-LoopProduct-link')
+        url_elem = shed.find_parent("a", class_="woocommerce-LoopProduct-link")
+        shed_url = url_elem["href"] if url_elem else None
         this_shed = {
             "serial": serial.group(),
             "description": description,
             "status": badge,
             "img_link": shed_img_link,
-            # 'shed_link': shed_link,
+            "url": shed_url,
         }
         shed_list.append(this_shed)
 

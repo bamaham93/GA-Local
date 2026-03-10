@@ -283,6 +283,12 @@ class Shed(models.Model):
         help_text="Manual override for load planning",
     )
 
+    website_url = models.URLField(
+        blank=True,
+        null=True,
+        help_text="URL of this shed on the Green Acres website, populated when matched during a web comparison.",
+    )
+
     # Kit fields
     kit_width = models.CharField(
         max_length=5,

@@ -63,6 +63,7 @@ def notify_marketing_on_sale(sender, instance, created, **kwargs):
                         "serial_number": instance.serial,
                         "year": f"{datetime.now().year}",
                         "customer_code": instance.customer_code or "N/A",
+                        "website_url": instance.website_url,
                     },
                 )
                 text_content = strip_tags(html_content)
