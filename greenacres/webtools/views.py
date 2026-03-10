@@ -6,6 +6,8 @@ from django.db.utils import OperationalError, ProgrammingError
 from django.shortcuts import render
 from django.views.decorators.cache import cache_page
 
+from inventory.models import Shed
+
 from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
 from .models import SerialAlias
 
