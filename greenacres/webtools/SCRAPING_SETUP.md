@@ -1,47 +1,74 @@
-# Web Scraping Scheduled Job
+# Web Scraping Scheduled Jobs
 
-This document explains how to set up and use the scheduled web scraping job for updating website listings.
+This document explains how to set up and use the scheduled web scraping jobs for updating website listings and sending weekly inventory reports.
 
 ## Overview
 
-The `update_website_listings` management command scrapes the Green Acres website for current shed listings (both standard and clearance) and stores the results in Django's cache. This decouples the expensive scraping operation from HTTP request handling, keeping the web interface fast and responsive.
+This project includes two management commands for web scraping:
 
-## Running the Command
+1. **`update_website_listings`** - Scrapes website and updates cache (daily)
+2. **`send_listings_report`** - Sends weekly email report with inventory discrepancies (Sundays)
 
-### Basic Usage
+The scraping operation is decoupled from HTTP request handling, keeping the web interface fast and responsive.
 
+## Management Commands
+
+### 1. update_website_listings
+
+Scrapes the Green Acres website for current shed listings (both standard and clearance) and stores the results in Django's cache.
+
+**Basic Usage:**
 ```bash
 python manage.py update_website_listings
 ```
 
-This will:
-1. Scrape both standard and clearance shed listings
-2. Store results in the cache with a 5-minute timeout (default)
-3. Display a summary of results
-
-### With Custom Timeout
-
+**With Custom Timeout:**
 ```bash
-python manage.py update_website_listings --timeout 600
+python manage.py update_website_listings --timeout 86400
 ```
 
-This sets a 10-minute cache timeout (600 seconds).
+This sets a 24-hour cache timeout (86400 seconds).
 
-## Scheduling Options
+### 2. send_listings_report
 
-### Option 1: Cron (Linux/macOS)
+Sends a weekly email report to marketing with sheds that are:
+- Only on the website (not in inventory)
+- Only in inventory (not on website)
+
+**Basic Usage:**
+```bash
+python manage.py send_listings_report
+```
+
+By default, this only sends email on Sundays. To force sending on any day:
+
+```bash
+python manage.py send_listings_report --force
+```
+
+## Recommended Schedule
+
+### Production Schedule (Cron)
 
 Add to your crontab (`crontab -e`):
 
 ```cron
-# Update website listings every 5 minutes
-*/5 * * * * cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py update_website_listings >> /var/log/ga-local/scraping.log 2>&1
+# Update website listings cache daily at 2 AM
+0 2 * * * cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py update_website_listings --timeout 86400 >> /var/log/ga-local/scraping.log 2>&1
 
-# Or with custom timeout (10 minutes cache, run every 5 minutes)
-*/5 * * * * cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py update_website_listings --timeout 600 >> /var/log/ga-local/scraping.log 2>&1
+# Send weekly inventory report every Sunday at 2:05 AM
+5 2 * * 0 cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py send_listings_report >> /var/log/ga-local/email-report.log 2>&1
 ```
 
+**Why this schedule?**
+- **2 AM**: After business hours, low server load
+- **Daily cache update**: Keeps data fresh without hammering the website
+- **Sunday reports**: Provides a stable weekly snapshot for review
+- **5-minute offset**: Ensures cache is updated before email is sent
+
 ### Option 2: Systemd Timer (Linux)
+
+**For Cache Updates:**
 
 Create `/etc/systemd/system/ga-local-scraper.service`:
 
@@ -55,7 +82,7 @@ Type=oneshot
 User=www-data
 WorkingDirectory=/path/to/GA-Local
 Environment="DJANGO_SETTINGS_MODULE=greenacres.settings"
-ExecStart=/path/to/venv/bin/python greenacres/manage.py update_website_listings
+ExecStart=/path/to/venv/bin/python greenacres/manage.py update_website_listings --timeout 86400
 StandardOutput=journal
 StandardError=journal
 ```
@@ -64,13 +91,47 @@ Create `/etc/systemd/system/ga-local-scraper.timer`:
 
 ```ini
 [Unit]
-Description=Run GA-Local scraper every 5 minutes
+Description=Run GA-Local scraper daily at 2 AM
 Requires=ga-local-scraper.service
 
 [Timer]
-OnBootSec=1min
-OnUnitActiveSec=5min
+OnCalendar=daily
+OnCalendar=*-*-* 02:00:00
 Unit=ga-local-scraper.service
+
+[Install]
+WantedBy=timers.target
+```
+
+**For Weekly Email Reports:**
+
+Create `/etc/systemd/system/ga-local-report.service`:
+
+```ini
+[Unit]
+Description=GA-Local Weekly Listings Report
+After=network.target
+
+[Service]
+Type=oneshot
+User=www-data
+WorkingDirectory=/path/to/GA-Local
+Environment="DJANGO_SETTINGS_MODULE=greenacres.settings"
+ExecStart=/path/to/venv/bin/python greenacres/manage.py send_listings_report
+StandardOutput=journal
+StandardError=journal
+```
+
+Create `/etc/systemd/system/ga-local-report.timer`:
+
+```ini
+[Unit]
+Description=Run GA-Local report every Sunday at 2:05 AM
+Requires=ga-local-report.service
+
+[Timer]
+OnCalendar=Sun *-*-* 02:05:00
+Unit=ga-local-report.service
 
 [Install]
 WantedBy=timers.target
@@ -79,19 +140,31 @@ WantedBy=timers.target
 Enable and start:
 
 ```bash
-sudo systemctl enable ga-local-scraper.timer
-sudo systemctl start ga-local-scraper.timer
-sudo systemctl status ga-local-scraper.timer
+sudo systemctl enable ga-local-scraper.timer ga-local-report.timer
+sudo systemctl start ga-local-scraper.timer ga-local-report.timer
+sudo systemctl status ga-local-scraper.timer ga-local-report.timer
 ```
 
 ### Option 3: Windows Task Scheduler
 
+**For Daily Cache Updates:**
+
 1. Open Task Scheduler
-2. Create Basic Task
-3. Trigger: Daily, repeat every 5 minutes
+2. Create Basic Task: "GA-Local Daily Scraper"
+3. Trigger: Daily at 2:00 AM
 4. Action: Start a program
    - Program: `C:\path\to\venv\Scripts\python.exe`
-   - Arguments: `greenacres\manage.py update_website_listings`
+   - Arguments: `greenacres\manage.py update_website_listings --timeout 86400`
+   - Start in: `C:\path\to\GA-Local`
+
+**For Weekly Email Reports:**
+
+1. Open Task Scheduler
+2. Create Basic Task: "GA-Local Weekly Report"
+3. Trigger: Weekly on Sunday at 2:05 AM
+4. Action: Start a program
+   - Program: `C:\path\to\venv\Scripts\python.exe`
+   - Arguments: `greenacres\manage.py send_listings_report`
    - Start in: `C:\path\to\GA-Local`
 
 ### Option 4: Django Q or Celery (Future Enhancement)
@@ -116,9 +189,13 @@ Schedule.objects.create(
 
 ## Recommended Schedule
 
-- **Frequency**: Every 5 minutes
-- **Cache Timeout**: 5-10 minutes (allows some tolerance if scraper fails)
-- **Rationale**: Website updates are not real-time critical, but users expect reasonably fresh data
+- **Cache Updates**: Daily at 2 AM
+- **Email Reports**: Weekly on Sunday at 2:05 AM
+- **Cache Timeout**: 24 hours (86400 seconds)
+- **Rationale**: 
+  - Daily updates keep data fresh without excessive scraping
+  - Sunday reports provide a stable weekly snapshot for business review
+  - After-hours scheduling avoids impacting business operations
 
 ## Monitoring and Troubleshooting
 
@@ -135,17 +212,32 @@ else:
     print("Cache is empty")
 ```
 
+### Test Email Command
+
+Force send an email report on any day:
+```bash
+python manage.py send_listings_report --force
+```
+
+This is useful for testing the email functionality before scheduling.
+
 ### View Logs
 
-The command logs to Django's logger. Check your log files or system journal:
+The commands log to Django's logger. Check your log files or system journal:
 
 ```bash
 # If using systemd
 journalctl -u ga-local-scraper.service -f
+journalctl -u ga-local-report.service -f
 
 # If using cron
 tail -f /var/log/ga-local/scraping.log
+tail -f /var/log/ga-local/email-report.log
 ```
+
+### Email Recipients
+
+Email reports are sent to the address configured in `SHED_NOTIFICATION_EMAIL` setting (default: `marietta-stock-sheds@greenacres.info`). This is the same recipient as the sold shed notifications.
 
 ### Manual Cache Clear
 

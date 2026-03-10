@@ -19,27 +19,37 @@ Should I move the web scraping out of real time into a job that is scheduled to 
    - Updates Django cache with configurable timeout
    - Proper error handling and logging
 
-2. **Updated Views**: Now serve from cache first
+2. **Email Report Command**: `python manage.py send_listings_report`
+   - Sends weekly email with inventory discrepancies
+   - Lists sheds only on website (not in inventory)
+   - Lists sheds only in inventory (not on website)
+   - Sends to same email as sold shed notifications
+   - Only runs on Sundays (can be forced with --force flag)
+
+3. **Updated Views**: Now serve from cache first
    - Fast response times (no blocking HTTP requests)
    - Graceful fallback if cache empty
    - Warning logs when fallback occurs
 
-3. **Documentation**: Comprehensive setup guide
+4. **Documentation**: Comprehensive setup guide
    - Multiple scheduling options
    - Monitoring and troubleshooting
    - Future enhancement paths
 
 ### Recommended Schedule
 ```cron
-# Run every 5 minutes
-*/5 * * * * cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py update_website_listings
+# Update cache daily at 2 AM (after business hours)
+0 2 * * * cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py update_website_listings --timeout 86400
+
+# Send weekly report every Sunday at 2:05 AM
+5 2 * * 0 cd /path/to/GA-Local && /path/to/venv/bin/python greenacres/manage.py send_listings_report
 ```
 
 ## Why Not Celery/Redis?
 
 ### Current Requirements
-- **Single task**: Just web scraping, nothing else
-- **Simple schedule**: Every 5 minutes
+- **Two tasks**: Web scraping (daily) and email reports (weekly)
+- **Simple schedule**: Daily at 2 AM, weekly on Sundays
 - **Low complexity**: No dependencies between tasks
 - **No scaling needs**: Single server deployment
 

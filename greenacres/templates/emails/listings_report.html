@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Weekly Inventory Report</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f6f6f6;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 800px;
+      margin: auto;
+      background-color: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      padding: 30px;
+    }
+    h1 {
+      color: #333333;
+      border-bottom: 2px solid #4CAF50;
+      padding-bottom: 10px;
+    }
+    h2 {
+      color: #555555;
+      margin-top: 30px;
+      border-left: 4px solid #4CAF50;
+      padding-left: 10px;
+    }
+    p {
+      font-size: 16px;
+      color: #555555;
+      line-height: 1.5;
+    }
+    .summary {
+      background-color: #e8f5e9;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 20px 0;
+    }
+    .summary-item {
+      margin: 5px 0;
+      font-size: 14px;
+    }
+    .shed-list {
+      background-color: #f9f9f9;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 15px 0;
+    }
+    .shed-item {
+      padding: 10px;
+      margin: 8px 0;
+      background-color: #ffffff;
+      border-left: 3px solid #2196F3;
+      border-radius: 3px;
+    }
+    .shed-item.warning {
+      border-left-color: #ff9800;
+    }
+    .shed-serial {
+      font-weight: bold;
+      color: #2196F3;
+      font-size: 16px;
+    }
+    .shed-description {
+      color: #666666;
+      font-size: 14px;
+      margin-top: 5px;
+    }
+    .no-items {
+      color: #999999;
+      font-style: italic;
+      padding: 10px;
+    }
+    .footer {
+      font-size: 12px;
+      color: #999999;
+      margin-top: 30px;
+      text-align: center;
+      border-top: 1px solid #e0e0e0;
+      padding-top: 20px;
+    }
+    .timestamp {
+      font-size: 12px;
+      color: #999999;
+      text-align: right;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Weekly Inventory vs. Website Report</h1>
+    
+    <div class="timestamp">
+      Report generated: {{ timestamp }}
+    </div>
+
+    <div class="summary">
+      <strong>Summary</strong>
+      <div class="summary-item">📦 Total inventory items: {{ inventory_count }}</div>
+      <div class="summary-item">🌐 Total website listings (standard): {{ website_count }}</div>
+      <div class="summary-item">⚠️ Website only: {{ web_only_count }}</div>
+      <div class="summary-item">📋 Inventory only: {{ inventory_only_count }}</div>
+    </div>
+
+    <h2>⚠️ Sheds Only on Website (Not in Inventory)</h2>
+    <div class="shed-list">
+      {% if web_only %}
+        {% for shed in web_only %}
+        <div class="shed-item warning">
+          <div class="shed-serial">{{ shed.serial }}</div>
+          {% if shed.description %}
+          <div class="shed-description">{{ shed.description }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="no-items">✓ No sheds found only on website</div>
+      {% endif %}
+    </div>
+
+    <h2>📋 Sheds Only in Inventory (Not on Website)</h2>
+    <div class="shed-list">
+      {% if inventory_only %}
+        {% for shed in inventory_only %}
+        <div class="shed-item">
+          <div class="shed-serial">{{ shed.serial }}</div>
+          {% if shed.style %}
+          <div class="shed-description">
+            {{ shed.width }}x{{ shed.length }} {{ shed.style }}
+            {% if shed.siding_color %} - {{ shed.siding_color }}{% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="no-items">✓ No sheds found only in inventory</div>
+      {% endif %}
+    </div>
+
+    <p style="margin-top: 30px;">This report helps identify discrepancies between the website and internal inventory. Please review and reconcile any differences.</p>
+
+    <div class="footer">
+      &copy; {{ year }} Green Acres Outdoor Living. All rights reserved.
+    </div>
+  </div>
+</body>
+</html>
