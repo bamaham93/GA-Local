@@ -48,6 +48,11 @@
       <strong>Customer Code:</strong> {{ customer_code }}
     </div>
     {% endif %}
+    {% if website_url %}
+    <div class="info">
+      <strong>Website Listing:</strong> <a href="{{ website_url }}">{{ website_url }}</a>
+    </div>
+    {% endif %}
     <p>Thanks, and keep up the good work!</p>
 
     <div class="footer">
