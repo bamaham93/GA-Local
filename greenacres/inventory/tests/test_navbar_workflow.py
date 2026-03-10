@@ -11,37 +11,39 @@ class NavbarWorkflowTests(TestCase):
         self.user = User.objects.create_user(username="navuser", password="pw")
         self.client.force_login(self.user)
 
-    def test_workflow_dropdown_shows_expected_order(self):
+    def test_primary_nav_shows_expected_top_level_items(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
 
         content = response.content.decode()
 
-        expected_items = [
-            "Workflow",
-            "1. Shed Creation",
-            "2. Transportation &amp; Receiving",
-            "3. Inventory",
-        ]
-
+        expected_items = ["Wishlist", "Loads", "Inventory", "Sold Sheds", "Reporting", "Web Tools"]
         for item in expected_items:
             self.assertIn(item, content)
 
-        positions = [content.index(item) for item in expected_items[1:]]
-        self.assertEqual(positions, sorted(positions))
-        self.assertNotIn("4. Sold Sheds", content)
+        self.assertNotIn("Workflow", content)
+        self.assertNotIn("Use Guided Menu", content)
+        self.assertNotIn("Use Full Menu", content)
 
-    def test_default_keeps_existing_menus_with_guided_toggle_available(self):
+    def test_primary_nav_order(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        self.assertIn("Loads", content)
+        ordered_items = ["Wishlist", "Loads", "Sold Sheds", "Reporting"]
+        positions = [content.index(item) for item in ordered_items]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_web_tools_contains_conditions_leadtime_checklist_todo_reference(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn("Conditions", content)
+        self.assertIn("Lead Time", content)
         self.assertIn("Checklist", content)
-        self.assertIn("Inventory", content)
-        self.assertIn("Web Tools", content)
-        self.assertIn("Use Guided Menu", content)
-        self.assertNotIn("Use Full Menu", content)
+        self.assertIn("ToDos", content)
+        self.assertIn("Reference", content)
 
     def test_checklist_menu_links_to_checklists_page(self):
         response = self.client.get(reverse("home"))
@@ -50,18 +52,6 @@ class NavbarWorkflowTests(TestCase):
 
         self.assertIn('>Checklist<', content)
         self.assertIn('href="/inventory/checklists"', content)
-
-    def test_guided_mode_replaces_legacy_menus_with_escape_hatch(self):
-        response = self.client.get(reverse("home"), {"nav": "guided"})
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-
-        self.assertIn("Workflow", content)
-        self.assertIn("Use Full Menu", content)
-
-        self.assertNotIn("Load Planning Tool", content)
-        self.assertNotIn("Shed List Tool", content)
-        self.assertNotIn("Leadtime", content)
 
     def test_loads_menu_uses_single_link_without_all_truck_loads_entry(self):
         response = self.client.get(reverse("home"))
