@@ -137,6 +137,9 @@ class Buildsheet:
     TARGET_WIDTH = 612  # 8.5 inches * 72 points/inch
     TARGET_HEIGHT = 792  # 11 inches * 72 points/inch
 
+    # Debug visualization constants
+    DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
+
     option_coords_painted = {
         "MBarn": (230, 2650, 225, 65),
         "CC": (205, 2590, 200, 65),
@@ -236,6 +239,9 @@ class Buildsheet:
         self.img = ImageReader(image_path)
 
         # Calculate scale factors for coordinate translation
+        # Note: Different X and Y scale factors will distort the aspect ratio.
+        # This is intentional to fit the original 2478x3228 image onto 612x792 letter size.
+        # The background image and all elements are stretched to fill the page.
         self.scale_x = self.TARGET_WIDTH / self.ORIGINAL_WIDTH
         self.scale_y = self.TARGET_HEIGHT / self.ORIGINAL_HEIGHT
 
@@ -285,10 +291,10 @@ class Buildsheet:
             x, y, width, height
         )
 
-        x1 = scaled_x - scaled_width // 2
-        y1 = scaled_y - scaled_height // 2
-        x2 = scaled_x + scaled_width // 2
-        y2 = scaled_y + scaled_height // 2
+        x1 = scaled_x - scaled_width / 2
+        y1 = scaled_y - scaled_height / 2
+        x2 = scaled_x + scaled_width / 2
+        y2 = scaled_y + scaled_height / 2
 
         c.setStrokeColor(black)
         c.setLineWidth(10 * self.scale_x)  # Scale line width too
@@ -677,7 +683,7 @@ class Buildsheet:
         """
         # Translate coordinates to target scale
         scaled_x, scaled_y = self.translate_coords(x, y)
-        scaled_radius = 6 * self.scale_x
+        scaled_radius = self.DEBUG_DOT_RADIUS * self.scale_x
 
         c.setFillColor(color)
         c.circle(scaled_x, scaled_y, scaled_radius, fill=True)
