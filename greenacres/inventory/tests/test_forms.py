@@ -18,11 +18,14 @@ Auth:
 from __future__ import annotations
 
 from typing import Optional
+from datetime import date
+
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import NoReverseMatch, reverse
-from inventory.models import Shed
+from inventory.forms import ShedOptionFormSet
+from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
 
 def _find_add_url() -> Optional[str]:
@@ -59,6 +62,15 @@ class AddShedFormIntegrationTests(TestCase):
         self.add_url = _find_add_url()
         if self.add_url is None:
             self.skipTest("No Add Shed view found; cannot run integration test.")
+        self.option_formset_prefix = ShedOptionFormSet(instance=Shed()).prefix
+
+    def _option_formset_management_data(self, total_forms: int = 1) -> dict[str, str]:
+        return {
+            f"{self.option_formset_prefix}-TOTAL_FORMS": str(total_forms),
+            f"{self.option_formset_prefix}-INITIAL_FORMS": "0",
+            f"{self.option_formset_prefix}-MIN_NUM_FORMS": "0",
+            f"{self.option_formset_prefix}-MAX_NUM_FORMS": "1000",
+        }
 
     def test_get_renders_form_with_expected_choices(self):
         """Test that GET request renders form with expected choice labels"""
@@ -68,6 +80,7 @@ class AddShedFormIntegrationTests(TestCase):
 
         # Check that form is in context with the expected fields
         self.assertIn("form", resp.context)
+        self.assertIn("option_formset", resp.context)
         form = resp.context["form"]
 
         # Verify the form has the expected fields
@@ -82,6 +95,12 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIn("Inventory", form_html)
         self.assertIn(">12<", form_html)
         self.assertIn(">16<", form_html)
+
+        # Verify new context variables for wishlist/to-order shed display
+        self.assertIn("shed_list", resp.context)
+        self.assertIn("wishlist_count", resp.context)
+        self.assertIn("sheds_to_order", resp.context)
+        self.assertIn("to_order_count", resp.context)
 
     def test_post_valid_creates_shed_and_redirects(self):
         initial = Shed.objects.count()
@@ -100,6 +119,7 @@ class AddShedFormIntegrationTests(TestCase):
             "door_location": "",  # blank allowed
             # Any fields your form requires should be added here
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
         # Either a redirect or a 200 with success page; prefer redirect
         self.assertIn(resp.status_code, (302, 303))
@@ -126,6 +146,7 @@ class AddShedFormIntegrationTests(TestCase):
             "roofing_color": Shed.RoofingColor.DUAL_BLACK,
             "status": Shed.Status.INVENTORY,
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
 
         # Should return 200 (re-render form with errors), not redirect
@@ -154,8 +175,256 @@ class AddShedFormIntegrationTests(TestCase):
             "status": Shed.Status.INVENTORY,
             # explicitly omit door_location
         }
+        data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
         self.assertIn(resp.status_code, (302, 303))
         self.assertEqual(Shed.objects.count(), initial + 1)
         obj = Shed.objects.get(serial="INTG-002")
         self.assertIsNone(obj.door_location)
+
+    def test_post_accepts_us_date_format_for_shed_dates(self):
+        data = {
+            "serial": "INTG-004",
+            "width": Shed.Width.W10,
+            "length": Shed.Length.L12,
+            "style": Shed.Style.MONTEREY,
+            "siding_painted": "on",
+            "siding_color": Shed.Color.WHITE,
+            "trim_color": Shed.Color.BLACK,
+            "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+            "status": Shed.Status.INVENTORY,
+            "order_date": "06-10-2025",
+            "pickup_date": "06-15-2025",
+        }
+        data.update(self._option_formset_management_data())
+        resp = self.client.post(self.add_url, data=data, follow=False)
+
+        self.assertIn(resp.status_code, (302, 303))
+        shed = Shed.objects.get(serial="INTG-004")
+        self.assertEqual(shed.order_date, date(2025, 6, 10))
+        self.assertEqual(shed.pickup_date, date(2025, 6, 15))
+
+    def test_post_valid_with_options_creates_assignments(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="RV")
+        data = {
+            "serial": "INTG-003",
+            "width": Shed.Width.W10,
+            "length": Shed.Length.L12,
+            "style": Shed.Style.MONTEREY,
+            "siding_painted": "on",
+            "siding_color": Shed.Color.WHITE,
+            "trim_color": Shed.Color.BLACK,
+            "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+            "status": Shed.Status.INVENTORY,
+            f"{self.option_formset_prefix}-0-option": str(option.id),
+            f"{self.option_formset_prefix}-0-quantity": "2",
+            f"{self.option_formset_prefix}-0-note": "Install with trim",
+        }
+        data.update(self._option_formset_management_data())
+        resp = self.client.post(self.add_url, data=data, follow=False)
+
+        self.assertIn(resp.status_code, (302, 303))
+        shed = Shed.objects.get(serial="INTG-003")
+        assignment = ShedOptionAssignment.objects.get(shed=shed, option=option)
+        self.assertEqual(assignment.quantity, 2)
+        self.assertEqual(assignment.note, "Install with trim")
+
+
+class ShadeStructureFormTests(TestCase):
+    """Tests for ShadeStructureForm - simpler than ShedForm, no options."""
+
+    def test_shade_structure_form_valid(self):
+        """Test that a valid ShadeStructureForm creates a ShadeStructure."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.width, "10")
+        self.assertEqual(structure.length, "12")
+        self.assertEqual(structure.structure_style, "PAV")
+        self.assertEqual(structure.shape, "RECT")
+        self.assertFalse(structure.kit)
+
+    def test_shade_structure_form_includes_checklist_type_field(self):
+        """Test that ShadeStructureForm exposes checklist_type with bootstrap widget."""
+        from inventory.forms import ShadeStructureForm
+
+        form = ShadeStructureForm()
+        self.assertIn("checklist_type", form.fields)
+        self.assertEqual(
+            form.fields["checklist_type"].widget.attrs.get("class"),
+            "form-control",
+        )
+
+    def test_shade_structure_form_with_customer_code(self):
+        """Test that a ShadeStructureForm with customer_code is valid."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "customer_code": "CUST123",
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.OCTAGON,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.customer_code, "CUST123")
+
+    def test_shade_structure_form_with_kit(self):
+        """Test that a ShadeStructureForm with kit fields is valid."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "12",
+            "length": "16",
+            "structure_style": ShadeStructure.StructureStyle.PERGOLA,
+            "shape": ShadeStructure.Shape.OVAL,
+            "kit": True,
+            "kit_width": "10",
+            "kit_length": "14",
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertTrue(structure.kit)
+        self.assertEqual(structure.kit_width, "10")
+        self.assertEqual(structure.kit_length, "14")
+
+    def test_shade_structure_form_with_flexible_dimensions(self):
+        """Test that ShadeStructureForm accepts flexible dimension values."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        # Test with non-standard dimensions
+        data = {
+            "width": "11.5",
+            "length": "22.75",
+            "structure_style": ShadeStructure.StructureStyle.CUSTOM,
+            "shape": ShadeStructure.Shape.DODECAGON,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.width, "11.5")
+        self.assertEqual(structure.length, "22.75")
+
+    def test_shade_structure_form_missing_required_fields(self):
+        """Test that ShadeStructureForm requires width, length, structure_style, and shape."""
+        from inventory.forms import ShadeStructureForm
+
+        # Missing all required fields
+        form = ShadeStructureForm(data={})
+        self.assertFalse(form.is_valid())
+        self.assertIn("width", form.errors)
+        self.assertIn("length", form.errors)
+        self.assertIn("structure_style", form.errors)
+        self.assertIn("shape", form.errors)
+
+        # Missing just shape and structure_style
+        data = {
+            "width": "10",
+            "length": "12",
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("shape", form.errors)
+
+    def test_shade_structure_form_auto_generates_serial(self):
+        """Test that ShadeStructureForm auto-generates serial when blank."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "serial": "",  # Blank serial
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        # Should have auto-generated serial
+        self.assertIsNotNone(structure.serial)
+        self.assertTrue(structure.serial.startswith("CL"))
+
+    def test_shade_structure_form_preserves_manual_serial(self):
+        """Test that ShadeStructureForm preserves manually entered serial."""
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "serial": "CUSTOM999",
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.serial, "CUSTOM999")
+
+    def test_shade_structure_form_accepts_us_order_date_format(self):
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "order_date": "06-15-2025",
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.order_date, date(2025, 6, 15))
+
+    def test_shade_structure_form_with_order_date(self):
+        """Test that ShadeStructureForm accepts order_date."""
+        from datetime import date
+
+        from inventory.forms import ShadeStructureForm
+        from inventory.models import ShadeStructure
+
+        data = {
+            "width": "10",
+            "length": "12",
+            "structure_style": ShadeStructure.StructureStyle.PAVILION,
+            "shape": ShadeStructure.Shape.RECTANGLE,
+            "order_date": "2025-06-15",
+            "kit": False,
+        }
+        form = ShadeStructureForm(data=data)
+        self.assertTrue(form.is_valid(), f"Form errors: {form.errors}")
+
+        structure = form.save()
+        self.assertEqual(structure.order_date, date(2025, 6, 15))
+        # Serial should use the order_date year
+        self.assertTrue(structure.serial.startswith("CL25"))

@@ -1,4 +1,3 @@
-cat > /home/bamaham93/Documents/GA-Local/deploy.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -32,13 +31,11 @@ cd "$PROJECT_DIR"
 echo "Collect static"
 "$VENV_BIN/python" manage.py collectstatic --noinput
 
-echo "Restart crosscut"
+echo "Restart crosscut (Gunicorn)"
 sudo systemctl restart crosscut
+sudo systemctl is-active --quiet crosscut
 
 echo "Status"
 sudo systemctl status crosscut --no-pager -l
 
 echo "=== Deploy complete: $(date -Iseconds) ==="
-EOF
-
-chmod 755 /home/bamaham93/Documents/GA-Local/deploy.sh

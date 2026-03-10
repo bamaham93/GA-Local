@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from django.db.models import IntegerField, QuerySet
-from django.db.models.functions import Cast
+from django.db.models import IntegerField, Q, QuerySet
+from django.db.models.functions import Cast, Trim, Upper
 from inventory.models import Shed
 
 SCOPE_TO_STATUSES = {
@@ -23,6 +23,7 @@ ALLOWED_FIELDS = {
     "width": "width",
     "length": "length",
     "style": "style",
+    "lp_smart_siding": "lp_smart_siding",
     "siding_color": "siding_color",
     "trim_color": "trim_color",
     "roofing_color": "roofing_color",
@@ -36,11 +37,14 @@ class ExplorerParams:
     serial_contains: str = ""
     customer_code_contains: str = ""
     note_contains: str = ""
+    sold_year: Optional[int] = None
+    sold_month: Optional[int] = None
 
     # exact-match filters (AND/ALL)
     width: Optional[str] = None
     length: Optional[str] = None
     style: Optional[str] = None
+    lp_smart_siding: Optional[bool] = None
     siding_color: Optional[str] = None
     trim_color: Optional[str] = None
     roofing_color: Optional[str] = None
@@ -71,14 +75,37 @@ def parse_params(get) -> ExplorerParams:
 
     kwargs = {}
     for key in ALLOWED_FIELDS.keys():
+        if key == "lp_smart_siding":
+            continue
         val = (get.get(key) or "").strip()
         kwargs[key] = val or None
+
+    lp_smart_siding_raw = (get.get("lp_smart_siding") or "").strip().lower()
+    lp_smart_siding = None
+    if lp_smart_siding_raw == "true":
+        lp_smart_siding = True
+    elif lp_smart_siding_raw == "false":
+        lp_smart_siding = False
+
+    def _to_int(value, min_value=None, max_value=None):
+        try:
+            n = int(value)
+        except (TypeError, ValueError):
+            return None
+        if min_value is not None and n < min_value:
+            return None
+        if max_value is not None and n > max_value:
+            return None
+        return n
 
     return ExplorerParams(
         scope=scope,
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
+        sold_year=_to_int(get.get("year"), 1900, 9999),
+        sold_month=_to_int(get.get("month"), 1, 12),
+        lp_smart_siding=lp_smart_siding,
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
@@ -87,9 +114,41 @@ def parse_params(get) -> ExplorerParams:
 
 
 def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
-    # Base: statuses per scope. Sold never included because it’s not in the scope sets.
-    statuses = SCOPE_TO_STATUSES[_clean_scope(params.scope)]
-    qs = Shed.objects.filter(status__in=statuses)
+    # Base: statuses per scope. Sold never included because it's not in the scope sets.
+    scope = _clean_scope(params.scope)
+    statuses = SCOPE_TO_STATUSES[scope]
+    
+    # Filter for GAGA customer codes in pipeline scopes
+    # Normalize by trimming whitespace and uppercasing for case-insensitive comparison
+    if scope == "pipeline":
+        # Pipeline: only GAGA-coded TO_ORDER and ORDERED sheds
+        qs = Shed.objects.filter(status__in=statuses).annotate(
+            customer_code_normalized=Upper(Trim("customer_code"))
+        ).filter(customer_code_normalized="GAGA")
+    elif scope == "both":
+        # Both: all INVENTORY + GAGA-coded pipeline (TO_ORDER, ORDERED)
+        qs = Shed.objects.filter(
+            Q(status=Shed.Status.INVENTORY) |
+            (
+                Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]) &
+                Q(customer_code__isnull=False)
+            )
+        ).annotate(
+            customer_code_normalized=Upper(Trim("customer_code"))
+        ).filter(
+            Q(status=Shed.Status.INVENTORY) |
+            Q(customer_code_normalized="GAGA")
+        )
+    else:
+        # Inventory, sold, or other scopes: no filtering by customer code
+        qs = Shed.objects.filter(status__in=statuses)
+
+    if scope == "sold":
+        if params.sold_year is not None:
+            qs = qs.filter(pickup_date__year=params.sold_year)
+        if params.sold_month is not None:
+            qs = qs.filter(pickup_date__month=params.sold_month)
+
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
     # (not required for your current default sort, but safe to keep around)
@@ -101,7 +160,7 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     # Exact-match field filters (AND)
     for param_field, model_field in ALLOWED_FIELDS.items():
         value = getattr(params, param_field)
-        if value:
+        if value is not None and value != "":
             qs = qs.filter(**{model_field: value})
 
     # Simple search (AND with other filters)

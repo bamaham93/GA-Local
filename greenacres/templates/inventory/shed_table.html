@@ -72,7 +72,7 @@
           <input type="hidden" id="shedId" name="shed_id">
           <div class="mb-3">
             <label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required>
+            <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase();">
             <div class="form-text">This field is required to track the shed sale.</div>
           </div>
           <div id="formErrors" class="alert alert-danger d-none"></div>
@@ -101,7 +101,7 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
     e.preventDefault();
     
     var shedId = document.getElementById('shedId').value;
-    var customerCode = document.getElementById('customerCode').value.trim();
+    var customerCode = document.getElementById('customerCode').value.trim().toUpperCase();
     var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
     // Client-side validation

@@ -4,28 +4,163 @@
 <div class="container py-4">
   <h1 class="mb-4">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
 
+  <div class="card mb-4">
+    <div class="card-header">
+      <strong>Load Dates</strong>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{% url 'update_load_dates' load.id %}">
+        {% csrf_token %}
+        <div class="row g-3 align-items-end">
+          <div class="col-auto">
+            <label for="{{ dates_form.pickup_date.id_for_label }}" class="form-label">Pickup Date</label>
+            {{ dates_form.pickup_date }}
+            {% if dates_form.pickup_date.errors %}
+              <div class="text-danger small">{{ dates_form.pickup_date.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-auto">
+            <label for="{{ dates_form.received_date.id_for_label }}" class="form-label">Received Date</label>
+            {{ dates_form.received_date }}
+            {% if dates_form.received_date.errors %}
+              <div class="text-danger small">{{ dates_form.received_date.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Save Dates</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="alert alert-info" role="note">
+    <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
+    deck. Use the handle icon to grab a shed and drop it into another list.
+  </div>
+  <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
+
+  <style>
+    .draggable-item {
+      cursor: grab;
+    }
+
+    .drag-handle {
+      color: #6c757d;
+      font-size: 1.1rem;
+    }
+  </style>
+
   <div class="row mb-3">
     <div class="col">
       <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft)</small></h3>
+      <div class="progress mb-2" aria-label="Top deck capacity">
+        <div
+          id="top-deck-progress"
+          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-success{% endif %}"
+          role="progressbar"
+          style="width: {{ top_capacity_percent|floatformat:2 }}%"
+          aria-valuenow="{{ top_used }}"
+          aria-valuemin="0"
+          aria-valuemax="10"
+        ></div>
+      </div>
       <ul class="list-group" id="top-deck">
-        {% for shed in top_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        {% for item in top_deck %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% elif item.name %}
+              <span class="badge bg-primary">Extra Load Item</span>
+            {% elif item.part_name %}
+              <span class="badge bg-dark">Shed Part</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
-        <li class="list-group-item text-muted">No sheds assigned</li>
+        <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
       </ul>
     </div>
     <div class="col">
       <h3>Lower Deck <small class="text-muted">(Used: {{ lower_used }} / 43.00 ft)</small></h3>
+      <div class="progress mb-2" aria-label="Lower deck capacity">
+        <div
+          id="lower-deck-progress"
+          class="progress-bar {% if lower_over_capacity %}bg-danger{% else %}bg-info{% endif %}"
+          role="progressbar"
+          style="width: {{ lower_capacity_percent|floatformat:2 }}%"
+          aria-valuenow="{{ lower_used }}"
+          aria-valuemin="0"
+          aria-valuemax="43"
+        ></div>
+      </div>
       <ul class="list-group" id="lower-deck">
-        {% for shed in lower_deck %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        {% for item in lower_deck %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% elif item.name %}
+              <span class="badge bg-primary">Extra Load Item</span>
+            {% elif item.part_name %}
+              <span class="badge bg-dark">Shed Part</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% empty %}
-        <li class="list-group-item text-muted">No sheds assigned</li>
+        <li class="list-group-item text-muted">No items assigned</li>
         {% endfor %}
       </ul>
     </div>
@@ -36,10 +171,43 @@
     <div class="col">
       <h4 class="text-warning">Assigned to Load (Unplaced)</h4>
       <ul class="list-group" id="undecided">
-        {% for shed in undecided_sheds %}
-        <li class="list-group-item list-group-item-warning d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        {% for item in undecided_sheds %}
+        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>
+            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
+            {% if item.structure_style %}
+              <span class="badge bg-info">Shade Structure</span>
+            {% elif item.name %}
+              <span class="badge bg-primary">Extra Load Item</span>
+            {% elif item.part_name %}
+              <span class="badge bg-dark">Shed Part</span>
+            {% endif %}
+            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+          </span>
         </li>
+        {% if item.contained_items.all or item.contained_shade_structures.all %}
+          {% for contained_shed in item.contained_items.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_shed.serial }}
+              <span class="badge bg-secondary">Contained Kit</span>
+              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+          {% for contained_structure in item.contained_shade_structures.all %}
+          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
+            <span class="me-2 text-muted" aria-hidden="true">└─</span>
+            <span>
+              {{ contained_structure.serial }}
+              <span class="badge bg-secondary">Contained Shade Structure</span>
+              ({% if contained_structure.kit_length %}{{ contained_structure.kit_length }} ft (kit){% else %}{{ contained_structure.length }} ft{% endif %})
+            </span>
+          </li>
+          {% endfor %}
+        {% endif %}
         {% endfor %}
       </ul>
     </div>
@@ -51,8 +219,9 @@
       <h4 class="text-success">Suggested Sheds</h4>
       <ul class="list-group" id="suggested">
         {% for shed in suggested_sheds %}
-        <li class="list-group-item list-group-item-success d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item list-group-item-success d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No suggestions</li>
@@ -62,15 +231,59 @@
   </div>
 
   <div class="row">
-    <div class="col">
+    <div class="col-md-6">
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
         {% for shed in unassigned_sheds %}
-        <li class="list-group-item d-flex justify-content-between align-items-center" draggable="true" data-shed-id="{{ shed.id }}">
-          {{ shed.serial }} ({{ shed.length }} ft)
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="col-md-6">
+      <h4>Unassigned Shade Structures</h4>
+      <ul class="list-group" id="unassigned-shade">
+        {% for structure in unassigned_shade_structures %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ structure.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>
+            {{ structure.serial }}{% if structure.customer_code %} — Customer: {{ structure.customer_code }}{% endif %}
+            <span class="badge bg-info">Shade Structure</span>
+            ({% if structure.kit_length %}{{ structure.kit_length }} ft (kit){% else %}{{ structure.length }} ft{% endif %})
+          </span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">No unassigned shade structures</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="col-md-6">
+      <h4>Unassigned Extra Load Items</h4>
+      <ul class="list-group" id="unassigned-extra-items">
+        {% for item in unassigned_extra_items %}
+        <li class="list-group-item d-flex align-items-center">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ item.serial|default:item.name }} <span class="badge bg-primary">Extra Load Item</span> ({{ item.length }} ft)</span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">No unassigned extra load items</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="col-md-6">
+      <h4>Unassigned Shed Shipment Parts</h4>
+      <ul class="list-group" id="unassigned-shed-parts">
+        {% for part in unassigned_shed_parts %}
+        <li class="list-group-item d-flex align-items-center">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span>{{ part.serial }}{% if part.shed and part.shed.customer_code %} — Customer: {{ part.shed.customer_code }}{% endif %} <span class="badge bg-dark">Shed Part</span> ({{ part.length }} ft)</span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">No unassigned shed shipment parts</li>
         {% endfor %}
       </ul>
     </div>
@@ -78,6 +291,17 @@
 </div>
 
 <script>
+  const alertBanner = document.getElementById('assignment-alert');
+  const showAssignmentError = message => {
+    if (!alertBanner) {
+      return;
+    }
+    alertBanner.textContent = message;
+    alertBanner.classList.remove('d-none');
+  };
+
+  const currentLoadId = '{{ load.id }}';
+
   document.querySelectorAll('[draggable=true]').forEach(item => {
     item.addEventListener('dragstart', e => {
       e.dataTransfer.setData('text/plain', item.dataset.shedId);
@@ -85,18 +309,30 @@
     });
   });
 
-  ['top-deck', 'lower-deck', 'unassigned'].forEach(deckId => {
+  ['top-deck', 'lower-deck', 'unassigned', 'unassigned-shade'].forEach(deckId => {
     const deck = document.getElementById(deckId);
     deck.addEventListener('dragover', e => e.preventDefault());
     deck.addEventListener('drop', e => {
       e.preventDefault();
       const shedId = e.dataTransfer.getData('text/plain');
-fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
+      fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
         method: 'POST',
         headers: {
-          'X-CSRFToken': '{{ csrf_token }}'
-        }
-      }).then(() => location.reload());
+          'X-CSRFToken': '{{ csrf_token }}',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({ load_id: currentLoadId })
+      })
+        .then(response => {
+          if (!response.ok) {
+            throw new Error(`Assignment failed with status ${response.status}`);
+          }
+          return response.text();
+        })
+        .then(() => location.reload())
+        .catch(error => {
+          showAssignmentError(error.message || 'Assignment failed. Please try again.');
+        });
     });
   });
 </script>

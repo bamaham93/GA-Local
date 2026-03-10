@@ -105,8 +105,8 @@ class InventoryLoadsViewTests(TestCase):
                 self._load(num=2, pickup=None, received=date(2025, 8, 5))
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
 
-        resp = self.client.get(reverse("load_list"))
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l1, loads)
         self.assertNotIn(l3, loads)
 
@@ -119,8 +119,8 @@ class InventoryLoadsViewTests(TestCase):
             with transaction.atomic():
                 self._load(num=2, pickup=None, received=date(2025, 8, 5))
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp = self.client.get(reverse("load_list"), {"scope": "all"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"scope": "all"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l1, loads)
         self.assertIn(l3, loads)
 
@@ -133,8 +133,8 @@ class InventoryLoadsViewTests(TestCase):
         # valid
         l3 = self._load(num=3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
 
-        resp = self.client.get(reverse("load_list"), {"scope": "received"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"scope": "received"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l3, loads)
 
     def test_year_filter(self):
@@ -182,30 +182,30 @@ class DeliveryLoadListViewTests(TestCase):
         l1 = self._load(2024, 1, pickup=date(2024, 1, 1))
         l2 = self._load(2025, 2, pickup=date(2025, 1, 1))
         l3 = self._load(2025, 3, pickup=date(2025, 2, 1))
-        resp = self.client.get(reverse("load_list"))
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"))
+        loads = list(resp.context["truck_loads"])
         self.assertEqual(loads, [l3, l2, l1])
 
     def test_scope_and_pickup_requirement(self):
         sched = self._load(2025, 1, pickup=date(2025, 8, 1))
         recv = self._load(2025, 3, pickup=date(2025, 8, 2), received=date(2025, 8, 5))
-        resp = self.client.get(reverse("load_list"))  # default scheduled
-        self.assertIn(sched, list(resp.context["loads"]))
-        self.assertNotIn(recv, list(resp.context["loads"]))
-        resp_all = self.client.get(reverse("load_list"), {"scope": "all"})
-        loads_all = list(resp_all.context["loads"])
+        resp = self.client.get(reverse("loads"))  # default scheduled
+        self.assertIn(sched, list(resp.context["truck_loads"]))
+        self.assertNotIn(recv, list(resp.context["truck_loads"]))
+        resp_all = self.client.get(reverse("loads"), {"scope": "all"})
+        loads_all = list(resp_all.context["truck_loads"])
         self.assertIn(sched, loads_all)
         self.assertIn(recv, loads_all)
-        resp_recv = self.client.get(reverse("load_list"), {"scope": "received"})
-        loads_recv = list(resp_recv.context["loads"])
+        resp_recv = self.client.get(reverse("loads"), {"scope": "received"})
+        loads_recv = list(resp_recv.context["truck_loads"])
         self.assertIn(recv, loads_recv)
         self.assertNotIn(sched, loads_recv)
 
     def test_year_filter(self):
         l2024 = self._load(2024, 1, pickup=date(2024, 1, 1))
         l2025 = self._load(2025, 1, pickup=date(2025, 1, 1))
-        resp = self.client.get(reverse("load_list"), {"year": "2024", "scope": "all"})
-        loads = list(resp.context["loads"])
+        resp = self.client.get(reverse("loads"), {"year": "2024", "scope": "all"})
+        loads = list(resp.context["truck_loads"])
         self.assertIn(l2024, loads)
         self.assertNotIn(l2025, loads)
 
@@ -252,6 +252,14 @@ class ReassignShedHttpTests(TestCase):
         self.assertEqual(self.shed.planner_assigned_deck, "top")
         self.assertEqual(self.shed.load_id, self.load.id)
 
+    def test_assign_top_sets_deck_and_load_with_posted_load_id(self):
+        url = reverse("reassign_shed", args=[self.shed.id, "top"])
+        resp = self.client.post(url, {"load_id": str(self.load.id)})
+        self.assertEqual(resp.status_code, 200)
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.planner_assigned_deck, "top")
+        self.assertEqual(self.shed.load_id, self.load.id)
+
     def test_unassign_clears_deck_and_load(self):
         # prime state
         self.shed.planner_assigned_deck = "lower"
@@ -277,9 +285,9 @@ class ReviewLoadViewTests(TestCase):
             year=2025, load_number=100, pickup_date=date(2025, 9, 1)
         )
 
-    def _create_shed(self, serial, length="10", width="10", load=None, deck=None):
+    def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code="", **kwargs):
         """Helper to create a shed for testing."""
-        return Shed.objects.create(
+        defaults = dict(
             serial=serial,
             width=width,
             length=length,
@@ -291,7 +299,10 @@ class ReviewLoadViewTests(TestCase):
             status="ordd",
             load=load,
             planner_assigned_deck=deck,
+            customer_code=customer_code,
         )
+        defaults.update(kwargs)
+        return Shed.objects.create(**defaults)
 
     def test_review_load_auto_assigns_unassigned_sheds(self):
         """Sheds without planner_assigned_deck should be auto-assigned."""
@@ -350,3 +361,142 @@ class ReviewLoadViewTests(TestCase):
             1,
             f"Expected at most 1 UPDATE query for sheds, got {len(shed_updates)}",
         )
+
+    def test_review_load_includes_drag_drop_help_and_progress(self):
+        self._create_shed(
+            "TEST-900", length="8", load=self.load, deck="top", customer_code="CUST900"
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, "Drag and drop sheds between the lists")
+        self.assertContains(resp, 'id="assignment-alert"')
+        self.assertContains(resp, 'id="top-deck-progress"')
+        self.assertContains(resp, 'id="lower-deck-progress"')
+        self.assertContains(resp, 'style="width: 85.00%"')
+        self.assertContains(resp, 'class="drag-handle')
+        self.assertContains(resp, 'Customer: CUST900')
+
+
+    def test_review_load_shows_shed_planning_code_next_to_customer(self):
+        self._create_shed(
+            "TEST-910",
+            length="12",
+            width="10",
+            load=self.load,
+            deck="top",
+            customer_code="CUST910",
+            style="AFram",
+            NED=True,
+        )
+        self._create_shed(
+            "TEST-911",
+            length="8",
+            width="10",
+            customer_code="CUST911",
+            style="M",
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPAFNED1012")
+        self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
+
+    def test_review_load_marks_over_capacity_progress_bar(self):
+        self._create_shed("TEST-901", length="11", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, 'id="top-deck-progress"')
+        self.assertContains(resp, "bg-danger")
+
+    def test_review_load_shows_dates_form(self):
+        """The review_load page should display the dates form with current values."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("dates_form", resp.context)
+        self.assertContains(resp, "Pickup Date")
+        self.assertContains(resp, "Received Date")
+        self.assertContains(resp, 'action="')
+
+    def test_review_load_dates_form_prefills_db_value(self):
+        """Saved DB date should render as input value, not placeholder text."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'name="pickup_date"')
+        self.assertContains(resp, 'value="2025-09-01"')
+
+
+
+class UpdateLoadDatesViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner3", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(
+            year=2025, load_number=200, pickup_date=date(2025, 6, 1)
+        )
+
+    def test_get_not_allowed(self):
+        resp = self.client.get(reverse("update_load_dates", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_update_pickup_date(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-07-15", "received_date": ""},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 15))
+
+    def test_update_dates_accepts_us_format(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "07-20-2025", "received_date": "07-22-2025"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 20))
+        self.assertEqual(self.load.received_date, date(2025, 7, 22))
+
+    def test_update_dates_accepts_us_slash_format(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "07/20/2025", "received_date": "07/22/2025"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 20))
+        self.assertEqual(self.load.received_date, date(2025, 7, 22))
+
+
+    def test_update_both_dates(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-08-01", "received_date": "2025-08-05"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 8, 1))
+        self.assertEqual(self.load.received_date, date(2025, 8, 5))
+
+    def test_invalid_dates_does_not_update(self):
+        """received_date before pickup_date should not save (form validation)."""
+        original_pickup = self.load.pickup_date
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {"pickup_date": "2025-08-05", "received_date": "2025-08-01"},
+        )
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, original_pickup)
+
+    def test_404_for_nonexistent_load(self):
+        resp = self.client.post(
+            reverse("update_load_dates", args=[99999]),
+            {"pickup_date": "2025-08-01"},
+        )
+        self.assertEqual(resp.status_code, 404)

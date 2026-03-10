@@ -5,153 +5,113 @@
 [![CI](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/ci.yml)
 [![Deploy Crosscut (prod)](https://github.com/bamaham93/GA-Local/actions/workflows/deploy-prod.yml/badge.svg)](https://github.com/bamaham93/GA-Local/actions/workflows/deploy-prod.yml)
 
-GA-Local is a Django web app built to manage custom shed inventory for Green Acres Outdoor Living. It provides internal tools for tracking, reviewing, and reporting on sheds from wishlist to delivery.
+GA-Local is a Django application for managing custom shed operations at Green Acres Outdoor Living, from intake through delivery and reporting.
 
----
+## Features
 
-## 🔧 Features
+- Inventory lifecycle tracking: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
+- Two-step review workflow with audit timestamps
+- Buildsheet PDF generation
+- Web-vs-inventory comparison tooling
+- Delivery load planning and validation
+- User notification/toast system for operational warnings
+- REST API for inventory, truckloads, schedules, and lead times
+- Progressive Web App support (manifest + service worker)
 
-- 🚚 Inventory lifecycle tracking: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
-- ✅ Two-step review workflow with reviewer tracking and time-stamped review logs
-- 📄 Buildsheet PDF generation for builders using ReportLab
-- 🔍 Web vs inventory reconciliation tools for matching and reviewing listings
-- 📬 Email automation hooks for notifications (toggleable)
-- 🧾 Reports app for sold-sheds reporting (HTML, PDF planned)
-- 📦 Clearance shed matching using serial numbers
+## Project Layout
 
----
+- `greenacres/` — Django project and apps (`inventory`, `delivery`, `webtools`, `reports`, etc.)
+- `manage.py` — repository root wrapper that forwards to `greenacres.manage`
+- `greenacres/manage.py` — canonical project entrypoint
+- `e2e_tests/` — Playwright-based end-to-end tests
 
-## 📁 Project layout (top-level)
-
-- `greenacres/` — Django project and apps (inventory, webtools, reports, etc.)
-- `manage.py` — repo-root wrapper that forwards to `greenacres.manage`
-- `requirements.txt` — dependency list
-- `templates/`, `static/` — frontend assets
-
----
-
-## 🚀 Quick start
-
-1. Clone the repo:
-
-```bash
-git clone https://github.com/bamaham93/GA-Local.git
-cd GA-Local
-```
-
-2. Create and activate a virtualenv
-
-On macOS/Linux:
+## Quick Start
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
-```
-
-On Windows (PowerShell):
-
-```powershell
-python -m venv .venv
-.venv\\Scripts\\Activate.ps1
-```
-
-3. Install dependencies and run migrations:
-
-```bash
+source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py createsuperuser
 python manage.py runserver
 ```
 
-4. Create a superuser:
+## Testing
+
+Run core tests:
 
 ```bash
-python manage.py createsuperuser
+python -m pytest -q
 ```
 
----
-
-## 🧪 Tests
-
-Run the Django test suite:
+Run Django tests via manage.py:
 
 ```bash
 python manage.py test
 ```
 
----
+Run E2E tests:
 
-## 🧠 Roadmap / Future work
-
-- Status change logging
-- Vinyl buildsheet support
-- Clearance scraping improvements
-- Two-step buildsheet review enhancements
-- PDF report generation for sold sheds
-- Marketing email toggle for sold sheds
-- Drag-and-drop buildsheet layout editor
-- Option model integration and DTO/log support for scraping pipeline
-
----
-
-## 📦 Backup & Caching
-
-- Uses Django caching to reduce scraping load and repeated work.
-- Consider scheduled database backups (docs/backup.md planned).
-
----
-
-## 📅 Pickup Date Propagation
-
-The system automatically propagates pickup dates from TruckLoad to Shed models using Django signals (`inventory/signals.py`).
-
-### How It Works
-
-When you set or change a `pickup_date` on a TruckLoad:
-- ✅ Automatically updates all sheds assigned to that load
-- ✅ Only updates sheds with NULL pickup_date OR sheds matching the old date
-- ✅ Preserves custom pickup dates on individual sheds
-
-```python
-# Setting pickup date on load automatically propagates to sheds
-load.pickup_date = date(2025, 11, 20)
-load.save()  # All sheds on load now have pickup_date = 2025-11-20
-
-# Unless shed has custom date
-shed.pickup_date = date(2025, 12, 1)  # Preserved during load updates
+```bash
+playwright install chromium
+pytest e2e_tests/
 ```
 
-### Date Fields
+## REST API
 
-**TruckLoad:**
-- `pickup_date` - Scheduled pickup from manufacturer (propagates to sheds)
-- `received_date` - Actual arrival at location
+Authentication supports session auth and DRF token auth.
 
-**Shed:**
-- `order_date` - When ordered
-- `pickup_date` - Auto-propagated from TruckLoad OR manual override
+Common endpoints:
 
-**Calendar Integration:**
-- `LOAD_PICKUP` event tracks pickup_date
-- `LOAD_ARRIVAL` event tracks received_date
+- `/api/truckloads/`
+- `/api/sheds/`
+- `/api/events/`
+- `/api/leadtimes/`
+- `/api/serial-aliases/`
 
-**Note:** There is no "estimated arrival" field. The `received_date` is set only when the load actually arrives.
+Example token flow:
 
----
+```bash
+curl -X POST http://localhost:8000/api/auth/token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "user", "password": "pass"}'
 
-## ⚠️ Note about `manage.py`
+curl -H "Authorization: Token <token>" http://localhost:8000/api/sheds/
+```
 
-The canonical Django entrypoint is `greenacres/manage.py`. The tiny wrapper at the repository root forwards to `greenacres.manage` so commands like `python manage.py test` also run from the repo root. Prefer editing `greenacres/manage.py` for management behavior changes and use `python -m greenacres.manage <command>` in automation to avoid ambiguity.
+## Delivery Load Validation + Notifications
 
----
+- Validation runs immediately when items are assigned/reassigned to loads.
+- Current default rule checks max effective load length (52 ft) and creates warning notifications when exceeded.
+- Notifications are persisted and shown in UI toasts until dismissed.
 
-## ✅ High-impact cleanup & performance recommendations
+Primary implementation areas:
 
-1. Dependencies & CI: Clean and pin `requirements.txt` (remove duplicates, choose a single PDF/HTML library), add `pre-commit` and a GitHub Actions CI workflow to run tests and linting on every PR.
-2. Observability & correctness: Replace ad-hoc `print()` calls with structured `logging` and a central logging config; add metrics and error reporting (Sentry) for production.
-3. Performance & scaling: Add DB indexes for frequently filtered/sorted columns, move expensive scraping/reporting to background workers (Celery/RQ) with rate-limiting, and cache heavy views/data; serve static assets via WhiteNoise or a CDN and compress/optimize images.
-4. Project hygiene: Remove or ignore editor/OS-specific artifacts, consolidate the entrypoints, and ensure env vars are used (dotenv) rather than hard-coded secrets.
+- `greenacres/delivery/validators.py`
+- `greenacres/delivery/views.py`
+- `greenacres/notifications/services.py`
 
----
+## PWA Notes
 
-If helpful, pick one recommendation (dependencies, logging, background tasks, or CI) and I can open a small PR to implement it.
+PWA functionality is implemented with:
+
+- `greenacres/static/manifest.json`
+- `greenacres/static/sw.js`
+- app icons under `greenacres/static/icons/`
+
+After updates, run:
+
+```bash
+python manage.py collectstatic --noinput
+```
+
+## Contributing
+
+- Use feature branches and open PRs for review.
+- Run tests before submitting changes.
+- Add/adjust tests for behavior changes.
+- Use Django migrations for schema changes; never manually alter DB schema.
+- Avoid unreviewed dependency changes.
+- Do not commit secrets.
+
+For AI-agent-specific workflow guidance, see `AGENTS.md`.

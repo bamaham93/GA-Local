@@ -5,19 +5,32 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual CI run'
+        required: false
+        type: string
+        default: 'Manual CI trigger'
 
 jobs:
   test:
     runs-on: ubuntu-latest
     services: {}
     steps:
+      - name: Log manual trigger info
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          echo "Manual CI run triggered"
+          echo "Reason: ${{ inputs.reason }}"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.14'
+          python-version: '3.12'
 
       - name: Cache pip
         uses: actions/cache@v4
@@ -32,6 +45,10 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      - name: Install Playwright browsers
+        run: |
+          playwright install --with-deps chromium
+
       - name: Run migrations
         run: |
           python greenacres/manage.py migrate --noinput
@@ -39,3 +56,15 @@ jobs:
       - name: Run Django tests
         run: |
           python greenacres/manage.py test
+
+      - name: Run E2E tests with Playwright
+        run: |
+          pytest e2e_tests/ -v
+
+      - name: Upload Playwright screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-screenshots
+          path: /tmp/*.png
+          retention-days: 7

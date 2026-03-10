@@ -1,0 +1,160 @@
+{% load static %}
+<!-- Toast Notification Container - Lower Right Corner -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 11; margin-bottom: 20px; margin-right: 20px;">
+    <div id="notification-toasts">
+        <!-- Toasts will be dynamically inserted here -->
+    </div>
+</div>
+
+<!-- Toast Template (hidden, cloned by JavaScript) -->
+<template id="toast-template">
+    <div class="toast" role="alert" aria-live="assertive" aria-atomic="true" data-bs-autohide="false">
+        <div class="toast-header">
+            <span class="toast-icon me-2"></span>
+            <strong class="me-auto toast-title">Notification</strong>
+            <small class="toast-time">just now</small>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body">
+            <span class="toast-message"></span>
+            <a class="toast-action-link d-none ms-2" href="#">Review load</a>
+        </div>
+    </div>
+</template>
+
+<style>
+/* Toast severity colors */
+.toast-info .toast-header {
+    background-color: #cfe2ff;
+    color: #084298;
+}
+
+.toast-warning .toast-header {
+    background-color: #fff3cd;
+    color: #997404;
+}
+
+.toast-error .toast-header {
+    background-color: #f8d7da;
+    color: #842029;
+}
+
+/* Icon indicators */
+.toast-info .toast-icon::before {
+    content: "ℹ️";
+}
+
+.toast-warning .toast-icon::before {
+    content: "⚠️";
+}
+
+.toast-error .toast-icon::before {
+    content: "❌";
+}
+
+/* Toast styling */
+.toast {
+    min-width: 300px;
+    max-width: 400px;
+    margin-bottom: 10px;
+}
+
+.toast-body {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Fetch and display notifications on page load
+    fetchNotifications();
+});
+
+function fetchNotifications() {
+    fetch('/notifications/api/')
+        .then(response => response.json())
+        .then(data => {
+            if (data.notifications && data.notifications.length > 0) {
+                data.notifications.forEach(notification => {
+                    showToast(notification);
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching notifications:', error);
+        });
+}
+
+function showToast(notification) {
+    // Get the template and clone it
+    const template = document.getElementById('toast-template');
+    const clone = template.content.cloneNode(true);
+    const toastElement = clone.querySelector('.toast');
+    
+    // Set data attributes
+    toastElement.setAttribute('data-notification-id', notification.id);
+    toastElement.classList.add(`toast-${notification.severity}`);
+    
+    // Set title based on severity
+    const titleMap = {
+        'info': 'Information',
+        'warning': 'Warning',
+        'error': 'Error'
+    };
+    toastElement.querySelector('.toast-title').textContent = titleMap[notification.severity] || 'Notification';
+    
+    // Set message and optional action link
+    toastElement.querySelector('.toast-message').textContent = notification.message;
+    const actionLink = toastElement.querySelector('.toast-action-link');
+    if (notification.action_url) {
+        actionLink.href = notification.action_url;
+        actionLink.classList.remove('d-none');
+    }
+    
+    // Set time
+    const timeAgo = getTimeAgo(new Date(notification.created_at));
+    toastElement.querySelector('.toast-time').textContent = timeAgo;
+    
+    // Add to container
+    const container = document.getElementById('notification-toasts');
+    container.appendChild(clone);
+    
+    // Initialize Bootstrap toast
+    const toast = new bootstrap.Toast(toastElement, {
+        autohide: false  // Manual dismissal only
+    });
+    toast.show();
+    
+    // Handle dismiss
+    toastElement.addEventListener('hidden.bs.toast', function() {
+        dismissNotification(notification.id);
+        toastElement.remove();
+    });
+}
+
+function dismissNotification(notificationId) {
+    fetch(`/notifications/${notificationId}/dismiss/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        console.log('Notification dismissed:', data);
+    })
+    .catch(error => {
+        console.error('Error dismissing notification:', error);
+    });
+}
+
+function getTimeAgo(date) {
+    const seconds = Math.floor((new Date() - date) / 1000);
+    
+    if (seconds < 60) return 'just now';
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+    return `${Math.floor(seconds / 86400)}d ago`;
+}
+</script>

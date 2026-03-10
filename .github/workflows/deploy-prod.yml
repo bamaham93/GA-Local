@@ -1,18 +1,36 @@
 name: Deploy Crosscut (prod)
 
+# NOTE: This workflow runs AUTOMATICALLY without manual approval when CI passes on main.
+# It can also be triggered manually when needed via workflow_dispatch.
+# No GitHub Environment protection rules should be configured for this workflow.
+
 permissions:
   actions: read
   contents: read
 
 on:
-  # Run automatically after the CI workflow completes
   workflow_run:
     workflows: ["CI"]
     types:
       - completed
+    # Only listen for CI runs on the main branch
+    branches:
+      - main
 
-  # Allow manual dispatch; all non-workflow_run runs will verify CI succeeded
+  # Allow manual dispatch for ad-hoc deployments
+  # Manual dispatch still verifies CI succeeded unless skip_ci_check is enabled
   workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual deployment'
+        required: false
+        type: string
+        default: 'Manual deployment'
+      skip_ci_check:
+        description: 'Skip CI success verification (USE WITH CAUTION: for emergency deployments only, bypasses safety checks)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: crosscut-prod
@@ -23,7 +41,15 @@ jobs:
     runs-on: [self-hosted, crosscut, prod]
     if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     steps:
-      - name: Verify CI succeeded (skip for successful workflow_run)
+      - name: Log deployment info
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          echo "Manual deployment triggered"
+          echo "Reason: ${{ inputs.reason }}"
+          echo "Skip CI check: ${{ inputs.skip_ci_check }}"
+
+      - name: Verify CI succeeded (skip for successful workflow_run or if skip_ci_check is true)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
         uses: actions/github-script@v6
         with:
           script: |
@@ -63,7 +89,8 @@ jobs:
           chmod +x deploy_directory/deploy.sh || true
           /bin/bash deploy_directory/deploy.sh
 
-      - name: Determine target SHA
+      - name: Determine target SHA and verify CI
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
         id: sha
         uses: actions/github-script@v6
         with:

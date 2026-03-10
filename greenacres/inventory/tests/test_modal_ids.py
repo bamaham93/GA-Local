@@ -34,6 +34,9 @@ class ModalIDTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
 
-        # Check that the sell modal has a descriptive ID
+        # Check that the sell modal has a descriptive ID and client-side normalization
+
         self.assertIn('id="sellShedModal"', content)
         self.assertIn('id="sellShedModalLabel"', content)
+        self.assertIn('oninput="this.value = this.value.toUpperCase();"', content)
+        self.assertIn("trim().toUpperCase()", content)

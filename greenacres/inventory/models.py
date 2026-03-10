@@ -21,6 +21,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
@@ -28,6 +30,13 @@ from django.utils.translation import gettext_lazy as _
 
 def _proper_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.strip().split())
+
+
+class ChecklistVariant(models.TextChoices):
+    ORDERED_SHED = "ordered_shed", _("Ordered Shed")
+    STOCK_SHED = "stock_shed", _("Stock Shed")
+    BUILD_ON_SITE = "build_on_site", _("Build On Site")
+    CLW_STRUCTURE = "clw_structure", _("CLW Structure")
 
 
 class TruckLoad(models.Model):
@@ -59,6 +68,10 @@ class TruckLoad(models.Model):
                     )
                 ),
             ),
+        ]
+        indexes = [
+            models.Index(fields=["pickup_date"]),
+            models.Index(fields=["received_date"]),
         ]
 
 
@@ -186,7 +199,9 @@ class Shed(models.Model):
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
-    customer_code = models.CharField(null=True, blank=True, max_length=10, db_index=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -195,6 +210,7 @@ class Shed(models.Model):
     ned = models.BooleanField(default=False, name="NED")  # keep as-is for now
 
     siding_painted = models.BooleanField(default=True)
+    lp_smart_siding = models.BooleanField(default=False)
     siding_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     trim_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     shutter_color = models.CharField(
@@ -203,7 +219,9 @@ class Shed(models.Model):
     door_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )
-    roofing_color = models.CharField(max_length=10, choices=RoofingColor.choices, db_index=True)
+    roofing_color = models.CharField(
+        max_length=10, choices=RoofingColor.choices, db_index=True
+    )
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -213,6 +231,13 @@ class Shed(models.Model):
     )
 
     status = models.CharField(max_length=10, choices=Status.choices, db_index=True)
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant for this shed.",
+    )
 
     options = models.ManyToManyField(
         "inventory.ShedOption",
@@ -258,10 +283,46 @@ class Shed(models.Model):
         help_text="Manual override for load planning",
     )
 
+    website_url = models.URLField(
+        blank=True,
+        null=True,
+        help_text="URL of this shed on the Green Acres website, populated when matched during a web comparison.",
+    )
+
+    # Kit fields
+    kit_width = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from shed width) for load planning",
+    )
+    kit_length = models.CharField(
+        max_length=5,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from shed length) for load planning",
+    )
+    
+    # Container relationship - for when a kit shed is shipped inside another shed
+    contained_in_shed = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_items",
+        help_text="The built shed that contains this kit shed during shipping",
+    )
+
     class Meta:
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
             models.Index(fields=["status", "serial"]),
+            # Composite index for lifecycle lists by status and pickup date
+            models.Index(fields=["status", "pickup_date"]),
+            # Composite index for review queues filtering by status and load
+            models.Index(fields=["status", "load"]),
+            # Composite index for location filters in inventory explorer
+            models.Index(fields=["status", "door_location"]),
             # Index for customer code lookups
             models.Index(fields=["customer_code"]),
             # Index for load filtering (null checks, foreign key lookups)
@@ -297,7 +358,7 @@ class Shed(models.Model):
         Check if this shed is a kit shed.
         A shed is considered a kit if it has a ShedOption whose name equals "kit"
         (case-insensitive) or code="SOBOS".
-        
+
         When `options` have been prefetched (via `prefetch_related("options")`),
         this property computes the result from the in-memory prefetched data to
         avoid extra database queries. Otherwise, it falls back to a database
@@ -312,7 +373,7 @@ class Shed(models.Model):
                 if name.lower() == "kit" or code == "SOBOS":
                     return True
             return False
-        
+
         # Fallback: query the database via the related manager.
         return self.options.filter(
             models.Q(name__iexact="kit") | models.Q(code="SOBOS")
@@ -384,6 +445,10 @@ class Shed(models.Model):
             # Normalize serial to uppercase
             self.serial = self.serial.strip().upper()
 
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
+
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
@@ -424,6 +489,364 @@ class Shed(models.Model):
         dimensions = f"{self.width}{self.length}"
 
         return f"{prefix}{siding_type}{style_abbr}{dimensions}"
+
+    def planning_code(self) -> str:
+        """Return compact style+dimension code for load-planning displays."""
+        ned_suffix = "NED" if self.NED else ""
+        # Use kit dimensions for planning when available, to match planner/load UI.
+        if self.is_kit and self.kit_width and self.kit_length:
+            width, length = self.kit_width, self.kit_length
+        else:
+            width, length = self.width, self.length
+        return (
+            f"S{'P' if self.siding_painted else 'V'}"
+            f"{self.display_abbreviation()}{ned_suffix}{width}{length}"
+        )
+
+
+class ShadeStructure(models.Model):
+    """
+    Shade structures are similar to sheds but with fewer attributes.
+    They don't use the Options system or many of the shed-specific fields.
+    """
+
+    # === Choices as enums ====================================================
+    class StructureStyle(models.TextChoices):
+        PAVILION = "PAV", _("Pavilion")
+        PERGOLA = "PERG", _("Pergola")
+        GAZEBO = "GAZ", _("Gazebo")
+        CUSTOM = "CUST", _("Custom")
+
+    class Shape(models.TextChoices):
+        DODECAGON = "DODEC", _("Dodecagon")
+        OCTAGON = "OCT", _("Octagon")
+        OVAL = "OVAL", _("Oval")
+        RECTANGLE = "RECT", _("Rectangle")
+
+    # === Fields ==============================================================
+    serial = models.CharField(max_length=10, db_index=True, blank=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    structure_style = models.CharField(
+        max_length=10, choices=StructureStyle.choices, db_index=True
+    )
+    shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
+    order_date = models.DateField(blank=True, null=True)
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant for this shade structure.",
+    )
+
+    # Kit fields
+    kit = models.BooleanField(default=False, help_text="Is this a kit?")
+    kit_width = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from structure width)",
+    )
+    kit_length = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from structure length)",
+    )
+    
+    # Container relationship - for when a shade structure is shipped inside a shed
+    contained_in_shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_shade_structures",
+        help_text="The built shed that contains this shade structure during shipping",
+    )
+
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shade_structures",
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["serial"]),
+            models.Index(fields=["customer_code"]),
+            models.Index(fields=["structure_style"]),
+            models.Index(fields=["shape"]),
+            models.Index(fields=["width", "length"]),
+            models.Index(fields=["order_date"]),
+        ]
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: CL{YY}{STORE}{NNN}
+        Example: CL264001 (CL + year 26 + store 4 + structure 001)
+
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+
+        Returns:
+            The next available serial number
+
+        Note:
+            This method has a potential race condition if multiple structures are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
+        """
+        if year is None:
+            year = datetime.now().year
+
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"CL{year_suffix}{store_number}"
+        prefix_len = len(prefix)
+
+        # Find all structures for this year and store with exact format match
+        # The regex ensures we only match serials with exactly 3 digits after the prefix
+        existing_structures = cls.objects.filter(
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Exact format: prefix + 3 digits
+        )
+
+        # Find the maximum sequential number
+        max_number = 0
+        for structure in existing_structures:
+            try:
+                # Get the number after the prefix (should be 3 digits)
+                number_str = structure.serial[prefix_len:]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
+            except (ValueError, IndexError):
+                # Skip serials that don't match the expected format
+                continue
+
+        next_number = max_number + 1
+
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
+
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping structure creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
+        """
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
+            # Use order_date year if available, otherwise current year
+            year = self.order_date.year if self.order_date else datetime.now().year
+            self.serial = self.generate_next_serial(year=year)
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
+
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
+
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        kit_suffix = " (Kit)" if self.kit else ""
+        return f"{self.serial} - {self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
+
+
+class ExtraLoadItem(models.Model):
+    """General-purpose cargo item that can ship on a load or inside one/more sheds."""
+
+    class Category(models.TextChoices):
+        FURNITURE = "furniture", _("Furniture")
+        SHADE_COMPONENT = "shade_component", _("Shade Component")
+        MISC = "misc", _("Misc")
+
+    name = models.CharField(max_length=120)
+    category = models.CharField(
+        max_length=32,
+        choices=Category.choices,
+        default=Category.FURNITURE,
+        db_index=True,
+    )
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant for this extra load item.",
+    )
+    serial = models.CharField(max_length=30, blank=True, db_index=True)
+    width = models.CharField(max_length=10, db_index=True, blank=True)
+    length = models.CharField(max_length=10, db_index=True, blank=True)
+    notes = models.TextField(blank=True, null=True)
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="extra_load_items",
+    )
+    contained_in_sheds = models.ManyToManyField(
+        "Shed",
+        blank=True,
+        related_name="contained_extra_items",
+        help_text="Sheds that contain all/part of this load item during shipping",
+    )
+
+    @property
+    def on_deck(self) -> bool:
+        return self.contained_in_sheds.count() == 0
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial or self.name
+
+
+class ShedShipmentPart(models.Model):
+    """Shippable part of a shed so one shed can move on multiple loads."""
+
+    shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.CASCADE,
+        related_name="shipment_parts",
+    )
+    part_name = models.CharField(max_length=50, blank=True)
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shed_shipment_parts",
+    )
+    contained_in_sheds = models.ManyToManyField(
+        "Shed",
+        blank=True,
+        related_name="contained_shed_parts",
+        help_text="Sheds that contain this part during shipping",
+    )
+
+    @property
+    def serial(self) -> str:
+        suffix = f"-{self.part_name}" if self.part_name else ""
+        return f"{self.shed.serial}{suffix}"
+
+    @property
+    def on_deck(self) -> bool:
+        return self.contained_in_sheds.count() == 0
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial
+
+
+class ChecklistTemplate(models.Model):
+    class TargetType(models.TextChoices):
+        SHED = "shed", _("Shed")
+        SHADE_STRUCTURE = "shade_structure", _("Shade Structure")
+        EXTRA_LOAD_ITEM = "extra_load_item", _("Extra Load Item")
+
+    name = models.CharField(max_length=120)
+    target_type = models.CharField(max_length=32, choices=TargetType.choices, db_index=True)
+    category_key = models.CharField(
+        max_length=50,
+        db_index=True,
+        help_text="Category/style key. Example: Shed style value or extra item category value.",
+    )
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant key (e.g. default, premium, warranty).",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["target_type", "category_key", "checklist_type"],
+                condition=models.Q(is_active=True),
+                name="uniq_active_checklist_template_per_category",
+            )
+        ]
+        ordering = ["target_type", "category_key", "checklist_type", "name"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.get_target_type_display()} · {self.category_key} · {self.checklist_type}"
+
+
+class ChecklistTemplateItem(models.Model):
+    template = models.ForeignKey(
+        ChecklistTemplate,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    label = models.CharField(max_length=200)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.label
+
+
+class ChecklistItemState(models.Model):
+    template_item = models.ForeignKey(
+        ChecklistTemplateItem,
+        related_name="states",
+        on_delete=models.CASCADE,
+    )
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    completed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        unique_together = [("template_item", "content_type", "object_id")]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"]),
+            models.Index(fields=["is_completed"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.template_item} [{self.object_id}]"
+
+
+class ChecklistTemplateAssignment(models.Model):
+    template = models.ForeignKey(
+        ChecklistTemplate,
+        related_name="assignments",
+        on_delete=models.CASCADE,
+    )
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("template", "content_type", "object_id")]
+        indexes = [
+            models.Index(fields=["content_type", "object_id"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.template} -> {self.content_type}:{self.object_id}"
 
 
 class ShedStatusLog(models.Model):

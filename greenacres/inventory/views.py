@@ -6,21 +6,275 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import Prefetch
-from django.http import FileResponse, JsonResponse
+from django.contrib.contenttypes.models import ContentType
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.html import strip_tags
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .buildsheet_tool import Buildsheet
-from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm
-from .models import Shed, ShedStatusLog, TruckLoad
+from .calendar_utils import build_google_calendar_event_link
+from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
+from .models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistVariant,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    ShedStatusLog,
+    TruckLoad,
+)
 
 logger = logging.getLogger(__name__)
 
 
+def _checklist_target_and_category(obj):
+    checklist_type = (
+        getattr(obj, "checklist_type", ChecklistVariant.ORDERED_SHED)
+        or ChecklistVariant.ORDERED_SHED
+    )
+    if isinstance(obj, Shed):
+        return ChecklistTemplate.TargetType.SHED, obj.style, checklist_type
+    if isinstance(obj, ShadeStructure):
+        return ChecklistTemplate.TargetType.SHADE_STRUCTURE, obj.structure_style, checklist_type
+    if isinstance(obj, ExtraLoadItem):
+        return ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, obj.category, checklist_type
+    return None, None, None
+
+
+def _auto_assign_templates(obj):
+    target_type, category_key, checklist_type = _checklist_target_and_category(obj)
+    if not target_type or not category_key:
+        return []
+
+    auto_type = None
+    if isinstance(obj, Shed) and obj.is_kit:
+        auto_type = ChecklistVariant.BUILD_ON_SITE
+    if isinstance(obj, ShadeStructure) and obj.kit:
+        auto_type = ChecklistVariant.CLW_STRUCTURE
+
+    if not auto_type:
+        return []
+
+    template = (
+        ChecklistTemplate.objects.filter(
+            target_type=target_type,
+            category_key=category_key,
+            checklist_type=auto_type,
+            is_active=True,
+        )
+        .first()
+    )
+    if not template:
+        return []
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    return [template]
+
+
+def _assigned_templates_for_object(obj):
+    target_type, category_key, checklist_type = _checklist_target_and_category(obj)
+    if not target_type or not category_key:
+        return []
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    templates = list(
+        ChecklistTemplate.objects.filter(
+            assignments__content_type=content_type,
+            assignments__object_id=obj.id,
+            is_active=True,
+        )
+        .prefetch_related("items")
+        .distinct()
+        .order_by("name")
+    )
+    if templates:
+        return templates
+
+    auto_templates = _auto_assign_templates(obj)
+    if auto_templates:
+        return list(
+            ChecklistTemplate.objects.filter(id__in=[template.id for template in auto_templates])
+            .prefetch_related("items")
+            .order_by("name")
+        )
+
+    fallback = (
+        ChecklistTemplate.objects.filter(
+            target_type=target_type,
+            category_key=category_key,
+            checklist_type=checklist_type,
+            is_active=True,
+        )
+        .prefetch_related("items")
+        .first()
+    )
+    return [fallback] if fallback else []
+
+
+def _get_checklist_payload(obj):
+    templates = [template for template in _assigned_templates_for_object(obj) if template]
+    if not templates:
+        return {"templates": [], "items": []}
+
+    template_items = []
+    for template in templates:
+        template_items.extend(list(template.items.all()))
+    if not template_items:
+        return {"templates": templates, "items": []}
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    existing_states = {
+        state.template_item_id: state
+        for state in ChecklistItemState.objects.filter(
+            template_item__in=template_items,
+            content_type=content_type,
+            object_id=obj.id,
+        )
+    }
+
+    missing_states = [
+        ChecklistItemState(
+            template_item=item,
+            content_type=content_type,
+            object_id=obj.id,
+        )
+        for item in template_items
+        if item.id not in existing_states
+    ]
+    if missing_states:
+        ChecklistItemState.objects.bulk_create(missing_states, ignore_conflicts=True)
+        existing_states = {
+            state.template_item_id: state
+            for state in ChecklistItemState.objects.filter(
+                template_item__in=template_items,
+                content_type=content_type,
+                object_id=obj.id,
+            )
+        }
+
+    items = []
+    for template in templates:
+        for item in template.items.all():
+            state = existing_states.get(item.id)
+            items.append(
+                {
+                    "template_item_id": item.id,
+                    "template_id": template.id,
+                    "template_name": template.name,
+                    "label": item.label,
+                    "is_completed": bool(state and state.is_completed),
+                    "completed_at": state.completed_at if state else None,
+                    "completed_by": state.completed_by.username if (state and state.completed_by_id) else "",
+                }
+            )
+
+    return {"templates": templates, "items": items}
+
+
+def _checklist_model_map():
+    return {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+
+
+def _resolve_checklist_object(target_type, object_id):
+    model = _checklist_model_map().get(target_type)
+    if not model:
+        return None
+    return model.objects.filter(pk=object_id).first()
+
+
+def _build_dashboard_row(target_type, obj):
+    payload = _get_checklist_payload(obj)
+    items = payload["items"]
+    completed_count = sum(1 for item in items if item["is_completed"])
+    load = getattr(obj, "load", None)
+    assigned_template_ids = [template.id for template in payload["templates"]]
+    available_templates = list(
+        ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
+        .order_by("name")
+        .values("id", "name", "checklist_type")
+    )
+    return {
+        "target_type": target_type,
+        "object": obj,
+        "template_names": [template.name for template in payload["templates"]],
+        "assigned_template_ids": assigned_template_ids,
+        "available_templates": available_templates,
+        "items": items,
+        "completed_count": completed_count,
+        "open_count": len(items) - completed_count,
+        "total_count": len(items),
+        "load": load,
+        "item_name": getattr(obj, "serial", "") or getattr(obj, "name", str(obj)),
+    }
+
+
+def _dashboard_groups(rows):
+    groups = {}
+    for row in rows:
+        load = row["load"]
+        key = load.id if load else f"no-load-{row['target_type']}-{row['object'].id}"
+        if key not in groups:
+            groups[key] = {"load": load, "rows": []}
+        groups[key]["rows"].append(row)
+    def sort_key(group):
+        load = group["load"]
+        if not load:
+            return (1, "", 0)
+        pickup = load.pickup_date.isoformat() if load.pickup_date else "9999-12-31"
+        return (0, pickup, load.load_number)
+    return sorted(groups.values(), key=sort_key)
+
+
 # Create your views here.
+
+
+@login_required()
+def config_validation_lab(request):
+    """Staff-only preview page for composable configuration validation warnings."""
+    if not getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False) or not request.user.is_staff:
+        raise Http404()
+
+    from .config_validators import ShedConfigurationValidator, build_shed_configuration_context
+
+    sheds = (
+        Shed.objects.all()
+        .prefetch_related("option_links__option", "options")
+        .order_by("-id")[:25]
+    )
+
+    validator = ShedConfigurationValidator()
+    rows = []
+    for shed in sheds:
+        context = build_shed_configuration_context(shed, option_assignments=shed.option_links.all())
+        failures = validator.validate(context)
+        rows.append({"shed": shed, "failures": failures})
+
+    return render(
+        request,
+        "inventory/config_validation_lab.html",
+        {
+            "title": "Config Validation Lab",
+            "rows": rows,
+            "feature_flag_enabled": True,
+        },
+    )
+
+
 @login_required()
 def home(request):
     """
@@ -32,9 +286,13 @@ def home(request):
     context = {
         "title": "Inventory",
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
-        "shed_list": Shed.objects.all().filter(status="inv").order_by("serial").prefetch_related("options"),
+        "shed_list": Shed.objects.all()
+        .filter(status="inv")
+        .order_by("serial")
+        .prefetch_related("options"),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
-        "form": ShedForm,
+        "form": ShedForm(),
+        "option_formset": ShedOptionFormSet(instance=Shed()),
     }
     return render(request, "inventory/home.html", context=context)
 
@@ -59,15 +317,30 @@ def home(request):
 def add_shed(request):
     if request.method == "POST":
         form = ShedForm(request.POST)
-        if form.is_valid():
-            form.save()
+        formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
+        if form.is_valid() and formset.is_valid():
+            shed = form.save()
+            formset.instance = shed
+            formset.save()
             messages.success(request, "You have successfully created a shed!")
-            return redirect("home")  # or redirect where you want after success
+            return redirect("add_shed")
         # invalid POST falls through to render with errors (200)
     else:
         form = ShedForm()
+        formset = ShedOptionFormSet(instance=Shed())
 
-    return render(request, "inventory/add_shed.html", {"form": form})
+    return render(
+        request,
+        "inventory/add_shed.html",
+        {
+            "form": form,
+            "option_formset": formset,
+            "shed_list": Shed.objects.filter(status="wl").prefetch_related("options"),
+            "wishlist_count": Shed.objects.filter(status="wl").count(),
+            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related("options"),
+            "to_order_count": Shed.objects.filter(status="toord").count(),
+        },
+    )
 
 
 @login_required()
@@ -78,13 +351,18 @@ def wishlist(request):
     """
     context = {
         "title": "Wish List Page",
-        "form": ShedForm,
+        "form": ShedForm(),
+        "option_formset": ShedOptionFormSet(instance=Shed()),
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
-        "sheds_to_order": Shed.objects.all().filter(status="toord").prefetch_related("options"),
+        "sheds_to_order": Shed.objects.all()
+        .filter(status="toord")
+        .prefetch_related("options"),
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
-        "ordered_sheds": Shed.objects.all().filter(status="ordd").prefetch_related("options"),
+        "ordered_sheds": Shed.objects.all()
+        .filter(status="ordd")
+        .prefetch_related("options"),
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
     }
     return render(request, "inventory/wishlist.html", context=context)
@@ -119,14 +397,254 @@ def loads(request):
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
         scope = "scheduled"
 
-    # Order newest first; prefetch sheds and their options for template loop
+    # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
-        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options"))
+        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
+        "shade_structures",
+        "extra_load_items__contained_in_sheds",
+        "shed_shipment_parts__contained_in_sheds",
+        "shed_shipment_parts__shed",
     )
 
+    def _parse_dimension(value):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return None
+
+    for load in qs:
+        widest_width = 0
+        total_length = 0
+        
+        # Process sheds
+        for shed in load.shed_set.all():
+            # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
+            shed_date = shed.pickup_date or load.pickup_date
+            if shed_date:
+                shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
+
+                if shed.contained_in_shed_id:
+                    shed_detail_lines.insert(
+                        0, f"Contained inside of {shed.contained_in_shed.serial}"
+                    )
+
+                if load.notes:
+                    shed_detail_lines.append(f"Load Notes: {load.notes}")
+                if shed.notes:
+                    shed_detail_lines.append(f"Shed Notes: {shed.notes}")
+
+                shed_details = "\n".join(shed_detail_lines)
+
+                # Build Elk calendar title
+                ned_str = "NED" if shed.NED else ""
+                paint_str = "P" if shed.siding_painted else "V"
+                kit_str = "~KIT" if shed.is_kit else ""
+                pickup_str = shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"
+                
+                elk_title = (
+                    f"{shed.serial}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~{shed.customer_code}~f/d {pickup_str}~JMM"
+                )
+                
+                # Build Marietta calendar title
+                marietta_title = (
+                    f"Shed~{shed.customer_code}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~JMM"
+                )
+                
+                try:
+                    shed.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=shed_date,
+                        end=shed_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                    shed.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=shed_date,
+                        end=shed_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    shed.elk_calendar_url = None
+                    shed.marietta_calendar_url = None
+            else:
+                shed.elk_calendar_url = None
+                shed.marietta_calendar_url = None
+
+            # Exclude items that are physically contained in another shed
+            # from load footprint calculations to avoid double-counting.
+            if shed.contained_in_shed_id:
+                continue
+            try:
+                width = int(shed.width)
+                length = int(shed.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+        # Process shade structures
+        for structure in load.shade_structures.all():
+            # Generate Google Calendar URLs for shade structures
+            structure_date = structure.order_date or load.pickup_date
+            if structure_date:
+                structure_details = f"Customer: {structure.customer_code}\n" if structure.customer_code else ""
+                structure_details += f"Type: {structure.get_structure_style_display()}\n"
+                structure_details += f"Shape: {structure.get_shape_display()}"
+                
+                # Build Elk calendar title for shade structure
+                kit_str = "~KIT" if structure.kit else ""
+                # Use kit dimensions if available for display
+                display_width = structure.kit_width if (structure.kit and structure.kit_width) else structure.width
+                display_length = structure.kit_length if (structure.kit and structure.kit_length) else structure.length
+                pickup_str = structure.order_date.strftime("%m/%d/%Y") if structure.order_date else "TBD"
+                
+                elk_title = (
+                    f"{structure.serial}~{display_width}x{display_length}"
+                    f"{kit_str}~{structure.customer_code or 'N/A'}~f/d {pickup_str}~JMM"
+                )
+                
+                # Build Marietta calendar title for shade structure
+                marietta_title = (
+                    f"Shade~{structure.customer_code or 'N/A'}~{display_width}x{display_length}"
+                    f"{kit_str}~JMM"
+                )
+                
+                try:
+                    structure.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                    structure.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=structure_date,
+                        end=structure_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    structure.elk_calendar_url = None
+                    structure.marietta_calendar_url = None
+            else:
+                structure.elk_calendar_url = None
+                structure.marietta_calendar_url = None
+
+            # Exclude shade structures shipped inside another shed from the
+            # trailer footprint math.
+            if structure.contained_in_shed_id:
+                continue
+            try:
+                width = int(structure.kit_width) if (structure.kit and structure.kit_width) else int(structure.width)
+                length = int(structure.kit_length) if (structure.kit and structure.kit_length) else int(structure.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+
+        for extra_item in load.extra_load_items.all():
+            item_date = load.pickup_date
+            if item_date:
+                item_details = [f"Item: {extra_item.name}"]
+                if load.notes:
+                    item_details.append(f"Load Notes: {load.notes}")
+                if extra_item.notes:
+                    item_details.append(f"Item Notes: {extra_item.notes}")
+
+                elk_title = (
+                    f"{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~OTHER~{extra_item.name}"
+                )
+                marietta_title = (
+                    f"Other~{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~{extra_item.name}~JMM"
+                )
+
+                try:
+                    extra_item.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=item_date,
+                        end=item_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                    extra_item.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=item_date,
+                        end=item_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                except (TypeError, ValueError):
+                    extra_item.elk_calendar_url = None
+                    extra_item.marietta_calendar_url = None
+            else:
+                extra_item.elk_calendar_url = None
+                extra_item.marietta_calendar_url = None
+
+            if not extra_item.on_deck:
+                continue
+            width = _parse_dimension(extra_item.width)
+            length = _parse_dimension(extra_item.length)
+            if width is not None:
+                widest_width = max(widest_width, width)
+            if length is not None:
+                total_length += length
+
+        for shed_part in load.shed_shipment_parts.all():
+            if not shed_part.on_deck:
+                continue
+            try:
+                width = int(shed_part.width)
+                length = int(shed_part.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+        if total_length:
+            width_segment = f"{widest_width} wide " if widest_width else ""
+            load.elk_calendar_header = (
+                f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
+            )
+        else:
+            load.elk_calendar_header = None
+
+        # Generate Google Calendar URL for the load
+        if load.pickup_date and load.elk_calendar_header:
+            try:
+                load.google_calendar_url = build_google_calendar_event_link(
+                    title=load.elk_calendar_header,
+                    start=load.pickup_date,
+                    end=load.pickup_date,
+                    details=f"Load Details:\n{load.notes or 'No notes'}",
+                    location="",
+                    all_day=True,
+                )
+            except (ValueError, TypeError):
+                load.google_calendar_url = None
+        else:
+            load.google_calendar_url = None
+
     context = {
-        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"]).prefetch_related("options"),
-        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related("options"),
+        "ready_to_load": Shed.objects.filter(
+            status__in=["toord", "ordd"]
+        ).prefetch_related("options"),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
+            "options"
+        ),
         "truck_loads": qs,
         "loads": qs,  # back-compat if template uses 'loads'
         "years": TruckLoad.objects.values_list("year", flat=True)
@@ -147,7 +665,7 @@ def edit_shed(request, shed_id):
     )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
-        formset = ShedOptionFormSet(request.POST, instance=shed)
+        formset = ShedOptionFormSet(request.POST, instance=shed, parent_form=form)
         if form.is_valid() and formset.is_valid():
             form.save()
             formset.save()
@@ -184,7 +702,7 @@ def delete_shed(request, shed_id):
     """
     Delete a shed with confirmation.
     Requires POST request to prevent accidental deletions.
-    
+
     :param shed_id: ID of the shed to delete
     :param request: HTTP request
     :return: Redirect to home page
@@ -226,7 +744,9 @@ def ordered_shed(request, shed_id):
 
 @login_required()
 def sold_sheds(request):
-    context = {"sheds": Shed.objects.all().filter(status="sold").prefetch_related("options")}
+    context = {
+        "sheds": Shed.objects.all().filter(status=Shed.Status.SOLD).prefetch_related("options")
+    }
     return render(request, "inventory/sold_sheds.html", context=context)
 
 
@@ -258,6 +778,293 @@ def sell_shed(request, shed_id):
     return JsonResponse({"success": False, "errors": form.errors}, status=400)
 
 
+
+@login_required()
+def checklists(request):
+    sheds = list(Shed.objects.select_related("load"))
+    structures = list(ShadeStructure.objects.select_related("load"))
+    extras = list(ExtraLoadItem.objects.select_related("load"))
+
+    rows = []
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure) for structure in structures)
+    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item) for item in extras)
+
+    checklist_type_filter = request.GET.get("checklist_type", "")
+    step_filter = request.GET.get("step", "").strip().lower()
+    status_filter = request.GET.get("step_status", "open")
+
+    if checklist_type_filter:
+        rows = [
+            row for row in rows
+            if getattr(row["object"], "checklist_type", "") == checklist_type_filter
+        ]
+
+    if step_filter:
+        rows = [
+            row for row in rows
+            if any(step_filter in item["label"].lower() for item in row["items"])
+        ]
+
+    if status_filter == "open":
+        rows = [row for row in rows if any(not item["is_completed"] for item in row["items"])]
+    elif status_filter == "complete":
+        rows = [row for row in rows if row["items"] and all(item["is_completed"] for item in row["items"])]
+
+    groups = _dashboard_groups(rows)
+    context = {
+        "groups": groups,
+        "total_rows": len(rows),
+        "completed_rows": sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"]),
+        "checklist_type_choices": ChecklistVariant.choices,
+        "selected_checklist_type": checklist_type_filter,
+        "selected_step": request.GET.get("step", ""),
+        "selected_step_status": status_filter,
+    }
+    return render(request, "inventory/checklists.html", context)
+
+
+@login_required
+@require_GET
+def checklist_row(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_GET
+def checklist_detail(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/checklist_detail.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_assign_template(request, target_type, object_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    template_id = request.POST.get("template_id", "")
+    if not template_id.isdigit():
+        return JsonResponse({"error": "Invalid checklist template."}, status=400)
+
+    template = ChecklistTemplate.objects.filter(
+        id=int(template_id),
+        target_type=target_type,
+        is_active=True,
+    ).first()
+    if not template:
+        return JsonResponse({"error": "Invalid checklist template."}, status=400)
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=obj.id,
+        defaults={"created_by": request.user},
+    )
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_remove_template(request, target_type, object_id, template_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistTemplateAssignment.objects.filter(
+        template_id=template_id,
+        content_type=content_type,
+        object_id=obj.id,
+    ).delete()
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_set_item(request, target_type, object_id, template_item_id):
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    if template_item_id not in valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    desired_state = request.POST.get("is_completed") == "true"
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    state, _ = ChecklistItemState.objects.get_or_create(
+        template_item_id=template_item_id,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    state.is_completed = desired_state
+    if state.is_completed:
+        state.completed_at = timezone.now()
+        state.completed_by = request.user
+    else:
+        state.completed_at = None
+        state.completed_by = None
+    state.save(update_fields=["is_completed", "completed_at", "completed_by"])
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+@require_POST
+def checklist_bulk_update(request):
+    """
+    Error response contract for checklist dashboard endpoints:
+    - invalid target_type -> 400 JSON {"error": "Invalid checklist target."}
+    - non-existent object_id -> 404 JSON {"error": "Checklist object not found."}
+    - non-template item IDs -> 400 JSON {"error": "Checklist item not configured for this object."}
+    """
+    target_type = request.POST.get("target_type", "")
+    object_id = request.POST.get("object_id")
+    desired_state = request.POST.get("bulk_state") == "true"
+
+    if not object_id or not object_id.isdigit():
+        return JsonResponse({"error": "Invalid checklist object."}, status=400)
+
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, int(object_id))
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    raw_item_ids = request.POST.getlist("item_ids")
+    parsed_item_ids = {int(item_id) for item_id in raw_item_ids if item_id.isdigit()}
+
+    if parsed_item_ids - valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    selected_ids = parsed_item_ids & valid_item_ids
+    if not selected_ids:
+        row = _build_dashboard_row(target_type, obj)
+        return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    ChecklistItemState.objects.filter(
+        template_item_id__in=selected_ids,
+        content_type=content_type,
+        object_id=obj.id,
+    ).update(
+        is_completed=desired_state,
+        completed_at=timezone.now() if desired_state else None,
+        completed_by=request.user if desired_state else None,
+    )
+
+    row = _build_dashboard_row(target_type, obj)
+    return render(request, "inventory/partials/checklist_row.html", {"row": row})
+
+
+@login_required
+def checklist_data(request, target_type, object_id):
+    model_map = {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+    model = model_map.get(target_type)
+    if not model:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = get_object_or_404(model, pk=object_id)
+    payload = _get_checklist_payload(obj)
+    items = payload["items"]
+
+    completed_count = sum(1 for item in items if item["is_completed"])
+    return JsonResponse(
+        {
+            "template_name": payload["templates"][0].name if payload["templates"] else "",
+            "template_names": [template.name for template in payload["templates"]],
+            "target_type": target_type,
+            "object_id": object_id,
+            "items": items,
+            "completed_count": completed_count,
+            "total_count": len(items),
+        }
+    )
+
+
+@login_required
+@require_POST
+def checklist_toggle(request, target_type, object_id, template_item_id):
+    model_map = {
+        ChecklistTemplate.TargetType.SHED: Shed,
+        ChecklistTemplate.TargetType.SHADE_STRUCTURE: ShadeStructure,
+        ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM: ExtraLoadItem,
+    }
+    model = model_map.get(target_type)
+    if not model:
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = get_object_or_404(model, pk=object_id)
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    if template_item_id not in valid_item_ids:
+        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+
+    content_type = ContentType.objects.get_for_model(model)
+    state, _ = ChecklistItemState.objects.get_or_create(
+        template_item_id=template_item_id,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    state.is_completed = not state.is_completed
+    if state.is_completed:
+        state.completed_at = timezone.now()
+        state.completed_by = request.user
+    else:
+        state.completed_at = None
+        state.completed_by = None
+    state.save(update_fields=["is_completed", "completed_at", "completed_by"])
+
+    return JsonResponse(
+        {
+            "template_item_id": template_item_id,
+            "is_completed": state.is_completed,
+            "completed_at": state.completed_at.isoformat() if state.completed_at else None,
+            "completed_by": state.completed_by.username if state.completed_by_id else "",
+        }
+    )
+
+
 @login_required()
 def send_me_an_email(request, shed_id):
     """
@@ -266,7 +1073,7 @@ def send_me_an_email(request, shed_id):
     :return:
     """
     shed = get_object_or_404(Shed, pk=shed_id)
-    shed.status = "sold"
+    shed.status = Shed.Status.SOLD
     shed._status_changed_by = request.user
     shed.save()
     # serial_number available for template rendering where needed
@@ -368,7 +1175,7 @@ def filled_form(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id)
     buildsheet = Buildsheet(shed)
     pdf = buildsheet.generate()
-    return FileResponse(pdf, content_type="application/pdf")
+    return FileResponse(pdf, as_attachment=False, filename=f"{shed.serial}.pdf", content_type="application/pdf")
 
 
 @login_required()
@@ -471,3 +1278,151 @@ def receive_shed(request, shed_id):
         f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "wishlist"))
+
+
+@login_required()
+@require_POST
+def receive_load(request, load_id):
+    """
+    Receive an entire truck load at once.
+    Marks the load as received and cascades to all ordered sheds in the load.
+    Rule: GAGA -> Inventory; any other/blank code -> Sold (same as receive_shed).
+    """
+    load = get_object_or_404(TruckLoad, pk=load_id)
+
+    # Check if load is already received
+    if load.received_date:
+        messages.info(
+            request,
+            f"Load {load} was already received on {load.received_date.strftime('%B %d, %Y')}.",
+        )
+        return redirect(request.META.get("HTTP_REFERER", "loads"))
+
+    # Determine the received date
+    # Use today's date, but ensure it's not before the pickup date (DB constraint)
+    today = timezone.now().date()
+    if load.pickup_date and load.pickup_date > today:
+        # Load pickup is scheduled for future, use pickup date as received date
+        received_date = load.pickup_date
+    else:
+        # Normal case: use today
+        received_date = today
+
+    # Mark the load as received
+    load.received_date = received_date
+    load.save(update_fields=["received_date"])
+
+    # Get all ordered sheds in this load and process them
+    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
+    received_count = 0
+
+    for shed in ordered_sheds:
+        # Apply the same GAGA logic as receive_shed
+        code = (shed.customer_code or "").strip().upper()
+        dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+        shed.status = dest_status
+        shed._status_changed_by = request.user
+        shed.save(update_fields=["status"])
+
+        # NOTE: Log creation is handled automatically by pre_save signal (signals.py)
+        # No need to create ShedStatusLog manually here
+        received_count += 1
+
+    messages.success(
+        request,
+        f"Received Load {load} with {received_count} shed(s) on {load.received_date.strftime('%B %d, %Y')}.",
+    )
+    return redirect(request.META.get("HTTP_REFERER", "loads"))
+
+
+# ============================================================================
+# Shade Structure Views
+# ============================================================================
+
+
+@login_required
+def add_shade_structure(request):
+    """
+    Create a new shade structure.
+    Simpler than add_shed - no options formset needed.
+    """
+    if request.method == "POST":
+        form = ShadeStructureForm(request.POST)
+        if form.is_valid():
+            structure = form.save()
+            messages.success(
+                request,
+                f"You have successfully created shade structure {structure.serial}!",
+            )
+            return redirect("shade_structures")
+    else:
+        form = ShadeStructureForm()
+
+    return render(
+        request,
+        "inventory/add_shade_structure.html",
+        {
+            "form": form,
+            "title": "Add Shade Structure",
+        },
+    )
+
+
+@login_required
+def edit_shade_structure(request, structure_id):
+    """
+    Edit an existing shade structure.
+    Similar to edit_shed but simpler - no options to manage.
+    """
+    structure = get_object_or_404(ShadeStructure, pk=structure_id)
+
+    if request.method == "POST":
+        form = ShadeStructureForm(request.POST, instance=structure)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Shade structure {structure.serial} updated!")
+            return redirect("shade_structures")
+    else:
+        form = ShadeStructureForm(instance=structure)
+
+    return render(
+        request,
+        "inventory/edit_shade_structure.html",
+        {
+            "form": form,
+            "structure": structure,
+            "title": "Edit Shade Structure",
+        },
+    )
+
+
+@login_required
+@require_POST
+def delete_shade_structure(request, structure_id):
+    """
+    Delete a shade structure with confirmation.
+    Requires POST request to prevent accidental deletions.
+
+    :param structure_id: ID of the shade structure to delete
+    :param request: HTTP request
+    :return: Redirect to shade structures list
+    """
+    structure = get_object_or_404(ShadeStructure, pk=structure_id)
+    serial = structure.serial
+    structure.delete()
+    messages.success(request, f"You've deleted shade structure {serial}.")
+    return redirect("shade_structures")
+
+
+@login_required
+def shade_structures(request):
+    """
+    List all shade structures.
+    Similar to sold_sheds view but for shade structures.
+    """
+    context = {
+        "structures": ShadeStructure.objects.all().order_by("-order_date", "-serial"),
+        "title": "Shade Structures",
+    }
+    return render(request, "inventory/shade_structures.html", context=context)

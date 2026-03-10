@@ -1,0 +1,96 @@
+<div
+  class="border rounded p-3"
+  data-checklist-row
+  id="checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+>
+  <div class="d-flex justify-content-between align-items-start mb-2">
+    <div>
+      <div class="fw-semibold">
+        <a href="{% url 'checklist_detail' row.target_type row.object.id %}">{{ row.item_name }}</a>
+      </div>
+      <div class="small text-muted text-uppercase">{{ row.target_type|cut:"_" }}</div>
+      {% if row.template_names %}
+        <div class="small text-muted">{{ row.template_names|join:", " }}</div>
+      {% endif %}
+    </div>
+    <span class="badge {% if row.total_count and row.completed_count == row.total_count %}bg-success{% else %}bg-warning text-dark{% endif %}">
+      {{ row.completed_count }}/{{ row.total_count }}
+    </span>
+  </div>
+
+  <form
+    hx-post="{% url 'checklist_assign_template' row.target_type row.object.id %}"
+    hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+    hx-swap="outerHTML"
+    class="d-flex gap-2 mb-2"
+  >
+    {% csrf_token %}
+    <select name="template_id" class="form-select form-select-sm">
+      <option value="">Assign checklist...</option>
+      {% for template in row.available_templates %}
+        {% if template.id not in row.assigned_template_ids %}
+          <option value="{{ template.id }}">{{ template.name }} ({{ template.checklist_type }})</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-outline-primary btn-sm">Assign</button>
+  </form>
+
+  {% if row.assigned_template_ids %}
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      {% for template in row.available_templates %}
+        {% if template.id in row.assigned_template_ids %}
+          <form
+            hx-post="{% url 'checklist_remove_template' row.target_type row.object.id template.id %}"
+            hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+            hx-swap="outerHTML"
+            class="d-inline"
+          >
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Remove {{ template.label }}</button>
+          </form>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if row.items %}
+    <form
+      hx-post="{% url 'checklist_bulk_update' %}"
+      hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+      hx-swap="outerHTML"
+      class="mb-2"
+    >
+      {% csrf_token %}
+      <input type="hidden" name="target_type" value="{{ row.target_type }}">
+      <input type="hidden" name="object_id" value="{{ row.object.id }}">
+      <input type="hidden" name="bulk_state" value="true">
+      <div class="d-flex gap-2 mb-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-select-all>Select All</button>
+        <button type="submit" class="btn btn-success btn-sm" data-bulk-complete>Mark Selected Complete</button>
+        <button type="submit" class="btn btn-outline-danger btn-sm" data-bulk-reset>Mark Selected Incomplete</button>
+      </div>
+
+      <div class="d-flex flex-column gap-1">
+        {% for item in row.items %}
+          <label class="form-check d-flex align-items-center gap-2">
+            <input class="form-check-input checklist-item-select" type="checkbox" name="item_ids" value="{{ item.template_item_id }}">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              {% if item.is_completed %}checked{% endif %}
+              hx-post="{% url 'checklist_set_item' row.target_type row.object.id item.template_item_id %}"
+              hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
+              hx-swap="outerHTML"
+              name="is_completed"
+              value="true"
+            >
+            <span class="small">{{ item.template_name }} · {{ item.label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </form>
+  {% else %}
+    <div class="small text-muted">No checklist configured for this category.</div>
+  {% endif %}
+</div>

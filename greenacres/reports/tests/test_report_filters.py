@@ -113,3 +113,60 @@ class SoldReportFilterTests(TestCase):
     def test_never_includes_non_sold(self):
         html = self._get_html({"year": "2024", "month": "2"})
         self._assert_absent(html, ["INV1", "ORD1", "WISH1"])
+
+    def test_sold_sheds_with_customer_codes_display(self):
+        # Add a sold shed with customer code
+        Shed.objects.create(
+            serial="SOLD_CUST",
+            width=10,
+            length=12,
+            style="M",
+            status=Shed.Status.SOLD,
+            customer_code="ABC123",
+            pickup_date=date(2024, 1, 10),
+        )
+        html = self._get_html({"year": "2024"})
+        self._assert_present(html, ["SOLD_CUST", "ABC123"])
+
+    def test_sold_sheds_without_customer_code_still_display(self):
+        # Verify shed without customer code still appears
+        html = self._get_html()
+        # SOLD0 has no customer code
+        self._assert_present(html, ["SOLD0"])
+
+    def test_sold_shed_report_ordering(self):
+        # Recent dates should appear first (descending order)
+        resp = self.client.get("/reports/sold/", {"year": "2024"}, follow=True)
+        html = resp.content.decode("utf-8")
+
+        # Find positions of SOLD2 and SOLD3 in HTML
+        pos_sold2 = html.find("SOLD2")
+        pos_sold3 = html.find("SOLD3")
+
+        # SOLD3 (Feb 20) should appear before SOLD2 (Feb 10) due to descending order
+        self.assertGreater(pos_sold2, pos_sold3, "Sheds should be ordered by pickup_date descending")
+
+    def test_null_pickup_date_handling(self):
+        # Verify shed with no pickup date is included in default view
+        html = self._get_html()
+        self._assert_present(html, ["SOLD0"])
+
+        # But excluded when filtering by year
+        html = self._get_html({"year": "2024"})
+        self._assert_absent(html, ["SOLD0"])
+
+    def test_edge_case_year_boundaries(self):
+        # Test edge years
+        html_min = self._get_html({"year": "1900"})
+        self._assert_absent(html_min, ["SOLD1", "SOLD2", "SOLD3"])
+
+        html_max = self._get_html({"year": "9999"})
+        self._assert_absent(html_max, ["SOLD1", "SOLD2", "SOLD3"])
+
+    def test_edge_case_month_boundaries(self):
+        # Test month edge cases
+        html_jan = self._get_html({"month": "1"})
+        self._assert_absent(html_jan, ["SOLD1", "SOLD2", "SOLD3"])
+
+        html_dec = self._get_html({"month": "12"})
+        self._assert_absent(html_dec, ["SOLD1", "SOLD2", "SOLD3"])

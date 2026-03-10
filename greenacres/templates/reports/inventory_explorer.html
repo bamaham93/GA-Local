@@ -21,7 +21,7 @@
           <option value="{{ val }}" {% if params.scope == val %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <div class="form-text">Sold sheds are always excluded. Wishlist is excluded from Pipeline.</div>
+      <div class="form-text">Pipeline excludes wishlist. Sold scope includes sold sheds only.</div>
     </div>
 
     <!-- Size -->
@@ -53,6 +53,15 @@
         {% for v,lbl in style_choices %}
           <option value="{{ v }}" {% if params.style == v %}selected{% endif %}>{{ lbl }}</option>
         {% endfor %}
+      </select>
+    </div>
+
+    <div class="col-md-3">
+      <label class="form-label">LP Smart Siding</label>
+      <select class="form-select" name="lp_smart_siding">
+        <option value="" {% if params.lp_smart_siding == None %}selected{% endif %}>Any</option>
+        <option value="true" {% if params.lp_smart_siding is True %}selected{% endif %}>Yes</option>
+        <option value="false" {% if params.lp_smart_siding is False %}selected{% endif %}>No</option>
       </select>
     </div>
 
@@ -113,6 +122,19 @@
       <input class="form-control" name="notes" value="{{ request.GET.notes|default:'' }}">
     </div>
 
+
+    {% if is_sold_scope %}
+      <div class="col-md-3">
+        <label for="year" class="form-label">Pickup Year</label>
+        <input type="number" class="form-control" id="year" name="year" value="{{ params.sold_year|default:'' }}">
+      </div>
+
+      <div class="col-md-3">
+        <label for="month" class="form-label">Pickup Month</label>
+        <input type="number" class="form-control" id="month" name="month" value="{{ params.sold_month|default:'' }}">
+      </div>
+    {% endif %}
+
     <!-- Options -->
     <div class="col-md-6">
       <label class="form-label">Must have ALL options</label>
@@ -129,10 +151,10 @@
 
     <div class="col-md-6">
       <label class="form-label">Exclude options</label>
-      <select class="form-select" name="opt_all" multiple size="10">
+      <select class="form-select" name="opt_exclude" multiple size="10">
         {% for opt in options %}
           <option value="{{ opt.id }}"
-            {% if opt.id in selected_opt_all %}selected{% endif %}>
+            {% if opt.id in selected_opt_exclude %}selected{% endif %}>
             {{ opt.name }}
           </option>
         {% endfor %}
@@ -146,16 +168,23 @@
   </form>
 
   {% if page_obj and page_obj.object_list %}
-    <table class="table table-striped table-hover">
+    <table class="table table-striped table-hover sortable">
       <thead>
         <tr>
           <th>Status</th>
           <th>Serial</th>
-          <th>Size</th>
+          <th>Width</th>
+          <th>Length</th>
           <th>Style</th>
           <th>Siding</th>
+          <th>LP Smart Siding</th>
           <th>Trim</th>
           <th>Roof</th>
+          <th>Door Location</th>
+          {% if is_sold_scope %}
+            <th>Customer Code</th>
+            <th>Pickup Date</th>
+          {% endif %}
           <th>Load</th>
         </tr>
       </thead>
@@ -164,11 +193,18 @@
           <tr>
             <td>{{ shed.get_status_display }}</td>
             <td>{{ shed.serial }}</td>
-            <td>{{ shed.width }}x{{ shed.length }}</td>
+            <td>{{ shed.width }}</td>
+            <td>{{ shed.length }}</td>
             <td>{{ shed.get_style_display }}</td>
             <td>{{ shed.get_siding_color_display }}</td>
+            <td>{% if shed.lp_smart_siding %}Yes{% else %}No{% endif %}</td>
             <td>{{ shed.get_trim_color_display }}</td>
             <td>{{ shed.get_roofing_color_display }}</td>
+            <td>{{ shed.get_door_location_display|default:"–" }}</td>
+            {% if is_sold_scope %}
+              <td>{{ shed.customer_code|default:"–" }}</td>
+              <td>{{ shed.pickup_date|date:"M d, Y"|default:"–" }}</td>
+            {% endif %}
             <td>{% if shed.load %}{{ shed.load.load_number }}{% else %}–{% endif %}</td>
           </tr>
         {% endfor %}
@@ -210,4 +246,6 @@
     <div class="alert alert-warning">No sheds match your current filters.</div>
   {% endif %}
 </div>
+
+<script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 {% endblock %}

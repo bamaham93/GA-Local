@@ -1,0 +1,97 @@
+"""Utility functions for generating calendar event links."""
+
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote_plus, urlencode
+
+GOOGLE_CALENDAR_TEMPLATE_URL = "https://calendar.google.com/calendar/render"
+
+
+def _format_google_datetime(d: date | datetime) -> str:
+    """Format a date or datetime for Google Calendar API.
+
+    Args:
+        d: A date or datetime object
+
+    Returns:
+        Formatted string for Google Calendar (YYYYMMDD or YYYYMMDDTHHMMSSZ)
+
+    Raises:
+        ValueError: If datetime is not timezone-aware for non-all-day events
+        TypeError: If input is not a date or datetime object
+    """
+    # Check for datetime first since datetime is a subclass of date
+    if isinstance(d, datetime):
+        if d.tzinfo is None:
+            raise ValueError("Datetime must be timezone-aware for non-all-day events")
+        utc = d.astimezone(timezone.utc)
+        return utc.strftime("%Y%m%dT%H%M%SZ")
+    elif isinstance(d, date):
+        return d.strftime("%Y%m%d")
+    else:
+        raise TypeError("Input must be a date or datetime object")
+
+
+def build_google_calendar_event_link(
+    *,
+    title: str,
+    start: date | datetime,
+    end: date | datetime,
+    details: str | None = None,
+    location: str | None = None,
+    all_day: bool = False,
+) -> str:
+    """Build a Google Calendar event creation link.
+
+    Args:
+        title: Event title
+        start: Start date or datetime
+        end: End date or datetime
+        details: Optional event description
+        location: Optional event location
+        all_day: Whether this is an all-day event (requires date objects)
+
+    Returns:
+        A Google Calendar URL that pre-fills the event form
+
+    Raises:
+        ValueError: If end is before start, or if end == start for non-all-day events
+        TypeError: If date/datetime types don't match the all_day setting
+    """
+    if end < start:
+        raise ValueError("End date/time must be after or equal to start date/time.")
+
+    params = {
+        "action": "TEMPLATE",
+        "text": title,
+    }
+
+    if all_day:
+        # For all-day events, we need pure date objects, not datetime
+        if isinstance(start, datetime) or isinstance(end, datetime):
+            raise TypeError("For all-day events, start and end must be date objects.")
+        if not isinstance(start, date) or not isinstance(end, date):
+            raise TypeError("For all-day events, start and end must be date objects.")
+        # Google Calendar all-day events use YYYYMMDD/YYYYMMDD where the end date is exclusive.
+        # So, if an event ends on 2026-02-11, the end parameter should be 2026-02-12.
+        formatted_start = _format_google_datetime(start)
+        # Add one day to the end date for Google Calendar's all-day event format
+        formatted_end = _format_google_datetime(end + timedelta(days=1))
+        params["dates"] = f"{formatted_start}/{formatted_end}"
+    else:
+        if not isinstance(start, datetime) or not isinstance(end, datetime):
+            raise TypeError(
+                "For non-all-day events, start and end must be datetime objects."
+            )
+        if end <= start:
+            raise ValueError(
+                "End datetime must be strictly after start datetime for non-all-day events."
+            )
+        params["dates"] = (
+            f"{_format_google_datetime(start)}/{_format_google_datetime(end)}"
+        )
+
+    if details:
+        params["details"] = details
+    if location:
+        params["location"] = location
+    return f"{GOOGLE_CALENDAR_TEMPLATE_URL}?" + urlencode(params, quote_via=quote_plus)

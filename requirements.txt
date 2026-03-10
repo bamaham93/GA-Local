@@ -16,6 +16,8 @@ cycler==0.12.1
 distlib==0.4.0
 Django==5.1.2
 django-anymail==13.0
+djangorestframework==3.15.2
+django-filter==24.3
 filelock==3.20.2
 flake8==7.3.0
 flake8-bugbear==25.11.29
@@ -46,6 +48,11 @@ pyparsing==3.2.1
 pypdf==5.7.0
 PyPDF2==3.0.1
 pytest==9.0.2
+pytest-django==4.9.0
+pytest-playwright==0.7.2
+pytest-base-url==2.1.0
+python-slugify==8.0.4
+playwright==1.49.1
 python-dateutil==2.9.0.post0
 pytokens==0.3.0
 PyYAML==6.0.3

@@ -1,7 +1,9 @@
 from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (Shed, ShedOption, ShedOptionAssignment, ShedStatusLog,
+from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
+                     ExtraLoadItem, ShadeStructure, Shed, ShedOption,
+                     ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
 
 
@@ -25,7 +27,7 @@ class ShedOptionAssignmentInline(admin.TabularInline):
 class ShedAdmin(admin.ModelAdmin):
     """ """
 
-    list_display = ["serial", "width", "length", "style", "status"]
+    list_display = ["serial", "width", "length", "style", "status", "checklist_type"]
     exclude = ("reviewed_at_1", "reviewed_at_2")
     readonly_fields = (
         "reviewed_by_1",
@@ -34,6 +36,68 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
+    autocomplete_fields = ["contained_in_shed"]
+    search_fields = ["serial", "customer_code"]
+
+
+@admin.register(ShadeStructure)
+class ShadeStructureAdmin(admin.ModelAdmin):
+    """
+    Admin for ShadeStructure model.
+    Much simpler than Shed - no options, no status tracking.
+    """
+
+    change_list_template = "admin/inventory/shadestructure_changelist.html"
+    
+    list_display = [
+        "serial",
+        "customer_code",
+        "structure_style",
+        "shape",
+        "width",
+        "length",
+        "kit",
+        "order_date",
+        "load",
+        "checklist_type",
+    ]
+    list_filter = ["structure_style", "shape", "kit", "checklist_type", "load"]
+    search_fields = [
+        "serial",
+        "customer_code",
+        "structure_style",
+        "shape",
+        "width",
+        "length",
+    ]
+    fieldsets = (
+        (
+            "Serial & Customer",
+            {"fields": ("serial", "customer_code", "order_date")},
+        ),
+        (
+            "Structure Details",
+            {"fields": ("structure_style", "shape", "width", "length", "checklist_type")},
+        ),
+        (
+            "Kit Information",
+            {
+                "fields": ("kit", "kit_width", "kit_length"),
+                "description": "Kit dimensions (if different from structure dimensions)",
+            },
+        ),
+        (
+            "Container Relationship",
+            {
+                "fields": ("contained_in_shed",),
+                "description": "If this structure is shipped inside another shed, select the container shed",
+            },
+        ),
+        (
+            "Truck Load",
+            {"fields": ("load",)},
+        ),
+    )
 
 
 @admin.register(TruckLoad)
@@ -45,6 +109,7 @@ class AdminTruckLoad(admin.ModelAdmin):
         "pickup_date",
         "received_date",
         "shed_count",
+        "shade_structure_count",
     ]
     readonly_fields = []
 
@@ -59,6 +124,28 @@ class AdminTruckLoad(admin.ModelAdmin):
         return obj.shed_set.count()
 
     shed_count.short_description = "Shed Count"
+
+    def shade_structure_count(self, obj):
+        return obj.shade_structures.count()
+
+    shade_structure_count.short_description = "Shade Structure Count"
+
+
+@admin.register(ExtraLoadItem)
+class ExtraLoadItemAdmin(admin.ModelAdmin):
+    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck"]
+    list_filter = ["load", "category", "checklist_type"]
+    search_fields = ["name", "serial", "notes"]
+    filter_horizontal = ["contained_in_sheds"]
+
+
+@admin.register(ShedShipmentPart)
+class ShedShipmentPartAdmin(admin.ModelAdmin):
+    list_display = ["serial", "shed", "part_name", "width", "length", "load", "on_deck"]
+    list_filter = ["load"]
+    search_fields = ["shed__serial", "part_name"]
+    autocomplete_fields = ["shed", "load"]
+    filter_horizontal = ["contained_in_sheds"]
 
 
 class ShedStatusLogInline(admin.TabularInline):
@@ -84,3 +171,30 @@ class ShedStatusLogAdmin(admin.ModelAdmin):
         "changed_by",
         "timestamp",
     )
+
+
+class ChecklistTemplateItemInline(admin.TabularInline):
+    model = ChecklistTemplateItem
+    extra = 1
+
+
+@admin.register(ChecklistTemplate)
+class ChecklistTemplateAdmin(admin.ModelAdmin):
+    list_display = ["name", "target_type", "category_key", "checklist_type", "is_active"]
+    list_filter = ["target_type", "checklist_type", "is_active"]
+    search_fields = ["name", "category_key", "checklist_type"]
+    inlines = [ChecklistTemplateItemInline]
+
+
+@admin.register(ChecklistItemState)
+class ChecklistItemStateAdmin(admin.ModelAdmin):
+    list_display = ["template_item", "content_type", "object_id", "is_completed", "completed_by", "completed_at"]
+    list_filter = ["content_type", "is_completed"]
+    search_fields = ["template_item__label", "object_id"]
+
+
+@admin.register(ChecklistTemplateAssignment)
+class ChecklistTemplateAssignmentAdmin(admin.ModelAdmin):
+    list_display = ["template", "content_type", "object_id", "created_by", "created_at"]
+    list_filter = ["content_type", "template"]
+    search_fields = ["template__name", "object_id"]

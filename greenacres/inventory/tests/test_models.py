@@ -2,7 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import TestCase
-from inventory.models import Shed, ShedOption, TruckLoad
+from inventory.models import ExtraLoadItem, ShadeStructure, Shed, ShedOption, TruckLoad
 
 
 class ShedModelTest(TestCase):
@@ -45,6 +45,15 @@ class ShedModelTest(TestCase):
         self.shed.reviewed_by_2 = self.user2
         self.assertTrue(self.shed.is_fully_reviewed())
 
+    def test_lp_smart_siding_defaults_false(self):
+        self.assertFalse(self.shed.lp_smart_siding)
+
+    def test_lp_smart_siding_can_be_enabled(self):
+        self.shed.lp_smart_siding = True
+        self.shed.save()
+        self.shed.refresh_from_db()
+        self.assertTrue(self.shed.lp_smart_siding)
+
     def test_is_kit_property_false_by_default(self):
         """Test that a shed without kit option is not a kit."""
         self.assertFalse(self.shed.is_kit)
@@ -72,3 +81,50 @@ class ShedModelTest(TestCase):
         kit_option = ShedOption.objects.create(name="Some Other Name", code="SOBOS")
         self.shed.options.add(kit_option)
         self.assertTrue(self.shed.is_kit)
+
+
+    def test_customer_code_normalized_uppercase_on_save(self):
+        self.shed.customer_code = "  abC123  "
+        self.shed.save()
+        self.shed.refresh_from_db()
+
+        self.assertEqual(self.shed.customer_code, "ABC123")
+
+    def test_blank_customer_code_normalized_to_none(self):
+        self.shed.customer_code = "   "
+        self.shed.save()
+        self.shed.refresh_from_db()
+
+        self.assertIsNone(self.shed.customer_code)
+
+
+class ExtraLoadItemModelTest(TestCase):
+    def test_width_and_length_are_optional(self):
+        item = ExtraLoadItem.objects.create(name="Pending Details", width="", length="")
+
+        self.assertEqual(item.width, "")
+        self.assertEqual(item.length, "")
+
+
+class ShadeStructureCustomerCodeNormalizationTests(TestCase):
+    def test_customer_code_normalized_uppercase_on_save(self):
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            customer_code="  abc789  ",
+        )
+
+        self.assertEqual(structure.customer_code, "ABC789")
+
+    def test_blank_customer_code_normalized_to_none(self):
+        structure = ShadeStructure.objects.create(
+            width="10",
+            length="12",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            customer_code="   ",
+        )
+
+        self.assertIsNone(structure.customer_code)

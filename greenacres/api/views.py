@@ -1,0 +1,171 @@
+"""
+ViewSets for the GA-Local API.
+
+These viewsets define the API endpoints and their behavior.
+"""
+
+from datetime import timedelta
+
+from django.db.models import Q
+from django.utils import timezone
+from inventory.models import Shed, TruckLoad
+from leadtime.models import LeadTime
+from rest_framework import permissions, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from schedule.models import CalendarEvent
+from webtools.models import SerialAlias
+
+from .serializers import (
+    CalendarEventSerializer,
+    LeadTimeSerializer,
+    SerialAliasSerializer,
+    ShedSerializer,
+    TruckLoadSerializer,
+)
+
+
+def get_six_months_ago():
+    """Calculate the date 6 months ago from today."""
+    return timezone.now().date() - timedelta(days=180)
+
+
+class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API endpoint for viewing TruckLoad data.
+
+    Provides list and detail views for truck loads.
+    Read-only access for external applications.
+    Only returns data from the last 6 months or future data by default.
+
+    Query Parameters:
+        include_old (bool): Set to 'true' to include all historical data.
+                           Default is false (6-month filter applied).
+    """
+
+    serializer_class = TruckLoadSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    ordering = ["-year", "-load_number"]
+
+    def get_queryset(self):
+        """
+        Filter to only show truckloads from the last 6 months or with no pickup date yet.
+        Can be disabled with ?include_old=true query parameter.
+        """
+        include_old = (
+            self.request.query_params.get("include_old", "false").lower() == "true"
+        )
+
+        if include_old:
+            # Return all truckloads without date filtering
+            return TruckLoad.objects.all()
+
+        # Apply 6-month filter
+        six_months_ago = get_six_months_ago()
+        return TruckLoad.objects.filter(
+            Q(pickup_date__gte=six_months_ago)
+            | Q(pickup_date__isnull=True, year__gte=timezone.now().year)
+            | Q(pickup_date__gt=timezone.now().date())  # Future dates
+        )
+
+    @action(detail=True, methods=["get"])
+    def sheds(self, request, pk=None):
+        """Get all sheds associated with this truck load."""
+        truckload = self.get_object()
+        sheds = truckload.shed_set.all()
+        serializer = ShedSerializer(sheds, many=True)
+        return Response(serializer.data)
+
+
+class ShedViewSet(viewsets.ModelViewSet):
+    """
+    API endpoint for viewing and creating Shed data.
+
+    Provides list, detail, create, update, and delete views for sheds.
+    Read-only access for unauthenticated users, write access for authenticated users.
+    Only returns data from the last 6 months or future data by default.
+
+    Query Parameters:
+        include_old (bool): Set to 'true' to include all historical data.
+                           Default is false (6-month filter applied).
+    """
+
+    serializer_class = ShedSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    filterset_fields = ["status", "width", "length", "style", "load"]
+    search_fields = ["serial", "customer_code"]
+    ordering_fields = ["order_date", "pickup_date", "serial"]
+    ordering = ["-order_date"]
+
+    def get_queryset(self):
+        """
+        Filter to only show sheds from the last 6 months or with no dates yet.
+        Can be disabled with ?include_old=true query parameter.
+        """
+        include_old = (
+            self.request.query_params.get("include_old", "false").lower() == "true"
+        )
+
+        if include_old:
+            # Return all sheds without date filtering
+            return Shed.objects.all()
+
+        # Apply 6-month filter
+        six_months_ago = get_six_months_ago()
+        return Shed.objects.filter(
+            Q(order_date__gte=six_months_ago)
+            | Q(order_date__isnull=True, pickup_date__gte=six_months_ago)
+            | Q(order_date__isnull=True, pickup_date__isnull=True)
+            | Q(order_date__gt=timezone.now().date())  # Future order dates
+            | Q(pickup_date__gt=timezone.now().date())  # Future pickup dates
+        )
+
+
+class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API endpoint for viewing Calendar Events.
+
+    Provides list and detail views for scheduled events.
+    Read-only access for external applications.
+    """
+
+    queryset = CalendarEvent.objects.all()
+    serializer_class = CalendarEventSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    filterset_fields = ["kind", "status", "all_day", "truckload"]
+    search_fields = ["title", "notes"]
+    ordering_fields = ["start_dt", "created_at"]
+    ordering = ["-start_dt"]
+
+
+class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API endpoint for viewing Lead Time data.
+
+    Provides list and detail views for vendor lead times.
+    Read-only access for external applications.
+    """
+
+    queryset = LeadTime.objects.all()
+    serializer_class = LeadTimeSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    filterset_fields = ["vendor", "product_line", "leadtime_units"]
+    search_fields = ["vendor", "product_line"]
+    ordering_fields = ["vendor", "product_line"]
+    ordering = ["vendor"]
+
+
+class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API endpoint for viewing Serial Alias data.
+
+    Maps photo-embedded serial numbers to actual serial numbers.
+    Read-only access for external applications.
+    """
+
+    queryset = SerialAlias.objects.all()
+    serializer_class = SerialAliasSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    search_fields = ["photo_serial", "actual_serial"]
+    ordering_fields = ["created_at"]
+    ordering = ["-created_at"]

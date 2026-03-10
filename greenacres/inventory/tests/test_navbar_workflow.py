@@ -1,0 +1,75 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+
+User = get_user_model()
+
+
+class NavbarWorkflowTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="navuser", password="pw")
+        self.client.force_login(self.user)
+
+    def test_primary_nav_shows_expected_top_level_items(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+
+        content = response.content.decode()
+
+        expected_items = ["Wishlist", "Loads", "Inventory", "Sold Sheds", "Reporting", "Web Tools"]
+        for item in expected_items:
+            self.assertIn(item, content)
+
+        self.assertNotIn("Workflow", content)
+        self.assertNotIn("Use Guided Menu", content)
+        self.assertNotIn("Use Full Menu", content)
+
+    def test_primary_nav_order(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        ordered_items = ["Wishlist", "Loads", "Sold Sheds", "Reporting"]
+        positions = [content.index(item) for item in ordered_items]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_web_tools_contains_conditions_leadtime_checklist_todo_reference(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn("Conditions", content)
+        self.assertIn("Lead Time", content)
+        self.assertIn("Checklist", content)
+        self.assertIn("ToDos", content)
+        self.assertIn("Reference", content)
+
+    def test_checklist_menu_links_to_checklists_page(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('>Checklist<', content)
+        self.assertIn('href="/inventory/checklists"', content)
+
+    def test_loads_menu_uses_single_link_without_all_truck_loads_entry(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('href="/loads/"', content)
+        self.assertNotIn("All Truck Loads", content)
+        self.assertNotIn("Load Planning Tool", content)
+
+
+    def test_inventory_menu_has_single_sold_entry_linked_to_explorer(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('href="/reports/explorer/?scope=sold"', content)
+        self.assertEqual(content.count('href="/reports/explorer/?scope=sold"'), 1)
+        self.assertIn('>Sold Sheds<', content)
+        self.assertNotIn('Sold Sheds List', content)
+        self.assertNotIn('Sold Sheds Explorer', content)

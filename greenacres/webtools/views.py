@@ -49,7 +49,10 @@ def webtools_index(request):
         alias_map=alias_map,
     )
 
-    # 5) Annotate (adds display hint for alias matches)
+    # 5) Save website URLs to matched inventory sheds
+    _save_website_urls(inventory_and_web, alias_map)
+
+    # 6) Annotate (adds display hint for alias matches)
     def annotate_aliases(items):
         out = []
         for w in items:
@@ -63,7 +66,7 @@ def webtools_index(request):
     inventory_and_web = annotate_aliases(inventory_and_web)
     web_only = annotate_aliases(web_only)
 
-    # 6) Clearance comparison (unchanged)
+    # 7) Clearance comparison
     clearance_and_inventory = []
     clearance_only = []
     inventory_serials = {shed.serial for shed in inventory}
@@ -74,7 +77,10 @@ def webtools_index(request):
         else:
             clearance_only.append(shed)
 
-    # 7) Render
+    # Save website URLs for clearance matches
+    _save_website_urls(clearance_and_inventory, alias_map)
+
+    # 8) Render
     context = {
         "web_only": web_only,
         "inventory_only": inventory_only,
@@ -83,6 +89,24 @@ def webtools_index(request):
         "clearance_unmatched": clearance_only,
     }
     return render(request, "webtools/webtools_index.html", context)
+
+
+def _save_website_urls(matched_web_items, alias_map):
+    """
+    For each matched web item, save its URL to the corresponding inventory Shed.
+    Only updates sheds whose website_url has changed to avoid unnecessary DB writes.
+    """
+    for web_item in matched_web_items:
+        url = web_item.get("url")
+        if not url:
+            continue
+        web_serial = (web_item.get("serial") or "").strip()
+        inventory_serial = alias_map.get(web_serial, web_serial)
+        if not inventory_serial:
+            continue
+        Shed.objects.filter(serial=inventory_serial, status=Shed.Status.INVENTORY).exclude(
+            website_url=url
+        ).update(website_url=url)
 
 
 @login_required

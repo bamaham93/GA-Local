@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import importlib.util
 import os
 from pathlib import Path
 
@@ -56,6 +57,8 @@ INSTALLED_APPS = [
     # 'inventory',
     "conditions",
     "webtools",
+    "api",
+    "notifications",  # New notification system
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -63,6 +66,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "inventory.apps.InventoryConfig",
+    "rest_framework",
+    "rest_framework.authtoken",
+    "django_filters",
 ]
 
 MIDDLEWARE = [
@@ -91,6 +97,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "greenacres.context_processors.build_info",
+                "greenacres.context_processors.feature_flags",
             ],
         },
     },
@@ -165,8 +173,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 
-# Anymail/Postmark Email Config
-EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+# Email backend configuration
+# Defaults to local SMTP backend in development/test environments where
+# django-anymail may not be installed.
+_DEFAULT_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+if importlib.util.find_spec("anymail"):
+    _DEFAULT_EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", _DEFAULT_EMAIL_BACKEND)
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
 ANYMAIL = {
@@ -175,6 +189,19 @@ ANYMAIL = {
 }
 DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
 
+BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Staff-only workbench for validating configuration rules before wider rollout.
+ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
+
 # Shed sale notification recipients
 SHED_NOTIFICATION_EMAIL = os.environ.get(
     'SHED_NOTIFICATION_EMAIL', 
@@ -182,6 +209,28 @@ SHED_NOTIFICATION_EMAIL = os.environ.get(
 )
 
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
+
+# Django REST Framework configuration
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 50,
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
+    ],
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+}
 
 # Logging config
 try:

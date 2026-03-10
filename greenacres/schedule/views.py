@@ -39,6 +39,15 @@ def _month_bounds(year: int, month: int) -> MonthCtx:
     )
 
 
+def _parse_date_input(date_str: str):
+    for fmt in ("%m-%d-%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(date_str, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError("Invalid date")
+
+
 def _date_only_default_dt(d) -> datetime:
     """
     Store datetime (future-proof), but effectively date-only today.
@@ -184,7 +193,7 @@ def event_update(request: HttpRequest, pk: int) -> HttpResponse:
         return HttpResponse("Missing date", status=400)
 
     try:
-        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+        d = _parse_date_input(date_str)
     except ValueError:
         return HttpResponse("Invalid date", status=400)
 
@@ -212,7 +221,7 @@ def event_create(request: HttpRequest) -> HttpResponse:
         return HttpResponse("Missing required fields", status=400)
 
     try:
-        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+        d = _parse_date_input(date_str)
     except ValueError:
         return HttpResponse("Invalid date", status=400)
 

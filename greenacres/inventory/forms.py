@@ -2,10 +2,31 @@
 from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
-from .models import Shed, ShedOption, ShedOptionAssignment
+from .config_checker import build_configuration_context, get_default_configuration_checker
+from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
+
+US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
+HTML5_DATE_FORMAT = "%Y-%m-%d"
 
 
 class ShedForm(ModelForm):
+    order_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format=HTML5_DATE_FORMAT,
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+    pickup_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format=HTML5_DATE_FORMAT,
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+
     # Override serial field to make it optional
     serial = forms.CharField(
         max_length=10,
@@ -29,6 +50,32 @@ class ShedForm(ModelForm):
             "reviewed_at_2",
             "options",  # through M2M
         ]
+        widgets = {
+            "checklist_type": forms.Select(attrs={"class": "form-control"}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        checker = get_default_configuration_checker()
+        instance = self.instance or Shed()
+
+        selected_options = ()
+        if instance.pk:
+            selected_options = instance.option_links.select_related("option").all()
+
+        context = build_configuration_context(
+            object_context=instance,
+            selected_options=selected_options,
+            style=cleaned_data.get("style"),
+            width=cleaned_data.get("width"),
+            length=cleaned_data.get("length"),
+        )
+
+        for violation in checker.check(context):
+            self.add_error(None, f"{violation.message} [{violation.code}]")
+
+        return cleaned_data
 
 
 class ShedOptionAssignmentForm(ModelForm):
@@ -77,13 +124,50 @@ class BaseShedOptionFormSet(BaseInlineFormSet):
     - Never create a ShedOptionAssignment with a null option
     """
 
+    def __init__(self, *args, parent_form: forms.Form | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.parent_form = parent_form
+
     def clean(self):
         super().clean()
-        # No extra global validation for now; we just rely on per-form clean.
-        # Forms that have self.cleaned_data['DELETE'] = True will be skipped on save.
-        # Forms with an option selected will be saved.
-        # We don't raise errors here to keep behavior simple.
-        return
+        if any(self.errors):
+            return
+
+        checker = get_default_configuration_checker()
+        selected_options = []
+
+        for form in self.forms:
+            cleaned_data = getattr(form, "cleaned_data", None) or {}
+            if cleaned_data.get("DELETE"):
+                continue
+            option = cleaned_data.get("option")
+            if not option:
+                continue
+            selected_options.append(
+                {
+                    "code": option.code,
+                    "name": option.name,
+                    "quantity": cleaned_data.get("quantity") or 1,
+                }
+            )
+
+        parent_cleaned_data = (
+            getattr(self.parent_form, "cleaned_data", {}) if self.parent_form else {}
+        )
+
+        context = build_configuration_context(
+            object_context=self.instance or Shed(),
+            selected_options=selected_options,
+            style=parent_cleaned_data.get("style"),
+            width=parent_cleaned_data.get("width"),
+            length=parent_cleaned_data.get("length"),
+        )
+
+        for violation in checker.check(context):
+            message = f"{violation.message} [{violation.code}]"
+            self.add_error(None, message)
+            if self.parent_form is not None:
+                self.parent_form.add_error(None, message)
 
 
 ShedOptionFormSet = inlineformset_factory(
@@ -109,6 +193,8 @@ class ShedSoldForm(forms.Form):
                 "class": "form-control",
                 "placeholder": "Enter customer code",
                 "required": "required",
+                "style": "text-transform: uppercase;",
+                "oninput": "this.value = this.value.toUpperCase();",
             }
         ),
         error_messages={"required": "Customer code is required to sell a shed."},
@@ -126,4 +212,70 @@ class ShedSoldForm(forms.Form):
             raise forms.ValidationError(
                 "Customer code cannot be empty or only whitespace."
             )
-        return stripped_code
+        return stripped_code.upper()
+
+
+class ShadeStructureForm(ModelForm):
+    order_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format=HTML5_DATE_FORMAT,
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+
+    """
+    Form for creating and editing shade structures.
+    Much simpler than ShedForm - no options system.
+    """
+
+    # Override serial field to make it optional
+    serial = forms.CharField(
+        max_length=10,
+        required=False,
+        help_text="Leave blank to auto-generate (format: CL{YY}{STORE}{NNN}, e.g., CL264001)",
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Auto-generated if blank (e.g., CL264001)",
+                "class": "form-control",
+            }
+        ),
+    )
+
+    class Meta:
+        model = ShadeStructure
+        fields = [
+            "serial",
+            "customer_code",
+            "order_date",
+            "checklist_type",
+            "width",
+            "length",
+            "structure_style",
+            "shape",
+            "kit",
+            "kit_width",
+            "kit_length",
+            "checklist_type",
+            "load",
+        ]
+        widgets = {
+            "customer_code": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "text-transform: uppercase;",
+                    "oninput": "this.value = this.value.toUpperCase();",
+                }
+            ),
+            "checklist_type": forms.TextInput(attrs={"class": "form-control"}),
+            "width": forms.TextInput(attrs={"class": "form-control"}),
+            "length": forms.TextInput(attrs={"class": "form-control"}),
+            "structure_style": forms.Select(attrs={"class": "form-control"}),
+            "shape": forms.Select(attrs={"class": "form-control"}),
+            "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "kit_width": forms.TextInput(attrs={"class": "form-control"}),
+            "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "checklist_type": forms.Select(attrs={"class": "form-control"}),
+            "load": forms.Select(attrs={"class": "form-control"}),
+        }

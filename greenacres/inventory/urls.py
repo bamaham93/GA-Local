@@ -9,6 +9,48 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
+    path("config-validation-lab/", views.config_validation_lab, name="config_validation_lab"),
+    path("checklists", views.checklists, name="checklists"),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/detail/",
+        views.checklist_detail,
+        name="checklist_detail",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/assign/",
+        views.checklist_assign_template,
+        name="checklist_assign_template",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/templates/<int:template_id>/remove/",
+        views.checklist_remove_template,
+        name="checklist_remove_template",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/row/",
+        views.checklist_row,
+        name="checklist_row",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/set/",
+        views.checklist_set_item,
+        name="checklist_set_item",
+    ),
+    path(
+        "checklists/bulk-update/",
+        views.checklist_bulk_update,
+        name="checklist_bulk_update",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/",
+        views.checklist_data,
+        name="checklist_data",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/toggle/",
+        views.checklist_toggle,
+        name="checklist_toggle",
+    ),
     path("edit_shed/<int:shed_id>", views.edit_shed, name="edit_shed"),
     path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),
     path("to_order/<int:shed_id>", views.to_order, name="to_order"),
@@ -30,4 +72,18 @@ urlpatterns = [
         name="mark_shed_reviewed",
     ),
     path("sheds/<int:shed_id>/receive/", views.receive_shed, name="receive_shed"),
+    path("loads/<int:load_id>/receive/", views.receive_load, name="receive_load"),
+    # Shade Structure URLs
+    path("shade_structures/", views.shade_structures, name="shade_structures"),
+    path("add_shade_structure/", views.add_shade_structure, name="add_shade_structure"),
+    path(
+        "edit_shade_structure/<int:structure_id>/",
+        views.edit_shade_structure,
+        name="edit_shade_structure",
+    ),
+    path(
+        "delete_shade_structure/<int:structure_id>/",
+        views.delete_shade_structure,
+        name="delete_shade_structure",
+    ),
 ]
