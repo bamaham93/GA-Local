@@ -13,6 +13,8 @@ from .models import Shed
 
 logger = logging.getLogger(__name__)
 
+# NOTE: These coordinate dictionaries are in ORIGINAL scale (2478x3228)
+# They will be translated to letter size (612x792) by the Buildsheet class
 item_x_values = {
     "siding": 877,
     "trim": 1001,
@@ -52,6 +54,8 @@ color_y_values = {
     "sgreen": 855,
 }
 
+# LEGACY: This dictionary is kept for backward compatibility but is no longer used.
+# The actual coordinates are defined in the Buildsheet.option_coords_painted class attribute.
 option_coords_painted = {
     "NED": (345, 1135),
     "PT Floor": (200, 1405),
@@ -109,6 +113,11 @@ OPTION_CODE_TO_FORM_KEY = {
     "SOW2447": "Other Windows",  # 24x47 w/ Transom → treat as “Other Windows” bubble
     "SOW3036": "30x36 Windows",
     "SOOW": "Other Windows",  # Octagon Window → “Other Windows”
+    # --- NEW: Wall Raise System ---
+    # These are mutually exclusive options that replace the old 6"/12"/18"/24" system
+    # The actual height increment varies by shed model
+    "SORW": "Wall Raise",
+    "SOERW": "Extra Wall Raise",
     # --- not rendered on this sheet (skip): siding types, raised wall heights, vinyl shutters, window box
 }
 
@@ -140,6 +149,32 @@ def draw_color(color, item):
 
 
 class Buildsheet:
+    """
+    Generates PDF buildsheets for painted sheds.
+
+    Coordinate System:
+    - Original buildsheet image: 2478 x 3228 points (custom size)
+    - Target PDF output: 612 x 792 points (8.5" x 11" letter size)
+    - All coordinates in option_coords_painted are in ORIGINAL scale
+    - translate_coords() method converts to target scale automatically
+
+    Wall Raise System:
+    - NEW: SORW (Wall Raise) and SOERW (Extra Wall Raise) - mutually exclusive
+    - LEGACY: 6"/12"/18"/24" options - kept for backward compatibility
+    - Actual height increments are model-dependent and handled in pricing system
+    """
+
+    # Original buildsheet image dimensions
+    ORIGINAL_WIDTH = 2478
+    ORIGINAL_HEIGHT = 3228
+
+    # Target PDF output dimensions (8.5" x 11" letter size)
+    TARGET_WIDTH = 612  # 8.5 inches * 72 points/inch
+    TARGET_HEIGHT = 792  # 11 inches * 72 points/inch
+
+    # Debug visualization constants
+    DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
+
     option_coords_painted = {
         "MBarn": (230, 2650, 225, 65),
         "CC": (205, 2590, 200, 65),
@@ -186,6 +221,10 @@ class Buildsheet:
         "18x36 Windows": (1775, 1040, 150, 75),
         "24x36 Windows": (1940, 1120, 150, 75),
         "30x36 Windows": (1940, 1040, 150, 75),
+        # TODO: Add coordinates when new buildsheet image arrives
+        # These will be positioned near the old "Raise Wall" box location
+        # "Wall Raise": (x, y, width, height),  # Coordinates TBD
+        # "Extra Wall Raise": (x, y, width, height),  # Coordinates TBD
     }
 
     def __init__(self, shed: Shed):
@@ -196,6 +235,36 @@ class Buildsheet:
         # regardless of current working directory
         self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
         self.img = ImageReader(self.image_path)
+
+        # Calculate scale factors for coordinate translation
+        # Note: Different X and Y scale factors will distort the aspect ratio.
+        # This is intentional to fit the original 2478x3228 image onto 612x792 letter size.
+        # The background image and all elements are stretched to fill the page.
+        self.scale_x = self.TARGET_WIDTH / self.ORIGINAL_WIDTH
+        self.scale_y = self.TARGET_HEIGHT / self.ORIGINAL_HEIGHT
+
+    def translate_coords(self, x, y, width=None, height=None):
+        """
+        Translate coordinates from original buildsheet size to target letter size.
+
+        Args:
+            x: Original x coordinate
+            y: Original y coordinate
+            width: Optional width to scale
+            height: Optional height to scale
+
+        Returns:
+            Tuple of (scaled_x, scaled_y) or (scaled_x, scaled_y, scaled_width, scaled_height)
+        """
+        scaled_x = x * self.scale_x
+        scaled_y = y * self.scale_y
+
+        if width is not None and height is not None:
+            scaled_width = width * self.scale_x
+            scaled_height = height * self.scale_y
+            return (scaled_x, scaled_y, scaled_width, scaled_height)
+
+        return (scaled_x, scaled_y)
 
     def has_option_code(self, code: str) -> bool:
         return self.shed.option_links.filter(option__code__iexact=code).exists()
@@ -215,10 +284,18 @@ class Buildsheet:
             x, y = data
             width, height = 150, 75  # default if size isn't specified
 
-        x1, y1 = x - width // 2, y - height // 2
-        x2, y2 = x + width // 2, y + height // 2
+        # Translate coordinates to new page size
+        scaled_x, scaled_y, scaled_width, scaled_height = self.translate_coords(
+            x, y, width, height
+        )
+
+        x1 = scaled_x - scaled_width / 2
+        y1 = scaled_y - scaled_height / 2
+        x2 = scaled_x + scaled_width / 2
+        y2 = scaled_y + scaled_height / 2
+
         c.setStrokeColor(black)
-        c.setLineWidth(10)
+        c.setLineWidth(10 * self.scale_x)  # Scale line width too
         c.ellipse(x1, y1, x2, y2)
 
     def circle_options_from_related(self, c):
@@ -362,7 +439,6 @@ class Buildsheet:
 
     def generate(self):
         shed = self.shed
-        width, height = (2478, 3228)
 
         shed = get_object_or_404(
             Shed.objects.prefetch_related("option_links__option"), pk=shed.pk
@@ -370,8 +446,8 @@ class Buildsheet:
 
         self.shed = shed
 
-        c = canvas.Canvas(self.buffer, pagesize=(width, height))
-        c.drawImage(self.img, 0, 0, width=width, height=height)
+        c = canvas.Canvas(self.buffer, pagesize=(self.TARGET_WIDTH, self.TARGET_HEIGHT))
+        c.drawImage(self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT)
 
         # Debug where we're trying to circle
         # self.debug_dot(c, 240, 2000, label="NED")
@@ -519,43 +595,62 @@ class Buildsheet:
         # ]:
         #     self.circle_option(c, key)
 
-        c.setFont("Helvetica", 50)
+        c.setFont("Helvetica", 50 * self.scale_x)
 
         if shed.load:
-            c.drawString(1420, 3025, f"{shed.load.load_number}")
+            x, y = self.translate_coords(1420, 3025)
+            c.drawString(x, y, f"{shed.load.load_number}")
 
         if shed.order_date:
-            c.drawString(1900, 3025, shed.order_date.strftime("%m/%d/%Y"))
+            x, y = self.translate_coords(1900, 3025)
+            c.drawString(x, y, shed.order_date.strftime("%m/%d/%Y"))
 
         c.setFillColor(white)
-        c.rect(1802, 2922, 500, 75, 0, 1)
+        x, y, w, h = self.translate_coords(1802, 2922, 500, 75)
+        c.rect(x, y, w, h, 0, 1)
         c.setFillColor(black)
 
         if shed.pickup_date:
-            c.drawString(1175, 2930, shed.pickup_date.strftime("%m/%d/%Y"))
+            x, y = self.translate_coords(1175, 2930)
+            c.drawString(x, y, shed.pickup_date.strftime("%m/%d/%Y"))
 
-        c.setFont("Helvetica-Bold", 75)
-        c.drawString(1825, 2925, shed.serial)
-        c.drawString(1175, 2760, shed.customer_code or "")
-        c.drawString(1175, 2680, f"{shed.width}x{shed.length}")
-        c.setFont("Helvetica", 50)
+        c.setFont("Helvetica-Bold", 75 * self.scale_x)
+        x, y = self.translate_coords(1825, 2925)
+        c.drawString(x, y, shed.serial)
+        x, y = self.translate_coords(1175, 2760)
+        c.drawString(x, y, shed.customer_code or "")
+        x, y = self.translate_coords(1175, 2680)
+        c.drawString(x, y, f"{shed.width}x{shed.length}")
+        c.setFont("Helvetica", 50 * self.scale_x)
 
         if shed.reviewer_1_initials:
-            c.drawString(1700, 2840, f"{shed.reviewer_1_initials}")
+            x, y = self.translate_coords(1700, 2840)
+            c.drawString(x, y, f"{shed.reviewer_1_initials}")
         if shed.reviewer_2_initials:
-            c.drawString(2175, 2840, f"{shed.reviewer_2_initials}")
+            x, y = self.translate_coords(2175, 2840)
+            c.drawString(x, y, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
         if shed.siding_color:
-            c.rect(*draw_color(shed.siding_color, "siding"), 120, 70, 0, 1)
+            orig_x, orig_y = draw_color(shed.siding_color, "siding")
+            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
+            c.rect(x, y, w, h, 0, 1)
         if shed.trim_color:
-            c.rect(*draw_color(shed.trim_color, "trim"), 120, 70, 0, 1)
+            orig_x, orig_y = draw_color(shed.trim_color, "trim")
+            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
+            c.rect(x, y, w, h, 0, 1)
         if shed.shutter_color:
-            c.rect(*draw_color(shed.shutter_color, "shutters"), 120, 70, 0, 1)
+            orig_x, orig_y = draw_color(shed.shutter_color, "shutters")
+            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
+            c.rect(x, y, w, h, 0, 1)
         if shed.door_color:
-            c.rect(*draw_color(shed.door_color, "doors"), 120, 70, 0, 1)
+            orig_x, orig_y = draw_color(shed.door_color, "doors")
+            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
+            c.rect(x, y, w, h, 0, 1)
         if shed.trim_color:  # For window trim (to be revised later)
-            c.rect(*draw_color(shed.trim_color, "window_trim"), 120, 70, 0, 1)
+            orig_x, orig_y = draw_color(shed.trim_color, "window_trim")
+            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
+            c.rect(x, y, w, h, 0, 1)
 
         # --- Option Circles ---
         if shed.NED:
@@ -594,12 +689,22 @@ class Buildsheet:
         return self.buffer
 
     def debug_dot(self, c, x, y, color=red, label=""):
+        """
+        Draw a debug dot at the specified coordinates.
+        Coordinates are in ORIGINAL scale and will be translated automatically.
+        """
+        # Translate coordinates to target scale
+        scaled_x, scaled_y = self.translate_coords(x, y)
+        scaled_radius = self.DEBUG_DOT_RADIUS * self.scale_x
+
         c.setFillColor(color)
-        c.circle(x, y, 6, fill=True)
+        c.circle(scaled_x, scaled_y, scaled_radius, fill=True)
         if label:
             c.setFillColor(black)
-            c.setFont("Helvetica", 10)
-            c.drawString(x + 8, y - 3, label)
+            c.setFont("Helvetica", 10 * self.scale_x)
+            offset_x = 8 * self.scale_x
+            offset_y = 3 * self.scale_y
+            c.drawString(scaled_x + offset_x, scaled_y - offset_y, label)
 
 
 def format_dates(date):
