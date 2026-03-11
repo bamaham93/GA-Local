@@ -6,6 +6,9 @@
       <div class="card-body">
         <h5 class="card-title">{{ shed.serial }}</h5>
         <p class="card-text">{{ shed.description }}</p>
+        {% if shed.url %}
+          <a href="{{ shed.url }}" target="_blank" class="btn btn-sm btn-outline-primary mt-2">View on Website</a>
+        {% endif %}
       </div>
     </div>
   </div>

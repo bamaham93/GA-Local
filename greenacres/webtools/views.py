@@ -1,12 +1,20 @@
 import logging
+from datetime import datetime, timezone
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.utils import OperationalError, ProgrammingError
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import cache_page
+from io import BytesIO
 
 from inventory.models import Shed
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle, Spacer
 
 from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
 from .models import SerialAlias
@@ -28,7 +36,11 @@ def webtools_index(request):
             "Schedule 'update_website_listings' command to avoid this."
         )
         website_data = get_website_listings()
+        fetched_at = datetime.now(timezone.utc)
         cache.set("website_data", website_data, timeout=60 * 5)  # 5 minutes
+        cache.set("website_data_fetched_at", fetched_at, timeout=60 * 5)
+    else:
+        fetched_at = cache.get("website_data_fetched_at")
 
     # 2) Inventory from DB
     inventory = get_inventory()
@@ -89,6 +101,7 @@ def webtools_index(request):
         "inventory_and_web": inventory_and_web,  # ✅ fixed: no stray colon / walrus here
         "clearance_matches": clearance_and_inventory,
         "clearance_unmatched": clearance_only,
+        "fetched_at": fetched_at,
     }
     return render(request, "webtools/webtools_index.html", context)
 
@@ -118,3 +131,147 @@ def shed_calculations(request):
     (UI lives in the template.)
     """
     return render(request, "webtools/shed_calculations.html", context={})
+
+
+@login_required
+def webtools_comparison_pdf(request):
+    """
+    Generate a simple PDF of the web/inventory comparison lists.
+    Sections: Web Only, Inventory Only, Web & Inventory.
+    No images — just serial, size, colors, and general info.
+    """
+    website_data = cache.get("website_data")
+    if not website_data:
+        website_data = get_website_listings()
+
+    inventory = get_inventory()
+
+    try:
+        alias_map = dict(
+            SerialAlias.objects.filter(active=True).values_list(
+                "photo_serial", "actual_serial"
+            )
+        )
+    except (OperationalError, ProgrammingError):
+        alias_map = {}
+
+    web_only, inventory_only, inventory_and_web = compare_shed_lists(
+        web_list=website_data.get("standard", []),
+        inventory_list=inventory,
+        alias_map=alias_map,
+    )
+
+    fetched_at = cache.get("website_data_fetched_at")
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=20 * mm,
+        rightMargin=20 * mm,
+        topMargin=20 * mm,
+        bottomMargin=20 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    section_style = ParagraphStyle(
+        "SectionHeader",
+        parent=styles["Heading2"],
+        spaceAfter=4,
+        spaceBefore=12,
+    )
+    story = []
+
+    # --- Title ---
+    story.append(Paragraph("Web / Inventory Comparison Report", styles["Title"]))
+
+    timestamp_str = (
+        fetched_at.strftime("Data fetched: %Y-%m-%d %H:%M UTC")
+        if fetched_at
+        else f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC"
+    )
+    story.append(Paragraph(timestamp_str, styles["Normal"]))
+    story.append(Spacer(1, 8 * mm))
+
+    header_style = TableStyle(
+        [
+            ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.whitesmoke, colors.lightgrey]),
+        ]
+    )
+
+    # --- Section 1: Web Only ---
+    story.append(Paragraph(f"🛒 Web Only ({len(web_only)})", section_style))
+    if web_only:
+        web_data = [["Serial", "Description / Title"]]
+        for shed in web_only:
+            serial = shed.get("serial") or ""
+            desc = shed.get("description") or shed.get("title") or ""
+            web_data.append([serial, desc])
+        web_table = Table(web_data, colWidths=[60 * mm, None], repeatRows=1)
+        web_table.setStyle(header_style)
+        story.append(web_table)
+    else:
+        story.append(Paragraph("No web-only sheds.", styles["Normal"]))
+
+    story.append(Spacer(1, 6 * mm))
+
+    # --- Section 2: Inventory Only ---
+    story.append(Paragraph(f"📦 Inventory Only ({len(inventory_only)})", section_style))
+    if inventory_only:
+        inv_data = [["Serial", "Size", "Style", "Siding", "Trim", "Roof", "Status"]]
+        for shed in inventory_only:
+            inv_data.append([
+                shed.serial,
+                f"{shed.width}x{shed.length}",
+                shed.get_style_display(),
+                shed.get_siding_color_display(),
+                shed.get_trim_color_display(),
+                shed.get_roofing_color_display(),
+                shed.get_status_display(),
+            ])
+        inv_table = Table(
+            inv_data,
+            colWidths=[30 * mm, 18 * mm, 28 * mm, 28 * mm, 28 * mm, 30 * mm, None],
+            repeatRows=1,
+        )
+        inv_table.setStyle(header_style)
+        story.append(inv_table)
+    else:
+        story.append(Paragraph("No inventory-only sheds.", styles["Normal"]))
+
+    story.append(Spacer(1, 6 * mm))
+
+    # --- Section 3: Web & Inventory ---
+    story.append(Paragraph(f"🤝 Web & Inventory ({len(inventory_and_web)})", section_style))
+    if inventory_and_web:
+        both_data = [["Serial", "Description / Title", "Status"]]
+        for shed in inventory_and_web:
+            serial = shed.get("resolved_serial") or shed.get("serial") or ""
+            desc = shed.get("description") or shed.get("title") or ""
+            status = shed.get("status") or ""
+            both_data.append([serial, desc, status])
+        both_table = Table(
+            both_data,
+            colWidths=[40 * mm, None, 30 * mm],
+            repeatRows=1,
+        )
+        both_table.setStyle(header_style)
+        story.append(both_table)
+    else:
+        story.append(Paragraph("No matched sheds.", styles["Normal"]))
+
+    # --- Page numbers ---
+    def draw_page_number(c, _doc):
+        c.setFont("Helvetica", 9)
+        c.drawRightString(190 * mm, 12 * mm, f"Page {c.getPageNumber()}")
+
+    doc.build(story, onFirstPage=draw_page_number, onLaterPages=draw_page_number)
+    buffer.seek(0)
+    return HttpResponse(buffer, content_type="application/pdf")
