@@ -3,6 +3,19 @@
 
 {% block section1 %}
 
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+  <div>
+    {% if fetched_at %}
+      <small class="text-muted">Data last fetched: {{ fetched_at|date:"N j, Y, g:i A" }} UTC</small>
+    {% else %}
+      <small class="text-muted text-warning">Fetch time unavailable</small>
+    {% endif %}
+  </div>
+  <a href="{% url 'webtools_comparison_pdf' %}" target="_blank" class="btn btn-sm btn-outline-secondary">
+    Download Comparison PDF
+  </a>
+</div>
+
 <!-- Nav Tabs -->
 <ul class="nav nav-tabs mb-3" id="shedTabs" role="tablist">
   <li class="nav-item" role="presentation">

@@ -1,6 +1,7 @@
 # webtools/management/commands/update_website_listings.py
 
 import logging
+from datetime import datetime, timezone
 
 from django.core.cache import cache
 from django.core.management.base import BaseCommand
@@ -31,6 +32,11 @@ class Command(BaseCommand):
             clearance_count = len(website_data.get("clearance", []))
 
             cache.set("website_data", website_data, timeout=timeout)
+            cache.set(
+                "website_data_fetched_at",
+                datetime.now(timezone.utc),
+                timeout=timeout,
+            )
 
             self.stdout.write(
                 self.style.SUCCESS(

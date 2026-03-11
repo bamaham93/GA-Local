@@ -24,6 +24,10 @@
         {% if body_text %}
           <p class="card-text mt-2">{{ body_text }}</p>
         {% endif %}
+
+        {% if shed.url %}
+          <a href="{{ shed.url }}" target="_blank" class="btn btn-sm btn-outline-primary mt-2">View on Website</a>
+        {% endif %}
       </div>
     </div>
   </div>
