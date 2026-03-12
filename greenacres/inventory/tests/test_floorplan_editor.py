@@ -191,6 +191,22 @@ class DoorWindowLocatableTests(TestCase):
         resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": shed.pk}))
         self.assertContains(resp, "6ft Double Door")
 
+    def test_window_box_excluded_from_floorplan_editor(self):
+        """A 'Window Box' option must never appear in the floorplan editor palette,
+        even when is_locatable=True, because window boxes are decorative and do
+        not require a wall position."""
+        user = User.objects.create_user(username="testwb", password="pass")
+        self.client.force_login(user)
+        shed = _make_shed(serial="LS000098")
+        wb = ShedOption.objects.create(
+            name="Window Box", is_locatable=True,
+            floorplan_width_ft=2.0, floorplan_depth_ft=0.5,
+        )
+        ShedOptionAssignment.objects.create(shed=shed, option=wb, quantity=1)
+        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": shed.pk}))
+        # The option name must not appear in the options_json data sent to JS
+        self.assertNotIn(b'"Window Box"', resp.content)
+
 
 # ---------------------------------------------------------------------------
 # floorplan_editor view
