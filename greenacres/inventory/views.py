@@ -1596,17 +1596,24 @@ def buildsheet_layout_delete(request, pk):
 # Floorplan editor views
 # ---------------------------------------------------------------------------
 
-# Canvas constraints used server-side for px_per_ft computation
-_FLOORPLAN_MAX_CANVAS_W = 640  # px
-_FLOORPLAN_MAX_CANVAS_H = 900  # px
+# Canvas constraints used server-side for px_per_ft computation.
+# The view is rotated so the long dimension (length) runs horizontally,
+# hence the wider horizontal budget (900 px) vs. the shorter vertical one (640 px).
+_FLOORPLAN_MAX_CANVAS_W = 900  # px  – horizontal (length direction)
+_FLOORPLAN_MAX_CANVAS_H = 640  # px  – vertical   (width  direction)
 _FLOORPLAN_MAX_PX_PER_FT = 40.0
 
 
 def _floorplan_px_per_ft(width_ft: int, length_ft: int) -> float:
-    """Return pixels-per-foot so the canvas fits within the max dimensions."""
+    """Return pixels-per-foot so the canvas fits within the max dimensions.
+
+    The canvas is rendered in landscape orientation: length is horizontal and
+    width is vertical, so length is constrained by MAX_CANVAS_W and width by
+    MAX_CANVAS_H.
+    """
     return min(
-        _FLOORPLAN_MAX_CANVAS_W / max(width_ft, 1),
-        _FLOORPLAN_MAX_CANVAS_H / max(length_ft, 1),
+        _FLOORPLAN_MAX_CANVAS_W / max(length_ft, 1),
+        _FLOORPLAN_MAX_CANVAS_H / max(width_ft, 1),
         _FLOORPLAN_MAX_PX_PER_FT,
     )
 
@@ -1682,8 +1689,9 @@ def floorplan_editor(request, shed_id: int):
         return redirect("home")
 
     px = _floorplan_px_per_ft(shed_w, shed_l)
-    canvas_w = round(shed_w * px)
-    canvas_h = round(shed_l * px)
+    # Canvas is landscape: length runs horizontally, width runs vertically.
+    canvas_w = round(shed_l * px)
+    canvas_h = round(shed_w * px)
 
     # Locatable options for this shed with current placements
     locatable_assignments = (

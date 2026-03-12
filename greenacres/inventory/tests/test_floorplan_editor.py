@@ -129,19 +129,67 @@ class FloorplanPlacementModelTests(TestCase):
 
 class PxPerFtTests(TestCase):
     def test_small_shed_capped_at_40(self):
-        # 8×8 shed: min(640/8, 900/8, 40) = min(80, 112.5, 40) = 40
+        # 8×8 shed (landscape): min(900/8, 640/8, 40) = min(112.5, 80, 40) = 40
         self.assertEqual(_floorplan_px_per_ft(8, 8), 40.0)
 
     def test_large_shed_fits_canvas(self):
         px = _floorplan_px_per_ft(24, 36)
-        # canvas must not exceed 640×900
+        # Canvas is landscape (length horizontal): width_ft*px ≤ 640, length_ft*px ≤ 900
         self.assertLessEqual(24 * px, 640 + 0.01)
         self.assertLessEqual(36 * px, 900 + 0.01)
 
     def test_typical_12x20(self):
         px = _floorplan_px_per_ft(12, 20)
+        # Canvas is landscape: width(12ft) vertical ≤ 640px, length(20ft) horizontal ≤ 900px
         self.assertLessEqual(12 * px, 640 + 0.01)
         self.assertLessEqual(20 * px, 900 + 0.01)
+
+    def test_canvas_is_landscape_for_12x20(self):
+        # After the rotation change, canvas width = length * px, height = width * px
+        px = _floorplan_px_per_ft(12, 20)
+        canvas_w = round(20 * px)
+        canvas_h = round(12 * px)
+        self.assertGreater(canvas_w, canvas_h,
+                           "Canvas should be wider than tall (landscape)")
+
+
+# ---------------------------------------------------------------------------
+# Door / window options auto-locatable
+# ---------------------------------------------------------------------------
+
+class DoorWindowLocatableTests(TestCase):
+    """Verify that options containing 'door' or 'window' can be marked locatable."""
+
+    def test_door_option_can_be_locatable(self):
+        opt = ShedOption.objects.create(
+            name="3ft Door", is_locatable=True,
+            floorplan_width_ft=3.0, floorplan_depth_ft=0.5,
+        )
+        opt.refresh_from_db()
+        self.assertTrue(opt.is_locatable)
+        self.assertAlmostEqual(float(opt.floorplan_width_ft), 3.0)
+
+    def test_window_option_can_be_locatable(self):
+        opt = ShedOption.objects.create(
+            name="2ft Window", is_locatable=True,
+            floorplan_width_ft=2.0, floorplan_depth_ft=0.5,
+        )
+        opt.refresh_from_db()
+        self.assertTrue(opt.is_locatable)
+        self.assertAlmostEqual(float(opt.floorplan_width_ft), 2.0)
+
+    def test_door_option_appears_in_floorplan_editor(self):
+        """A door option with is_locatable=True shows up in the editor palette."""
+        user = User.objects.create_user(username="testdoor", password="pass")
+        self.client.force_login(user)
+        shed = _make_shed(serial="LS000099")
+        opt = ShedOption.objects.create(
+            name="6ft Double Door", is_locatable=True,
+            floorplan_width_ft=6.0, floorplan_depth_ft=0.5,
+        )
+        ShedOptionAssignment.objects.create(shed=shed, option=opt, quantity=1)
+        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": shed.pk}))
+        self.assertContains(resp, "6ft Double Door")
 
 
 # ---------------------------------------------------------------------------
