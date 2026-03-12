@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from delivery.forms import TruckLoadDatesForm
 from delivery.services.load_planner import get_suggestions
+from delivery.validators import LoadValidator
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -283,3 +285,116 @@ def update_load_dates(request, load_id):
             for error in field.errors:
                 messages.error(request, f"{field.label}: {error}")
     return redirect("review_load", load_id=load_id)
+
+
+@login_required
+def load_planning_dashboard(request):
+    """
+    Consolidated load planning dashboard.
+
+    Shows all truck loads with pickup/arrival dates, assigned sheds,
+    and warnings for missing pickup dates or validation failures.
+
+    Supports ?scope= filtering:
+        all       – every load (default)
+        no_date   – loads missing a pickup date
+        scheduled – loads with a pickup date but not yet received
+        received  – loads that have been received
+    """
+    scope = (request.GET.get("scope") or "all").lower()
+    if scope not in ("all", "no_date", "scheduled", "received"):
+        scope = "all"
+
+    qs = TruckLoad.objects.order_by("-year", "-load_number").prefetch_related(
+        "shed_set",
+        "shade_structures",
+        "extra_load_items",
+        "shed_shipment_parts",
+    )
+
+    if scope == "no_date":
+        qs = qs.filter(pickup_date__isnull=True)
+    elif scope == "scheduled":
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
+    elif scope == "received":
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
+    # "all" keeps the full queryset
+
+    validator = LoadValidator()
+
+    loads_with_meta = []
+    total_no_date = 0
+    total_scheduled = 0
+    total_received = 0
+
+    for load in qs:
+        warnings = []
+
+        if not load.pickup_date:
+            warnings.append(
+                {"level": "danger", "message": "Missing pickup date"}
+            )
+            total_no_date += 1
+        elif not load.received_date:
+            total_scheduled += 1
+        else:
+            total_received += 1
+
+        # Run load-length validation
+        validation_failures = validator.validate_load(load)
+        for failure in validation_failures:
+            level = "warning" if failure.severity == "warning" else "danger"
+            warnings.append({"level": level, "message": failure.message})
+
+        # Gather assigned items for display
+        sheds = list(load.shed_set.filter(contained_in_shed__isnull=True))
+        structures = list(load.shade_structures.filter(contained_in_shed__isnull=True))
+        extra_items = list(load.extra_load_items.all())
+        shed_parts = list(load.shed_shipment_parts.all())
+
+        total_items = len(sheds) + len(structures) + len(extra_items) + len(shed_parts)
+        if total_items == 0:
+            warnings.append(
+                {"level": "warning", "message": "No items assigned to this load"}
+            )
+
+        loads_with_meta.append(
+            {
+                "load": load,
+                "sheds": sheds,
+                "structures": structures,
+                "extra_items": extra_items,
+                "shed_parts": shed_parts,
+                "warnings": warnings,
+                "max_warning_level": (
+                    "danger"
+                    if any(w["level"] == "danger" for w in warnings)
+                    else ("warning" if warnings else None)
+                ),
+                "dates_form": TruckLoadDatesForm(instance=load),
+                "total_items": total_items,
+            }
+        )
+
+    # Summary counts across ALL loads (for the stats bar)
+    all_loads_qs = TruckLoad.objects.all()
+    summary = {
+        "total": all_loads_qs.count(),
+        "no_date": all_loads_qs.filter(pickup_date__isnull=True).count(),
+        "scheduled": all_loads_qs.filter(
+            pickup_date__isnull=False, received_date__isnull=True
+        ).count(),
+        "received": all_loads_qs.filter(
+            pickup_date__isnull=False, received_date__isnull=False
+        ).count(),
+    }
+
+    return render(
+        request,
+        "delivery/load_planning_dashboard.html",
+        {
+            "loads_with_meta": loads_with_meta,
+            "scope": scope,
+            "summary": summary,
+        },
+    )

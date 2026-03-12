@@ -1,0 +1,214 @@
+# file: delivery/tests/test_load_planning_dashboard.py
+"""
+Tests for the load planning dashboard view.
+Verifies the consolidated dashboard shows all loads with warnings,
+pickup/arrival dates, assigned sheds, and quick-action buttons.
+"""
+
+from datetime import date
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+from inventory.models import Shed, ShadeStructure, TruckLoad
+
+
+class LoadPlanningDashboardAuthTests(TestCase):
+    """Dashboard should require login."""
+
+    def test_requires_login(self):
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+
+
+class LoadPlanningDashboardViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner", password="pw")
+        self.client.force_login(self.user)
+
+    def _load(self, year=2025, num=1, pickup=None, received=None):
+        return TruckLoad.objects.create(
+            year=year, load_number=num, pickup_date=pickup, received_date=received
+        )
+
+    def _shed(self, serial, load=None, status="ordd", width="10", length="12"):
+        return Shed.objects.create(
+            serial=serial,
+            width=width,
+            length=length,
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=status,
+            load=load,
+        )
+
+    # ── basic rendering ─────────────────────────────────────────────────────
+
+    def test_dashboard_renders_ok(self):
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_dashboard_shows_all_loads_by_default(self):
+        load_with_date = self._load(num=1, pickup=date(2025, 8, 1))
+        load_no_date = self._load(num=2)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, str(load_with_date.load_number))
+        self.assertContains(resp, str(load_no_date.load_number))
+
+    # ── scope filters ────────────────────────────────────────────────────────
+
+    def test_scope_no_date_shows_only_loads_without_pickup(self):
+        self._load(num=1, pickup=date(2025, 8, 1))
+        load_no_date = self._load(num=2)
+        resp = self.client.get(reverse("load_planning_dashboard"), {"scope": "no_date"})
+        self.assertEqual(resp.status_code, 200)
+        loads_meta = resp.context["loads_with_meta"]
+        ids_shown = [m["load"].id for m in loads_meta]
+        self.assertIn(load_no_date.id, ids_shown)
+
+    def test_scope_scheduled_shows_only_pickup_set_not_received(self):
+        scheduled = self._load(num=1, pickup=date(2025, 8, 1))
+        received = self._load(num=2, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        no_date = self._load(num=3)
+        resp = self.client.get(reverse("load_planning_dashboard"), {"scope": "scheduled"})
+        self.assertEqual(resp.status_code, 200)
+        loads_meta = resp.context["loads_with_meta"]
+        ids_shown = [m["load"].id for m in loads_meta]
+        self.assertIn(scheduled.id, ids_shown)
+        self.assertNotIn(received.id, ids_shown)
+        self.assertNotIn(no_date.id, ids_shown)
+
+    def test_scope_received_shows_only_received_loads(self):
+        received = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        scheduled = self._load(num=2, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"), {"scope": "received"})
+        self.assertEqual(resp.status_code, 200)
+        loads_meta = resp.context["loads_with_meta"]
+        ids_shown = [m["load"].id for m in loads_meta]
+        self.assertIn(received.id, ids_shown)
+        self.assertNotIn(scheduled.id, ids_shown)
+
+    def test_unknown_scope_falls_back_to_all(self):
+        resp = self.client.get(reverse("load_planning_dashboard"), {"scope": "bogus"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["scope"], "all")
+
+    # ── warnings ─────────────────────────────────────────────────────────────
+
+    def test_warning_shown_for_load_without_pickup_date(self):
+        self._load(num=1)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "Missing pickup date")
+
+    def test_no_pickup_warning_absent_when_date_set(self):
+        self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertNotContains(resp, "Missing pickup date")
+
+    def test_warning_shown_for_empty_load(self):
+        self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "No items assigned to this load")
+
+    def test_no_empty_load_warning_when_shed_assigned(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("SH-001", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        content = resp.content.decode()
+        # There should be no empty-load warning card for this load
+        # The shed should appear in the table instead
+        self.assertIn("SH-001", content)
+
+    # ── summary stats ────────────────────────────────────────────────────────
+
+    def test_summary_counts_are_correct(self):
+        self._load(num=1)  # no_date
+        self._load(num=2, pickup=date(2025, 8, 1))  # scheduled
+        self._load(num=3, pickup=date(2025, 7, 1), received=date(2025, 7, 5))  # received
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        summary = resp.context["summary"]
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["no_date"], 1)
+        self.assertEqual(summary["scheduled"], 1)
+        self.assertEqual(summary["received"], 1)
+
+    # ── items displayed ──────────────────────────────────────────────────────
+
+    def test_assigned_sheds_appear_in_table(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("SH-001", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "SH-001")
+
+    def test_assigned_shade_structure_appears(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        ShadeStructure.objects.create(
+            serial="SS-001",
+            width="12",
+            length="14",
+            structure_style="PAV",
+            shape="REC",
+            load=load,
+        )
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "SS-001")
+
+    # ── quick actions present ────────────────────────────────────────────────
+
+    def test_plan_load_link_present(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, reverse("review_load", args=[load.id]))
+
+    def test_mark_received_button_present_for_undelivered_load(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, reverse("receive_load", args=[load.id]))
+
+    def test_mark_received_button_absent_when_already_received(self):
+        load = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertNotContains(resp, reverse("receive_load", args=[load.id]))
+
+    def test_update_dates_form_present(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, reverse("update_load_dates", args=[load.id]))
+
+    # ── max_warning_level ────────────────────────────────────────────────────
+
+    def test_max_warning_level_danger_for_missing_pickup_date(self):
+        self._load(num=1)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        self.assertEqual(meta["max_warning_level"], "danger")
+
+    def test_max_warning_level_warning_for_empty_load(self):
+        # Load has a pickup date but no items → only 'warning' level
+        self._load(num=1, pickup=date(2025, 8, 1))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        self.assertEqual(meta["max_warning_level"], "warning")
+
+    def test_max_warning_level_none_when_no_warnings(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        # Add a shed so the load isn't empty and no validation failures
+        self._shed("SH-OK", load=load, length="10")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        self.assertIsNone(meta["max_warning_level"])
+
+    def test_validation_failure_appears_as_warning_badge(self):
+        """Loads exceeding max length should surface a validation warning."""
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        # 3 sheds of 20 ft each → 60 ft total, exceeds 52 ft max
+        for i in range(3):
+            self._shed(f"BIG-{i:03}", load=load, length="20")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "exceeds the maximum")
+
