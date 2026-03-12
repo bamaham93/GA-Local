@@ -304,7 +304,7 @@ class FloorplanNotificationSyncTests(TestCase):
         from notifications.models import Notification
         # No placements yet → should create warning
         _sync_floorplan_notifications(self.shed, self.user)
-        notifs = Notification.objects.filter(category="floorplan_unplaced", dismissed=False)
+        notifs = Notification.objects.filter(category__startswith="floorplan_unplaced_", dismissed=False)
         self.assertEqual(notifs.count(), 1)
         self.assertIn("Test Window", notifs.first().message)
         self.assertEqual(notifs.first().severity, Notification.Severity.WARNING)
@@ -314,7 +314,7 @@ class FloorplanNotificationSyncTests(TestCase):
         # First sync: unplaced
         _sync_floorplan_notifications(self.shed, self.user)
         self.assertEqual(
-            Notification.objects.filter(category="floorplan_unplaced", dismissed=False).count(), 1
+            Notification.objects.filter(category__startswith="floorplan_unplaced_", dismissed=False).count(), 1
         )
         # Place the option
         FloorplanPlacement.objects.create(
@@ -324,7 +324,7 @@ class FloorplanNotificationSyncTests(TestCase):
         # Second sync: should dismiss
         _sync_floorplan_notifications(self.shed, self.user)
         self.assertEqual(
-            Notification.objects.filter(category="floorplan_unplaced", dismissed=False).count(), 0
+            Notification.objects.filter(category__startswith="floorplan_unplaced_", dismissed=False).count(), 0
         )
 
     def test_no_notification_when_non_locatable(self):
@@ -332,7 +332,7 @@ class FloorplanNotificationSyncTests(TestCase):
         non_loc = _make_option("Non-Loc Option", is_locatable=False)
         ShedOptionAssignment.objects.create(shed=self.shed, option=non_loc, quantity=1)
         _sync_floorplan_notifications(self.shed, self.user)
-        notifs = Notification.objects.filter(category="floorplan_unplaced", dismissed=False)
+        notifs = Notification.objects.filter(category__startswith="floorplan_unplaced_", dismissed=False)
         # Only 1 notif (for the locatable one), not 2
         self.assertEqual(notifs.count(), 1)
 
@@ -340,5 +340,5 @@ class FloorplanNotificationSyncTests(TestCase):
         from notifications.models import Notification
         _sync_floorplan_notifications(self.shed, self.user)
         _sync_floorplan_notifications(self.shed, self.user)
-        notifs = Notification.objects.filter(category="floorplan_unplaced", dismissed=False)
+        notifs = Notification.objects.filter(category__startswith="floorplan_unplaced_", dismissed=False)
         self.assertEqual(notifs.count(), 1)

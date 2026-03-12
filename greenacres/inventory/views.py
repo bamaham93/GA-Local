@@ -1616,14 +1616,16 @@ def _sync_floorplan_notifications(shed: Shed, user) -> None:
     After saving a floorplan, create warning notifications for any locatable
     option that still has unplaced instances, and dismiss notifications whose
     options are now fully placed.
+
+    Each assignment gets its own category key
+    (``floorplan_unplaced_<assignment_pk>``) so lookups are exact and robust.
     """
     from notifications.models import Notification
     from notifications.services import NotificationService
 
-    category = "floorplan_unplaced"
     shed_ct = ContentType.objects.get_for_model(shed)
 
-    # Placed count per assignment
+    # Placed count per assignment (single query)
     placed_counts: dict[int, int] = dict(
         FloorplanPlacement.objects.filter(shed=shed)
         .values("option_assignment_id")
@@ -1639,13 +1641,15 @@ def _sync_floorplan_notifications(shed: Shed, user) -> None:
         needed = assignment.quantity
         placed = placed_counts.get(assignment.pk, 0)
         option_name = assignment.option.name
+        # One unique category per assignment – avoids fragile message __contains lookup
+        assignment_category = f"floorplan_unplaced_{assignment.pk}"
 
         existing_qs = Notification.objects.filter(
             dismissed=False,
-            category=category,
+            category=assignment_category,
             content_type=shed_ct,
             object_id=shed.pk,
-        ).filter(message__contains=f"'{option_name}'")
+        )
 
         if placed < needed:
             still_needed = needed - placed
@@ -1657,11 +1661,11 @@ def _sync_floorplan_notifications(shed: Shed, user) -> None:
                 NotificationService.create(
                     message=msg,
                     severity=Notification.Severity.WARNING,
-                    category=category,
+                    category=assignment_category,
                     context_object=shed,
                 )
         else:
-            # Fully placed – dismiss any open warnings for this option
+            # Fully placed – dismiss any open warnings for this assignment
             existing_qs.update(dismissed=True, dismissed_at=timezone.now())
 
 
@@ -1771,12 +1775,17 @@ def floorplan_save(request, shed_id: int):
 
     _sync_floorplan_notifications(shed, request.user)
 
+    # Compute unplaced count in 2 queries instead of N+1
+    placed_counts_after: dict[int, int] = dict(
+        FloorplanPlacement.objects.filter(shed=shed)
+        .values("option_assignment_id")
+        .annotate(cnt=Count("id"))
+        .values_list("option_assignment_id", "cnt")
+    )
     unplaced = sum(
         1
-        for o in shed.option_links.filter(option__is_locatable=True).select_related("option")
-        if FloorplanPlacement.objects.filter(
-            shed=shed, option_assignment=o
-        ).count() < o.quantity
+        for o in shed.option_links.filter(option__is_locatable=True)
+        if placed_counts_after.get(o.pk, 0) < o.quantity
     )
 
     return JsonResponse(

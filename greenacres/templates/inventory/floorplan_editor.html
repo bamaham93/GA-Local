@@ -148,7 +148,7 @@
   // ── Constants injected by Django ──────────────────────────────────────────
   const SHED_W   = {{ shed_width_ft }};   // feet
   const SHED_L   = {{ shed_length_ft }};  // feet
-  const PX       = {{ px_per_ft }};       // pixels per foot
+  const PX_PER_FT       = {{ px_per_ft }};       // pixels per foot
   const SAVE_URL = "{% url 'floorplan_save' shed.id %}";
   const CSRF     = "{{ csrf_token }}";
 
@@ -189,26 +189,26 @@
     ctx.strokeStyle = "#d8d8d8";
     ctx.lineWidth = 0.5;
     for (let x = 0; x <= SHED_W; x++) {
-      const px = x * PX;
+      const px = x * PX_PER_FT;
       ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
     }
     for (let y = 0; y <= SHED_L; y++) {
-      const py = y * PX;
+      const py = y * PX_PER_FT;
       ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
     }
 
     // Foot-labels along edges (every 2 ft to avoid crowding)
     ctx.fillStyle = "#aaa";
-    ctx.font = `${Math.max(8, PX * 0.28)}px sans-serif`;
+    ctx.font = `${Math.max(8, PX_PER_FT * 0.28)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (let x = 0; x <= SHED_W; x += (SHED_W > 16 ? 2 : 1)) {
-      ctx.fillText(x + "'", x * PX, 2);
+      ctx.fillText(x + "'", x * PX_PER_FT, 2);
     }
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let y = 0; y <= SHED_L; y += (SHED_L > 20 ? 2 : 1)) {
-      ctx.fillText(y + "'", W - 2, y * PX);
+      ctx.fillText(y + "'", W - 2, y * PX_PER_FT);
     }
 
     // Wall border (drawn OVER grid)
@@ -218,7 +218,7 @@
 
     // Wall labels
     ctx.fillStyle = "#555";
-    ctx.font = `bold ${Math.max(9, PX * 0.3)}px sans-serif`;
+    ctx.font = `bold ${Math.max(9, PX_PER_FT * 0.3)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("FRONT", W / 2, 10);
@@ -331,7 +331,7 @@
   // =========================================================================
   // 3. COORDINATE ↔ PIXEL HELPERS
   // =========================================================================
-  function ftToPx(v)  { return v * PX; }
+  function ftToPx(v)  { return v * PX_PER_FT; }
 
   /** CSS left/top for a feature div given its centre (pos_x, pos_y) and wall. */
   function featureCss(posX, posY, wall, wFt, dFt) {
@@ -372,11 +372,11 @@
     const wPx = ftToPx(wFt), dPx = ftToPx(dFt);
     let x, y;
     switch (wall) {
-      case "front":  x = (left + wPx/2)/PX; y = 0;      break;
-      case "back":   x = (left + wPx/2)/PX; y = SHED_L; break;
-      case "left":   x = 0;      y = (top  + wPx/2)/PX; break;
-      case "right":  x = SHED_W; y = (top  + wPx/2)/PX; break;
-      default:       x = (left + wPx/2)/PX; y = (top + dPx/2)/PX;
+      case "front":  x = (left + wPx/2)/PX_PER_FT; y = 0;      break;
+      case "back":   x = (left + wPx/2)/PX_PER_FT; y = SHED_L; break;
+      case "left":   x = 0;      y = (top  + wPx/2)/PX_PER_FT; break;
+      case "right":  x = SHED_W; y = (top  + wPx/2)/PX_PER_FT; break;
+      default:       x = (left + wPx/2)/PX_PER_FT; y = (top + dPx/2)/PX_PER_FT;
     }
     return {x, y};
   }
