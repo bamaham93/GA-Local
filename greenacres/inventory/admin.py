@@ -2,6 +2,7 @@ from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
+                     BuildsheetLayout, BuildsheetLayoutAuditLog,
                      ExtraLoadItem, ShadeStructure, Shed, ShedOption,
                      ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
@@ -198,3 +199,36 @@ class ChecklistTemplateAssignmentAdmin(admin.ModelAdmin):
     list_display = ["template", "content_type", "object_id", "created_by", "created_at"]
     list_filter = ["content_type", "template"]
     search_fields = ["template__name", "object_id"]
+
+
+class BuildsheetLayoutAuditLogInline(admin.TabularInline):
+    model = BuildsheetLayoutAuditLog
+    extra = 0
+    readonly_fields = ("action", "layout_name", "changed_by", "timestamp", "note")
+    can_delete = False
+    fields = ("action", "layout_name", "changed_by", "timestamp", "note")
+
+
+@admin.register(BuildsheetLayout)
+class BuildsheetLayoutAdmin(admin.ModelAdmin):
+    list_display = ("name", "is_default", "created_by", "created_at", "updated_at")
+    list_filter = ("is_default",)
+    search_fields = ("name", "description")
+    readonly_fields = ("created_at", "updated_at")
+    inlines = [BuildsheetLayoutAuditLogInline]
+
+
+@admin.register(BuildsheetLayoutAuditLog)
+class BuildsheetLayoutAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("layout_name", "action", "changed_by", "timestamp")
+    list_filter = ("action",)
+    readonly_fields = (
+        "layout",
+        "layout_name",
+        "action",
+        "changed_by",
+        "timestamp",
+        "previous_data",
+        "new_data",
+        "note",
+    )

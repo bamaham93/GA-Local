@@ -924,3 +924,80 @@ class ShedOptionAssignment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.shed} · {self.option} ×{self.quantity}"
+
+
+class BuildsheetLayout(models.Model):
+    """
+    A named set of element positions for the buildsheet PDF overlay.
+
+    ``layout_data`` stores a mapping of element name → [x, y, width, height]
+    in the original 2478×3228 coordinate space used by buildsheet_tool.py.
+    """
+
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    is_default = models.BooleanField(
+        default=False,
+        help_text="Mark as a default template available for quick-start.",
+    )
+    layout_data = models.JSONField(
+        default=dict,
+        help_text="Element positions: {element_name: [x, y, width, height]}",
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="buildsheet_layouts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class BuildsheetLayoutAuditLog(models.Model):
+    """
+    Immutable audit record for every create, update, or delete of a
+    :class:`BuildsheetLayout`.
+    """
+
+    class Action(models.TextChoices):
+        CREATE = "create", "Create"
+        UPDATE = "update", "Update"
+        DELETE = "delete", "Delete"
+
+    layout = models.ForeignKey(
+        BuildsheetLayout,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+        help_text="Null when the layout has been deleted.",
+    )
+    layout_name = models.CharField(
+        max_length=100,
+        help_text="Snapshot of the layout name; preserved after deletion.",
+    )
+    changed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=10, choices=Action.choices)
+    previous_data = models.JSONField(default=dict)
+    new_data = models.JSONField(default=dict)
+    note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return (
+            f"{self.action} '{self.layout_name}' by {self.changed_by}"
+            f" at {self.timestamp}"
+        )

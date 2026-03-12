@@ -86,4 +86,30 @@ urlpatterns = [
         views.delete_shade_structure,
         name="delete_shade_structure",
     ),
+    # Buildsheet Layout Editor URLs
+    path(
+        "buildsheet/layouts/",
+        views.buildsheet_layout_list,
+        name="buildsheet_layout_list",
+    ),
+    path(
+        "buildsheet/layouts/create/",
+        views.buildsheet_layout_create,
+        name="buildsheet_layout_create",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/editor/",
+        views.buildsheet_layout_editor,
+        name="buildsheet_layout_editor",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/save/",
+        views.buildsheet_layout_save,
+        name="buildsheet_layout_save",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/delete/",
+        views.buildsheet_layout_delete,
+        name="buildsheet_layout_delete",
+    ),
 ]

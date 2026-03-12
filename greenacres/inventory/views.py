@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import datetime
 
@@ -18,6 +19,8 @@ from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import (
+    BuildsheetLayout,
+    BuildsheetLayoutAuditLog,
     ChecklistItemState,
     ChecklistTemplate,
     ChecklistTemplateAssignment,
@@ -1426,3 +1429,161 @@ def shade_structures(request):
         "title": "Shade Structures",
     }
     return render(request, "inventory/shade_structures.html", context=context)
+
+
+# ---------------------------------------------------------------------------
+# Buildsheet Layout Editor views
+# ---------------------------------------------------------------------------
+
+def _default_layout_data():
+    """Return a copy of the built-in element coordinates as a JSON-serialisable dict."""
+    return {
+        name: list(coords)
+        for name, coords in Buildsheet.option_coords_painted.items()
+        if coords  # skip empty-tuple stubs
+    }
+
+
+@login_required
+def buildsheet_layout_list(request):
+    """List all buildsheet layouts. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    layouts = BuildsheetLayout.objects.select_related("created_by").all()
+    return render(
+        request,
+        "inventory/buildsheet_layout_list.html",
+        {"layouts": layouts, "title": "Buildsheet Layout Editor"},
+    )
+
+
+@login_required
+@require_POST
+def buildsheet_layout_create(request):
+    """Create a new layout pre-populated with the default element positions. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to perform this action.")
+        return redirect("home")
+
+    name = request.POST.get("name", "").strip() or "New Layout"
+    description = request.POST.get("description", "").strip()
+    is_default = request.POST.get("is_default") == "on"
+
+    layout_data = _default_layout_data()
+
+    layout = BuildsheetLayout.objects.create(
+        name=name,
+        description=description,
+        is_default=is_default,
+        layout_data=layout_data,
+        created_by=request.user,
+    )
+
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.CREATE,
+        previous_data={},
+        new_data=layout_data,
+        note="Created from default template.",
+    )
+
+    messages.success(request, f"Layout '{layout.name}' created.")
+    return redirect("buildsheet_layout_editor", pk=layout.pk)
+
+
+@login_required
+def buildsheet_layout_editor(request, pk):
+    """Drag-and-drop layout editor. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+    audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[:20]
+
+    # Merge saved positions with defaults (fall back to default for any missing element)
+    default_data = _default_layout_data()
+    elements = {}
+    for elem_name, default_coords in default_data.items():
+        saved = layout.layout_data.get(elem_name)
+        elements[elem_name] = saved if (saved and len(saved) == 4) else default_coords
+
+    return render(
+        request,
+        "inventory/buildsheet_layout_editor.html",
+        {
+            "layout": layout,
+            "elements_json": json.dumps(elements),
+            "audit_logs": audit_logs,
+            "original_width": Buildsheet.ORIGINAL_WIDTH,
+            "original_height": Buildsheet.ORIGINAL_HEIGHT,
+            "title": f"Edit Layout: {layout.name}",
+        },
+    )
+
+
+@login_required
+@require_POST
+def buildsheet_layout_save(request, pk):
+    """AJAX endpoint: persist updated element positions. Staff only."""
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Permission denied"}, status=403)
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+
+    new_layout_data = body.get("layout_data")
+    if not isinstance(new_layout_data, dict):
+        return JsonResponse({"error": "layout_data must be a JSON object"}, status=400)
+
+    note = str(body.get("note", ""))[:500]
+
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.UPDATE,
+        previous_data=layout.layout_data,
+        new_data=new_layout_data,
+        note=note,
+    )
+
+    layout.layout_data = new_layout_data
+    layout.save()
+
+    return JsonResponse({"success": True, "message": "Layout saved successfully."})
+
+
+@login_required
+@require_POST
+def buildsheet_layout_delete(request, pk):
+    """Delete a layout. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to perform this action.")
+        return redirect("home")
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+
+    # Log before deletion so the FK is still valid during log creation.
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.DELETE,
+        previous_data=layout.layout_data,
+        new_data={},
+    )
+
+    layout_name = layout.name
+    layout.delete()
+
+    messages.success(request, f"Layout '{layout_name}' deleted.")
+    return redirect("buildsheet_layout_list")
