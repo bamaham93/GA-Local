@@ -2,6 +2,8 @@ from django.contrib import admin
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
+                     BuildsheetLayout, BuildsheetLayoutAuditLog,
+                     FloorplanPlacement,
                      ExtraLoadItem, ShadeStructure, Shed, ShedOption,
                      ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
@@ -9,9 +11,23 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
 
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
-    list_display = ("name", "code")
+    list_display = ("name", "code", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
+    list_filter = ("is_locatable",)
     search_fields = ("name", "code")
     ordering = ("name",)
+    fieldsets = (
+        (None, {"fields": ("name", "code")}),
+        (
+            "Floorplan",
+            {
+                "fields": ("is_locatable", "floorplan_width_ft", "floorplan_depth_ft"),
+                "description": (
+                    "Mark 'Is locatable' to require placement on the per-shed floorplan editor. "
+                    "Width is the dimension along the wall; Depth is the dimension from the wall inward."
+                ),
+            },
+        ),
+    )
 
 
 class ShedOptionAssignmentInline(admin.TabularInline):
@@ -198,3 +214,51 @@ class ChecklistTemplateAssignmentAdmin(admin.ModelAdmin):
     list_display = ["template", "content_type", "object_id", "created_by", "created_at"]
     list_filter = ["content_type", "template"]
     search_fields = ["template__name", "object_id"]
+
+
+class BuildsheetLayoutAuditLogInline(admin.TabularInline):
+    model = BuildsheetLayoutAuditLog
+    extra = 0
+    readonly_fields = ("action", "layout_name", "changed_by", "timestamp", "note")
+    can_delete = False
+    fields = ("action", "layout_name", "changed_by", "timestamp", "note")
+
+
+@admin.register(BuildsheetLayout)
+class BuildsheetLayoutAdmin(admin.ModelAdmin):
+    list_display = ("name", "is_default", "created_by", "created_at", "updated_at")
+    list_filter = ("is_default",)
+    search_fields = ("name", "description")
+    readonly_fields = ("created_at", "updated_at")
+    inlines = [BuildsheetLayoutAuditLogInline]
+
+
+@admin.register(BuildsheetLayoutAuditLog)
+class BuildsheetLayoutAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("layout_name", "action", "changed_by", "timestamp")
+    list_filter = ("action",)
+    readonly_fields = (
+        "layout",
+        "layout_name",
+        "action",
+        "changed_by",
+        "timestamp",
+        "previous_data",
+        "new_data",
+        "note",
+    )
+
+
+class FloorplanPlacementInline(admin.TabularInline):
+    model = FloorplanPlacement
+    extra = 0
+    readonly_fields = ("placed_at", "updated_at", "placed_by")
+    fields = ("option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+
+
+@admin.register(FloorplanPlacement)
+class FloorplanPlacementAdmin(admin.ModelAdmin):
+    list_display = ("shed", "option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+    list_filter = ("wall",)
+    search_fields = ("shed__serial", "option_assignment__option__name")
+    readonly_fields = ("placed_at", "updated_at")

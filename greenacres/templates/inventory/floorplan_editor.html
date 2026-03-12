@@ -1,0 +1,804 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block section1 %}
+{# ── Header ── #}
+<div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+  <div>
+    <a href="{% url 'edit_shed' shed.id %}" class="text-muted text-decoration-none small">← Back to {{ shed.serial }}</a>
+    <h2 class="mb-0">Floorplan: {{ shed.serial }}</h2>
+    <small class="text-muted">{{ shed.width }}ft × {{ shed.length }}ft &nbsp;|&nbsp; {{ shed.get_style_display }}</small>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    {# Snap toggle #}
+    <div class="btn-group" role="group" aria-label="Snap mode">
+      <input type="radio" class="btn-check" name="snap-mode" id="snap-on" value="on" checked>
+      <label class="btn btn-sm btn-outline-secondary" for="snap-on" title="Snap to 0.5 ft grid + wall smart-snap">Snap ON</label>
+      <input type="radio" class="btn-check" name="snap-mode" id="snap-off" value="off">
+      <label class="btn btn-sm btn-outline-secondary" for="snap-off" title="Free placement (pixel-precise)">Snap OFF</label>
+    </div>
+    <button id="btn-save" class="btn btn-success btn-sm" disabled>💾 Save Floorplan</button>
+    <span id="save-status" class="small text-muted" style="display:none;"></span>
+  </div>
+</div>
+
+{# Unplaced warning banner #}
+<div id="unplaced-banner" class="alert alert-warning py-2 small" style="display:none;">
+  <strong>⚠ Unplaced options:</strong> <span id="unplaced-list"></span>
+  — Saving will create warning notifications for each unplaced item.
+</div>
+
+{# ── Two-column layout ── #}
+<div class="row g-3">
+
+  {# Left: palette + placed list #}
+  <div class="col-lg-3 col-md-4">
+
+    {# Palette: items to place #}
+    <div class="card mb-2">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small">Options to Place</span>
+        <span id="palette-badge" class="badge bg-warning text-dark">0</span>
+      </div>
+      <div class="card-body p-2" id="palette-body" style="max-height:300px;overflow-y:auto;">
+        <p class="text-muted small mb-1" id="palette-empty-msg">No locatable options assigned to this shed.</p>
+      </div>
+    </div>
+
+    {# Wall quick-space buttons #}
+    <div class="card mb-2">
+      <div class="card-header py-2"><span class="fw-semibold small">Equally Space Wall</span></div>
+      <div class="card-body p-2 d-flex flex-wrap gap-1">
+        <button class="btn btn-sm btn-outline-secondary space-wall-btn" data-wall="front">Front</button>
+        <button class="btn btn-sm btn-outline-secondary space-wall-btn" data-wall="back">Back</button>
+        <button class="btn btn-sm btn-outline-secondary space-wall-btn" data-wall="left">Left</button>
+        <button class="btn btn-sm btn-outline-secondary space-wall-btn" data-wall="right">Right</button>
+      </div>
+    </div>
+
+    {# Placed list #}
+    <div class="card">
+      <div class="card-header py-2"><span class="fw-semibold small">Placed Features</span></div>
+      <div class="card-body p-0" style="max-height:240px;overflow-y:auto;">
+        <table class="table table-sm table-hover mb-0 small" id="placed-table">
+          <thead class="table-light sticky-top" style="font-size:0.7rem;">
+            <tr><th>Option</th><th>#</th><th>Wall</th><th>X</th><th>Y</th><th></th></tr>
+          </thead>
+          <tbody id="placed-tbody"></tbody>
+        </table>
+        <p class="text-muted small p-2 mb-0" id="placed-empty-msg">Nothing placed yet.</p>
+      </div>
+    </div>
+  </div>
+
+  {# Right: canvas #}
+  <div class="col-lg-9 col-md-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small">Shed Floorplan (1 square = 1 ft × 1 ft)</span>
+        <span class="text-muted small">Drag features · Hold <kbd>Shift</kbd> to bypass snap</span>
+      </div>
+      <div class="card-body p-2" style="overflow:auto;">
+        {# Outer container holding canvas + feature divs #}
+        <div id="floorplan-wrap"
+             style="position:relative; display:inline-block; line-height:0; margin: 12px;">
+          {# Grid + wall background #}
+          <canvas id="shed-canvas"
+                  width="{{ canvas_w }}"
+                  height="{{ canvas_h }}"
+                  style="display:block; border:1px solid #ccc;"></canvas>
+          {# Feature elements injected here by JS #}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ── Save note modal ── #}
+<div class="modal fade" id="save-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title mb-0">Save Floorplan</h6>
+        <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body py-2">
+        <p class="small text-muted mb-1">Optional note (for your records):</p>
+        <input type="text" id="save-note" class="form-control form-control-sm"
+               placeholder="e.g. Moved door to left side" maxlength="200">
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-sm btn-success" id="btn-confirm-save">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# interact.js: CDN primary, local static file as offline fallback #}
+<script src="{% static 'inventory/interact.min.js' %}" id="interact-local-script"></script>
+<script>
+/* Upgrade to the full CDN version of interact.js when available */
+(function(){
+  if(typeof interact==='function') return; // local stub loaded; try CDN upgrade
+  var s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/interactjs@1.10.27/dist/interact.min.js';
+  s.integrity='sha256-l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8=';
+  s.crossOrigin='anonymous';
+  document.head.appendChild(s);
+})();
+</script>
+
+<script>
+/* =========================================================================
+   Floorplan Editor
+   Coordinate system (feet):
+     origin = front-left interior corner
+     X: 0 (left) → shedW (right)
+     Y: 0 (front) → shedL (back)
+   Wall anchor values:
+     front  → pos_y = 0
+     back   → pos_y = shedL
+     left   → pos_x = 0
+     right  → pos_x = shedW
+   ========================================================================= */
+(function () {
+  "use strict";
+
+  // ── Constants injected by Django ──────────────────────────────────────────
+  const SHED_W   = {{ shed_width_ft }};   // feet
+  const SHED_L   = {{ shed_length_ft }};  // feet
+  const PX_PER_FT       = {{ px_per_ft }};       // pixels per foot
+  const SAVE_URL = "{% url 'floorplan_save' shed.id %}";
+  const CSRF     = "{{ csrf_token }}";
+
+  // ── Feature catalogue (from DB) ───────────────────────────────────────────
+  // Each entry: {assignment_id, name, quantity, width_ft, depth_ft,
+  //              placed_count, placements:[{placement_index,pos_x,pos_y,wall}]}
+  const catalogue = {{ options_json|safe }};
+
+  // ── Editor state ──────────────────────────────────────────────────────────
+  // key: `${assignment_id}_${placement_index}`  value: placement object
+  const state = {};   // current placed features
+  let isDirty = false;
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+  const wrap       = document.getElementById("floorplan-wrap");
+  const canvas     = document.getElementById("shed-canvas");
+  const btnSave    = document.getElementById("btn-save");
+  let   saveModal  = null;  // initialised after DOM + Bootstrap loaded
+  const palBody    = document.getElementById("palette-body");
+  const palBadge   = document.getElementById("palette-badge");
+  const placedTbody = document.getElementById("placed-tbody");
+  const unplacedBanner = document.getElementById("unplaced-banner");
+  const unplacedList   = document.getElementById("unplaced-list");
+
+  // =========================================================================
+  // 1. CANVAS DRAWING
+  // =========================================================================
+  function drawCanvas() {
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Fill background
+    ctx.fillStyle = "#fafafa";
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid (1 ft)
+    ctx.strokeStyle = "#d8d8d8";
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x <= SHED_W; x++) {
+      const px = x * PX_PER_FT;
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    }
+    for (let y = 0; y <= SHED_L; y++) {
+      const py = y * PX_PER_FT;
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+    }
+
+    // Foot-labels along edges (every 2 ft to avoid crowding)
+    ctx.fillStyle = "#aaa";
+    ctx.font = `${Math.max(8, PX_PER_FT * 0.28)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let x = 0; x <= SHED_W; x += (SHED_W > 16 ? 2 : 1)) {
+      ctx.fillText(x + "'", x * PX_PER_FT, 2);
+    }
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let y = 0; y <= SHED_L; y += (SHED_L > 20 ? 2 : 1)) {
+      ctx.fillText(y + "'", W - 2, y * PX_PER_FT);
+    }
+
+    // Wall border (drawn OVER grid)
+    ctx.strokeStyle = "#333";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, 0, W, H);
+
+    // Wall labels
+    ctx.fillStyle = "#555";
+    ctx.font = `bold ${Math.max(9, PX_PER_FT * 0.3)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("FRONT", W / 2, 10);
+    ctx.fillText("BACK",  W / 2, H - 10);
+    ctx.save();
+    ctx.translate(10, H / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText("LEFT", 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(W - 10, H / 2); ctx.rotate(Math.PI / 2);
+    ctx.fillText("RIGHT", 0, 0);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. SNAPPING
+  // =========================================================================
+  const SNAP_GRID = 0.5;   // ft
+  const WALL_ZONE = 1.0;   // ft – within this distance, snap to wall
+
+  function isSnapOn() {
+    return document.querySelector("input[name='snap-mode']:checked")?.value !== "off";
+  }
+
+  function snapGrid(v) {
+    return Math.round(v / SNAP_GRID) * SNAP_GRID;
+  }
+
+  /** Detect which wall the feature centre is nearest to, given a snap zone. */
+  function detectWall(x, y) {
+    if (y <= WALL_ZONE)           return "front";
+    if (y >= SHED_L - WALL_ZONE)  return "back";
+    if (x <= WALL_ZONE)           return "left";
+    if (x >= SHED_W - WALL_ZONE)  return "right";
+    return "interior";
+  }
+
+  /** Pin position to wall edge. */
+  function pinToWall(x, y, wall) {
+    switch (wall) {
+      case "front":    return {x, y: 0};
+      case "back":     return {x, y: SHED_L};
+      case "left":     return {x: 0, y};
+      case "right":    return {x: SHED_W, y};
+      default:         return {x, y};
+    }
+  }
+
+  /**
+   * Compute equally-spaced centre positions for N features of given widths
+   * along a wall of total length `wallLen`.
+   * Returns array of centre positions.
+   */
+  function equallySpacedCentres(widths, wallLen) {
+    const total = widths.reduce((a, b) => a + b, 0);
+    const gap   = (wallLen - total) / (widths.length + 1);
+    const centres = [];
+    let cursor = gap;
+    for (const w of widths) {
+      centres.push(cursor + w / 2);
+      cursor += w + gap;
+    }
+    return centres;
+  }
+
+  /**
+   * Apply smart snap: if feature ends up on a wall with other features,
+   * find the equally-spaced slot nearest to the raw drop position.
+   */
+  function smartSnap(rawX, rawY, assignmentId, placementIndex, featureWidthFt) {
+    const wall = detectWall(rawX, rawY);
+    const pinned = pinToWall(rawX, rawY, wall);
+    let finalX = pinned.x, finalY = pinned.y;
+
+    if (wall !== "interior") {
+      const isHoriz = (wall === "front" || wall === "back");
+      const wallLen = isHoriz ? SHED_W : SHED_L;
+      const axisPos = isHoriz ? pinned.x : pinned.y;
+      const myKey   = `${assignmentId}_${placementIndex}`;
+
+      // Collect other features on this wall
+      const others = Object.values(state).filter(
+        p => p.wall === wall && `${p.assignment_id}_${p.placement_index}` !== myKey
+      );
+
+      // Build width array: others first, then this feature at the end
+      const allWidths = [...others.map(o => o.width_ft), featureWidthFt];
+      const centres   = equallySpacedCentres(allWidths, wallLen);
+      // Last centre is for this feature; pick nearest to raw drop
+      let best = centres[centres.length - 1];
+      // (Alternatively: snap to nearest centre slot)
+      let bestDist = Infinity;
+      for (const c of centres) {
+        const d = Math.abs(c - axisPos);
+        if (d < bestDist) { bestDist = d; best = c; }
+      }
+      if (isHoriz) finalX = best;
+      else         finalY = best;
+    } else {
+      finalX = snapGrid(pinned.x);
+      finalY = snapGrid(pinned.y);
+    }
+
+    // Clamp to canvas bounds
+    finalX = Math.max(0, Math.min(SHED_W, finalX));
+    finalY = Math.max(0, Math.min(SHED_L, finalY));
+    return {x: finalX, y: finalY, wall};
+  }
+
+  // =========================================================================
+  // 3. COORDINATE ↔ PIXEL HELPERS
+  // =========================================================================
+  function ftToPx(v)  { return v * PX_PER_FT; }
+
+  /** CSS left/top for a feature div given its centre (pos_x, pos_y) and wall. */
+  function featureCss(posX, posY, wall, wFt, dFt) {
+    const wPx = ftToPx(wFt), dPx = ftToPx(dFt);
+    let left, top, rendW, rendH;
+
+    switch (wall) {
+      case "front":
+        rendW = wPx; rendH = dPx;
+        left = ftToPx(posX) - wPx / 2;
+        top  = 0;
+        break;
+      case "back":
+        rendW = wPx; rendH = dPx;
+        left = ftToPx(posX) - wPx / 2;
+        top  = canvas.height - dPx;
+        break;
+      case "left":
+        rendW = dPx; rendH = wPx;
+        left = 0;
+        top  = ftToPx(posY) - wPx / 2;
+        break;
+      case "right":
+        rendW = dPx; rendH = wPx;
+        left = canvas.width - dPx;
+        top  = ftToPx(posY) - wPx / 2;
+        break;
+      default: // interior
+        rendW = wPx; rendH = dPx;
+        left = ftToPx(posX) - wPx / 2;
+        top  = ftToPx(posY) - dPx / 2;
+    }
+    return {left, top, rendW, rendH};
+  }
+
+  /** Convert CSS left/top (top-left of the feature div) back to centre feet. */
+  function cssToFt(left, top, wall, wFt, dFt) {
+    const wPx = ftToPx(wFt), dPx = ftToPx(dFt);
+    let x, y;
+    switch (wall) {
+      case "front":  x = (left + wPx/2)/PX_PER_FT; y = 0;      break;
+      case "back":   x = (left + wPx/2)/PX_PER_FT; y = SHED_L; break;
+      case "left":   x = 0;      y = (top  + wPx/2)/PX_PER_FT; break;
+      case "right":  x = SHED_W; y = (top  + wPx/2)/PX_PER_FT; break;
+      default:       x = (left + wPx/2)/PX_PER_FT; y = (top + dPx/2)/PX_PER_FT;
+    }
+    return {x, y};
+  }
+
+  // =========================================================================
+  // 4. FEATURE DIV LIFECYCLE
+  // =========================================================================
+  function makeFeatureDiv(placement) {
+    const {assignment_id, placement_index, pos_x, pos_y, wall,
+           name, width_ft, depth_ft} = placement;
+    const {left, top, rendW, rendH} = featureCss(pos_x, pos_y, wall, width_ft, depth_ft);
+    const key = `${assignment_id}_${placement_index}`;
+
+    const div = document.createElement("div");
+    div.className = "fp-feature";
+    div.id        = "fp-" + key;
+    div.dataset.key           = key;
+    div.dataset.assignmentId  = assignment_id;
+    div.dataset.placementIndex = placement_index;
+    div.dataset.widthFt       = width_ft;
+    div.dataset.depthFt       = depth_ft;
+    div.dataset.wall          = wall;
+
+    Object.assign(div.style, {
+      position:        "absolute",
+      left:            left + "px",
+      top:             top  + "px",
+      width:           rendW + "px",
+      height:          rendH + "px",
+      background:      "rgba(13,110,253,0.25)",
+      border:          "2px solid rgba(13,110,253,0.85)",
+      borderRadius:    "3px",
+      cursor:          "move",
+      touchAction:     "none",
+      userSelect:      "none",
+      boxSizing:       "border-box",
+      display:         "flex",
+      alignItems:      "center",
+      justifyContent:  "center",
+      flexDirection:   "column",
+      overflow:        "hidden",
+      zIndex:          "10",
+    });
+
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font-size:9px;font-weight:700;color:#003a8a;text-align:center;line-height:1.1;padding:0 2px;pointer-events:none;";
+    lbl.textContent   = name;
+    div.appendChild(lbl);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.textContent = "×";
+    removeBtn.title = "Remove from floorplan";
+    removeBtn.style.cssText = "font-size:10px;line-height:1;border:none;background:rgba(220,53,69,0.7);color:#fff;border-radius:2px;cursor:pointer;padding:0 2px;margin-top:1px;";
+    removeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      removeFeature(key);
+    });
+    div.appendChild(removeBtn);
+
+    wrap.appendChild(div);
+    attachDragToFeature(div);
+    return div;
+  }
+
+  function removeFeature(key) {
+    delete state[key];
+    const el = document.getElementById("fp-" + key);
+    if (el) el.remove();
+    setDirty();
+    refreshUI();
+  }
+
+  // =========================================================================
+  // 5. DRAG (interact.js)
+  // =========================================================================
+  function attachDragToFeature(div) {
+    interact(div).draggable({
+      listeners: {
+        move(event) {
+          const t = event.target;
+          const dx = parseFloat(t.dataset.dx || "0") + event.dx;
+          const dy = parseFloat(t.dataset.dy || "0") + event.dy;
+          t.dataset.dx = dx;
+          t.dataset.dy = dy;
+          t.style.transform = `translate(${dx}px,${dy}px)`;
+        },
+        end(event) {
+          const div = event.target;
+          const dx  = parseFloat(div.dataset.dx || "0");
+          const dy  = parseFloat(div.dataset.dy || "0");
+          div.style.transform = "";
+          div.dataset.dx = "0";
+          div.dataset.dy = "0";
+
+          const key   = div.dataset.key;
+          const aId   = parseInt(div.dataset.assignmentId);
+          const pIdx  = parseInt(div.dataset.placementIndex);
+          const wFt   = parseFloat(div.dataset.widthFt);
+          const dFt   = parseFloat(div.dataset.depthFt);
+          const oldWall = div.dataset.wall;
+
+          // Current visual top-left
+          const oldLeft = parseFloat(div.style.left);
+          const oldTop  = parseFloat(div.style.top);
+          const newLeft = oldLeft + dx;
+          const newTop  = oldTop  + dy;
+
+          // Convert to centre feet
+          let {x, y} = cssToFt(newLeft, newTop, "interior", wFt, dFt);
+
+          // Apply snap
+          let finalX, finalY, finalWall;
+          const shiftHeld = event.originalEvent?.shiftKey;
+          if (isSnapOn() && !shiftHeld) {
+            const snapped = smartSnap(x, y, aId, pIdx, wFt);
+            finalX = snapped.x; finalY = snapped.y; finalWall = snapped.wall;
+          } else {
+            finalWall = detectWall(x, y);
+            const pinned = pinToWall(x, y, finalWall);
+            finalX = snapGrid(pinned.x); finalY = snapGrid(pinned.y);
+          }
+
+          // Update state
+          state[key] = { ...state[key], pos_x: finalX, pos_y: finalY, wall: finalWall };
+          div.dataset.wall = finalWall;
+
+          // Reposition div
+          const css = featureCss(finalX, finalY, finalWall, wFt, dFt);
+          div.style.left   = css.left + "px";
+          div.style.top    = css.top  + "px";
+          div.style.width  = css.rendW + "px";
+          div.style.height = css.rendH + "px";
+
+          setDirty();
+          refreshPlacedTable();
+        },
+      },
+    });
+  }
+
+  // =========================================================================
+  // 6. PALETTE
+  // =========================================================================
+  function refreshPalette() {
+    palBody.innerHTML = "";
+    let unplacedCount = 0;
+    const unplacedNames = [];
+
+    catalogue.forEach(opt => {
+      const placed = Object.values(state).filter(p => p.assignment_id === opt.assignment_id).length;
+      const needed = opt.quantity;
+      const remaining = needed - placed;
+
+      if (remaining > 0) {
+        unplacedCount += remaining;
+        unplacedNames.push(`${opt.name} (${remaining} left)`);
+      }
+
+      const row = document.createElement("div");
+      row.className = "d-flex align-items-center justify-content-between mb-1 gap-1";
+
+      const info = document.createElement("div");
+      info.className = "small flex-grow-1";
+      info.innerHTML = `
+        <strong>${opt.name}</strong>
+        <span class="text-muted ms-1">${opt.width_ft}' × ${opt.depth_ft}'</span>
+        <span class="badge ${remaining > 0 ? "bg-warning text-dark" : "bg-success"} ms-1">
+          ${placed}/${needed}
+        </span>`;
+
+      const btnGroup = document.createElement("div");
+      btnGroup.className = "d-flex gap-1 flex-wrap";
+
+      ["front","back","left","right","interior"].forEach(wall => {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-xs btn-outline-primary py-0 px-1";
+        btn.style.fontSize = "10px";
+        btn.textContent = wall.charAt(0).toUpperCase();
+        btn.title = `Place on ${wall} wall`;
+        btn.disabled = remaining <= 0;
+        btn.addEventListener("click", () => placeOnWall(opt, wall));
+        btnGroup.appendChild(btn);
+      });
+
+      row.appendChild(info);
+      row.appendChild(btnGroup);
+      palBody.appendChild(row);
+    });
+
+    if (catalogue.length === 0) {
+      const msg = document.createElement("p");
+      msg.className = "text-muted small mb-0";
+      msg.textContent = "No locatable options assigned to this shed.";
+      palBody.appendChild(msg);
+    }
+
+    palBadge.textContent = unplacedCount;
+    palBadge.className   = unplacedCount > 0 ? "badge bg-warning text-dark" : "badge bg-success";
+
+    if (unplacedCount > 0) {
+      unplacedBanner.style.display = "";
+      unplacedList.textContent = unplacedNames.join(", ");
+    } else {
+      unplacedBanner.style.display = "none";
+    }
+  }
+
+  function placeOnWall(opt, wall) {
+    // Find next available placement_index
+    const usedIdxs = Object.values(state)
+      .filter(p => p.assignment_id === opt.assignment_id)
+      .map(p => p.placement_index);
+    let idx = 1;
+    while (usedIdxs.includes(idx)) idx++;
+
+    // Compute initial position: centre of wall
+    let pos_x, pos_y;
+    switch (wall) {
+      case "front":    pos_x = SHED_W / 2; pos_y = 0;      break;
+      case "back":     pos_x = SHED_W / 2; pos_y = SHED_L; break;
+      case "left":     pos_x = 0;           pos_y = SHED_L / 2; break;
+      case "right":    pos_x = SHED_W;      pos_y = SHED_L / 2; break;
+      default:         pos_x = SHED_W / 2;  pos_y = SHED_L / 2;
+    }
+
+    const key = `${opt.assignment_id}_${idx}`;
+    state[key] = {
+      assignment_id:   opt.assignment_id,
+      placement_index: idx,
+      pos_x, pos_y, wall,
+      name:      opt.name,
+      width_ft:  opt.width_ft,
+      depth_ft:  opt.depth_ft,
+    };
+
+    makeFeatureDiv(state[key]);
+    setDirty();
+    refreshUI();
+  }
+
+  // =========================================================================
+  // 7. PLACED TABLE
+  // =========================================================================
+  function refreshPlacedTable() {
+    placedTbody.innerHTML = "";
+    const entries = Object.values(state);
+    document.getElementById("placed-empty-msg").style.display = entries.length ? "none" : "";
+
+    entries.sort((a, b) => a.name.localeCompare(b.name) || a.placement_index - b.placement_index)
+           .forEach(p => {
+      const tr = document.createElement("tr");
+      tr.style.fontSize = "0.7rem";
+      tr.innerHTML = `
+        <td class="text-truncate" style="max-width:80px" title="${p.name}">${p.name}</td>
+        <td>${p.placement_index}</td>
+        <td>${p.wall || "int"}</td>
+        <td>${p.pos_x.toFixed(1)}</td>
+        <td>${p.pos_y.toFixed(1)}</td>
+        <td><button class="btn btn-xs btn-outline-danger py-0 px-1"
+                    style="font-size:10px" data-rmkey="${p.assignment_id}_${p.placement_index}">×</button></td>`;
+      placedTbody.appendChild(tr);
+    });
+
+    placedTbody.querySelectorAll("[data-rmkey]").forEach(btn => {
+      btn.addEventListener("click", () => removeFeature(btn.dataset.rmkey));
+    });
+  }
+
+  // =========================================================================
+  // 8. EQUALLY-SPACE WALL BUTTON
+  // =========================================================================
+  document.querySelectorAll(".space-wall-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const wall = btn.dataset.wall;
+      const isHoriz = (wall === "front" || wall === "back");
+      const wallLen = isHoriz ? SHED_W : SHED_L;
+
+      const onWall = Object.values(state).filter(p => p.wall === wall);
+      if (onWall.length < 2) return; // nothing to redistribute
+
+      // Sort by current axis position
+      onWall.sort((a, b) => (isHoriz ? a.pos_x - b.pos_x : a.pos_y - b.pos_y));
+      const widths  = onWall.map(p => p.width_ft);
+      const centres = equallySpacedCentres(widths, wallLen);
+
+      onWall.forEach((p, i) => {
+        const key = `${p.assignment_id}_${p.placement_index}`;
+        if (isHoriz) { state[key].pos_x = centres[i]; }
+        else         { state[key].pos_y = centres[i]; }
+
+        // Reposition div
+        const div = document.getElementById("fp-" + key);
+        if (div) {
+          const css = featureCss(state[key].pos_x, state[key].pos_y, wall,
+                                  p.width_ft, p.depth_ft);
+          div.style.left   = css.left + "px";
+          div.style.top    = css.top  + "px";
+          div.style.width  = css.rendW + "px";
+          div.style.height = css.rendH + "px";
+        }
+      });
+      setDirty();
+      refreshPlacedTable();
+    });
+  });
+
+  // =========================================================================
+  // 9. SAVE
+  // =========================================================================
+  btnSave.addEventListener("click", () => {
+    document.getElementById("save-note").value = "";
+    if (typeof bootstrap !== "undefined") {
+      if (!saveModal) saveModal = new bootstrap.Modal(document.getElementById("save-modal"));
+      saveModal.show();
+    } else {
+      // Fallback when Bootstrap JS is unavailable
+      const note = prompt("Optional change note:", "");
+      if (note !== null) _doSave(note);
+    }
+  });
+
+  document.getElementById("btn-confirm-save").addEventListener("click", async () => {
+    if (typeof bootstrap !== "undefined" && saveModal) saveModal.hide();
+    const note = document.getElementById("save-note").value.trim();
+    _doSave(note);
+  });
+
+  async function _doSave(note) {
+    btnSave.disabled   = true;
+    btnSave.textContent = "💾 Saving…";
+
+    const placements = Object.values(state).map(p => ({
+      assignment_id:   p.assignment_id,
+      placement_index: p.placement_index,
+      pos_x:           parseFloat(p.pos_x.toFixed(2)),
+      pos_y:           parseFloat(p.pos_y.toFixed(2)),
+      wall:            p.wall,
+    }));
+
+    try {
+      const resp = await fetch(SAVE_URL, {
+        method:  "POST",
+        headers: {
+          "Content-Type":     "application/json",
+          "X-CSRFToken":      CSRF,
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify({placements}),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        isDirty = false;
+        showStatus(data.message, "success");
+      } else {
+        showStatus(data.error || "Save failed.", "danger");
+        btnSave.disabled = false;
+      }
+    } catch (err) {
+      showStatus("Network error: " + err.message, "danger");
+      btnSave.disabled = false;
+    }
+
+    btnSave.textContent = "💾 Save Floorplan";
+  }
+
+  function showStatus(msg, type) {
+    const el = document.getElementById("save-status");
+    el.textContent  = msg;
+    el.className    = `small text-${type}`;
+    el.style.display = "";
+    setTimeout(() => { el.style.display = "none"; }, 5000);
+  }
+
+  function setDirty() {
+    isDirty = true;
+    btnSave.disabled = false;
+  }
+
+  window.addEventListener("beforeunload", e => {
+    if (isDirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // =========================================================================
+  // 10. INIT
+  // =========================================================================
+  function refreshUI() {
+    refreshPalette();
+    refreshPlacedTable();
+  }
+
+  function init() {
+    drawCanvas();
+
+    catalogue.forEach(opt => {
+      opt.placements.forEach(p => {
+        const key = `${opt.assignment_id}_${p.placement_index}`;
+        state[key] = {
+          assignment_id:   opt.assignment_id,
+          placement_index: p.placement_index,
+          pos_x:           p.pos_x,
+          pos_y:           p.pos_y,
+          wall:            p.wall,
+          name:            opt.name,
+          width_ft:        opt.width_ft,
+          depth_ft:        opt.depth_ft,
+        };
+        makeFeatureDiv(state[key]);
+      });
+    });
+
+    refreshUI();
+  }
+
+  // Defer init until the window 'load' event so that interact.js
+  // (CDN or local fallback) and Bootstrap are both available.
+  window.addEventListener("load", init);
+})();
+</script>
+
+{# Tiny style helpers #}
+<style>
+  .btn-xs { padding: 0 0.25rem; font-size: 0.7rem; line-height: 1.4; border-radius: 3px; }
+  .fp-feature:hover { border-color: rgba(13,110,253,1) !important; box-shadow: 0 0 4px rgba(13,110,253,0.4); }
+</style>
+{% endblock %}

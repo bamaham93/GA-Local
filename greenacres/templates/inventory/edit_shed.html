@@ -41,6 +41,12 @@
   <button type="submit">Save</button>
 </form>
 
+<div class="my-2">
+  <a href="{% url 'floorplan_editor' shed.id %}" class="btn btn-outline-primary btn-sm">
+    🗺 Open Floorplan Editor
+  </a>
+</div>
+
 
 
 {% if user.is_authenticated %}

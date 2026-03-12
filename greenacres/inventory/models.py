@@ -881,6 +881,30 @@ class ShedOption(models.Model):
         db_index=True,
         help_text="(Optional) EBMS or internal code. Stub for now.",
     )
+    # --- Floorplan fields ---
+    is_locatable = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text=(
+            "When checked, every shed that includes this option must have it "
+            "placed on the floorplan editor. Unplaced locatable options generate "
+            "a non-blocking warning notification."
+        ),
+    )
+    floorplan_width_ft = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Feature width along the wall, in feet (used on the floorplan editor).",
+    )
+    floorplan_depth_ft = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Feature depth away from the wall, in feet (used on the floorplan editor).",
+    )
 
     class Meta:
         ordering = ["name"]
@@ -924,3 +948,153 @@ class ShedOptionAssignment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.shed} · {self.option} ×{self.quantity}"
+
+
+class BuildsheetLayout(models.Model):
+    """
+    A named set of element positions for the buildsheet PDF overlay.
+
+    ``layout_data`` stores a mapping of element name → [x, y, width, height]
+    in the original 2478×3228 coordinate space used by buildsheet_tool.py.
+    """
+
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    is_default = models.BooleanField(
+        default=False,
+        help_text="Mark as a default template available for quick-start.",
+    )
+    layout_data = models.JSONField(
+        default=dict,
+        help_text="Element positions: {element_name: [x, y, width, height]}",
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="buildsheet_layouts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class BuildsheetLayoutAuditLog(models.Model):
+    """
+    Immutable audit record for every create, update, or delete of a
+    :class:`BuildsheetLayout`.
+    """
+
+    class Action(models.TextChoices):
+        CREATE = "create", "Create"
+        UPDATE = "update", "Update"
+        DELETE = "delete", "Delete"
+
+    layout = models.ForeignKey(
+        BuildsheetLayout,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+        help_text="Null when the layout has been deleted.",
+    )
+    layout_name = models.CharField(
+        max_length=100,
+        help_text="Snapshot of the layout name; preserved after deletion.",
+    )
+    changed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=10, choices=Action.choices)
+    previous_data = models.JSONField(default=dict)
+    new_data = models.JSONField(default=dict)
+    note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return (
+            f"{self.action} '{self.layout_name}' by {self.changed_by}"
+            f" at {self.timestamp}"
+        )
+
+
+class FloorplanPlacement(models.Model):
+    """
+    Per-shed placement of a locatable option on the floorplan canvas.
+
+    Coordinate system (stored in feet):
+    - Origin (0, 0): front-left interior corner of the shed.
+    - X axis: left → right, range 0 … shed.width.
+    - Y axis: front → back, range 0 … shed.length.
+    - pos_x / pos_y represent the *center* of the feature's bounding box.
+    - Wall features store the canonical wall edge value for pos_x or pos_y:
+        front  → pos_y = 0
+        back   → pos_y = shed.length
+        left   → pos_x = 0
+        right  → pos_x = shed.width
+    """
+
+    class Wall(models.TextChoices):
+        FRONT = "front", "Front"
+        BACK = "back", "Back"
+        LEFT = "left", "Left"
+        RIGHT = "right", "Right"
+        INTERIOR = "interior", "Interior"
+
+    shed = models.ForeignKey(
+        Shed,
+        on_delete=models.CASCADE,
+        related_name="floorplan_placements",
+    )
+    option_assignment = models.ForeignKey(
+        ShedOptionAssignment,
+        on_delete=models.CASCADE,
+        related_name="floorplan_placements",
+    )
+    placement_index = models.PositiveIntegerField(
+        default=1,
+        help_text="1-based index when an option has quantity > 1.",
+    )
+    pos_x = models.FloatField(
+        help_text="Center X in feet from the left wall.",
+    )
+    pos_y = models.FloatField(
+        help_text="Center Y in feet from the front wall.",
+    )
+    wall = models.CharField(
+        max_length=10,
+        choices=Wall.choices,
+        blank=True,
+        default="",
+        help_text="Wall this feature is attached to; blank for freestanding interior.",
+    )
+    placed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    placed_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["shed", "option_assignment", "placement_index"]
+        unique_together = [("option_assignment", "placement_index")]
+        indexes = [
+            models.Index(fields=["shed"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return (
+            f"{self.shed.serial} · {self.option_assignment.option.name}"
+            f" #{self.placement_index} @ ({self.pos_x:.1f}, {self.pos_y:.1f}) ft"
+        )

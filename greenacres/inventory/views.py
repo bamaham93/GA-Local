@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import datetime
 
@@ -5,7 +6,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Count, Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,12 +20,16 @@ from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import (
+    BuildsheetLayout,
+    BuildsheetLayoutAuditLog,
     ChecklistItemState,
     ChecklistTemplate,
     ChecklistTemplateAssignment,
     ChecklistVariant,
     ExtraLoadItem,
+    FloorplanPlacement,
     Shed,
+    ShedOptionAssignment,
     ShedShipmentPart,
     ShadeStructure,
     ShedStatusLog,
@@ -1426,3 +1432,366 @@ def shade_structures(request):
         "title": "Shade Structures",
     }
     return render(request, "inventory/shade_structures.html", context=context)
+
+
+# ---------------------------------------------------------------------------
+# Buildsheet Layout Editor views
+# ---------------------------------------------------------------------------
+
+def _default_layout_data():
+    """Return a copy of the built-in element coordinates as a JSON-serialisable dict."""
+    return {
+        name: list(coords)
+        for name, coords in Buildsheet.option_coords_painted.items()
+        if coords  # skip empty-tuple stubs
+    }
+
+
+@login_required
+def buildsheet_layout_list(request):
+    """List all buildsheet layouts. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    layouts = BuildsheetLayout.objects.select_related("created_by").all()
+    return render(
+        request,
+        "inventory/buildsheet_layout_list.html",
+        {"layouts": layouts, "title": "Buildsheet Layout Editor"},
+    )
+
+
+@login_required
+@require_POST
+def buildsheet_layout_create(request):
+    """Create a new layout pre-populated with the default element positions. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to perform this action.")
+        return redirect("home")
+
+    name = request.POST.get("name", "").strip() or "New Layout"
+    description = request.POST.get("description", "").strip()
+    is_default = request.POST.get("is_default") == "on"
+
+    layout_data = _default_layout_data()
+
+    layout = BuildsheetLayout.objects.create(
+        name=name,
+        description=description,
+        is_default=is_default,
+        layout_data=layout_data,
+        created_by=request.user,
+    )
+
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.CREATE,
+        previous_data={},
+        new_data=layout_data,
+        note="Created from default template.",
+    )
+
+    messages.success(request, f"Layout '{layout.name}' created.")
+    return redirect("buildsheet_layout_editor", pk=layout.pk)
+
+
+@login_required
+def buildsheet_layout_editor(request, pk):
+    """Drag-and-drop layout editor. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+    audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[:20]
+
+    # Merge saved positions with defaults (fall back to default for any missing element)
+    default_data = _default_layout_data()
+    elements = {}
+    for elem_name, default_coords in default_data.items():
+        saved = layout.layout_data.get(elem_name)
+        elements[elem_name] = saved if (saved and len(saved) == 4) else default_coords
+
+    return render(
+        request,
+        "inventory/buildsheet_layout_editor.html",
+        {
+            "layout": layout,
+            "elements_json": json.dumps(elements),
+            "audit_logs": audit_logs,
+            "original_width": Buildsheet.ORIGINAL_WIDTH,
+            "original_height": Buildsheet.ORIGINAL_HEIGHT,
+            "title": f"Edit Layout: {layout.name}",
+        },
+    )
+
+
+@login_required
+@require_POST
+def buildsheet_layout_save(request, pk):
+    """AJAX endpoint: persist updated element positions. Staff only."""
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Permission denied"}, status=403)
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+
+    new_layout_data = body.get("layout_data")
+    if not isinstance(new_layout_data, dict):
+        return JsonResponse({"error": "layout_data must be a JSON object"}, status=400)
+
+    note = str(body.get("note", ""))[:500]
+
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.UPDATE,
+        previous_data=layout.layout_data,
+        new_data=new_layout_data,
+        note=note,
+    )
+
+    layout.layout_data = new_layout_data
+    layout.save()
+
+    return JsonResponse({"success": True, "message": "Layout saved successfully."})
+
+
+@login_required
+@require_POST
+def buildsheet_layout_delete(request, pk):
+    """Delete a layout. Staff only."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to perform this action.")
+        return redirect("home")
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+
+    # Log before deletion so the FK is still valid during log creation.
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.DELETE,
+        previous_data=layout.layout_data,
+        new_data={},
+    )
+
+    layout_name = layout.name
+    layout.delete()
+
+    messages.success(request, f"Layout '{layout_name}' deleted.")
+    return redirect("buildsheet_layout_list")
+
+
+# ---------------------------------------------------------------------------
+# Floorplan editor views
+# ---------------------------------------------------------------------------
+
+# Canvas constraints used server-side for px_per_ft computation
+_FLOORPLAN_MAX_CANVAS_W = 640  # px
+_FLOORPLAN_MAX_CANVAS_H = 900  # px
+_FLOORPLAN_MAX_PX_PER_FT = 40.0
+
+
+def _floorplan_px_per_ft(width_ft: int, length_ft: int) -> float:
+    """Return pixels-per-foot so the canvas fits within the max dimensions."""
+    return min(
+        _FLOORPLAN_MAX_CANVAS_W / max(width_ft, 1),
+        _FLOORPLAN_MAX_CANVAS_H / max(length_ft, 1),
+        _FLOORPLAN_MAX_PX_PER_FT,
+    )
+
+
+def _sync_floorplan_notifications(shed: Shed, user) -> None:
+    """
+    After saving a floorplan, create warning notifications for any locatable
+    option that still has unplaced instances, and dismiss notifications whose
+    options are now fully placed.
+
+    Each assignment gets its own category key
+    (``floorplan_unplaced_<assignment_pk>``) so lookups are exact and robust.
+    """
+    from notifications.models import Notification
+    from notifications.services import NotificationService
+
+    shed_ct = ContentType.objects.get_for_model(shed)
+
+    # Placed count per assignment (single query)
+    placed_counts: dict[int, int] = dict(
+        FloorplanPlacement.objects.filter(shed=shed)
+        .values("option_assignment_id")
+        .annotate(cnt=Count("id"))
+        .values_list("option_assignment_id", "cnt")
+    )
+
+    locatable_assignments = (
+        shed.option_links.filter(option__is_locatable=True).select_related("option")
+    )
+
+    for assignment in locatable_assignments:
+        needed = assignment.quantity
+        placed = placed_counts.get(assignment.pk, 0)
+        option_name = assignment.option.name
+        # One unique category per assignment – avoids fragile message __contains lookup
+        assignment_category = f"floorplan_unplaced_{assignment.pk}"
+
+        existing_qs = Notification.objects.filter(
+            dismissed=False,
+            category=assignment_category,
+            content_type=shed_ct,
+            object_id=shed.pk,
+        )
+
+        if placed < needed:
+            still_needed = needed - placed
+            msg = (
+                f"Shed {shed.serial}: Option '{option_name}' still needs "
+                f"{still_needed} placement(s) on the floorplan."
+            )
+            if not existing_qs.exists():
+                NotificationService.create(
+                    message=msg,
+                    severity=Notification.Severity.WARNING,
+                    category=assignment_category,
+                    context_object=shed,
+                )
+        else:
+            # Fully placed – dismiss any open warnings for this assignment
+            existing_qs.update(dismissed=True, dismissed_at=timezone.now())
+
+
+@login_required
+def floorplan_editor(request, shed_id: int):
+    """Render the per-shed drag-and-drop floorplan editor."""
+    shed = get_object_or_404(Shed, pk=shed_id)
+
+    try:
+        shed_w = int(shed.width)
+        shed_l = int(shed.length)
+    except (ValueError, TypeError):
+        messages.error(request, "Shed has invalid dimensions for floorplan editor.")
+        return redirect("home")
+
+    px = _floorplan_px_per_ft(shed_w, shed_l)
+    canvas_w = round(shed_w * px)
+    canvas_h = round(shed_l * px)
+
+    # Locatable options for this shed with current placements
+    locatable_assignments = (
+        shed.option_links.filter(option__is_locatable=True)
+        .select_related("option")
+        .prefetch_related("floorplan_placements")
+        .order_by("option__name")
+    )
+
+    options_data = []
+    for assignment in locatable_assignments:
+        existing = list(
+            assignment.floorplan_placements.order_by("placement_index").values(
+                "placement_index", "pos_x", "pos_y", "wall"
+            )
+        )
+        options_data.append(
+            {
+                "assignment_id": assignment.pk,
+                "option_id": assignment.option.pk,
+                "name": assignment.option.name,
+                "quantity": assignment.quantity,
+                "width_ft": float(assignment.option.floorplan_width_ft or 3.0),
+                "depth_ft": float(assignment.option.floorplan_depth_ft or 0.5),
+                "placed_count": len(existing),
+                "placements": existing,
+            }
+        )
+
+    return render(
+        request,
+        "inventory/floorplan_editor.html",
+        {
+            "shed": shed,
+            "shed_width_ft": shed_w,
+            "shed_length_ft": shed_l,
+            "px_per_ft": round(px, 4),
+            "canvas_w": canvas_w,
+            "canvas_h": canvas_h,
+            "options_json": json.dumps(options_data),
+            "title": f"Floorplan: {shed.serial}",
+        },
+    )
+
+
+@login_required
+@require_POST
+def floorplan_save(request, shed_id: int):
+    """AJAX: atomically replace all placements for a shed and sync notifications."""
+    shed = get_object_or_404(Shed, pk=shed_id)
+
+    try:
+        body = json.loads(request.body)
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    placements_data = body.get("placements")
+    if not isinstance(placements_data, list):
+        return JsonResponse({"error": "'placements' must be a JSON array."}, status=400)
+
+    errors: list[str] = []
+    new_placements: list[FloorplanPlacement] = []
+
+    for i, p in enumerate(placements_data):
+        try:
+            assignment = ShedOptionAssignment.objects.select_related("option").get(
+                pk=int(p["assignment_id"]), shed=shed
+            )
+            new_placements.append(
+                FloorplanPlacement(
+                    shed=shed,
+                    option_assignment=assignment,
+                    placement_index=int(p.get("placement_index", 1)),
+                    pos_x=float(p["pos_x"]),
+                    pos_y=float(p["pos_y"]),
+                    wall=str(p.get("wall", "")),
+                    placed_by=request.user,
+                )
+            )
+        except (ShedOptionAssignment.DoesNotExist, KeyError, ValueError, TypeError) as exc:
+            errors.append(f"Entry {i}: {exc}")
+
+    if errors:
+        return JsonResponse({"error": "Validation failed.", "details": errors}, status=400)
+
+    with transaction.atomic():
+        FloorplanPlacement.objects.filter(shed=shed).delete()
+        FloorplanPlacement.objects.bulk_create(new_placements)
+
+    _sync_floorplan_notifications(shed, request.user)
+
+    # Compute unplaced count in 2 queries instead of N+1
+    placed_counts_after: dict[int, int] = dict(
+        FloorplanPlacement.objects.filter(shed=shed)
+        .values("option_assignment_id")
+        .annotate(cnt=Count("id"))
+        .values_list("option_assignment_id", "cnt")
+    )
+    unplaced = sum(
+        1
+        for o in shed.option_links.filter(option__is_locatable=True)
+        if placed_counts_after.get(o.pk, 0) < o.quantity
+    )
+
+    return JsonResponse(
+        {
+            "success": True,
+            "message": "Floorplan saved.",
+            "unplaced_count": unplaced,
+        }
+    )

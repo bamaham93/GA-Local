@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Buildsheet Layout Editor</h2>
+</div>
+
+<p class="text-muted">
+    Manage buildsheet element layouts. Drag and drop elements on the editor to reposition them.
+    Changes are automatically tracked in an audit trail.
+</p>
+
+<!-- Create Layout Form -->
+<div class="card mb-4">
+    <div class="card-header fw-semibold">Create New Layout</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'buildsheet_layout_create' %}">
+            {% csrf_token %}
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="layout-name" class="form-label">Name</label>
+                    <input type="text" id="layout-name" name="name" class="form-control"
+                           placeholder="e.g. Standard T1-11 Layout" maxlength="100" required>
+                </div>
+                <div class="col-md-5">
+                    <label for="layout-desc" class="form-label">Description <span class="text-muted">(optional)</span></label>
+                    <input type="text" id="layout-desc" name="description" class="form-control"
+                           placeholder="Brief description of this layout">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="is_default" id="is-default">
+                        <label class="form-check-label" for="is-default">Default template</label>
+                    </div>
+                </div>
+                <div class="col-md-1 d-flex align-items-end">
+                    <button type="submit" class="btn btn-success w-100">Create</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Layouts Table -->
+{% if layouts %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Default</th>
+                <th>Created by</th>
+                <th>Last updated</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for layout in layouts %}
+            <tr>
+                <td>
+                    <a href="{% url 'buildsheet_layout_editor' pk=layout.pk %}" class="fw-semibold text-decoration-none">
+                        {{ layout.name }}
+                    </a>
+                </td>
+                <td class="text-muted small">{{ layout.description|default:"—" }}</td>
+                <td>
+                    {% if layout.is_default %}
+                        <span class="badge bg-success">Default</span>
+                    {% else %}
+                        <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ layout.created_by|default:"—" }}</td>
+                <td class="small text-muted">{{ layout.updated_at|date:"M d, Y H:i" }}</td>
+                <td class="text-end">
+                    <a href="{% url 'buildsheet_layout_editor' pk=layout.pk %}"
+                       class="btn btn-sm btn-outline-primary me-1">Edit</a>
+                    <form method="post" action="{% url 'buildsheet_layout_delete' pk=layout.pk %}"
+                          class="d-inline"
+                          onsubmit="return confirm('Delete layout \'{{ layout.name|escapejs }}\'? This cannot be undone.');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">
+    No layouts yet. Create one above to get started.
+</div>
+{% endif %}
+{% endblock %}
