@@ -3,6 +3,7 @@ from django.contrib import admin
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
+                     FloorplanPlacement,
                      ExtraLoadItem, ShadeStructure, Shed, ShedOption,
                      ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
@@ -10,9 +11,23 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
 
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
-    list_display = ("name", "code")
+    list_display = ("name", "code", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
+    list_filter = ("is_locatable",)
     search_fields = ("name", "code")
     ordering = ("name",)
+    fieldsets = (
+        (None, {"fields": ("name", "code")}),
+        (
+            "Floorplan",
+            {
+                "fields": ("is_locatable", "floorplan_width_ft", "floorplan_depth_ft"),
+                "description": (
+                    "Mark 'Is locatable' to require placement on the per-shed floorplan editor. "
+                    "Width is the dimension along the wall; Depth is the dimension from the wall inward."
+                ),
+            },
+        ),
+    )
 
 
 class ShedOptionAssignmentInline(admin.TabularInline):
@@ -232,3 +247,18 @@ class BuildsheetLayoutAuditLogAdmin(admin.ModelAdmin):
         "new_data",
         "note",
     )
+
+
+class FloorplanPlacementInline(admin.TabularInline):
+    model = FloorplanPlacement
+    extra = 0
+    readonly_fields = ("placed_at", "updated_at", "placed_by")
+    fields = ("option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+
+
+@admin.register(FloorplanPlacement)
+class FloorplanPlacementAdmin(admin.ModelAdmin):
+    list_display = ("shed", "option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+    list_filter = ("wall",)
+    search_fields = ("shed__serial", "option_assignment__option__name")
+    readonly_fields = ("placed_at", "updated_at")

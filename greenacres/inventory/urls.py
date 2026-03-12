@@ -112,4 +112,15 @@ urlpatterns = [
         views.buildsheet_layout_delete,
         name="buildsheet_layout_delete",
     ),
+    # Floorplan Editor URLs
+    path(
+        "sheds/<int:shed_id>/floorplan/",
+        views.floorplan_editor,
+        name="floorplan_editor",
+    ),
+    path(
+        "sheds/<int:shed_id>/floorplan/save/",
+        views.floorplan_save,
+        name="floorplan_save",
+    ),
 ]

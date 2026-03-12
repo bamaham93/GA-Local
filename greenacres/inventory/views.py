@@ -6,7 +6,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMultiAlternatives
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Count, Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -26,7 +27,9 @@ from .models import (
     ChecklistTemplateAssignment,
     ChecklistVariant,
     ExtraLoadItem,
+    FloorplanPlacement,
     Shed,
+    ShedOptionAssignment,
     ShedShipmentPart,
     ShadeStructure,
     ShedStatusLog,
@@ -1587,3 +1590,199 @@ def buildsheet_layout_delete(request, pk):
 
     messages.success(request, f"Layout '{layout_name}' deleted.")
     return redirect("buildsheet_layout_list")
+
+
+# ---------------------------------------------------------------------------
+# Floorplan editor views
+# ---------------------------------------------------------------------------
+
+# Canvas constraints used server-side for px_per_ft computation
+_FLOORPLAN_MAX_CANVAS_W = 640  # px
+_FLOORPLAN_MAX_CANVAS_H = 900  # px
+_FLOORPLAN_MAX_PX_PER_FT = 40.0
+
+
+def _floorplan_px_per_ft(width_ft: int, length_ft: int) -> float:
+    """Return pixels-per-foot so the canvas fits within the max dimensions."""
+    return min(
+        _FLOORPLAN_MAX_CANVAS_W / max(width_ft, 1),
+        _FLOORPLAN_MAX_CANVAS_H / max(length_ft, 1),
+        _FLOORPLAN_MAX_PX_PER_FT,
+    )
+
+
+def _sync_floorplan_notifications(shed: Shed, user) -> None:
+    """
+    After saving a floorplan, create warning notifications for any locatable
+    option that still has unplaced instances, and dismiss notifications whose
+    options are now fully placed.
+    """
+    from notifications.models import Notification
+    from notifications.services import NotificationService
+
+    category = "floorplan_unplaced"
+    shed_ct = ContentType.objects.get_for_model(shed)
+
+    # Placed count per assignment
+    placed_counts: dict[int, int] = dict(
+        FloorplanPlacement.objects.filter(shed=shed)
+        .values("option_assignment_id")
+        .annotate(cnt=Count("id"))
+        .values_list("option_assignment_id", "cnt")
+    )
+
+    locatable_assignments = (
+        shed.option_links.filter(option__is_locatable=True).select_related("option")
+    )
+
+    for assignment in locatable_assignments:
+        needed = assignment.quantity
+        placed = placed_counts.get(assignment.pk, 0)
+        option_name = assignment.option.name
+
+        existing_qs = Notification.objects.filter(
+            dismissed=False,
+            category=category,
+            content_type=shed_ct,
+            object_id=shed.pk,
+        ).filter(message__contains=f"'{option_name}'")
+
+        if placed < needed:
+            still_needed = needed - placed
+            msg = (
+                f"Shed {shed.serial}: Option '{option_name}' still needs "
+                f"{still_needed} placement(s) on the floorplan."
+            )
+            if not existing_qs.exists():
+                NotificationService.create(
+                    message=msg,
+                    severity=Notification.Severity.WARNING,
+                    category=category,
+                    context_object=shed,
+                )
+        else:
+            # Fully placed – dismiss any open warnings for this option
+            existing_qs.update(dismissed=True, dismissed_at=timezone.now())
+
+
+@login_required
+def floorplan_editor(request, shed_id: int):
+    """Render the per-shed drag-and-drop floorplan editor."""
+    shed = get_object_or_404(Shed, pk=shed_id)
+
+    try:
+        shed_w = int(shed.width)
+        shed_l = int(shed.length)
+    except (ValueError, TypeError):
+        messages.error(request, "Shed has invalid dimensions for floorplan editor.")
+        return redirect("home")
+
+    px = _floorplan_px_per_ft(shed_w, shed_l)
+    canvas_w = round(shed_w * px)
+    canvas_h = round(shed_l * px)
+
+    # Locatable options for this shed with current placements
+    locatable_assignments = (
+        shed.option_links.filter(option__is_locatable=True)
+        .select_related("option")
+        .prefetch_related("floorplan_placements")
+        .order_by("option__name")
+    )
+
+    options_data = []
+    for assignment in locatable_assignments:
+        existing = list(
+            assignment.floorplan_placements.order_by("placement_index").values(
+                "placement_index", "pos_x", "pos_y", "wall"
+            )
+        )
+        options_data.append(
+            {
+                "assignment_id": assignment.pk,
+                "option_id": assignment.option.pk,
+                "name": assignment.option.name,
+                "quantity": assignment.quantity,
+                "width_ft": float(assignment.option.floorplan_width_ft or 3.0),
+                "depth_ft": float(assignment.option.floorplan_depth_ft or 0.5),
+                "placed_count": len(existing),
+                "placements": existing,
+            }
+        )
+
+    return render(
+        request,
+        "inventory/floorplan_editor.html",
+        {
+            "shed": shed,
+            "shed_width_ft": shed_w,
+            "shed_length_ft": shed_l,
+            "px_per_ft": round(px, 4),
+            "canvas_w": canvas_w,
+            "canvas_h": canvas_h,
+            "options_json": json.dumps(options_data),
+            "title": f"Floorplan: {shed.serial}",
+        },
+    )
+
+
+@login_required
+@require_POST
+def floorplan_save(request, shed_id: int):
+    """AJAX: atomically replace all placements for a shed and sync notifications."""
+    shed = get_object_or_404(Shed, pk=shed_id)
+
+    try:
+        body = json.loads(request.body)
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    placements_data = body.get("placements")
+    if not isinstance(placements_data, list):
+        return JsonResponse({"error": "'placements' must be a JSON array."}, status=400)
+
+    errors: list[str] = []
+    new_placements: list[FloorplanPlacement] = []
+
+    for i, p in enumerate(placements_data):
+        try:
+            assignment = ShedOptionAssignment.objects.select_related("option").get(
+                pk=int(p["assignment_id"]), shed=shed
+            )
+            new_placements.append(
+                FloorplanPlacement(
+                    shed=shed,
+                    option_assignment=assignment,
+                    placement_index=int(p.get("placement_index", 1)),
+                    pos_x=float(p["pos_x"]),
+                    pos_y=float(p["pos_y"]),
+                    wall=str(p.get("wall", "")),
+                    placed_by=request.user,
+                )
+            )
+        except (ShedOptionAssignment.DoesNotExist, KeyError, ValueError, TypeError) as exc:
+            errors.append(f"Entry {i}: {exc}")
+
+    if errors:
+        return JsonResponse({"error": "Validation failed.", "details": errors}, status=400)
+
+    with transaction.atomic():
+        FloorplanPlacement.objects.filter(shed=shed).delete()
+        FloorplanPlacement.objects.bulk_create(new_placements)
+
+    _sync_floorplan_notifications(shed, request.user)
+
+    unplaced = sum(
+        1
+        for o in shed.option_links.filter(option__is_locatable=True).select_related("option")
+        if FloorplanPlacement.objects.filter(
+            shed=shed, option_assignment=o
+        ).count() < o.quantity
+    )
+
+    return JsonResponse(
+        {
+            "success": True,
+            "message": "Floorplan saved.",
+            "unplaced_count": unplaced,
+        }
+    )
