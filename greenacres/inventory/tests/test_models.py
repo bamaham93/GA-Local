@@ -97,8 +97,33 @@ class ShedModelTest(TestCase):
 
         self.assertIsNone(self.shed.customer_code)
 
+    def test_window_trim_color_defaults_to_null(self):
+        """window_trim_color should be null by default for all new sheds."""
+        self.assertIsNone(self.shed.window_trim_color)
 
-class ExtraLoadItemModelTest(TestCase):
+    def test_window_trim_color_can_be_set(self):
+        """window_trim_color can be set to a valid Color value."""
+        self.shed.window_trim_color = "Whi"
+        self.shed.save()
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.window_trim_color, "Whi")
+
+    def test_mini_barn_window_trim_defaults_to_null(self):
+        """Mini Barn sheds should have no window trim by default."""
+        mini_barn = Shed.objects.create(
+            serial="LS000001",
+            width="10",
+            length="12",
+            style=Shed.Style.MINI_BARN,
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="inv",
+        )
+        self.assertIsNone(mini_barn.window_trim_color)
+
+
     def test_width_and_length_are_optional(self):
         item = ExtraLoadItem.objects.create(name="Pending Details", width="", length="")
 

@@ -647,8 +647,8 @@ class Buildsheet:
             orig_x, orig_y = draw_color(shed.door_color, "doors")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.trim_color:  # For window trim (to be revised later)
-            orig_x, orig_y = draw_color(shed.trim_color, "window_trim")
+        if shed.window_trim_color:
+            orig_x, orig_y = draw_color(shed.window_trim_color, "window_trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
 
