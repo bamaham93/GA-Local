@@ -133,17 +133,21 @@ class BuildsheetGenerationTests(TestCase):
 
     def test_buildsheet_draws_window_trim_when_set(self):
         """Buildsheet should draw window trim color only when window_trim_color is set."""
-        from unittest.mock import ANY, patch
+        from unittest.mock import patch
+
+        import inventory.buildsheet_tool as bt
 
         self.shed.window_trim_color = "Whi"
         self.shed.save()
 
-        with patch("inventory.buildsheet_tool.draw_color") as mock_draw_color:
+        original_draw_color = bt.draw_color
+
+        with patch("inventory.buildsheet_tool.draw_color", wraps=original_draw_color) as mock_draw_color:
             buildsheet = Buildsheet(self.shed)
             buildsheet.generate()
 
         # Ensure draw_color was invoked specifically for the window trim color/column.
-        mock_draw_color.assert_any_call(ANY, self.shed.window_trim_color, "window_trim")
+        mock_draw_color.assert_any_call(self.shed.window_trim_color, "window_trim")
 
     def test_buildsheet_no_window_trim_when_null(self):
         """Buildsheet should not draw window trim when window_trim_color is None."""
