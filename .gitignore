@@ -259,3 +259,4 @@ playwright/.cache/
 !greenacres/**/static/**/*.png
 !greenacres/**/static/**/*.jpg
 !greenacres/**/static/**/*.jpeg
+greenacres/nohup.out
