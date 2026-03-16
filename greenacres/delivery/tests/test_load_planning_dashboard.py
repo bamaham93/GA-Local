@@ -212,3 +212,45 @@ class LoadPlanningDashboardViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "exceeds the maximum")
 
+    # ── received loads: alert suppression ───────────────────────────────────
+
+    def test_received_load_warnings_not_shown_inline(self):
+        """Validation warnings for received loads must not appear as inline badges."""
+        load = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        # 3 sheds × 20 ft → 60 ft, exceeds 52 ft max
+        for i in range(3):
+            self._shed(f"RCV-{i:03}", load=load, length="20")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        # Warning text should not appear as an inline badge in the card header.
+        # It may appear inside the modal HTML, but NOT as a badge outside of a modal.
+        meta = resp.context["loads_with_meta"][0]
+        self.assertEqual(meta["warnings"], [], "Active (inline) warnings should be empty for received loads")
+
+    def test_received_load_has_historical_warnings_in_context(self):
+        """Received loads with violations must carry historical_warnings in context."""
+        load = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        for i in range(3):
+            self._shed(f"HW-{i:03}", load=load, length="20")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        self.assertGreater(len(meta["historical_warnings"]), 0)
+        self.assertEqual(meta["warnings"], [])
+
+    def test_received_load_max_warning_level_is_none(self):
+        """Received loads should have no card-level warning highlight."""
+        load = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        for i in range(3):
+            self._shed(f"NL-{i:03}", load=load, length="20")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        self.assertIsNone(meta["max_warning_level"])
+
+    def test_received_load_past_alerts_modal_button_present(self):
+        """Dashboard must render a 'View Past Alerts' button for received loads with warnings."""
+        load = self._load(num=1, pickup=date(2025, 7, 1), received=date(2025, 7, 5))
+        for i in range(3):
+            self._shed(f"PA-{i:03}", load=load, length="20")
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "View Past Alerts")
+        self.assertContains(resp, f"past-alerts-modal-{load.id}")
+

@@ -429,6 +429,29 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'name="pickup_date"')
         self.assertContains(resp, 'value="2025-09-01"')
 
+    def test_review_load_passes_validation_warnings_to_context(self):
+        """review_load must include a validation_warnings key in context."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("validation_warnings", resp.context)
+
+    def test_review_load_shows_modal_trigger_when_load_exceeds_length(self):
+        """When a load exceeds max length, review_load should render a modal trigger button."""
+        # 3 sheds × 20 ft → 60 ft total, exceeds 52 ft max
+        for i in range(3):
+            self._create_shed(f"OVR-{i:03}", length="20", load=self.load, deck="lower")
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "View Load Alerts")
+        self.assertContains(resp, "validation-alerts-modal")
+
+    def test_review_load_no_modal_trigger_when_no_warnings(self):
+        """When there are no validation warnings, no modal trigger button should appear."""
+        self._create_shed("FINE-001", length="10", load=self.load, deck="top")
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "View Load Alerts")
+
 
 
 class UpdateLoadDatesViewTests(TestCase):

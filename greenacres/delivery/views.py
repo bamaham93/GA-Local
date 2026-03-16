@@ -77,6 +77,14 @@ def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
     dates_form = TruckLoadDatesForm(instance=load)
 
+    # Build validation warnings for the modal on the detail page.
+    validator = LoadValidator()
+    results = validator.validate_load(load)
+    validation_warnings = [
+        {"level": "warning" if r.severity == "warning" else "danger", "message": r.message}
+        for r in results
+    ]
+
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
     assigned_shade_structures = ShadeStructure.objects.filter(load=load, contained_in_shed__isnull=True)
@@ -198,6 +206,7 @@ def review_load(request, load_id):
             "unassigned_shed_parts": unassigned_shed_parts,
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
+            "validation_warnings": validation_warnings,
         },
     )
 
@@ -358,6 +367,17 @@ def load_planning_dashboard(request):
                 {"level": "warning", "message": "No items assigned to this load"}
             )
 
+        # For received (historical) loads, warnings are no longer actionable.
+        # Move them to historical_warnings so the dashboard hides them inline,
+        # and they can be surfaced behind a modal on the detail/history view.
+        is_received = bool(load.received_date)
+        if is_received:
+            historical_warnings = warnings
+            active_warnings = []
+        else:
+            historical_warnings = []
+            active_warnings = warnings
+
         loads_with_meta.append(
             {
                 "load": load,
@@ -365,11 +385,13 @@ def load_planning_dashboard(request):
                 "structures": structures,
                 "extra_items": extra_items,
                 "shed_parts": shed_parts,
-                "warnings": warnings,
+                "warnings": active_warnings,
+                "historical_warnings": historical_warnings,
+                "is_received": is_received,
                 "max_warning_level": (
                     "danger"
-                    if any(w["level"] == "danger" for w in warnings)
-                    else ("warning" if warnings else None)
+                    if any(w["level"] == "danger" for w in active_warnings)
+                    else ("warning" if active_warnings else None)
                 ),
                 "dates_form": TruckLoadDatesForm(instance=load),
                 "total_items": total_items,

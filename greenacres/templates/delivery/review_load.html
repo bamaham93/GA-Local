@@ -40,6 +40,38 @@
   </div>
   <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
 
+  {% if validation_warnings %}
+  <div class="mb-3">
+    <button class="btn btn-outline-warning btn-sm" type="button"
+            data-bs-toggle="modal" data-bs-target="#validation-alerts-modal">
+      ⚠ View Load Alerts ({{ validation_warnings|length }})
+    </button>
+  </div>
+  <div class="modal fade" id="validation-alerts-modal" tabindex="-1"
+       aria-labelledby="validation-alerts-label" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="validation-alerts-label">
+            Load Alerts — Load #{{ load.load_number }} ({{ load.year }})
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          {% for warning in validation_warnings %}
+            <div class="alert alert-{{ warning.level }} py-2" role="alert">
+              {{ warning.message }}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <style>
     .draggable-item {
       cursor: grab;
