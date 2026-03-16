@@ -133,20 +133,17 @@ class BuildsheetGenerationTests(TestCase):
 
     def test_buildsheet_draws_window_trim_when_set(self):
         """Buildsheet should draw window trim color only when window_trim_color is set."""
-        from unittest.mock import patch
+        from unittest.mock import ANY, patch
 
         self.shed.window_trim_color = "Whi"
         self.shed.save()
 
-        with patch(
-            "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
-        ) as mock_rect:
+        with patch("inventory.buildsheet_tool.draw_color") as mock_draw_color:
             buildsheet = Buildsheet(self.shed)
             buildsheet.generate()
 
-        # There should be at least one rect call (for colors), and window_trim_color=Whi
-        # means 4 colors are set: siding, trim, window_trim; verify rects are drawn
-        self.assertGreater(mock_rect.call_count, 0)
+        # Ensure draw_color was invoked specifically for the window trim color/column.
+        mock_draw_color.assert_any_call(ANY, self.shed.window_trim_color, "window_trim")
 
     def test_buildsheet_no_window_trim_when_null(self):
         """Buildsheet should not draw window trim when window_trim_color is None."""
