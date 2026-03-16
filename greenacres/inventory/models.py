@@ -213,6 +213,13 @@ class Shed(models.Model):
     lp_smart_siding = models.BooleanField(default=False)
     siding_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     trim_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
+    window_trim_color = models.CharField(
+        max_length=10,
+        choices=Color.choices,
+        blank=True,
+        null=True,
+        help_text="Window trim color. Leave blank for no window trim (default for Mini Barns).",
+    )
     shutter_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
     )

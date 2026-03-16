@@ -130,3 +130,54 @@ class BuildsheetGenerationTests(TestCase):
 
         self.assertIn("06/10/2025", captured_strings)
         self.assertIn("06/15/2025", captured_strings)
+
+    def test_buildsheet_draws_window_trim_when_set(self):
+        """Buildsheet should draw window trim color only when window_trim_color is set."""
+        from unittest.mock import patch
+
+        import inventory.buildsheet_tool as bt
+
+        self.shed.window_trim_color = "Whi"
+        self.shed.save()
+
+        original_draw_color = bt.draw_color
+
+        with patch("inventory.buildsheet_tool.draw_color", wraps=original_draw_color) as mock_draw_color:
+            buildsheet = Buildsheet(self.shed)
+            buildsheet.generate()
+
+        # Ensure draw_color was invoked specifically for the window trim color/column.
+        mock_draw_color.assert_any_call(self.shed.window_trim_color, "window_trim")
+
+    def test_buildsheet_no_window_trim_when_null(self):
+        """Buildsheet should not draw window trim when window_trim_color is None."""
+        from unittest.mock import patch
+
+        # Ensure null in DB (default)
+        self.shed.window_trim_color = None
+        self.shed.save()
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
+        ) as mock_null_rect:
+            buildsheet = Buildsheet(self.shed)
+            buildsheet.generate()
+        calls_without = mock_null_rect.call_count
+
+        # Now set a window trim color and count again
+        self.shed.window_trim_color = "Whi"
+        self.shed.save()
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
+        ) as mock_set_rect:
+            buildsheet = Buildsheet(self.shed)
+            buildsheet.generate()
+        calls_with = mock_set_rect.call_count
+
+        self.assertLess(
+            calls_without,
+            calls_with,
+            "Expected fewer rect calls when window_trim_color is None",
+        )
+
