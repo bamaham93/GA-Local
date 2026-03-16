@@ -267,6 +267,24 @@
     return "interior";
   }
 
+  /** Always return the nearest wall, never "interior". */
+  function nearestWall(x, y) {
+    const dFront = y;
+    const dBack  = SHED_L - y;
+    const dLeft  = x;
+    const dRight = SHED_W - x;
+    const min = Math.min(dFront, dBack, dLeft, dRight);
+    if (min === dFront) return "front";
+    if (min === dBack)  return "back";
+    if (min === dLeft)  return "left";
+    return "right";
+  }
+
+  /** Return true if this option type must be placed on a wall (door or window). */
+  function isWallOnly(name) {
+    return /door|window/i.test(name);
+  }
+
   /** Pin position to wall edge. */
   function pinToWall(x, y, wall) {
     switch (wall) {
@@ -522,6 +540,13 @@
             finalX = snapGrid(pinned.x); finalY = snapGrid(pinned.y);
           }
 
+          // Doors and windows must stay on a wall — override interior placement
+          if (isWallOnly(state[key]?.name || "") && finalWall === "interior") {
+            finalWall = nearestWall(x, y);
+            const pinned = pinToWall(finalX, finalY, finalWall);
+            finalX = pinned.x; finalY = pinned.y;
+          }
+
           // Update state
           state[key] = { ...state[key], pos_x: finalX, pos_y: finalY, wall: finalWall };
           div.dataset.wall = finalWall;
@@ -570,10 +595,22 @@
           ${placed}/${needed}
         </span>`;
 
+      // Draggable from the info area when there are still slots to fill
+      if (remaining > 0) {
+        info.title = "Drag onto the canvas to place";
+        info.style.cursor = "grab";
+        attachPaletteDrag(info, opt);
+      }
+
       const btnGroup = document.createElement("div");
       btnGroup.className = "d-flex gap-1 flex-wrap";
 
-      ["front","back","left","right","interior"].forEach(wall => {
+      // Walls available for this option type (doors & windows must stay on a wall)
+      const walls = isWallOnly(opt.name)
+        ? ["front", "back", "left", "right"]
+        : ["front", "back", "left", "right", "interior"];
+
+      walls.forEach(wall => {
         const btn = document.createElement("button");
         btn.className = "btn btn-xs btn-outline-primary py-0 px-1";
         btn.style.fontSize = "10px";
@@ -607,7 +644,10 @@
     }
   }
 
-  function placeOnWall(opt, wall) {
+  function placeOnWall(opt, wall, pos_x, pos_y) {
+    // pos_x / pos_y are optional: when provided (drag-and-drop), the feature is
+    // placed at those exact shed-foot coordinates; when omitted (button click),
+    // it defaults to the centre of the chosen wall.
     // Find next available placement_index
     const usedIdxs = Object.values(state)
       .filter(p => p.assignment_id === opt.assignment_id)
@@ -615,14 +655,15 @@
     let idx = 1;
     while (usedIdxs.includes(idx)) idx++;
 
-    // Compute initial position: centre of wall
-    let pos_x, pos_y;
-    switch (wall) {
-      case "front":    pos_x = SHED_W / 2; pos_y = 0;      break;
-      case "back":     pos_x = SHED_W / 2; pos_y = SHED_L; break;
-      case "left":     pos_x = 0;           pos_y = SHED_L / 2; break;
-      case "right":    pos_x = SHED_W;      pos_y = SHED_L / 2; break;
-      default:         pos_x = SHED_W / 2;  pos_y = SHED_L / 2;
+    // Use provided coordinates or default to the centre of the chosen wall
+    if (pos_x === undefined || pos_y === undefined) {
+      switch (wall) {
+        case "front":    pos_x = SHED_W / 2; pos_y = 0;           break;
+        case "back":     pos_x = SHED_W / 2; pos_y = SHED_L;      break;
+        case "left":     pos_x = 0;          pos_y = SHED_L / 2;  break;
+        case "right":    pos_x = SHED_W;     pos_y = SHED_L / 2;  break;
+        default:         pos_x = SHED_W / 2; pos_y = SHED_L / 2;
+      }
     }
 
     const key = `${opt.assignment_id}_${idx}`;
@@ -638,6 +679,117 @@
     makeFeatureDiv(state[key]);
     setDirty();
     refreshUI();
+  }
+
+  // =========================================================================
+  // 6b. DRAG FROM PALETTE
+  // =========================================================================
+  /**
+   * Make a palette info element draggable.  When released over the canvas the
+   * option is placed at the drop position (wall-snapped for doors & windows).
+   */
+  function attachPaletteDrag(infoEl, opt) {
+    interact(infoEl).draggable({
+      inertia: false,
+      listeners: {
+        start(event) {
+          // Create a ghost element sized like the canvas feature
+          const ghost = document.createElement("div");
+          ghost.id = "fp-drag-ghost";
+          const wPx = Math.max(40, ftToPx(opt.width_ft));
+          const dPx = Math.max(16, ftToPx(opt.depth_ft));
+          Object.assign(ghost.style, {
+            position:       "fixed",
+            width:          wPx + "px",
+            height:         dPx + "px",
+            background:     "rgba(13,110,253,0.3)",
+            border:         "2px dashed rgba(13,110,253,0.85)",
+            borderRadius:   "3px",
+            zIndex:         "9999",
+            pointerEvents:  "none",
+            display:        "flex",
+            alignItems:     "center",
+            justifyContent: "center",
+            fontSize:       "9px",
+            fontWeight:     "700",
+            color:          "#003a8a",
+            overflow:       "hidden",
+            padding:        "0 2px",
+            left:           (event.clientX - wPx / 2) + "px",
+            top:            (event.clientY - dPx / 2) + "px",
+          });
+          ghost.textContent = opt.name;
+          document.body.appendChild(ghost);
+          infoEl.style.opacity = "0.5";
+        },
+        move(event) {
+          const ghost = document.getElementById("fp-drag-ghost");
+          if (!ghost) return;
+          const wPx = parseFloat(ghost.style.width);
+          const dPx = parseFloat(ghost.style.height);
+          ghost.style.left = (event.clientX - wPx / 2) + "px";
+          ghost.style.top  = (event.clientY - dPx / 2) + "px";
+          // Highlight canvas when hovering over it
+          const rect = wrap.getBoundingClientRect();
+          const over = event.clientX >= rect.left && event.clientX <= rect.right &&
+                       event.clientY >= rect.top  && event.clientY <= rect.bottom;
+          wrap.style.outline = over ? "3px dashed rgba(13,110,253,0.5)" : "";
+        },
+        end(event) {
+          const ghost = document.getElementById("fp-drag-ghost");
+          if (ghost) ghost.remove();
+          wrap.style.outline = "";
+          infoEl.style.opacity = "";
+
+          // Verify a slot is still available
+          const placedCount = Object.values(state)
+            .filter(p => p.assignment_id === opt.assignment_id).length;
+          if (placedCount >= opt.quantity) return;
+
+          // Only place when released over the canvas
+          const rect = wrap.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX > rect.right ||
+              event.clientY < rect.top  || event.clientY > rect.bottom) return;
+
+          // Convert screen position → shed feet.
+          // The canvas is rotated: the horizontal axis (canvas X, left→right) runs
+          // along the shed's length direction (pos_y: 0=front → SHED_L=back), and
+          // the vertical axis (canvas Y, top→bottom) runs along the shed's width
+          // direction (pos_x: 0=left → SHED_W=right).
+          const canvasPxX = event.clientX - rect.left;
+          const canvasPxY = event.clientY - rect.top;
+          const rawY = Math.max(0, Math.min(SHED_L, canvasPxX / PX_PER_FT));
+          const rawX = Math.max(0, Math.min(SHED_W, canvasPxY / PX_PER_FT));
+
+          let finalX, finalY, finalWall;
+
+          if (isWallOnly(opt.name)) {
+            // Force doors/windows onto the nearest wall
+            finalWall = nearestWall(rawX, rawY);
+            if (isSnapOn()) {
+              const snapped = smartSnap(rawX, rawY, opt.assignment_id, 0, opt.width_ft);
+              finalWall = (snapped.wall === "interior") ? nearestWall(rawX, rawY) : snapped.wall;
+              const pinned = pinToWall(snapped.x, snapped.y, finalWall);
+              finalX = pinned.x; finalY = pinned.y;
+            } else {
+              const pinned = pinToWall(rawX, rawY, finalWall);
+              finalX = snapGrid(pinned.x); finalY = snapGrid(pinned.y);
+            }
+          } else {
+            if (isSnapOn()) {
+              const snapped = smartSnap(rawX, rawY, opt.assignment_id, 0, opt.width_ft);
+              finalX = snapped.x; finalY = snapped.y; finalWall = snapped.wall;
+            } else {
+              finalWall = detectWall(rawX, rawY);
+              const pinned = pinToWall(rawX, rawY, finalWall);
+              finalX = snapGrid(pinned.x); finalY = snapGrid(pinned.y);
+            }
+          }
+
+          placeOnWall(opt, finalWall, finalX, finalY);
+        },
+      },
+    });
   }
 
   // =========================================================================

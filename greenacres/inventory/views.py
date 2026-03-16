@@ -1693,9 +1693,11 @@ def floorplan_editor(request, shed_id: int):
     canvas_w = round(shed_l * px)
     canvas_h = round(shed_w * px)
 
-    # Locatable options for this shed with current placements
+    # Locatable options for this shed with current placements.
+    # Window box is purely decorative and does not require a floorplan position.
     locatable_assignments = (
         shed.option_links.filter(option__is_locatable=True)
+        .exclude(option__name__icontains="window box")
         .select_related("option")
         .prefetch_related("floorplan_placements")
         .order_by("option__name")
