@@ -1,0 +1,27 @@
+Watching for file changes with StatReloader
+INFO:django.utils.autoreload:Watching for file changes with StatReloader
+[16/Mar/2026 15:10:40] "GET /accounts/login/ HTTP/1.1" 200 12257
+[16/Mar/2026 15:10:40] "GET /static/css/stylesheet.css HTTP/1.1" 200 4004
+[16/Mar/2026 15:10:40] "GET /static/img/CrossCut_BG_Light.png HTTP/1.1" 200 1040189
+[16/Mar/2026 15:10:40] "GET /static/manifest.json HTTP/1.1" 200 511
+[16/Mar/2026 15:10:40] "GET /notifications/api/ HTTP/1.1" 302 0
+[16/Mar/2026 15:10:40] "GET /static/sw.js HTTP/1.1" 200 3436
+[16/Mar/2026 15:10:40] "GET /static/icons/icon-192x192.png HTTP/1.1" 200 1899
+[16/Mar/2026 15:10:40] "GET /accounts/login/?next=/notifications/api/ HTTP/1.1" 200 12257
+[16/Mar/2026 15:10:40] "GET /static/img/favicon.png HTTP/1.1" 200 1107933
+[16/Mar/2026 15:10:40] "GET /static/img/favicon.png HTTP/1.1" 200 1107933
+[16/Mar/2026 15:10:48] "POST /accounts/login/ HTTP/1.1" 302 0
+[16/Mar/2026 15:10:48] "GET / HTTP/1.1" 200 39720
+[16/Mar/2026 15:10:49] "GET /static/manifest.json HTTP/1.1" 200 511
+[16/Mar/2026 15:10:49] "GET /static/css/stylesheet.css HTTP/1.1" 200 4004
+[16/Mar/2026 15:10:49] "GET /static/img/CrossCut_BG_Light.png HTTP/1.1" 200 1040189
+[16/Mar/2026 15:10:49] "GET /static/sw.js HTTP/1.1" 304 0
+[16/Mar/2026 15:10:49] "GET /static/icons/icon-192x192.png HTTP/1.1" 200 1899
+[16/Mar/2026 15:10:49] "GET /notifications/api/ HTTP/1.1" 200 21
+[16/Mar/2026 15:10:53] "GET /delivery/dashboard/ HTTP/1.1" 200 27186
+[16/Mar/2026 15:10:53] "GET /static/css/stylesheet.css HTTP/1.1" 200 4004
+[16/Mar/2026 15:10:53] "GET /static/img/CrossCut_BG_Light.png HTTP/1.1" 200 1040189
+[16/Mar/2026 15:10:53] "GET /static/manifest.json HTTP/1.1" 200 511
+[16/Mar/2026 15:10:53] "GET /static/sw.js HTTP/1.1" 304 0
+[16/Mar/2026 15:10:53] "GET /static/icons/icon-192x192.png HTTP/1.1" 200 1899
+[16/Mar/2026 15:10:53] "GET /notifications/api/ HTTP/1.1" 200 21
