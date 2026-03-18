@@ -113,31 +113,77 @@ def parse_params(get) -> ExplorerParams:
     )
 
 
+def build_scope_queryset(params: ExplorerParams) -> QuerySet[Shed]:
+    """Return a queryset filtered by scope and sold year/month only.
+
+    All field-level filters (width, length, style, colours, options, text)
+    are intentionally omitted — they are applied on the client side so that
+    every shed in the scope is sent to the browser and filtering is instant
+    without additional database round-trips.
+    """
+    scope = _clean_scope(params.scope)
+    statuses = SCOPE_TO_STATUSES[scope]
+
+    if scope == "pipeline":
+        qs = (
+            Shed.objects.filter(status__in=statuses)
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(customer_code_normalized="GAGA")
+        )
+    elif scope == "both":
+        qs = (
+            Shed.objects.filter(
+                Q(status=Shed.Status.INVENTORY)
+                | (
+                    Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED])
+                    & Q(customer_code__isnull=False)
+                )
+            )
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(
+                Q(status=Shed.Status.INVENTORY) | Q(customer_code_normalized="GAGA")
+            )
+        )
+    else:
+        qs = Shed.objects.filter(status__in=statuses)
+
+    if scope == "sold":
+        if params.sold_year is not None:
+            qs = qs.filter(pickup_date__year=params.sold_year)
+        if params.sold_month is not None:
+            qs = qs.filter(pickup_date__month=params.sold_month)
+
+    return qs.distinct()
+
+
 def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     # Base: statuses per scope. Sold never included because it's not in the scope sets.
     scope = _clean_scope(params.scope)
     statuses = SCOPE_TO_STATUSES[scope]
-    
+
     # Filter for GAGA customer codes in pipeline scopes
     # Normalize by trimming whitespace and uppercasing for case-insensitive comparison
     if scope == "pipeline":
         # Pipeline: only GAGA-coded TO_ORDER and ORDERED sheds
-        qs = Shed.objects.filter(status__in=statuses).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(customer_code_normalized="GAGA")
+        qs = (
+            Shed.objects.filter(status__in=statuses)
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(customer_code_normalized="GAGA")
+        )
     elif scope == "both":
         # Both: all INVENTORY + GAGA-coded pipeline (TO_ORDER, ORDERED)
-        qs = Shed.objects.filter(
-            Q(status=Shed.Status.INVENTORY) |
-            (
-                Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]) &
-                Q(customer_code__isnull=False)
+        qs = (
+            Shed.objects.filter(
+                Q(status=Shed.Status.INVENTORY)
+                | (
+                    Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED])
+                    & Q(customer_code__isnull=False)
+                )
             )
-        ).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(
-            Q(status=Shed.Status.INVENTORY) |
-            Q(customer_code_normalized="GAGA")
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(
+                Q(status=Shed.Status.INVENTORY) | Q(customer_code_normalized="GAGA")
+            )
         )
     else:
         # Inventory, sold, or other scopes: no filtering by customer code
@@ -148,7 +194,6 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
             qs = qs.filter(pickup_date__year=params.sold_year)
         if params.sold_month is not None:
             qs = qs.filter(pickup_date__month=params.sold_month)
-
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
     # (not required for your current default sort, but safe to keep around)

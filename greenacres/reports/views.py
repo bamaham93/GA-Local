@@ -4,7 +4,6 @@ from datetime import datetime
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
 from django.http import HttpResponse
@@ -18,7 +17,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
-from .querying.inventory_explorer import build_queryset, parse_params
+from .querying.inventory_explorer import build_scope_queryset, parse_params
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -204,13 +203,13 @@ def inventory_report(request):
 def inventory_explorer(request):
     params = parse_params(request.GET)
     if params.scope == "sold":
-        qs = build_queryset(params).order_by("-pickup_date", "serial")
+        qs = build_scope_queryset(params).order_by("-pickup_date", "serial")
     else:
-        qs = build_queryset(params).order_by("status", "serial")
+        qs = build_scope_queryset(params).order_by("status", "serial")
 
-    count = qs.count()
-    paginator = Paginator(qs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    # Fetch all sheds for the scope with options and load pre-loaded so that
+    # client-side filtering requires no additional database round-trips.
+    sheds = list(qs.prefetch_related("option_links").select_related("load"))
 
     selected_opt_all = [int(x) for x in request.GET.getlist("opt_all") if x.isdigit()]
     selected_opt_exclude = [
@@ -219,8 +218,8 @@ def inventory_explorer(request):
 
     context = {
         "params": params,
-        "count": count,
-        "page_obj": page_obj,
+        "sheds": sheds,
+        "total_count": len(sheds),
         "options": ShedOption.objects.all(),
         "scope_choices": [
             ("inventory", "Inventory"),

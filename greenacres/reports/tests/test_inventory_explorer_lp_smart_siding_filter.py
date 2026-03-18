@@ -62,17 +62,20 @@ class InventoryExplorerLPSmartSidingFilterTests(TestCase):
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"LP-NO"})
 
-    def test_inventory_explorer_view_filters_by_lp_smart_siding(self):
+    def test_inventory_explorer_includes_lp_data_attributes(self):
+        """The view now sends all scope sheds to the browser; LP Smart Siding
+        filtering is handled client-side via data-lp-siding attributes."""
         url = reverse("inventory_explorer")
 
-        resp_yes = self.client.get(url, {"scope": "inventory", "lp_smart_siding": "true"})
-        html_yes = resp_yes.content.decode("utf-8")
-        self.assertEqual(resp_yes.status_code, 200)
-        self.assertIn("LP-YES", html_yes)
-        self.assertNotIn("LP-NO", html_yes)
+        resp = self.client.get(url, {"scope": "inventory"})
+        html = resp.content.decode("utf-8")
+        self.assertEqual(resp.status_code, 200)
 
-        resp_no = self.client.get(url, {"scope": "inventory", "lp_smart_siding": "false"})
-        html_no = resp_no.content.decode("utf-8")
-        self.assertEqual(resp_no.status_code, 200)
-        self.assertIn("LP-NO", html_no)
-        self.assertNotIn("LP-YES", html_no)
+        # Both sheds are present in the DOM regardless of any lp_smart_siding param;
+        # JavaScript uses the data attribute to show/hide rows client-side.
+        self.assertIn("LP-YES", html)
+        self.assertIn("LP-NO", html)
+
+        # The data attribute values used by the client-side filter are correct.
+        self.assertIn('data-lp-siding="true"', html)
+        self.assertIn('data-lp-siding="false"', html)
