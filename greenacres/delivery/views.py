@@ -178,9 +178,6 @@ def review_load(request, load_id):
             else:
                 undecided.append(shed_part)
 
-    # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
-    suggested_sheds = get_suggestions(unassigned_sheds, top_used, lower_used)
-    
     top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
     top_overhang_warning = top_used > TOP_DECK_LENGTH
     top_overhang_critical = top_used > TOP_DECK_OVERHANG_MAX
@@ -190,6 +187,9 @@ def review_load(request, load_id):
     effective_lower_used = lower_used + top_overflow
     lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
+
+    # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
+    suggested_sheds = get_suggestions(unassigned_sheds, top_used, effective_lower_used)
 
     total_used = top_used + lower_used
     total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
