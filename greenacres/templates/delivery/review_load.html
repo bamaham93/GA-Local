@@ -89,7 +89,7 @@
       <div class="progress mb-2" aria-label="Top deck capacity">
         <div
           id="top-deck-progress"
-          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-success{% endif %}"
+          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-primary{% endif %}"
           role="progressbar"
           style="width: {{ top_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ top_used }}"

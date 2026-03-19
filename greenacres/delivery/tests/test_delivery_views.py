@@ -413,6 +413,18 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, "bg-danger")
 
+    def test_review_load_top_deck_normal_is_blue(self):
+        """A shed within 10 ft on the top deck should show bg-primary (blue)."""
+        self._create_shed("TEST-902", length="8", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertRegex(
+            resp.content.decode(),
+            r'id="top-deck-progress"[^>]*class="[^"]*\bbg-primary\b"',
+        )
+
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
