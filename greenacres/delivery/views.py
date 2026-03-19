@@ -13,6 +13,7 @@ from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructu
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
 LOWER_DECK_LENGTH = Decimal(43)
+TRAILER_LENGTH = Decimal(53)  # TOP_DECK_LENGTH + LOWER_DECK_LENGTH
 STANDARD_MARGIN = Decimal("0.5")
 NED_MARGIN = Decimal("0.25")
 
@@ -184,6 +185,10 @@ def review_load(request, load_id):
     top_over_capacity = top_used > TOP_DECK_LENGTH
     lower_over_capacity = lower_used > LOWER_DECK_LENGTH
 
+    total_used = top_used + lower_used
+    total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
+    total_over_capacity = total_used > TRAILER_LENGTH
+
     return render(
         request,
         "delivery/review_load.html",
@@ -199,6 +204,9 @@ def review_load(request, load_id):
             "lower_capacity_percent": lower_capacity_percent,
             "top_over_capacity": top_over_capacity,
             "lower_over_capacity": lower_over_capacity,
+            "total_used": total_used,
+            "total_capacity_percent": total_capacity_percent,
+            "total_over_capacity": total_over_capacity,
             "suggested_sheds": suggested_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,
