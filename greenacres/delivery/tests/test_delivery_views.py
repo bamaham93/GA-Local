@@ -435,8 +435,11 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 8.5 ft ≤ 10 ft → normal blue — verify the top-deck bar element specifically
-        self.assertContains(resp, 'id="top-deck-progress" class="progress-bar bg-primary"')
+        # 8.5 ft ≤ 10 ft → normal blue on the top-deck progress bar specifically
+        self.assertRegex(
+            resp.content.decode(),
+            r'id="top-deck-progress"[^>]*class="[^"]*\\bbg-primary\\b"',
+        )
 
     def test_review_load_top_deck_overflow_applied_to_lower(self):
         """Top deck overhang should increase effective_lower_used in context."""
