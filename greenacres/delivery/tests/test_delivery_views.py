@@ -405,7 +405,7 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPAFNED1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
-    def test_review_load_marks_over_capacity_progress_bar(self):
+    def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
 
@@ -435,8 +435,8 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 8.5 ft ≤ 10 ft → normal blue
-        self.assertContains(resp, "bg-primary")
+        # 8.5 ft ≤ 10 ft → normal blue — verify the top-deck bar element specifically
+        self.assertContains(resp, 'id="top-deck-progress" class="progress-bar bg-primary"')
 
     def test_review_load_top_deck_overflow_applied_to_lower(self):
         """Top deck overhang should increase effective_lower_used in context."""

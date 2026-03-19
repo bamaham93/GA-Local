@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-
+{% load static %}
 {% block section1 %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
@@ -465,82 +465,6 @@
     }
   });
 
-  function getCsrfToken() {
-    const cookieValue = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('csrftoken='));
-    return cookieValue ? decodeURIComponent(cookieValue.split('=')[1]) : '';
-  }
-
-  function renderChecklistPanel(panel, data) {
-    const statusEl = panel.querySelector('.checklist-status');
-    const itemsEl = panel.querySelector('.checklist-items');
-    if (!data.items.length) {
-      statusEl.textContent = 'No checklist configured for this category.';
-      itemsEl.innerHTML = '';
-      return;
-    }
-
-    const summaryName = data.template_name ? `${data.template_name}: ` : '';
-    statusEl.textContent = `${summaryName}${data.completed_count}/${data.total_count} complete`;
-    itemsEl.innerHTML = data.items.map((item) => `
-      <label class="form-check d-flex align-items-center gap-2 mb-1">
-        <input class="form-check-input checklist-toggle" type="checkbox"
-          data-target="${data.target_type}"
-          data-object-id="${data.object_id}"
-          data-template-item-id="${item.template_item_id}"
-          ${item.is_completed ? 'checked' : ''} />
-        <span class="small">${item.label}</span>
-      </label>
-    `).join('');
-  }
-
-  async function loadChecklist(panel) {
-    const target = panel.dataset.checklistTarget;
-    const objectId = panel.dataset.checklistObjectId;
-    const statusEl = panel.querySelector('.checklist-status');
-    statusEl.textContent = 'Loading checklist…';
-    try {
-      const response = await fetch(`/inventory/checklists/${target}/${objectId}/`);
-      if (!response.ok) throw new Error('Unable to load checklist');
-      const data = await response.json();
-      renderChecklistPanel(panel, data);
-    } catch (err) {
-      console.error(err);
-      statusEl.textContent = 'Checklist unavailable.';
-    }
-  }
-
-  document.querySelectorAll('.checklist-panel').forEach((panel) => {
-    loadChecklist(panel);
-  });
-
-  document.addEventListener('change', async (event) => {
-    const checkbox = event.target.closest('.checklist-toggle');
-    if (!checkbox) return;
-
-    const target = checkbox.dataset.target;
-    const objectId = checkbox.dataset.objectId;
-    const templateItemId = checkbox.dataset.templateItemId;
-    checkbox.disabled = true;
-    try {
-      const response = await fetch(`/inventory/checklists/${target}/${objectId}/${templateItemId}/toggle/`, {
-        method: 'POST',
-        headers: {
-          'X-CSRFToken': getCsrfToken(),
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      });
-      if (!response.ok) throw new Error('Unable to toggle checklist item');
-      const panel = checkbox.closest('.checklist-panel');
-      await loadChecklist(panel);
-    } catch (err) {
-      console.error(err);
-      checkbox.checked = !checkbox.checked;
-    } finally {
-      checkbox.disabled = false;
-    }
-  });
-
 </script>
+<script src="{% static 'js/checklist_panels.js' %}"></script>
 {% endblock %}
