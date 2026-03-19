@@ -2,7 +2,22 @@
 <h2>Hello!</h2>
 {% block section1 %}
 
-    <h2>{{ shed.serial }}</h2>
+    <h2>
+      {{ shed.serial }}
+      {% if shed.status == 'wl' %}
+        <span class="badge bg-secondary fs-6 align-middle">Wish List</span>
+      {% elif shed.status == 'toord' %}
+        <span class="badge bg-warning text-dark fs-6 align-middle">To Order</span>
+      {% elif shed.status == 'ordd' %}
+        <span class="badge bg-primary fs-6 align-middle">Ordered</span>
+      {% elif shed.status == 'inv' %}
+        <span class="badge bg-success fs-6 align-middle">Inventory</span>
+      {% elif shed.status == 'sold' %}
+        <span class="badge bg-danger fs-6 align-middle">Sold</span>
+      {% else %}
+        <span class="badge bg-light text-dark fs-6 align-middle">{{ shed.get_status_display }}</span>
+      {% endif %}
+    </h2>
 <form method="post">
   {% csrf_token %}
   {{ shed_form.non_field_errors }}
