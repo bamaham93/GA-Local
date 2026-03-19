@@ -1,6 +1,7 @@
 # file: inventory/tests/test_views.py
 
 from datetime import date
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
@@ -404,26 +405,57 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPAFNED1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
-    def test_review_load_marks_over_capacity_progress_bar(self):
+    def test_review_load_top_deck_overhang_warning_state(self):
+        """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
         self.assertContains(resp, 'id="top-deck-progress"')
-        self.assertContains(resp, "bg-danger")
+        # 11.5 ft > 10 ft but ≤ 16 ft → warning (yellow), not danger (red)
+        self.assertContains(resp, "bg-warning")
+        self.assertNotContains(resp, "bg-danger")
 
-    def test_review_load_top_deck_normal_is_blue(self):
-        """A shed within 10 ft on the top deck should show bg-primary (blue)."""
-        self._create_shed("TEST-902", length="8", load=self.load, deck="top")
+    def test_review_load_top_deck_critical_over_16ft(self):
+        """A shed over 16 ft effective on the top deck should show bg-danger."""
+        self._create_shed("TEST-902", length="16", load=self.load, deck="top")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
+        self.assertContains(resp, 'id="top-deck-progress"')
+        # 16.5 ft > 16 ft → critical (red)
+        self.assertContains(resp, "bg-danger")
+
+    def test_review_load_top_deck_normal_is_blue(self):
+        """A shed within 10 ft on the top deck should show bg-primary (blue)."""
+        self._create_shed("TEST-903", length="8", load=self.load, deck="top")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        # 8.5 ft ≤ 10 ft → normal blue on the top-deck progress bar specifically
         self.assertRegex(
             resp.content.decode(),
-            r'id="top-deck-progress"[^>]*class="[^"]*\bbg-primary\b"',
+            r'id="top-deck-progress"[^>]*class="[^"]*\\bbg-primary\\b"',
         )
+
+    def test_review_load_top_deck_overflow_applied_to_lower(self):
+        """Top deck overhang should increase effective_lower_used in context."""
+        # 12 ft shed → effective = 12.5 ft → overflow = 2.5 ft beyond 10 ft
+        self._create_shed("TOP-001", length="12", load=self.load, deck="top")
+        # 10 ft shed on lower deck → effective = 10.5 ft
+        self._create_shed("LOW-001", length="10", load=self.load, deck="lower")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        # top_used = 12.5, lower_used = 10.5, top_overflow = 2.5
+        # effective_lower_used = 10.5 + 2.5 = 13.0
+        self.assertEqual(resp.context["top_used"], Decimal("12.5"))
+        self.assertEqual(resp.context["lower_used"], Decimal("10.5"))
+        self.assertEqual(resp.context["effective_lower_used"], Decimal("13.0"))
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""

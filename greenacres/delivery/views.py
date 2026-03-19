@@ -12,7 +12,9 @@ from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructu
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
+TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (with overhang)
 LOWER_DECK_LENGTH = Decimal(43)
+TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 STANDARD_MARGIN = Decimal("0.5")
 NED_MARGIN = Decimal("0.25")
 
@@ -176,13 +178,22 @@ def review_load(request, load_id):
             else:
                 undecided.append(shed_part)
 
-    # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
-    suggested_sheds = get_suggestions(unassigned_sheds, top_used, lower_used)
-    
     top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
-    lower_capacity_percent = min((lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
-    top_over_capacity = top_used > TOP_DECK_LENGTH
-    lower_over_capacity = lower_used > LOWER_DECK_LENGTH
+    top_overhang_warning = top_used > TOP_DECK_LENGTH
+    top_overhang_critical = top_used > TOP_DECK_OVERHANG_MAX
+
+    # Any top-deck overhang physically encroaches on the lower deck space
+    top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
+    effective_lower_used = lower_used + top_overflow
+    lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
+    lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
+
+    # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
+    suggested_sheds = get_suggestions(unassigned_sheds, top_used, effective_lower_used)
+
+    total_used = top_used + lower_used
+    total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
+    total_over_capacity = total_used > TRAILER_LENGTH
 
     return render(
         request,
@@ -195,10 +206,15 @@ def review_load(request, load_id):
             "undecided_sheds": undecided,
             "top_used": top_used,
             "lower_used": lower_used,
+            "effective_lower_used": effective_lower_used,
             "top_capacity_percent": top_capacity_percent,
             "lower_capacity_percent": lower_capacity_percent,
-            "top_over_capacity": top_over_capacity,
+            "top_overhang_warning": top_overhang_warning,
+            "top_overhang_critical": top_overhang_critical,
             "lower_over_capacity": lower_over_capacity,
+            "total_used": total_used,
+            "total_capacity_percent": total_capacity_percent,
+            "total_over_capacity": total_over_capacity,
             "suggested_sheds": suggested_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,

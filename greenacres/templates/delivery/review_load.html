@@ -85,11 +85,26 @@
 
   <div class="row mb-3">
     <div class="col">
+      <h3>Total Trailer <small class="text-muted">(Used: {{ total_used }} / 53.00 ft)</small></h3>
+      <div class="progress mb-2" aria-label="Total trailer capacity">
+        <div
+          id="total-trailer-progress"
+          class="progress-bar {% if total_over_capacity %}bg-danger{% else %}bg-primary{% endif %}"
+          role="progressbar"
+          style="width: {{ total_capacity_percent|floatformat:2 }}%"
+          aria-valuenow="{{ total_used }}"
+          aria-valuemin="0"
+          aria-valuemax="53"
+        ></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row mb-3">
+    <div class="col">
       <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft)</small></h3>
       <div class="progress mb-2" aria-label="Top deck capacity">
-        <div
-          id="top-deck-progress"
-          class="progress-bar {% if top_over_capacity %}bg-danger{% else %}bg-primary{% endif %}"
+        <div id="top-deck-progress" class="progress-bar {% if top_overhang_critical %}bg-danger{% elif top_overhang_warning %}bg-warning{% else %}bg-primary{% endif %}"
           role="progressbar"
           style="width: {{ top_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ top_used }}"
@@ -99,19 +114,37 @@
       </div>
       <ul class="list-group" id="top-deck">
         {% for item in top_deck %}
-        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
-          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>
-            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
-            {% if item.structure_style %}
-              <span class="badge bg-info">Shade Structure</span>
-            {% elif item.name %}
-              <span class="badge bg-primary">Extra Load Item</span>
-            {% elif item.part_name %}
-              <span class="badge bg-dark">Shed Part</span>
-            {% endif %}
-            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
-          </span>
+        <li class="list-group-item draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+          <div class="d-flex align-items-center">
+            <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+            <span>
+              {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
+              {% if item.structure_style %}
+                <span class="badge bg-info">Shade Structure</span>
+              {% elif item.name %}
+                <span class="badge bg-primary">Extra Load Item</span>
+              {% elif item.part_name %}
+                <span class="badge bg-dark">Shed Part</span>
+              {% endif %}
+              ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+            </span>
+          </div>
+          {% if item.structure_style %}
+            <div class="mt-2 checklist-panel" data-checklist-target="shade_structure" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% elif item.name %}
+            <div class="mt-2 checklist-panel" data-checklist-target="extra_load_item" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% elif not item.part_name %}
+            <div class="mt-2 checklist-panel" data-checklist-target="shed" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% endif %}
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
@@ -141,33 +174,51 @@
       </ul>
     </div>
     <div class="col">
-      <h3>Lower Deck <small class="text-muted">(Used: {{ lower_used }} / 43.00 ft)</small></h3>
+      <h3>Lower Deck <small class="text-muted">(Used: {{ effective_lower_used }} / 43.00 ft)</small></h3>
       <div class="progress mb-2" aria-label="Lower deck capacity">
         <div
           id="lower-deck-progress"
           class="progress-bar {% if lower_over_capacity %}bg-danger{% else %}bg-info{% endif %}"
           role="progressbar"
           style="width: {{ lower_capacity_percent|floatformat:2 }}%"
-          aria-valuenow="{{ lower_used }}"
+          aria-valuenow="{{ effective_lower_used }}"
           aria-valuemin="0"
           aria-valuemax="43"
         ></div>
       </div>
       <ul class="list-group" id="lower-deck">
         {% for item in lower_deck %}
-        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
-          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>
-            {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
-            {% if item.structure_style %}
-              <span class="badge bg-info">Shade Structure</span>
-            {% elif item.name %}
-              <span class="badge bg-primary">Extra Load Item</span>
-            {% elif item.part_name %}
-              <span class="badge bg-dark">Shed Part</span>
-            {% endif %}
-            ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
-          </span>
+        <li class="list-group-item draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+          <div class="d-flex align-items-center">
+            <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+            <span>
+              {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
+              {% if item.structure_style %}
+                <span class="badge bg-info">Shade Structure</span>
+              {% elif item.name %}
+                <span class="badge bg-primary">Extra Load Item</span>
+              {% elif item.part_name %}
+                <span class="badge bg-dark">Shed Part</span>
+              {% endif %}
+              ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+            </span>
+          </div>
+          {% if item.structure_style %}
+            <div class="mt-2 checklist-panel" data-checklist-target="shade_structure" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% elif item.name %}
+            <div class="mt-2 checklist-panel" data-checklist-target="extra_load_item" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% elif not item.part_name %}
+            <div class="mt-2 checklist-panel" data-checklist-target="shed" data-checklist-object-id="{{ item.id }}">
+              <div class="small text-muted checklist-status">Loading checklist…</div>
+              <div class="checklist-items mt-1"></div>
+            </div>
+          {% endif %}
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
@@ -367,5 +418,7 @@
         });
     });
   });
+
 </script>
+<script src="{% static 'js/checklist_panels.js' %}"></script>
 {% endblock %}
