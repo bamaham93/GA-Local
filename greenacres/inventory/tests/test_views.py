@@ -35,7 +35,7 @@ class ShedReviewViewTests(TestCase):
 
     def test_first_review_marks_correct_user(self):
         self.client.login(username="reviewer1", password="pass1")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.pk]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_1, self.reviewer1)
         self.assertIsNotNone(self.shed.reviewed_at_1)
@@ -44,7 +44,7 @@ class ShedReviewViewTests(TestCase):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
         self.client.login(username="reviewer2", password="pass2")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.pk]))
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.reviewed_by_2, self.reviewer2)
         self.assertIsNotNone(self.shed.reviewed_at_2)
@@ -53,7 +53,7 @@ class ShedReviewViewTests(TestCase):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
         self.client.login(username="reviewer1", password="pass1")
-        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.serial]))
+        self.client.post(reverse("mark_shed_reviewed", args=[self.shed.pk]))
         self.shed.refresh_from_db()
         self.assertIsNone(self.shed.reviewed_by_2)
 
@@ -249,14 +249,14 @@ class SellShedViewTests(TestCase):
 
     def test_sell_shed_requires_post(self):
         """Selling a shed requires POST method."""
-        resp = self.client.get(reverse("sell_shed", args=[self.shed.serial]))
+        resp = self.client.get(reverse("sell_shed", args=[self.shed.pk]))
         # Should not allow GET
         self.assertEqual(resp.status_code, 405)
 
     def test_sell_shed_with_customer_code(self):
         """Shed can be sold with a customer code."""
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": "ABC123"}
+            reverse("sell_shed", args=[self.shed.pk]), {"customer_code": "ABC123"}
         )
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -269,7 +269,7 @@ class SellShedViewTests(TestCase):
     def test_sell_shed_normalizes_customer_code_to_uppercase(self):
         """Shed sale customer code should be normalized before save."""
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]),
+            reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "  abC123  "},
         )
         self.assertEqual(resp.status_code, 200)
@@ -280,7 +280,7 @@ class SellShedViewTests(TestCase):
     def test_sell_shed_without_customer_code(self):
         """Shed cannot be sold without a customer code (required field)."""
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": ""}
+            reverse("sell_shed", args=[self.shed.pk]), {"customer_code": ""}
         )
         # Should fail validation
         self.assertEqual(resp.status_code, 400)
@@ -296,7 +296,7 @@ class SellShedViewTests(TestCase):
         """Selling a shed requires authentication."""
         self.client.logout()
         resp = self.client.post(
-            reverse("sell_shed", args=[self.shed.serial]), {"customer_code": "TEST"}
+            reverse("sell_shed", args=[self.shed.pk]), {"customer_code": "TEST"}
         )
         # Should redirect to login
         self.assertEqual(resp.status_code, 302)

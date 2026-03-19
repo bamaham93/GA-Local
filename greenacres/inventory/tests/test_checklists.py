@@ -315,7 +315,7 @@ class ChecklistDashboardTests(TestCase):
         other_template = ChecklistTemplate.objects.create(
             name="Barn Shed QA",
             target_type=ChecklistTemplate.TargetType.SHED,
-            category_key=Shed.Style.HIGH_BARN,
+            category_key=Shed.Style.DUTCH_BARN,
         )
         other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
 

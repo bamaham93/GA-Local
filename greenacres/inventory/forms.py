@@ -3,7 +3,7 @@ from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
 from .config_checker import build_configuration_context, get_default_configuration_checker
-from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
+from .models import ChecklistVariant, ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
 US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
 HTML5_DATE_FORMAT = "%Y-%m-%d"
@@ -53,6 +53,12 @@ class ShedForm(ModelForm):
         widgets = {
             "checklist_type": forms.Select(attrs={"class": "form-control"}),
         }
+
+    def clean_checklist_type(self):
+        value = self.cleaned_data.get("checklist_type")
+        if not value:
+            return ChecklistVariant.ORDERED_SHED
+        return value
 
     def clean(self):
         cleaned_data = super().clean()
@@ -279,3 +285,9 @@ class ShadeStructureForm(ModelForm):
             "checklist_type": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }
+
+    def clean_checklist_type(self):
+        value = self.cleaned_data.get("checklist_type")
+        if not value:
+            return ChecklistVariant.ORDERED_SHED
+        return value
