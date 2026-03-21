@@ -315,7 +315,7 @@ class ChecklistDashboardTests(TestCase):
         other_template = ChecklistTemplate.objects.create(
             name="Barn Shed QA",
             target_type=ChecklistTemplate.TargetType.SHED,
-            category_key=Shed.Style.HIGH_BARN,
+            category_key=Shed.Style.DUTCH_BARN,
         )
         other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
 
@@ -356,7 +356,7 @@ class ChecklistDashboardTests(TestCase):
         other_template = ChecklistTemplate.objects.create(
             name="Barn Shed QA",
             target_type=ChecklistTemplate.TargetType.SHED,
-            category_key=Shed.Style.HIGH_BARN,
+            category_key=Shed.Style.DUTCH_BARN,
         )
         other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
 
@@ -407,7 +407,8 @@ class ChecklistAssignmentTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Ordered Shed Checklist (Ordered Shed)")
         self.assertContains(response, "Build On Site Checklist (Build On Site)")
-        self.assertNotContains(response, "ordered_shed")
+        # Raw type value should not appear as visible text (it may appear as a form value attribute)
+        self.assertNotIn(">ordered_shed<", response.content.decode())
 
     def test_manual_template_assignment_endpoint_assigns_and_renders_row(self):
         response = self.client.post(

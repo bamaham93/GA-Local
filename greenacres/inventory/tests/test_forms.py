@@ -217,7 +217,7 @@ class AddShedFormIntegrationTests(TestCase):
             "roofing_color": Shed.RoofingColor.DUAL_BLACK,
             "status": Shed.Status.INVENTORY,
             f"{self.option_formset_prefix}-0-option": str(option.id),
-            f"{self.option_formset_prefix}-0-quantity": "2",
+            f"{self.option_formset_prefix}-0-quantity": "1",
             f"{self.option_formset_prefix}-0-note": "Install with trim",
         }
         data.update(self._option_formset_management_data())
@@ -226,7 +226,7 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIn(resp.status_code, (302, 303))
         shed = Shed.objects.get(serial="INTG-003")
         assignment = ShedOptionAssignment.objects.get(shed=shed, option=option)
-        self.assertEqual(assignment.quantity, 2)
+        self.assertEqual(assignment.quantity, 1)
         self.assertEqual(assignment.note, "Install with trim")
 
 

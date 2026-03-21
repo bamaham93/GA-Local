@@ -209,11 +209,14 @@ def _build_dashboard_row(target_type, obj):
     completed_count = sum(1 for item in items if item["is_completed"])
     load = getattr(obj, "load", None)
     assigned_template_ids = [template.id for template in payload["templates"]]
+    _variant_labels = dict(ChecklistVariant.choices)
     available_templates = list(
         ChecklistTemplate.objects.filter(target_type=target_type, is_active=True)
         .order_by("name")
         .values("id", "name", "checklist_type")
     )
+    for t in available_templates:
+        t["checklist_type_label"] = _variant_labels.get(t["checklist_type"], t["checklist_type"])
     return {
         "target_type": target_type,
         "object": obj,

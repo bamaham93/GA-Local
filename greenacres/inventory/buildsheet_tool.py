@@ -116,8 +116,9 @@ OPTION_CODE_TO_FORM_KEY = {
     # --- NEW: Wall Raise System ---
     # These are mutually exclusive options that replace the old 6"/12"/18"/24" system
     # The actual height increment varies by shed model
-    "SORW": "Wall Raise",
-    "SOERW": "Extra Wall Raise",
+    # Note: coordinates not yet defined in option_coords_painted; uncomment when ready:
+    # "SORW": "Wall Raise",
+    # "SOERW": "Extra Wall Raise",
     # --- not rendered on this sheet (skip): siding types, raised wall heights, vinyl shutters, window box
 }
 

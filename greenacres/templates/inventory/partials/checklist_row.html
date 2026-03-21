@@ -29,7 +29,7 @@
       <option value="">Assign checklist...</option>
       {% for template in row.available_templates %}
         {% if template.id not in row.assigned_template_ids %}
-          <option value="{{ template.id }}">{{ template.name }} ({{ template.checklist_type }})</option>
+          <option value="{{ template.id }}">{{ template.name }} ({{ template.checklist_type_label }})</option>
         {% endif %}
       {% endfor %}
     </select>
@@ -47,7 +47,7 @@
             class="d-inline"
           >
             {% csrf_token %}
-            <button type="submit" class="btn btn-outline-secondary btn-sm">Remove {{ template.label }}</button>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Remove {{ template.name }} ({{ template.checklist_type_label }})</button>
           </form>
         {% endif %}
       {% endfor %}
