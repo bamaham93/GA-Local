@@ -13,6 +13,13 @@
           <form action="/inventory/add_shed" method="POST">
             {% csrf_token %}
             {{ form.as_p }}
+            <div class="mb-3 p-2 border rounded bg-light small" id="addShedCalcPanel">
+              <strong>Dimensions</strong>
+              <div class="d-flex gap-3 mt-1">
+                <span>Perimeter: <strong id="addShedPerim">—</strong></span>
+                <span>Area: <strong id="addShedArea">—</strong></span>
+              </div>
+            </div>
             {% include "inventory/shed_option_formset.html" %}
           <div class="modal-footer">
               <button type="button" class="btn btn-soft-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -23,3 +30,37 @@
     </div>
   </div>
 </div>
+
+<script>
+(function () {
+  const modal = document.getElementById('addShedModal');
+  if (!modal) return;
+
+  function updateAddShedCalc() {
+    const widthEl = document.getElementById('id_width');
+    const lengthEl = document.getElementById('id_length');
+    const perimEl = document.getElementById('addShedPerim');
+    const areaEl = document.getElementById('addShedArea');
+
+    if (!widthEl || !lengthEl || !perimEl || !areaEl) return;
+
+    const width = parseFloat(widthEl.value);
+    const length = parseFloat(lengthEl.value);
+
+    if (isNaN(width) || isNaN(length) || width <= 0 || length <= 0) {
+      perimEl.textContent = '—';
+      areaEl.textContent = '—';
+      return;
+    }
+
+    perimEl.textContent = (2 * (length + width)) + ' ft';
+    areaEl.textContent = (length * width) + ' sq ft';
+  }
+
+  modal.addEventListener('change', function (e) {
+    if (e.target.id === 'id_width' || e.target.id === 'id_length') {
+      updateAddShedCalc();
+    }
+  });
+})();
+</script>
