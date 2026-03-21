@@ -32,6 +32,7 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
             "CGar": Decimal("10.9"),
             "DBGar": Decimal("10.9"),
             "DWGar": Decimal("11.5"),
+            "Classic Garage": Decimal("10.11"),
         }
         height = base_heights.get(shed.get_style_display(), Decimal("10.0"))
 

@@ -115,6 +115,7 @@ class Shed(models.Model):
         CAPE_COD_GARAGE = "CGar", _("Cape Cod Garage")
         DUTCH_BARN_GARAGE = "DBGar", _("Dutch Barn Garage")
         DOUBLE_WIDE_GARAGE = "DWGar", _("Double-Wide Garage")
+        CLASSIC_GARAGE = "ClassGar", _("Classic Garage")
         STUDIO = "stu", _("Studio")
 
     class Status(models.TextChoices):
@@ -475,6 +476,7 @@ class Shed(models.Model):
             "AGar": "AFG",
             "CGar": "CCG",
             "DWGar": "DWG",
+            "ClassGar": "CG",
             "stu": "S",
         }
         return _styles.get(self.style, self.style)
