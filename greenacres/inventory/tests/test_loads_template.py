@@ -151,7 +151,6 @@ class LoadScheduleTemplateTests(TestCase):
             contained_in_shed=container,
             pickup_date=date(2025, 10, 1),
             load=container_load,
-            is_kit=True,
         )
 
         response = self.client.get(reverse("loads"))
@@ -234,8 +233,8 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, "on deck")
         self.assertContains(response, "FURN900~6x10~OTHER~Patio Furniture")
         self.assertContains(response, "Other~FURN900~6x10~Patio Furniture~JMM")
-        self.assertContains(response, "data-copy-target=\"elk-14-extra-item-1\"")
-        self.assertContains(response, "data-copy-target=\"marietta-14-extra-item-1\"")
+        self.assertContains(response, f"data-copy-target=\"elk-{load.id}-extra-item-1\"")
+        self.assertContains(response, f"data-copy-target=\"marietta-{load.id}-extra-item-1\"")
         self.assertContains(response, "Part~LS25010-Wall Section~8x12~LS25010~JMM")
 
     def test_on_deck_extra_item_length_counts_when_width_missing(self):

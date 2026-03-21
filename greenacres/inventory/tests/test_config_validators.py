@@ -48,7 +48,7 @@ class ShedConfigurationValidatorTests(TestCase):
         failures = ShedConfigurationValidator().validate(context)
 
         self.assertEqual(len(failures), 1)
-        self.assertEqual(failures[0].code, "shed_kit_flag_missing")
+        self.assertEqual(failures[0].code, "shed_kit_dimensions_missing")
 
     def test_kit_flag_requires_kit_dimensions(self):
         self.shed.kit_width = ""

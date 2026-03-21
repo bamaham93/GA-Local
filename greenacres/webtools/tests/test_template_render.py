@@ -1,9 +1,8 @@
-# file: webtools/tests/test_template_render.py
-from django.template import Context, loader
+from django.template import loader
 
 
 def test_web_and_inventory_template_shows_resolved_and_photo_serial():
-    tpl = loader.get_template("webtools/web_and_inventory.html")
+    tpl = loader.get_template("webtools/web_and_inventory_cards.html")
     ctx = {
         "inventory_and_web": [
             {
@@ -16,6 +15,6 @@ def test_web_and_inventory_template_shows_resolved_and_photo_serial():
             }
         ]
     }
-    html = tpl.render(Context(ctx))
+    html = tpl.render(ctx)
     assert "LS123" in html  # heading uses resolved (inventory) serial
     assert "(photo W123)" in html  # shows the photo/web serial hint

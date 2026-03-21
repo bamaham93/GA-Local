@@ -3,7 +3,7 @@ from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
 from .config_checker import build_configuration_context, get_default_configuration_checker
-from .models import ShadeStructure, Shed, ShedOption, ShedOptionAssignment
+from .models import ChecklistVariant, ShadeStructure, Shed, ShedOption, ShedOptionAssignment
 
 US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
 HTML5_DATE_FORMAT = "%Y-%m-%d"
@@ -40,6 +40,14 @@ class ShedForm(ModelForm):
         ),
     )
 
+    # Make checklist_type optional in the form; default is applied in clean if omitted.
+    checklist_type = forms.ChoiceField(
+        choices=ChecklistVariant.choices,
+        required=False,
+        initial=ChecklistVariant.ORDERED_SHED,
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+
     class Meta:
         model = Shed
         # fields = "__all__"
@@ -50,9 +58,9 @@ class ShedForm(ModelForm):
             "reviewed_at_2",
             "options",  # through M2M
         ]
-        widgets = {
-            "checklist_type": forms.Select(attrs={"class": "form-control"}),
-        }
+
+    def clean_checklist_type(self):
+        return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
 
     def clean(self):
         cleaned_data = super().clean()
@@ -163,11 +171,15 @@ class BaseShedOptionFormSet(BaseInlineFormSet):
             length=parent_cleaned_data.get("length"),
         )
 
+        violation_messages = []
         for violation in checker.check(context):
             message = f"{violation.message} [{violation.code}]"
-            self.add_error(None, message)
+            violation_messages.append(message)
             if self.parent_form is not None:
                 self.parent_form.add_error(None, message)
+
+        if violation_messages:
+            raise forms.ValidationError(violation_messages)
 
 
 ShedOptionFormSet = inlineformset_factory(
@@ -243,6 +255,14 @@ class ShadeStructureForm(ModelForm):
         ),
     )
 
+    # Make checklist_type optional in the form; default is applied in clean if omitted.
+    checklist_type = forms.ChoiceField(
+        choices=ChecklistVariant.choices,
+        required=False,
+        initial=ChecklistVariant.ORDERED_SHED,
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+
     class Meta:
         model = ShadeStructure
         fields = [
@@ -257,7 +277,6 @@ class ShadeStructureForm(ModelForm):
             "kit",
             "kit_width",
             "kit_length",
-            "checklist_type",
             "load",
         ]
         widgets = {
@@ -268,7 +287,6 @@ class ShadeStructureForm(ModelForm):
                     "oninput": "this.value = this.value.toUpperCase();",
                 }
             ),
-            "checklist_type": forms.TextInput(attrs={"class": "form-control"}),
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),
             "structure_style": forms.Select(attrs={"class": "form-control"}),
@@ -276,6 +294,8 @@ class ShadeStructureForm(ModelForm):
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
-            "checklist_type": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }
+
+    def clean_checklist_type(self):
+        return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED

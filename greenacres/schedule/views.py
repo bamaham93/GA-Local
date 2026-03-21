@@ -232,7 +232,7 @@ def event_create(request: HttpRequest) -> HttpResponse:
         kind=kind,
         start_dt=start_dt,
         all_day=True,
-        title=(request.POST.get("title") or "").strip() or None,
+        title=(request.POST.get("title") or "").strip(),
         notes=(request.POST.get("notes") or "").strip(),
         created_by=request.user if hasattr(CalendarEvent, "created_by") else None,
         updated_by=request.user if hasattr(CalendarEvent, "updated_by") else None,

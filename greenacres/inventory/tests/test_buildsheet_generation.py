@@ -118,6 +118,7 @@ class BuildsheetGenerationTests(TestCase):
 
         self.shed.order_date = date(2025, 6, 10)
         self.shed.pickup_date = date(2025, 6, 15)
+        self.shed.save()
 
         captured_strings = []
 
