@@ -176,9 +176,11 @@ class BaseShedOptionFormSet(BaseInlineFormSet):
             message = f"{violation.message} [{violation.code}]"
             violation_messages.append(message)
             if self.parent_form is not None:
+                # Also surface the error on the parent form so it appears in non_field_errors()
                 self.parent_form.add_error(None, message)
 
         if violation_messages:
+            # Raise so the formset's non_form_errors() is populated for display
             raise forms.ValidationError(violation_messages)
 
 
