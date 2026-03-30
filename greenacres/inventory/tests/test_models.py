@@ -45,8 +45,8 @@ class ShedModelTest(TestCase):
         self.shed.reviewed_by_2 = self.user2
         self.assertTrue(self.shed.is_fully_reviewed())
 
-    def test_lp_smart_siding_defaults_false(self):
-        self.assertFalse(self.shed.lp_smart_siding)
+    def test_lp_smart_siding_defaults_true(self):
+        self.assertTrue(self.shed.lp_smart_siding)
 
     def test_lp_smart_siding_can_be_enabled(self):
         self.shed.lp_smart_siding = True

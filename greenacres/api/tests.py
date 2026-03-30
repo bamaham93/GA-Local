@@ -211,7 +211,7 @@ class ShedAPITestCase(TestCase):
         self.assertEqual(response.data["serial"], "TEST-001")
         self.assertIn("load", response.data)
         self.assertIn("lp_smart_siding", response.data)
-        self.assertFalse(response.data["lp_smart_siding"])
+        self.assertTrue(response.data["lp_smart_siding"])
 
     def test_filter_sheds_by_status(self):
         """Test filtering sheds by status."""
