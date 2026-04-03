@@ -209,12 +209,13 @@ def webtools_comparison_pdf(request):
     # --- Section 1: Web Only ---
     story.append(Paragraph(f"🛒 Web Only ({len(web_only)})", section_style))
     if web_only:
-        web_data = [["Serial", "Description / Title"]]
+        web_data = [["Serial", "Description / Title", "Status"]]
         for shed in web_only:
             serial = shed.get("serial") or ""
             desc = shed.get("description") or shed.get("title") or ""
-            web_data.append([serial, desc])
-        web_table = Table(web_data, colWidths=[60 * mm, None], repeatRows=1)
+            status = shed.get("status") or ""
+            web_data.append([serial, desc, status])
+        web_table = Table(web_data, colWidths=[60 * mm, None, 30 * mm], repeatRows=1)
         web_table.setStyle(header_style)
         story.append(web_table)
     else:
