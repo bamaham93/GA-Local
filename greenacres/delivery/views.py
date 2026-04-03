@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from delivery.forms import TruckLoadDatesForm
+from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_planner import get_suggestions
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
@@ -230,8 +231,6 @@ def review_load(request, load_id):
 @require_POST
 def reassign_shed(request, shed_id, deck):
     """Handle reassignment of sheds or shade structures to different decks."""
-    from delivery.services.load_lifecycle import validate_assignment
-
     # Try to get shed first, then shade structure
     shed = None
     shade_structure = None

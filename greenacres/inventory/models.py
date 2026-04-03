@@ -580,9 +580,16 @@ class Shed(LifecycleModelMixin, models.Model):
     # Hooks
     # -------------------------------------------------------------------------
 
-    @hook(BEFORE_UPDATE, when="status", has_changed=True)
+    @hook(AFTER_UPDATE, when="status", has_changed=True)
     def _log_status_change(self) -> None:
-        """Record every status transition in ShedStatusLog."""
+        """
+        Record every status transition in ShedStatusLog.
+
+        Uses AFTER_UPDATE so the log entry is only created once the database
+        row has actually been updated (no phantom logs from failed saves).
+        initial_value() is safe here: it is not reset until on_commit, so it
+        still returns the pre-save status during the AFTER_UPDATE hook.
+        """
         ShedStatusLog.objects.create(
             shed=self,
             changed_by=getattr(self, "_status_changed_by", None),
@@ -628,8 +635,11 @@ class Shed(LifecycleModelMixin, models.Model):
         After a shed leaves ORDERED status, check whether it was the last
         ordered shed on its load.  If so, mark the load as received today.
 
-        The final `.update()` is guarded by ``received_date__isnull=True`` so
-        concurrent saves cannot double-stamp the date.
+        Safe for sequential multi-shed flows (e.g. receive_load):
+        - The DB query for outstanding ORDERED sheds runs after this shed is
+          saved, so it correctly excludes the current shed.
+        - If the load was already marked received (receive_load sets it first),
+          the ``received_date__isnull=True`` guard makes the update a no-op.
         """
         if not self.load_id:
             return
