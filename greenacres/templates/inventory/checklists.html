@@ -64,39 +64,5 @@
   {% endif %}
 </div>
 
-<script src="https://unpkg.com/htmx.org@1.9.12"></script>
-<script>
-  document.addEventListener('click', function (event) {
-    const button = event.target.closest('[data-select-all]');
-    if (!button) return;
-    const row = button.closest('[data-checklist-row]');
-    row.querySelectorAll('.checklist-item-select').forEach((box) => {
-      box.checked = true;
-    });
-  });
 
-  function selectedItems(row) {
-    return Array.from(row.querySelectorAll('.checklist-item-select:checked')).map((el) => el.value);
-  }
-
-  function setBulkState(button, isCompleted) {
-    const row = button.closest('[data-checklist-row]');
-    const selected = selectedItems(row);
-    if (!selected.length) {
-      return;
-    }
-    row.querySelector('input[name="bulk_state"]').value = isCompleted ? 'true' : 'false';
-  }
-
-  document.addEventListener('click', function (event) {
-    const complete = event.target.closest('[data-bulk-complete]');
-    if (complete) {
-      setBulkState(complete, true);
-    }
-    const reset = event.target.closest('[data-bulk-reset]');
-    if (reset) {
-      setBulkState(reset, false);
-    }
-  });
-</script>
 {% endblock %}

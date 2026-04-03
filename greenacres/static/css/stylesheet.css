@@ -157,6 +157,17 @@ footer a {
   color: #205c24;
 }
 
+.btn-soft-purple {
+  background-color: #f0e6ff;
+  color: #6f42c1;
+  border: 1px solid #d5bff5;
+}
+
+.btn-soft-purple:hover {
+  background-color: #e2d0fc;
+  color: #56359e;
+}
+
 /* Table sizing: keep text readable while maintaining layout */
 table, .table {
   font-size: 1rem; /* standard readable size */

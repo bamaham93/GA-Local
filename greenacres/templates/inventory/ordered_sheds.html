@@ -35,6 +35,7 @@
         <th></th>
         <th></th>
         <th></th>
+        <th></th>
     </tr>
     </thead>
     <tbody>
@@ -54,6 +55,11 @@
                     —
                   {% endif %}
                 </td>
+                <td><button class="btn btn-soft-purple btn-sm"
+                            data-bs-toggle="modal" data-bs-target="#checklistModal"
+                            hx-get="{% url 'checklist_row' 'shed' shed.id %}"
+                            hx-target="#checklistModalBody"
+                            hx-trigger="click">Checklist</button></td>
                 <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                                 <td>
                   {% if shed.status == "ordd" %}
