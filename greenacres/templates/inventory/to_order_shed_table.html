@@ -34,6 +34,7 @@
                 <th></th>
                 <th></th>
                 <th></th>
+                <th></th>
             </tr>
             </thead>
             <tbody>
@@ -44,6 +45,11 @@
                         <td>{{ shed.length }}</td>
                         <td>{{ shed.get_style_display }}</td>
                         <td>{{ shed.customer_code }}</td>
+                        <td><button class="btn btn-soft-purple btn-sm"
+                                    data-bs-toggle="modal" data-bs-target="#checklistModal"
+                                    hx-get="{% url 'checklist_row' 'shed' shed.id %}"
+                                    hx-target="#checklistModalBody"
+                                    hx-trigger="click">Checklist</button></td>
                         <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                         <td><a href="{% url 'ordered_shed' shed.id %}"><button class="btn btn-soft-info" >Ordered</button></a></td>
                         <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>

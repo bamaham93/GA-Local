@@ -49,7 +49,7 @@
         <td>{{ shed.get_trim_color_display }}</td>
         <td>{{ shed.get_roofing_color_display }}</td>
         <td>{{ shed.get_status_display }}</td>
-        <td><button class="btn btn-soft-success btn-sm"
+        <td><button class="btn btn-soft-purple btn-sm"
                     data-bs-toggle="modal" data-bs-target="#checklistModal"
                     hx-get="{% url 'checklist_row' 'shed' shed.id %}"
                     hx-target="#checklistModalBody"
