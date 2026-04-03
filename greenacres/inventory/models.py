@@ -211,7 +211,7 @@ class Shed(models.Model):
     ned = models.BooleanField(default=False, name="NED")  # keep as-is for now
 
     siding_painted = models.BooleanField(default=True)
-    lp_smart_siding = models.BooleanField(default=False)
+    lp_smart_siding = models.BooleanField(default=True)
     siding_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     trim_color = models.CharField(max_length=10, choices=Color.choices, db_index=True)
     window_trim_color = models.CharField(
