@@ -18,14 +18,24 @@ NOTE: Width/Length remain CharField with TextChoices for a minimal migration.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.mail import EmailMultiAlternatives
 from django.db import models
+from django.db.models import Q
 from django.db.models.functions import Lower
+from django.template.loader import render_to_string
+from django.utils import timezone
+from django.utils.html import strip_tags
 from django.utils.translation import gettext_lazy as _
+from django_lifecycle import AFTER_SAVE, AFTER_UPDATE, BEFORE_UPDATE, LifecycleModelMixin, hook
+
+logger = logging.getLogger(__name__)
 
 
 def _proper_case(s: str) -> str:
@@ -39,7 +49,7 @@ class ChecklistVariant(models.TextChoices):
     CLW_STRUCTURE = "clw_structure", _("CLW Structure")
 
 
-class TruckLoad(models.Model):
+class TruckLoad(LifecycleModelMixin, models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
     pickup_date = models.DateField(null=True, blank=True)
@@ -74,8 +84,62 @@ class TruckLoad(models.Model):
             models.Index(fields=["received_date"]),
         ]
 
+    # -------------------------------------------------------------------------
+    # Hooks
+    # -------------------------------------------------------------------------
 
-class Shed(models.Model):
+    @hook(BEFORE_UPDATE)
+    def _capture_pickup_date_before_update(self) -> None:
+        """
+        Capture the current DB value of pickup_date before saving.
+
+        This mirrors the original pre_save signal approach: querying the DB for
+        the authoritative old value rather than relying on the in-memory
+        initial_value(), which is only reset on transaction commit and therefore
+        unreliable inside Django TestCase transactions.
+        """
+        try:
+            self._pre_update_pickup_date = (
+                TruckLoad.objects.filter(pk=self.pk)
+                .values_list("pickup_date", flat=True)
+                .get()
+            )
+        except TruckLoad.DoesNotExist:
+            self._pre_update_pickup_date = None
+
+    @hook(AFTER_UPDATE)
+    def _propagate_pickup_date(self) -> None:
+        """
+        When the load's pickup_date is set or changed, push it to its sheds:
+        - Set/changed: update sheds whose pickup_date is NULL or matches the old date.
+        - Cleared: clear pickup_date only on sheds that exactly matched the old date.
+        """
+        new_date = self.pickup_date
+        old_date = getattr(self, "_pre_update_pickup_date", None)
+
+        if new_date == old_date:
+            return  # pickup_date did not actually change
+
+        if new_date and new_date != old_date:
+            (
+                Shed.objects.filter(load=self)
+                .filter(Q(pickup_date__isnull=True) | Q(pickup_date=old_date))
+                .update(pickup_date=new_date)
+            )
+        elif new_date is None and old_date is not None:
+            Shed.objects.filter(load=self, pickup_date=old_date).update(
+                pickup_date=None
+            )
+
+    @hook(AFTER_SAVE)
+    def _sync_calendar_events(self) -> None:
+        """Keep CalendarEvent records in sync after any TruckLoad save."""
+        from schedule.services import sync_events_for_truckload
+
+        sync_events_for_truckload(self)
+
+
+class Shed(LifecycleModelMixin, models.Model):
     # === Choices as enums ====================================================
     class Width(models.TextChoices):
         W6 = "6", "6"
@@ -511,6 +575,72 @@ class Shed(models.Model):
             f"S{'P' if self.siding_painted else 'V'}"
             f"{self.display_abbreviation()}{ned_suffix}{width}{length}"
         )
+
+    # -------------------------------------------------------------------------
+    # Hooks
+    # -------------------------------------------------------------------------
+
+    @hook(BEFORE_UPDATE, when="status", has_changed=True)
+    def _log_status_change(self) -> None:
+        """Record every status transition in ShedStatusLog."""
+        ShedStatusLog.objects.create(
+            shed=self,
+            changed_by=getattr(self, "_status_changed_by", None),
+            old_status=self.initial_value("status"),
+            new_status=self.status,
+        )
+
+    @hook(AFTER_UPDATE, when="status", has_changed=True, is_now=Status.SOLD, was_not=Status.ORDERED)
+    def _notify_marketing_on_sale(self) -> None:
+        """
+        Email the marketing team when a shed is sold.
+
+        Suppressed for ORDERED → SOLD (shed arriving for a customer — not a new
+        sale), and never fires on creation or when status is re-saved unchanged.
+        """
+        try:
+            html_content = render_to_string(
+                "emails/base_email.html",
+                {
+                    "sender_name": "Jacob",
+                    "serial_number": self.serial,
+                    "year": f"{datetime.now().year}",
+                    "customer_code": self.customer_code or "N/A",
+                    "website_url": self.website_url,
+                },
+            )
+            text_content = strip_tags(html_content)
+            msg = EmailMultiAlternatives(
+                subject=f"We've sold {self.serial}",
+                body=text_content,
+                from_email="jacob@greenacres.info",
+                to=[settings.SHED_NOTIFICATION_EMAIL],
+            )
+            msg.attach_alternative(html_content, "text/html")
+            msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}
+            msg.send()
+        except Exception as e:
+            logger.error(f"Failed to send email for shed {self.serial}: {e}")
+
+    @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
+    def _maybe_close_load(self) -> None:
+        """
+        After a shed leaves ORDERED status, check whether it was the last
+        ordered shed on its load.  If so, mark the load as received today.
+
+        The final `.update()` is guarded by ``received_date__isnull=True`` so
+        concurrent saves cannot double-stamp the date.
+        """
+        if not self.load_id:
+            return
+        outstanding = Shed.objects.filter(
+            load_id=self.load_id,
+            status=Shed.Status.ORDERED,
+        ).exists()
+        if not outstanding:
+            TruckLoad.objects.filter(
+                pk=self.load_id, received_date__isnull=True
+            ).update(received_date=timezone.now().date())
 
 
 class ShadeStructure(models.Model):
