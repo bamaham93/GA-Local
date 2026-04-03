@@ -10,7 +10,7 @@ from inventory.models import Shed
 from . import webtools_colab
 
 
-def _parse_size_from_description(desc: str) -> tuple:
+def _parse_size_from_description(desc: str) -> tuple[int, int]:
     """Extract (width, length) from a description like '12x20 Apex Shed'."""
     if not desc:
         return (0, 0)
