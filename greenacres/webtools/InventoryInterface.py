@@ -1,5 +1,6 @@
 # file: webtools/InventoryInterface.py
 import json
+import re
 from typing import Any, Dict, Iterable, List, Tuple
 
 import requests
@@ -7,6 +8,16 @@ from bs4 import BeautifulSoup
 from inventory.models import Shed
 
 from . import webtools_colab
+
+
+def _parse_size_from_description(desc: str) -> tuple:
+    """Extract (width, length) from a description like '12x20 Apex Shed'."""
+    if not desc:
+        return (0, 0)
+    m = re.search(r"(\d+)\s*[xX]\s*(\d+)", desc)
+    if m:
+        return (int(m.group(1)), int(m.group(2)))
+    return (0, 0)
 
 
 def compare_shed_lists(
@@ -67,7 +78,7 @@ def compare_shed_lists(
     inventory_and_web.sort(
         key=lambda d: (alias_map.get(d.get("serial", ""), d.get("serial", "")) or "")
     )
-    web_list_only.sort(key=lambda d: d.get("serial", "") or "")
+    web_list_only.sort(key=lambda d: _parse_size_from_description(d.get("description", "")))
     inventory_list_only.sort(key=lambda inv: inv_serial(inv))
 
     return web_list_only, inventory_list_only, inventory_and_web
