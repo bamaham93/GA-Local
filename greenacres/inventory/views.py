@@ -32,7 +32,6 @@ from .models import (
     ShedOptionAssignment,
     ShedShipmentPart,
     ShadeStructure,
-    ShedStatusLog,
     TruckLoad,
 )
 
@@ -1241,49 +1240,21 @@ def receive_shed(request, shed_id):
     Rule: GAGA -> Inventory; any other/blank code -> Sold.
     Currently treats ORDERED as receivable (easy to expand later).
     """
+    from inventory.services.shed_transitions import receive_shed as svc_receive_shed
+
     shed = get_object_or_404(Shed, pk=shed_id)
-    old_status = shed.status
 
     # Treat only ORDERED as receivable for now.
-    if old_status != Shed.Status.ORDERED:
+    if shed.status != Shed.Status.ORDERED:
         messages.info(
             request,
             f"{shed.serial} is already '{shed.get_status_display()}'; nothing to do.",
         )
         return redirect(request.META.get("HTTP_REFERER", "wishlist"))
 
-    code = (shed.customer_code or "").strip().upper()
-    dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+    svc_receive_shed(shed, request.user)
 
-    shed.status = dest_status
-    shed._status_changed_by = request.user  # keep your convention
-    shed.save(update_fields=["status"])
-
-    if shed.load_id and not shed.load.received_date:
-        # Consider a shed “outstanding” if it’s still ORDERED (add TO_ORDER if your process needs it)
-        outstanding_exists = Shed.objects.filter(
-            load_id=shed.load_id,
-            status__in=[
-                Shed.Status.ORDERED
-            ],  # or [Shed.Status.ORDERED, Shed.Status.TO_ORDER]
-        ).exists()
-
-        if not outstanding_exists:
-            # Do an atomic update so we don’t race on stale objects
-            TruckLoad.objects.filter(
-                pk=shed.load_id, received_date__isnull=True
-            ).update(received_date=timezone.now().date())
-            # (optional) message:
-            # messages.success(request, f"Load {shed.load} marked received.")
-
-    # Log the change
-    ShedStatusLog.objects.create(
-        shed=shed,
-        changed_by=request.user,
-        old_status=old_status,
-        new_status=dest_status,
-    )
-
+    dest_status = shed.status
     messages.success(
         request,
         f"Received {shed.serial}: moved to {'Inventory' if dest_status == Shed.Status.INVENTORY else 'Sold Sheds'}.",
@@ -1299,6 +1270,8 @@ def receive_load(request, load_id):
     Marks the load as received and cascades to all ordered sheds in the load.
     Rule: GAGA -> Inventory; any other/blank code -> Sold (same as receive_shed).
     """
+    from inventory.services.shed_transitions import receive_load as svc_receive_load
+
     load = get_object_or_404(TruckLoad, pk=load_id)
 
     # Check if load is already received
@@ -1309,43 +1282,13 @@ def receive_load(request, load_id):
         )
         return redirect(request.META.get("HTTP_REFERER", "loads"))
 
-    # Determine the received date
-    # Use today's date, but ensure it's not before the pickup date (DB constraint)
-    today = timezone.now().date()
-    if load.pickup_date and load.pickup_date > today:
-        # Load pickup is scheduled for future, use pickup date as received date
-        received_date = load.pickup_date
-    else:
-        # Normal case: use today
-        received_date = today
-
-    # Mark the load as received
-    load.received_date = received_date
-    load.save(update_fields=["received_date"])
-
-    # Get all ordered sheds in this load and process them
-    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
-    received_count = 0
-
-    for shed in ordered_sheds:
-        # Apply the same GAGA logic as receive_shed
-        code = (shed.customer_code or "").strip().upper()
-        dest_status = Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
-
-        shed.status = dest_status
-        shed._status_changed_by = request.user
-        shed.save(update_fields=["status"])
-
-        # NOTE: Log creation is handled automatically by pre_save signal (signals.py)
-        # No need to create ShedStatusLog manually here
-        received_count += 1
+    received_count, received_date_str = svc_receive_load(load, request.user)
 
     messages.success(
         request,
-        f"Received Load {load} with {received_count} shed(s) on {load.received_date.strftime('%B %d, %Y')}.",
+        f"Received Load {load} with {received_count} shed(s) on {received_date_str}.",
     )
     return redirect(request.META.get("HTTP_REFERER", "loads"))
-
 
 # ============================================================================
 # Shade Structure Views
