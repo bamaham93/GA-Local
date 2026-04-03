@@ -373,6 +373,76 @@ class ChecklistDashboardTests(TestCase):
         self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
 
 
+class GagaChecklistAutoAssignmentTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="gaga-user", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(year=2026, load_number=9, pickup_date=date(2026, 4, 1))
+        self.stock_template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        self.build_template = ChecklistTemplate.objects.create(
+            name="Build On Site",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+            checklist_type=ChecklistVariant.BUILD_ON_SITE,
+        )
+        ChecklistTemplateItem.objects.create(template=self.stock_template, label="Stock step", sort_order=1)
+        ChecklistTemplateItem.objects.create(template=self.build_template, label="Build step", sort_order=1)
+
+    def _make_shed(self, serial, customer_code=None):
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+            customer_code=customer_code,
+        )
+
+    def test_gaga_shed_auto_assigns_stock_shed_template(self):
+        shed = self._make_shed("LS264901", customer_code="GAGA")
+        response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertIn("Stock Shed", payload["template_names"])
+        self.assertTrue(
+            ChecklistTemplateAssignment.objects.filter(
+                template=self.stock_template,
+                object_id=shed.id,
+            ).exists()
+        )
+
+    def test_non_gaga_shed_does_not_auto_assign_stock_shed_template(self):
+        shed = self._make_shed("LS264902", customer_code="CUST01")
+        response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(
+                template=self.stock_template,
+                object_id=shed.id,
+            ).exists()
+        )
+
+    def test_gaga_shed_without_customer_code_does_not_auto_assign_stock_shed(self):
+        shed = self._make_shed("LS264903", customer_code=None)
+        response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(
+                template=self.stock_template,
+                object_id=shed.id,
+            ).exists()
+        )
+
+
 class ChecklistAssignmentTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="assign-user", password="pw")

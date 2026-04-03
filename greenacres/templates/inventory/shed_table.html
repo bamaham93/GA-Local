@@ -51,7 +51,11 @@
                     <td>{{ shed.get_roofing_color_display }}</td>
                     <td>{{ shed.get_status_display }}</td>
                     <td>{% if shed.website_url %}<a href="{{ shed.website_url }}" target="_blank" class="btn btn-soft-info btn-sm">Website</a>{% endif %}</td>
-                    <td></td>
+                    <td><button class="btn btn-soft-success btn-sm"
+                                data-bs-toggle="modal" data-bs-target="#checklistModal"
+                                hx-get="{% url 'checklist_row' 'shed' shed.id %}"
+                                hx-target="#checklistModalBody"
+                                hx-trigger="click">Checklist</button></td>
                     <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                     <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
                     <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
@@ -59,6 +63,27 @@
         {% endfor %}
     </tbody>
 </table>
+
+<!-- Modal for viewing shed checklist -->
+<div class="modal fade" id="checklistModal" tabindex="-1" aria-labelledby="checklistModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="checklistModalLabel">Shed Checklist</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="checklistModalBody">
+          <div class="text-center py-3">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Modal for marking shed as sold -->
 <div class="modal fade" id="sellShedModal" tabindex="-1" aria-labelledby="sellShedModalLabel" aria-hidden="true">
@@ -145,5 +170,11 @@ document.getElementById('sellShedForm').addEventListener('submit', function(e) {
         errorDiv.textContent = 'An error occurred. Please try again.';
         errorDiv.classList.remove('d-none');
     });
+});
+
+document.getElementById('checklistModal').addEventListener('hidden.bs.modal', function () {
+    document.getElementById('checklistModalBody').innerHTML =
+        '<div class="text-center py-3"><div class="spinner-border text-primary" role="status">' +
+        '<span class="visually-hidden">Loading...</span></div></div>';
 });
 </script>

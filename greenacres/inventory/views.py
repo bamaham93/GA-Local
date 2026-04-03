@@ -59,7 +59,9 @@ def _auto_assign_templates(obj):
         return []
 
     auto_type = None
-    if isinstance(obj, Shed) and obj.is_kit:
+    if isinstance(obj, Shed) and obj.customer_code == "GAGA":
+        auto_type = ChecklistVariant.STOCK_SHED
+    elif isinstance(obj, Shed) and obj.is_kit:
         auto_type = ChecklistVariant.BUILD_ON_SITE
     if isinstance(obj, ShadeStructure) and obj.kit:
         auto_type = ChecklistVariant.CLW_STRUCTURE
