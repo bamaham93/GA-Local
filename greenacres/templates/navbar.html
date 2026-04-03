@@ -24,10 +24,12 @@
           <a class="nav-link" href="{% url 'load_planning_dashboard' %}">Load Planning</a>
         </li>
 
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="{% url 'home' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-            Inventory
-          </a>
+        <li class="nav-item dropdown d-flex align-items-center">
+          <a class="nav-link" href="{% url 'home' %}">Inventory</a>
+          <button class="btn btn-link nav-link dropdown-toggle dropdown-toggle-split px-1 py-0 border-0"
+                  data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="visually-hidden">Toggle Inventory menu</span>
+          </button>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'home' %}">Inventory</a></li>
             <li><a class="dropdown-item" href="{% url 'shade_structures' %}">Shade Structures</a></li>
