@@ -23,7 +23,9 @@ def _parse_size_from_description(desc: str) -> tuple[int, int]:
 def _inv_size_key(inv) -> tuple[int, int]:
     """Return (width, length) as integers for sorting inventory Shed objects."""
     try:
-        return (int(getattr(inv, "width", None) or 0), int(getattr(inv, "length", None) or 0))
+        w = getattr(inv, "width", None)
+        ln = getattr(inv, "length", None)
+        return (int(w) if w is not None else 0, int(ln) if ln is not None else 0)
     except (TypeError, ValueError):
         return (0, 0)
 
@@ -82,7 +84,9 @@ def compare_shed_lists(
         if resolve_web_serial(w.get("serial")) not in inv_serials_set
     ]
 
-    # Sort each section by size (width, then length)
+    # Sort each section by size (width, then length).
+    # Web dicts are sorted by size parsed from the description string;
+    # inventory Shed objects are sorted by their actual width/length fields.
     inventory_and_web.sort(
         key=lambda d: _parse_size_from_description(d.get("description", ""))
     )
