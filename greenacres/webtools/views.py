@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
@@ -9,7 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import cache_page
 from io import BytesIO
 
-from inventory.models import Shed
+from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -20,6 +21,58 @@ from .InventoryInterface import compare_shed_lists, get_inventory, get_website_l
 from .models import SerialAlias
 
 logger = logging.getLogger(__name__)
+
+
+def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
+    """
+    Return a frozenset of inventory serials for which the 'Photo' checklist item
+    is checked (is_completed=True).
+
+    Works with:
+      - inventory_only: list of Shed ORM objects
+      - inventory_and_web: list of web dicts (serial/resolved_serial keys)
+      - alias_map: {photo_serial: actual_inventory_serial}
+    """
+    # Collect all inventory serials from both lists
+    all_serials = set()
+    for shed in inventory_only:
+        serial = getattr(shed, "serial", None)
+        if serial:
+            all_serials.add(serial)
+    for w in inventory_and_web:
+        # resolved_serial is set by annotate_aliases when an alias exists
+        raw = (w.get("resolved_serial") or w.get("serial") or "").strip()
+        resolved = alias_map.get(raw, raw)
+        if resolved:
+            all_serials.add(resolved)
+
+    if not all_serials:
+        return frozenset()
+
+    # Look up real DB PKs for these serials
+    shed_pk_to_serial = {
+        row["pk"]: row["serial"]
+        for row in Shed.objects.filter(serial__in=all_serials).values("pk", "serial")
+    }
+    if not shed_pk_to_serial:
+        return frozenset()
+
+    try:
+        content_type = ContentType.objects.get_for_model(Shed)
+        checked_pks = set(
+            ChecklistItemState.objects.filter(
+                template_item__label__iexact="photo",
+                content_type=content_type,
+                object_id__in=shed_pk_to_serial.keys(),
+                is_completed=True,
+            ).values_list("object_id", flat=True)
+        )
+    except (OperationalError, ProgrammingError):
+        return frozenset()
+
+    return frozenset(
+        shed_pk_to_serial[pk] for pk in checked_pks if pk in shed_pk_to_serial
+    )
 
 
 @cache_page(60 * 30)  # 30 minutes
@@ -94,7 +147,12 @@ def webtools_index(request):
     # Save website URLs for clearance matches
     _save_website_urls(clearance_and_inventory, alias_map)
 
-    # 8) Render
+    # 8) Build photo-checked set (serials where the "Photo" checklist item is done)
+    photo_checked_serials = _get_photo_checked_serials(
+        inventory_only, inventory_and_web, alias_map
+    )
+
+    # 9) Render
     context = {
         "web_only": web_only,
         "inventory_only": inventory_only,
@@ -102,6 +160,7 @@ def webtools_index(request):
         "clearance_matches": clearance_and_inventory,
         "clearance_unmatched": clearance_only,
         "fetched_at": fetched_at,
+        "photo_checked_serials": photo_checked_serials,
     }
     return render(request, "webtools/webtools_index.html", context)
 
@@ -159,6 +218,10 @@ def webtools_comparison_pdf(request):
         web_list=website_data.get("standard", []),
         inventory_list=inventory,
         alias_map=alias_map,
+    )
+
+    photo_checked_serials = _get_photo_checked_serials(
+        inventory_only, inventory_and_web, alias_map
     )
 
     fetched_at = cache.get("website_data_fetched_at")
@@ -226,7 +289,7 @@ def webtools_comparison_pdf(request):
     # --- Section 2: Inventory Only ---
     story.append(Paragraph(f"📦 Inventory Only ({len(inventory_only)})", section_style))
     if inventory_only:
-        inv_data = [["Serial", "Size", "Style", "Siding", "Trim", "Roof", "Status"]]
+        inv_data = [["Serial", "Size", "Style", "Siding", "Trim", "Roof", "Status", "Photo"]]
         for shed in inventory_only:
             inv_data.append([
                 shed.serial,
@@ -236,10 +299,11 @@ def webtools_comparison_pdf(request):
                 shed.get_trim_color_display(),
                 shed.get_roofing_color_display(),
                 shed.get_status_display(),
+                "\u2713" if shed.serial in photo_checked_serials else "",
             ])
         inv_table = Table(
             inv_data,
-            colWidths=[30 * mm, 18 * mm, 28 * mm, 28 * mm, 28 * mm, 30 * mm, None],
+            colWidths=[30 * mm, 18 * mm, 28 * mm, 28 * mm, 28 * mm, 30 * mm, None, 14 * mm],
             repeatRows=1,
         )
         inv_table.setStyle(header_style)
@@ -252,15 +316,20 @@ def webtools_comparison_pdf(request):
     # --- Section 3: Web & Inventory ---
     story.append(Paragraph(f"🤝 Web & Inventory ({len(inventory_and_web)})", section_style))
     if inventory_and_web:
-        both_data = [["Serial", "Description / Title", "Status"]]
+        both_data = [["Serial", "Description / Title", "Status", "Photo"]]
         for shed in inventory_and_web:
             serial = shed.get("resolved_serial") or shed.get("serial") or ""
             desc = shed.get("description") or shed.get("title") or ""
             status = shed.get("status") or ""
-            both_data.append([serial, desc, status])
+            both_data.append([
+                serial,
+                desc,
+                status,
+                "\u2713" if serial in photo_checked_serials else "",
+            ])
         both_table = Table(
             both_data,
-            colWidths=[40 * mm, None, 30 * mm],
+            colWidths=[40 * mm, None, 30 * mm, 14 * mm],
             repeatRows=1,
         )
         both_table.setStyle(header_style)

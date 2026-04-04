@@ -14,6 +14,11 @@
           {% else %}
             {{ shed.serial }}
           {% endif %}
+          {% with inv_serial=shed.resolved_serial|default:shed.serial %}
+            {% if inv_serial in photo_checked_serials %}
+              <span class="badge bg-success ms-1" title="Photo checklist item completed">&#10003; Photo</span>
+            {% endif %}
+          {% endwith %}
         </h5>
 
         {% if shed.status %}
