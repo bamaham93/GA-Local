@@ -20,6 +20,14 @@ def _parse_size_from_description(desc: str) -> tuple[int, int]:
     return (0, 0)
 
 
+def _inv_size_key(inv) -> tuple[int, int]:
+    """Return (width, length) as integers for sorting inventory Shed objects."""
+    try:
+        return (int(getattr(inv, "width", None) or 0), int(getattr(inv, "length", None) or 0))
+    except (TypeError, ValueError):
+        return (0, 0)
+
+
 def compare_shed_lists(
     web_list: Iterable[dict],
     inventory_list: Iterable[Any],
@@ -79,12 +87,6 @@ def compare_shed_lists(
         key=lambda d: _parse_size_from_description(d.get("description", ""))
     )
     web_list_only.sort(key=lambda d: _parse_size_from_description(d.get("description", "")))
-    def _inv_size_key(inv):
-        try:
-            return (int(getattr(inv, "width", 0) or 0), int(getattr(inv, "length", 0) or 0))
-        except (TypeError, ValueError):
-            return (0, 0)
-
     inventory_list_only.sort(key=_inv_size_key)
 
     return web_list_only, inventory_list_only, inventory_and_web
