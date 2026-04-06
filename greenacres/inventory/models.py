@@ -224,6 +224,21 @@ class Shed(LifecycleModelMixin, models.Model):
         SLATE_BLUE = "sblue", _("Slate Blue")
         SAGE_GREEN = "sgreen", _("Sage Green")
 
+    # Colors available only on vinyl-sided sheds
+    VINYL_ONLY_COLORS = frozenset(
+        {
+            Color.BEIGE,
+            Color.KHAKI,
+            Color.ANTIQUE_IVORY,
+            Color.PRAIRIE_WHEAT,
+            Color.CLASSIC_LINEN,
+            Color.SLATE,
+            Color.HERITAGE_GRAY,
+            Color.SLATE_BLUE,
+            Color.SAGE_GREEN,
+        }
+    )
+
     class RoofingColor(models.TextChoices):
         DUAL_BLACK = "DBla", _("Dual Black")
         DUAL_BROWN = "DBro", _("Dual Brown")
