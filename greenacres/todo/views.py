@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 
 from .models import CashAudit
 
@@ -17,6 +17,19 @@ DENOMS = [
     Decimal("0.05"),
     Decimal("0.01"),
 ]
+
+DENOM_LABELS = {
+    "100": "$100 Bills",
+    "50": "$50 Bills",
+    "20": "$20 Bills",
+    "10": "$10 Bills",
+    "5": "$5 Bills",
+    "1": "$1 Bills",
+    "0.25": "Quarters ($0.25)",
+    "0.10": "Dimes ($0.10)",
+    "0.05": "Nickels ($0.05)",
+    "0.01": "Pennies ($0.01)",
+}
 
 
 def _q(x: Decimal) -> Decimal:
@@ -61,7 +74,7 @@ def cash_audit(request):
         ebms_balance = _q(Decimal(request.POST.get("ebms_balance") or "0"))
         difference = _q(total - ebms_balance)
 
-        CashAudit.objects.create(
+        audit = CashAudit.objects.create(
             user=request.user,
             counts=counts,
             subtotals=subtotals,
@@ -70,7 +83,22 @@ def cash_audit(request):
             difference=difference,
             notes=request.POST.get("notes", ""),
         )
-        return redirect("todo:todo_index")
+
+        summary_rows = [
+            {
+                "label": DENOM_LABELS.get(str(d), f"${format(d, 'f')}"),
+                "count": audit.counts.get(str(d), 0),
+                "subtotal": audit.subtotals.get(str(d), "0.00"),
+            }
+            for d in DENOMS
+        ]
+
+        ctx = {
+            "denominations": [format(d, "f") for d in DENOMS],
+            "saved_audit": audit,
+            "summary_rows": summary_rows,
+        }
+        return render(request, "todo/cash_audit.html", ctx)
 
     # GET: render the entry form
     ctx = {
