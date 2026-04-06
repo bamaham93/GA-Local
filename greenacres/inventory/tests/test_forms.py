@@ -24,7 +24,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import NoReverseMatch, reverse
-from inventory.forms import ShedOptionFormSet
+from inventory.forms import ShedForm, ShedOptionFormSet
 from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
 
@@ -428,3 +428,62 @@ class ShadeStructureFormTests(TestCase):
         self.assertEqual(structure.order_date, date(2025, 6, 15))
         # Serial should use the order_date year
         self.assertTrue(structure.serial.startswith("CL25"))
+
+
+class VinylColorValidationTests(TestCase):
+    """Tests that vinyl-only colors are rejected on painted sheds."""
+
+    def _base_data(self, **overrides):
+        data = {
+            "serial": "VCV-001",
+            "width": Shed.Width.W10,
+            "length": Shed.Length.L12,
+            "style": Shed.Style.MONTEREY,
+            "siding_painted": True,
+            "siding_color": Shed.Color.WHITE,
+            "trim_color": Shed.Color.BLACK,
+            "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+            "status": Shed.Status.INVENTORY,
+        }
+        data.update(overrides)
+        return data
+
+    def test_vinyl_siding_color_rejected_on_painted_shed(self):
+        """A vinyl-only siding color must not be accepted on a painted shed."""
+        data = self._base_data(siding_color=Shed.Color.BEIGE)
+        form = ShedForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("siding_color", form.errors)
+
+    def test_vinyl_trim_color_rejected_on_painted_shed(self):
+        """A vinyl-only trim color must not be accepted on a painted shed."""
+        data = self._base_data(trim_color=Shed.Color.SAGE_GREEN)
+        form = ShedForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("trim_color", form.errors)
+
+    def test_vinyl_shutter_color_rejected_on_painted_shed(self):
+        """A vinyl-only shutter color must not be accepted on a painted shed."""
+        data = self._base_data(shutter_color=Shed.Color.KHAKI)
+        form = ShedForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("shutter_color", form.errors)
+
+    def test_painted_colors_accepted_on_painted_shed(self):
+        """Standard painted colors must be accepted on a painted shed."""
+        data = self._base_data(
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+        )
+        form = ShedForm(data=data)
+        self.assertTrue(form.is_valid(), f"Unexpected errors: {form.errors}")
+
+    def test_vinyl_colors_accepted_on_vinyl_shed(self):
+        """Vinyl-only colors must be accepted on a vinyl (non-painted) shed."""
+        data = self._base_data(
+            siding_painted=False,
+            siding_color=Shed.Color.BEIGE,
+            trim_color=Shed.Color.SAGE_GREEN,
+        )
+        form = ShedForm(data=data)
+        self.assertTrue(form.is_valid(), f"Unexpected errors: {form.errors}")

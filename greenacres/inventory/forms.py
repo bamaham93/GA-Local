@@ -65,6 +65,18 @@ class ShedForm(ModelForm):
     def clean(self):
         cleaned_data = super().clean()
 
+        # Validate color selections against siding type
+        siding_painted = cleaned_data.get("siding_painted", True)
+        color_field_names = ["siding_color", "trim_color", "window_trim_color", "shutter_color", "door_color"]
+        if siding_painted:
+            for field in color_field_names:
+                value = cleaned_data.get(field)
+                if value and value in Shed.VINYL_ONLY_COLORS:
+                    self.add_error(
+                        field,
+                        f"{Shed.Color(value).label} is a vinyl-only color and cannot be used on a painted shed.",
+                    )
+
         checker = get_default_configuration_checker()
         instance = self.instance or Shed()
 
