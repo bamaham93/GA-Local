@@ -2,7 +2,15 @@
 {% block section1 %}
 <div class="container py-4">
   <h1>Cash Drawer Audit</h1>
-  <form method="post">
+
+  <!-- Non-blocking validation banner -->
+  <div id="validation-banner" class="alert alert-warning alert-dismissible d-none mb-3" role="alert">
+    <strong>&#9888;&#65039; Review before saving:</strong>
+    <ul class="mb-0 mt-1" id="validation-issues"></ul>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+
+  <form method="post" id="audit-form">
     {% csrf_token %}
     <table class="table align-middle">
       <thead>
@@ -41,15 +49,128 @@
   </tr>
 </tfoot>
     </table>
+
+    <div class="mb-3">
+      <label for="audit-notes" class="form-label">Notes <span class="text-muted small">(optional)</span></label>
+      <textarea id="audit-notes" name="notes" class="form-control" rows="2"
+                placeholder="Any notes or explanations about this audit&#8230;"></textarea>
+    </div>
+
     <button type="submit" class="btn btn-primary">Save Audit</button>
   </form>
-
-  {% if result %}
-    <h2 class="mt-4">Audit Saved</h2>
-    <p>Total: ${{ result.total }}</p>
-    <pre>{{ result.details|json_script:"audit-details" }}</pre>
-  {% endif %}
 </div>
+
+{% if saved_audit %}
+<!-- Audit Summary Modal -->
+<div class="modal fade" id="auditSummaryModal" tabindex="-1"
+     aria-labelledby="auditSummaryLabel" aria-hidden="true"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+
+      <div class="modal-header bg-dark text-white">
+        <div>
+          <h5 class="modal-title mb-0" id="auditSummaryLabel">&#128181; Cash Drawer Audit Report</h5>
+          <small class="text-white-50">Audit #{{ saved_audit.pk }}</small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body" id="audit-report-printable">
+        <!-- Meta row -->
+        <div class="row g-0 border rounded mb-3 p-2 bg-light">
+          <div class="col-sm-4 mb-2 mb-sm-0">
+            <small class="text-muted d-block">Date &amp; Time</small>
+            <strong>{{ saved_audit.created_at|date:"N j, Y" }} at {{ saved_audit.created_at|date:"g:i A" }}</strong>
+          </div>
+          <div class="col-sm-4 mb-2 mb-sm-0">
+            <small class="text-muted d-block">Auditor</small>
+            <strong>{{ saved_audit.user.get_full_name|default:saved_audit.user.username }}</strong>
+          </div>
+          <div class="col-sm-4">
+            <small class="text-muted d-block">Audit ID</small>
+            <strong>#{{ saved_audit.pk }}</strong>
+          </div>
+        </div>
+
+        <!-- Denomination breakdown table -->
+        <table class="table table-sm table-bordered table-hover mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>Denomination</th>
+              <th class="text-center" style="width:7rem">Count</th>
+              <th class="text-end" style="width:9rem">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in summary_rows %}
+            <tr{% if row.count == 0 %} class="text-muted"{% endif %}>
+              <td>{{ row.label }}</td>
+              <td class="text-center">
+                {% if row.count == 0 %}<span class="text-muted">&#8212;</span>{% else %}{{ row.count }}{% endif %}
+              </td>
+              <td class="text-end">
+                {% if row.count == 0 %}<span class="text-muted">&#8212;</span>{% else %}${{ row.subtotal }}{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr class="table-secondary">
+              <th colspan="2" class="text-end">Grand Total (Cash Counted)</th>
+              <th class="text-end">${{ saved_audit.total|floatformat:2 }}</th>
+            </tr>
+            <tr class="table-info">
+              <th colspan="2" class="text-end">EBMS System Balance</th>
+              <th class="text-end">${{ saved_audit.ebms_balance|floatformat:2 }}</th>
+            </tr>
+            {% if saved_audit.difference == 0 %}
+            <tr class="table-success">
+              <th colspan="2" class="text-end">Difference</th>
+              <th class="text-end">
+                <span class="badge bg-success fs-6 px-3">&#10003; BALANCED</span>
+              </th>
+            </tr>
+            {% elif saved_audit.difference > 0 %}
+            <tr class="table-warning">
+              <th colspan="2" class="text-end">
+                Difference <small class="fw-normal text-muted">(Cash Over)</small>
+              </th>
+              <th class="text-end text-warning-emphasis">+${{ saved_audit.difference|floatformat:2 }}</th>
+            </tr>
+            {% else %}
+            <tr class="table-danger">
+              <th colspan="2" class="text-end">
+                Difference <small class="fw-normal text-muted">(Cash Short)</small>
+              </th>
+              <th class="text-end text-danger">-${{ saved_audit.difference|floatformat:2|slice:"1:" }}</th>
+            </tr>
+            {% endif %}
+          </tfoot>
+        </table>
+
+        {% if saved_audit.notes %}
+        <div class="mt-3 p-2 border rounded bg-light">
+          <small class="text-muted d-block">Notes</small>
+          <span>{{ saved_audit.notes }}</span>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="modal-footer justify-content-between">
+        <button type="button" class="btn btn-outline-secondary" id="print-audit-btn">
+          &#128424; Print Report
+        </button>
+        <div>
+          <a href="{% url 'todo:todo_index' %}" class="btn btn-secondary me-2">Return to Menu</a>
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">New Audit</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <script>
 (function () {
@@ -79,7 +200,7 @@
     let sumCents = 0;
 
     tbody.querySelectorAll('tr').forEach(row => {
-      const denom = parseFloat(row.dataset.denom);              // e.g. 0.25, 1, 5, 10, 20...
+      const denom = parseFloat(row.dataset.denom);
       const count = parseInt(row.querySelector('.count-input').value || '0', 10);
       const valueCents = toCents(denom) * count;
 
@@ -94,7 +215,7 @@
     totalEl.textContent = fmt.format(sumCents / 100);
     diffEl.textContent  = fmt.format(diffCents / 100);
 
-    // visual hint when there’s a discrepancy
+    // visual hint when there's a discrepancy
     diffEl.classList.toggle('text-danger', diffCents !== 0);
     diffEl.classList.toggle('fw-bold',    diffCents !== 0);
   }
@@ -102,6 +223,91 @@
   // Initial paint
   update();
 })();
+
+// ── Non-blocking field validation ────────────────────────────────────────────
+(function () {
+  const banner    = document.getElementById('validation-banner');
+  const issueList = document.getElementById('validation-issues');
+  let hasInteracted = false;
+
+  function validate() {
+    if (!hasInteracted) return;
+
+    const issues = [];
+
+    const emptyCounts = Array.from(document.querySelectorAll('.count-input'))
+      .filter(inp => inp.value === '').length;
+    if (emptyCounts > 0) {
+      issues.push(
+        emptyCounts === 1
+          ? '1 denomination count is blank \u2014 enter 0 if none are present.'
+          : emptyCounts + ' denomination counts are blank \u2014 enter 0 if none are present.'
+      );
+    }
+
+    if (document.getElementById('ebms-balance').value === '') {
+      issues.push('EBMS Balance is blank \u2014 enter the system balance to calculate the difference.');
+    }
+
+    if (issues.length > 0) {
+      issueList.replaceChildren();
+      issues.forEach(function(i) {
+        const li = document.createElement('li');
+        li.textContent = i;
+        issueList.appendChild(li);
+      });
+      banner.classList.remove('d-none');
+    } else {
+      banner.classList.add('d-none');
+    }
+  }
+
+  document.querySelectorAll('.count-input, #ebms-balance').forEach(function(inp) {
+    inp.addEventListener('blur', function () {
+      hasInteracted = true;
+      validate();
+    });
+  });
+
+  // Re-run on submit (non-blocking — form still submits)
+  const form = document.getElementById('audit-form');
+  if (form) {
+    form.addEventListener('submit', function () {
+      hasInteracted = true;
+      validate();
+    });
+  }
+})();
+
+{% if saved_audit %}
+// ── Auto-show summary modal after save ───────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+  const modalEl = document.getElementById('auditSummaryModal');
+  if (modalEl) {
+    new bootstrap.Modal(modalEl).show();
+  }
+});
+
+// ── Print report ─────────────────────────────────────────────────────────────
+document.getElementById('print-audit-btn').addEventListener('click', function () {
+  const content = document.getElementById('audit-report-printable').innerHTML;
+  const win = window.open('', '_blank', 'width=900,height=700');
+  win.document.write('<!DOCTYPE html>'
+    + '<html lang="en"><head>'
+    + '<meta charset="UTF-8">'
+    + '<title>Cash Drawer Audit Report #{{ saved_audit.pk }}</title>'
+    + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"'
+    + ' integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"'
+    + ' crossorigin="anonymous">'
+    + '<style>body{padding:2rem}@media print{body{padding:0}}</style>'
+    + '</head><body>'
+    + '<h2 class="mb-3">&#128181; Cash Drawer Audit Report &mdash; #{{ saved_audit.pk }}</h2>'
+    + content
+    + '<script>window.onload=function(){window.print();window.close();}<\/script>'
+    + '</body></html>');
+  win.document.close();
+});
+{% endif %}
 </script>
 
 {% endblock %}
