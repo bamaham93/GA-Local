@@ -250,7 +250,12 @@
     }
 
     if (issues.length > 0) {
-      issueList.innerHTML = issues.map(function(i) { return '<li>' + i + '</li>'; }).join('');
+      issueList.replaceChildren();
+      issues.forEach(function(i) {
+        const li = document.createElement('li');
+        li.textContent = i;
+        issueList.appendChild(li);
+      });
       banner.classList.remove('d-none');
     } else {
       banner.classList.add('d-none');
@@ -265,7 +270,7 @@
   });
 
   // Re-run on submit (non-blocking — form still submits)
-  var form = document.getElementById('audit-form');
+  const form = document.getElementById('audit-form');
   if (form) {
     form.addEventListener('submit', function () {
       hasInteracted = true;
@@ -277,7 +282,7 @@
 {% if saved_audit %}
 // ── Auto-show summary modal after save ───────────────────────────────────────
 document.addEventListener('DOMContentLoaded', function () {
-  var modalEl = document.getElementById('auditSummaryModal');
+  const modalEl = document.getElementById('auditSummaryModal');
   if (modalEl) {
     new bootstrap.Modal(modalEl).show();
   }
@@ -285,8 +290,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
 // ── Print report ─────────────────────────────────────────────────────────────
 document.getElementById('print-audit-btn').addEventListener('click', function () {
-  var content = document.getElementById('audit-report-printable').innerHTML;
-  var win = window.open('', '_blank', 'width=900,height=700');
+  const content = document.getElementById('audit-report-printable').innerHTML;
+  const win = window.open('', '_blank', 'width=900,height=700');
   win.document.write('<!DOCTYPE html>'
     + '<html lang="en"><head>'
     + '<meta charset="UTF-8">'
