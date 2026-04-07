@@ -10,7 +10,7 @@ from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
-from inventory.models import Shed, ShedOption
+from inventory.models import Shed, ShedOption, ShedStatusLog
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
@@ -261,12 +261,17 @@ def executive_report(request):
     pipeline_count = pipeline_qs.count()
     total = inv_count + pipeline_count
 
-    # Sheds sold in the last 30 days (by pickup_date)
+    # Sheds sold in the last 30 days (by when they transitioned to SOLD status)
     cutoff = date.today() - timedelta(days=30)
-    sold_qs = Shed.objects.filter(
-        status=Shed.Status.SOLD,
-        pickup_date__gte=cutoff,
+    recent_sold_ids = (
+        ShedStatusLog.objects.filter(
+            new_status=Shed.Status.SOLD,
+            timestamp__date__gte=cutoff,
+        )
+        .values_list("shed_id", flat=True)
+        .distinct()
     )
+    sold_qs = Shed.objects.filter(id__in=recent_sold_ids)
     sold_last_month_count = sold_qs.count()
 
     # Per-width counts — ordered numerically by width value
