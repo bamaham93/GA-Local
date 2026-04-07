@@ -282,6 +282,15 @@ def executive_report(request):
         set(inv_by_width) | set(pipeline_by_width),
         key=_width_sort_key,
     )
+
+    inv_width_rows = [
+        {"label": f"{w}'", "count": inv_by_width[w]}
+        for w in sorted(inv_by_width, key=_width_sort_key)
+    ]
+    pipeline_width_rows = [
+        {"label": f"{w}'", "count": pipeline_by_width[w]}
+        for w in sorted(pipeline_by_width, key=_width_sort_key)
+    ]
     width_rows = []
     for w in all_widths:
         inv_n = inv_by_width.get(w, 0)
@@ -299,6 +308,8 @@ def executive_report(request):
         "inv_count": inv_count,
         "pipeline_count": pipeline_count,
         "total": total,
+        "inv_width_rows": inv_width_rows,
+        "pipeline_width_rows": pipeline_width_rows,
         "width_rows": width_rows,
     }
     return render(request, "reports/executive_report.html", context)
