@@ -81,6 +81,20 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(rows["14'"]["pipeline"], 1)
         self.assertEqual(rows["14'"]["total"], 1)
 
+    def test_inv_width_rows(self):
+        response = self._get()
+        rows = {r["label"]: r["count"] for r in response.context["inv_width_rows"]}
+        self.assertEqual(rows["10'"], 2)
+        self.assertEqual(rows["12'"], 1)
+        self.assertNotIn("14'", rows)
+
+    def test_pipeline_width_rows(self):
+        response = self._get()
+        rows = {r["label"]: r["count"] for r in response.context["pipeline_width_rows"]}
+        self.assertEqual(rows["10'"], 1)
+        self.assertEqual(rows["14'"], 1)
+        self.assertNotIn("12'", rows)
+
     def test_width_rows_sorted_numerically(self):
         response = self._get()
         widths = [r["label"] for r in response.context["width_rows"]]
@@ -98,4 +112,6 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(response.context["inv_count"], 0)
         self.assertEqual(response.context["pipeline_count"], 0)
         self.assertEqual(response.context["total"], 0)
+        self.assertEqual(response.context["inv_width_rows"], [])
+        self.assertEqual(response.context["pipeline_width_rows"], [])
         self.assertEqual(response.context["width_rows"], [])
