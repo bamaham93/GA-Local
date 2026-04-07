@@ -5,8 +5,8 @@ from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import IntegerField
-from django.db.models.functions import Cast
+from django.db.models import Count, IntegerField
+from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
@@ -240,3 +240,65 @@ def inventory_explorer(request):
         "is_sold_scope": params.scope == "sold",
     }
     return render(request, "reports/inventory_explorer.html", context)
+
+
+def _pipeline_qs():
+    """Return the queryset of GAGA-coded stock sheds on order (pipeline)."""
+    return (
+        Shed.objects.filter(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED])
+        .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+        .filter(customer_code_normalized="GAGA")
+    )
+
+
+@login_required
+def executive_report(request):
+    """Executive dashboard: inventory snapshot + width breakdown."""
+    inv_qs = Shed.objects.filter(status=Shed.Status.INVENTORY)
+    pipeline_qs = _pipeline_qs()
+
+    inv_count = inv_qs.count()
+    pipeline_count = pipeline_qs.count()
+    total = inv_count + pipeline_count
+
+    # Per-width counts — ordered numerically by width value
+    inv_by_width = {
+        row["width"]: row["count"]
+        for row in inv_qs.values("width").annotate(count=Count("id"))
+    }
+    pipeline_by_width = {
+        row["width"]: row["count"]
+        for row in pipeline_qs.values("width").annotate(count=Count("id"))
+    }
+
+    # Build rows for every width that appears in either set, sorted numerically
+    def _width_sort_key(w):
+        try:
+            return int(w)
+        except (TypeError, ValueError):
+            return 0
+
+    all_widths = sorted(
+        set(inv_by_width) | set(pipeline_by_width),
+        key=_width_sort_key,
+    )
+    width_rows = []
+    for w in all_widths:
+        inv_n = inv_by_width.get(w, 0)
+        pipe_n = pipeline_by_width.get(w, 0)
+        width_rows.append(
+            {
+                "label": f"{w}'",
+                "inv": inv_n,
+                "pipeline": pipe_n,
+                "total": inv_n + pipe_n,
+            }
+        )
+
+    context = {
+        "inv_count": inv_count,
+        "pipeline_count": pipeline_count,
+        "total": total,
+        "width_rows": width_rows,
+    }
+    return render(request, "reports/executive_report.html", context)
