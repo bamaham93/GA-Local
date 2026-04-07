@@ -7,7 +7,8 @@ import datetime
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed
+from django.utils import timezone
+from inventory.models import Shed, ShedStatusLog
 
 
 def _make_shed(**kwargs):
@@ -43,17 +44,22 @@ class ExecutiveReportViewTests(TestCase):
         # Non-GAGA ordered shed — should NOT appear in pipeline
         _make_shed(serial="P3", width="10", status="ordd", customer_code="CUST")
 
-        # Sold shed — old, no pickup_date — should NOT appear in sold-last-30-days
+        # Sold shed — old, no status log entry — should NOT appear in sold-last-30-days
         _make_shed(serial="S1", width="10", status="sold")
 
-        # Sold sheds with recent pickup_date (within 30 days)
-        recent = datetime.date.today() - datetime.timedelta(days=10)
-        _make_shed(serial="SL1", width="10", status="sold", pickup_date=recent)
-        _make_shed(serial="SL2", width="12", status="sold", pickup_date=recent)
+        # Sold sheds with recent ShedStatusLog entry (within 30 days)
+        shed_sl1 = _make_shed(serial="SL1", width="10", status="sold")
+        shed_sl2 = _make_shed(serial="SL2", width="12", status="sold")
+        ShedStatusLog.objects.create(shed=shed_sl1, old_status="inv", new_status="sold")
+        ShedStatusLog.objects.create(shed=shed_sl2, old_status="inv", new_status="sold")
 
-        # Sold shed with old pickup_date (>30 days ago) — should NOT count
-        old = datetime.date.today() - datetime.timedelta(days=60)
-        _make_shed(serial="SL3", width="10", status="sold", pickup_date=old)
+        # Sold shed with old ShedStatusLog entry (>30 days ago) — should NOT count
+        old_dt = timezone.now() - datetime.timedelta(days=60)
+        shed_sl3 = _make_shed(serial="SL3", width="10", status="sold")
+        log = ShedStatusLog.objects.create(
+            shed=shed_sl3, old_status="inv", new_status="sold"
+        )
+        ShedStatusLog.objects.filter(pk=log.pk).update(timestamp=old_dt)
 
     def _get(self):
         self.client.login(username="exec_user", password="pass")
@@ -117,8 +123,8 @@ class ExecutiveReportViewTests(TestCase):
 
     def test_sold_last_month_count(self):
         response = self._get()
-        # SL1 (10-wide) and SL2 (12-wide) are within 30 days; S1 has no pickup_date;
-        # SL3 is >30 days ago
+        # SL1 (10-wide) and SL2 (12-wide) have recent status log entries;
+        # S1 has no status log entry; SL3 has an old status log entry
         self.assertEqual(response.context["sold_last_month_count"], 2)
 
     def test_sold_last_month_width_rows(self):

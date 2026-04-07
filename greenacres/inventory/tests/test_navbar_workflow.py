@@ -30,7 +30,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        ordered_items = ["Wishlist", "Loads", "Sold Sheds", "Reporting"]
+        ordered_items = ["Wishlist", "Loads", "Reporting", "Sold Sheds"]
         positions = [content.index(item) for item in ordered_items]
         self.assertEqual(positions, sorted(positions))
 
