@@ -24,64 +24,6 @@
     </tbody>
   </table>
 
-  <!-- Inventory Width Breakdown -->
-  <h5 class="mb-2">Inventory Breakdown by Width</h5>
-  {% if inv_width_rows %}
-    <table class="table table-bordered table-striped table-hover w-auto mb-5">
-      <thead class="table-dark">
-        <tr>
-          <th>Width</th>
-          <th>In Stock</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in inv_width_rows %}
-          <tr>
-            <td>{{ row.label }} Wide</td>
-            <td class="text-center">{{ row.count }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-      <tfoot class="table-secondary fw-bold">
-        <tr>
-          <td>Total</td>
-          <td class="text-center">{{ inv_count }}</td>
-        </tr>
-      </tfoot>
-    </table>
-  {% else %}
-    <div class="alert alert-info mb-5">No inventory sheds at this time.</div>
-  {% endif %}
-
-  <!-- Pipeline Width Breakdown -->
-  <h5 class="mb-2">Pipeline Breakdown by Width</h5>
-  {% if pipeline_width_rows %}
-    <table class="table table-bordered table-striped table-hover w-auto mb-5">
-      <thead class="table-dark">
-        <tr>
-          <th>Width</th>
-          <th>On Order</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in pipeline_width_rows %}
-          <tr>
-            <td>{{ row.label }} Wide</td>
-            <td class="text-center">{{ row.count }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-      <tfoot class="table-secondary fw-bold">
-        <tr>
-          <td>Total</td>
-          <td class="text-center">{{ pipeline_count }}</td>
-        </tr>
-      </tfoot>
-    </table>
-  {% else %}
-    <div class="alert alert-info mb-5">No pipeline sheds at this time.</div>
-  {% endif %}
-
   <!-- Combined Width Breakdown -->
   <h5 class="mb-2">Inventory + Pipeline Breakdown by Width</h5>
   {% if width_rows %}
