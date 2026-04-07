@@ -2,6 +2,8 @@
 """Tests for the executive report dashboard view."""
 from __future__ import annotations
 
+import datetime
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -41,8 +43,17 @@ class ExecutiveReportViewTests(TestCase):
         # Non-GAGA ordered shed — should NOT appear in pipeline
         _make_shed(serial="P3", width="10", status="ordd", customer_code="CUST")
 
-        # Sold shed — should NOT be counted anywhere
+        # Sold shed — old, no pickup_date — should NOT appear in sold-last-30-days
         _make_shed(serial="S1", width="10", status="sold")
+
+        # Sold sheds with recent pickup_date (within 30 days)
+        recent = datetime.date.today() - datetime.timedelta(days=10)
+        _make_shed(serial="SL1", width="10", status="sold", pickup_date=recent)
+        _make_shed(serial="SL2", width="12", status="sold", pickup_date=recent)
+
+        # Sold shed with old pickup_date (>30 days ago) — should NOT count
+        old = datetime.date.today() - datetime.timedelta(days=60)
+        _make_shed(serial="SL3", width="10", status="sold", pickup_date=old)
 
     def _get(self):
         self.client.login(username="exec_user", password="pass")
@@ -104,6 +115,24 @@ class ExecutiveReportViewTests(TestCase):
         response = self._get()
         self.assertTemplateUsed(response, "reports/executive_report.html")
 
+    def test_sold_last_month_count(self):
+        response = self._get()
+        # SL1 (10-wide) and SL2 (12-wide) are within 30 days; S1 has no pickup_date;
+        # SL3 is >30 days ago
+        self.assertEqual(response.context["sold_last_month_count"], 2)
+
+    def test_sold_last_month_width_rows(self):
+        response = self._get()
+        rows = {r["label"]: r["count"] for r in response.context["sold_last_month_width_rows"]}
+        self.assertEqual(rows["10'"], 1)
+        self.assertEqual(rows["12'"], 1)
+        self.assertNotIn("14'", rows)
+
+    def test_sold_last_month_width_rows_sorted_numerically(self):
+        response = self._get()
+        widths = [r["label"] for r in response.context["sold_last_month_width_rows"]]
+        self.assertEqual(widths, sorted(widths, key=lambda w: int(w.rstrip("'"))))
+
     def test_empty_state(self):
         """When there are no sheds at all the page still renders cleanly."""
         Shed.objects.all().delete()
@@ -115,3 +144,5 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(response.context["inv_width_rows"], [])
         self.assertEqual(response.context["pipeline_width_rows"], [])
         self.assertEqual(response.context["width_rows"], [])
+        self.assertEqual(response.context["sold_last_month_count"], 0)
+        self.assertEqual(response.context["sold_last_month_width_rows"], [])

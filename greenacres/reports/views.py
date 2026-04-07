@@ -1,6 +1,6 @@
 # file: reports/views.py
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
@@ -261,6 +261,14 @@ def executive_report(request):
     pipeline_count = pipeline_qs.count()
     total = inv_count + pipeline_count
 
+    # Sheds sold in the last 30 days (by pickup_date)
+    cutoff = date.today() - timedelta(days=30)
+    sold_qs = Shed.objects.filter(
+        status=Shed.Status.SOLD,
+        pickup_date__gte=cutoff,
+    )
+    sold_last_month_count = sold_qs.count()
+
     # Per-width counts — ordered numerically by width value
     inv_by_width = {
         row["width"]: row["count"]
@@ -269,6 +277,10 @@ def executive_report(request):
     pipeline_by_width = {
         row["width"]: row["count"]
         for row in pipeline_qs.values("width").annotate(count=Count("id"))
+    }
+    sold_by_width = {
+        row["width"]: row["count"]
+        for row in sold_qs.values("width").annotate(count=Count("id"))
     }
 
     # Build rows for every width that appears in either set, sorted numerically
@@ -304,6 +316,11 @@ def executive_report(request):
             }
         )
 
+    sold_width_rows = [
+        {"label": f"{w}'", "count": sold_by_width[w]}
+        for w in sorted(sold_by_width, key=_width_sort_key)
+    ]
+
     context = {
         "inv_count": inv_count,
         "pipeline_count": pipeline_count,
@@ -311,5 +328,7 @@ def executive_report(request):
         "inv_width_rows": inv_width_rows,
         "pipeline_width_rows": pipeline_width_rows,
         "width_rows": width_rows,
+        "sold_last_month_count": sold_last_month_count,
+        "sold_last_month_width_rows": sold_width_rows,
     }
     return render(request, "reports/executive_report.html", context)

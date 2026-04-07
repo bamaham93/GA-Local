@@ -5,58 +5,110 @@
   <h1 class="mb-1">Executive Report</h1>
   <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
 
-  <!-- Summary KPI Table -->
-  <h5 class="mb-2">Inventory Summary</h5>
-  <table class="table table-bordered table-hover w-auto mb-5">
-    <thead class="table-dark">
-      <tr>
-        <th>In Stock</th>
-        <th>On Order (Pipeline)</th>
-        <th>Inventory + Pipeline</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td class="text-center fs-5 fw-semibold">{{ inv_count }}</td>
-        <td class="text-center fs-5 fw-semibold">{{ pipeline_count }}</td>
-        <td class="text-center fs-5 fw-bold">{{ total }}</td>
-      </tr>
-    </tbody>
-  </table>
+  <!-- Inventory & Pipeline -->
+  <h5 class="mb-2">Inventory &amp; Pipeline</h5>
+  <div class="d-flex flex-wrap gap-4 mb-5 align-items-start">
 
-  <!-- Combined Width Breakdown -->
-  <h5 class="mb-2">Inventory + Pipeline Breakdown by Width</h5>
-  {% if width_rows %}
-    <table class="table table-bordered table-striped table-hover w-auto">
+    <!-- Summary table -->
+    <table class="table table-bordered table-hover w-auto flex-shrink-0">
       <thead class="table-dark">
         <tr>
-          <th>Width</th>
           <th>In Stock</th>
-          <th>On Order</th>
-          <th>Total</th>
+          <th>On Order (Pipeline)</th>
+          <th>Inventory + Pipeline</th>
         </tr>
       </thead>
       <tbody>
-        {% for row in width_rows %}
-          <tr>
-            <td>{{ row.label }} Wide</td>
-            <td class="text-center">{{ row.inv }}</td>
-            <td class="text-center">{{ row.pipeline }}</td>
-            <td class="text-center fw-semibold">{{ row.total }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-      <tfoot class="table-secondary fw-bold">
         <tr>
-          <td>Total</td>
-          <td class="text-center">{{ inv_count }}</td>
-          <td class="text-center">{{ pipeline_count }}</td>
-          <td class="text-center">{{ total }}</td>
+          <td class="text-center fs-5 fw-semibold">{{ inv_count }}</td>
+          <td class="text-center fs-5 fw-semibold">{{ pipeline_count }}</td>
+          <td class="text-center fs-5 fw-bold">{{ total }}</td>
         </tr>
-      </tfoot>
+      </tbody>
     </table>
-  {% else %}
-    <div class="alert alert-info">No inventory or pipeline sheds at this time.</div>
-  {% endif %}
+
+    <!-- Width breakdown table -->
+    {% if width_rows %}
+      <table class="table table-bordered table-striped table-hover w-auto flex-shrink-0">
+        <thead class="table-dark">
+          <tr>
+            <th>Width</th>
+            <th>In Stock</th>
+            <th>On Order</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in width_rows %}
+            <tr>
+              <td>{{ row.label }} Wide</td>
+              <td class="text-center">{{ row.inv }}</td>
+              <td class="text-center">{{ row.pipeline }}</td>
+              <td class="text-center fw-semibold">{{ row.total }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="table-secondary fw-bold">
+          <tr>
+            <td>Total</td>
+            <td class="text-center">{{ inv_count }}</td>
+            <td class="text-center">{{ pipeline_count }}</td>
+            <td class="text-center">{{ total }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    {% else %}
+      <div class="alert alert-info">No inventory or pipeline sheds at this time.</div>
+    {% endif %}
+
+  </div>
+
+  <!-- Sold Last 30 Days -->
+  <h5 class="mb-2">Sold in the Last 30 Days</h5>
+  <div class="d-flex flex-wrap gap-4 mb-5 align-items-start">
+
+    <!-- Summary table -->
+    <table class="table table-bordered table-hover w-auto flex-shrink-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Sold Last 30 Days</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="text-center fs-5 fw-bold">{{ sold_last_month_count }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Width breakdown table -->
+    {% if sold_last_month_width_rows %}
+      <table class="table table-bordered table-striped table-hover w-auto flex-shrink-0">
+        <thead class="table-dark">
+          <tr>
+            <th>Width</th>
+            <th>Sold</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in sold_last_month_width_rows %}
+            <tr>
+              <td>{{ row.label }} Wide</td>
+              <td class="text-center fw-semibold">{{ row.count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="table-secondary fw-bold">
+          <tr>
+            <td>Total</td>
+            <td class="text-center">{{ sold_last_month_count }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    {% else %}
+      <div class="alert alert-info">No sheds sold in the last 30 days.</div>
+    {% endif %}
+
+  </div>
 </div>
 {% endblock %}
