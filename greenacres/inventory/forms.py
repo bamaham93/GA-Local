@@ -93,7 +93,8 @@ class ShedForm(ModelForm):
         )
 
         for violation in checker.check(context):
-            self.add_error(None, f"{violation.message} [{violation.code}]")
+            if violation.severity == "error":
+                self.add_error(None, f"{violation.message} [{violation.code}]")
 
         return cleaned_data
 
@@ -185,6 +186,8 @@ class BaseShedOptionFormSet(BaseInlineFormSet):
 
         violation_messages = []
         for violation in checker.check(context):
+            if violation.severity != "error":
+                continue
             message = f"{violation.message} [{violation.code}]"
             violation_messages.append(message)
             if self.parent_form is not None:

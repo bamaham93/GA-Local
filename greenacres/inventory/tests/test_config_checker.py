@@ -57,10 +57,13 @@ class ConfigurationRulesTests(TestCase):
             {
                 "style.cupola_not_allowed",
                 "dimension.double_door_requires_width_10",
-                "option.ridge_vent_max_1",
+                "option.ridge_vent_multiple",
                 "combination.cupola_solar_fan_conflict",
             },
         )
+        # Ridge vent warning should be non-blocking (warning severity)
+        ridge_violation = next(v for v in violations if v.code == "option.ridge_vent_multiple")
+        self.assertEqual(ridge_violation.severity, "warning")
 
 
 class ShedFormValidationIntegrationTests(TestCase):
