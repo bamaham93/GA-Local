@@ -129,8 +129,9 @@ class SingleOptionConstraintRule(BaseConfigurationRule):
         if context.quantity_for_any("RIDGE_VENT", "RIDGE VENT") > 1:
             return [
                 self.violation(
-                    code="option.ridge_vent_max_1",
-                    message="Ridge vent quantity cannot exceed 1.",
+                    code="option.ridge_vent_multiple",
+                    message="Multiple ridge vents selected — verify this is intentional.",
+                    severity="warning",
                 )
             ]
         return []
