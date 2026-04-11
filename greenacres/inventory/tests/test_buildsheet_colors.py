@@ -139,13 +139,12 @@ class BuildsheetCustomColorTests(TestCase):
         so no KeyError or warning is emitted.
         """
         buildsheet = Buildsheet(self.shed)
-        # circle_option returns early without error for unknown keys, but
-        # Custom should be skipped entirely before reaching circle_option.
-        # We verify by confirming generate() completes and Custom value is
-        # absent from option_coords_painted.
+        # generate() must complete without error when roofing_color is Custom.
+        pdf_buffer = buildsheet.generate()
+        self.assertIsNotNone(pdf_buffer)
+        # Custom value must be absent from option_coords_painted so the
+        # skip-guard in generate() is the only path that handles it.
         self.assertNotIn(
             Shed.RoofingColor.CUSTOM.value,
             Buildsheet.option_coords_painted,
         )
-        pdf_buffer = buildsheet.generate()
-        self.assertIsNotNone(pdf_buffer)
