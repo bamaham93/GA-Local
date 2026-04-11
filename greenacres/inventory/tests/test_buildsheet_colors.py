@@ -1,7 +1,7 @@
 # inventory/tests/test_buildsheet_colors.py
 
-from django.test import SimpleTestCase
-from inventory.buildsheet_tool import color_y_values
+from django.test import SimpleTestCase, TestCase
+from inventory.buildsheet_tool import Buildsheet, color_y_values
 from inventory.models import Shed
 
 
@@ -97,3 +97,55 @@ class BuildsheetColorMappingTests(SimpleTestCase):
                 + ", ".join(f"{c.name} ({c.value})" for c in missing)
             ),
         )
+
+    def test_custom_color_not_in_color_y_values(self):
+        """
+        The CUSTOM color must NOT be in color_y_values; it is handled by
+        skipping the draw call rather than looking up coordinates.
+        """
+        self.assertNotIn(
+            Shed.Color.CUSTOM.value,
+            color_y_values,
+            msg="CUSTOM should not have a y-value entry; its drawing is intentionally skipped.",
+        )
+
+
+class BuildsheetCustomColorTests(TestCase):
+    """Tests that Custom color selections produce no drawing on the buildsheet."""
+
+    def setUp(self):
+        self.shed = Shed.objects.create(
+            serial="LS000001",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color=Shed.Color.CUSTOM,
+            trim_color=Shed.Color.CUSTOM,
+            roofing_color=Shed.RoofingColor.CUSTOM,
+            status="inv",
+        )
+
+    def test_buildsheet_generates_without_error_for_custom_colors(self):
+        """Buildsheet generation must succeed when all colors are Custom."""
+        buildsheet = Buildsheet(self.shed)
+        pdf_buffer = buildsheet.generate()
+        content = pdf_buffer.read()
+        self.assertTrue(content.startswith(b"%PDF"))
+
+    def test_custom_roofing_color_not_circled(self):
+        """
+        When roofing_color is Custom, circle_option must not be called for it,
+        so no KeyError or warning is emitted.
+        """
+        buildsheet = Buildsheet(self.shed)
+        # circle_option returns early without error for unknown keys, but
+        # Custom should be skipped entirely before reaching circle_option.
+        # We verify by confirming generate() completes and Custom value is
+        # absent from option_coords_painted.
+        self.assertNotIn(
+            Shed.RoofingColor.CUSTOM.value,
+            Buildsheet.option_coords_painted,
+        )
+        pdf_buffer = buildsheet.generate()
+        self.assertIsNotNone(pdf_buffer)

@@ -633,23 +633,23 @@ class Buildsheet:
             c.drawString(x, y, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
-        if shed.siding_color:
+        if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
             orig_x, orig_y = draw_color(shed.siding_color, "siding")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.trim_color:
+        if shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = draw_color(shed.trim_color, "trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.shutter_color:
+        if shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
             orig_x, orig_y = draw_color(shed.shutter_color, "shutters")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.door_color:
+        if shed.door_color and shed.door_color != Shed.Color.CUSTOM:
             orig_x, orig_y = draw_color(shed.door_color, "doors")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.window_trim_color:
+        if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = draw_color(shed.window_trim_color, "window_trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
@@ -672,7 +672,8 @@ class Buildsheet:
 
         # Shed Style Selection
         self.circle_option(c, shed.style)
-        self.circle_option(c, shed.roofing_color)
+        if shed.roofing_color != Shed.RoofingColor.CUSTOM:
+            self.circle_option(c, shed.roofing_color)
 
         # Circle bubbles from related Option objects (by code/name)
         self.circle_options_from_related(c)

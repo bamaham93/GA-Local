@@ -223,6 +223,7 @@ class Shed(LifecycleModelMixin, models.Model):
         HERITAGE_GRAY = "hgray", _("Heritage Gray")
         SLATE_BLUE = "sblue", _("Slate Blue")
         SAGE_GREEN = "sgreen", _("Sage Green")
+        CUSTOM = "custom", _("Custom")
 
     # Colors available only on vinyl-sided sheds
     VINYL_ONLY_COLORS = frozenset(
@@ -276,6 +277,7 @@ class Shed(LifecycleModelMixin, models.Model):
         METAL_CLAY = "mcla", _("Metal - Clay")
         METAL_BURGUNDY = "mburg", _("Metal - Burgundy")
         METAL_BROWN = "mbrow", _("Metal - Brown")
+        CUSTOM = "custom", _("Custom")
 
     # === Fields ==============================================================
     serial = models.CharField(max_length=10, db_index=True, blank=True)
