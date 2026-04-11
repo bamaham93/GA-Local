@@ -79,6 +79,7 @@ def webtools_index(request):
 
     inventory_and_web = annotate_aliases(inventory_and_web)
     web_only = annotate_aliases(web_only)
+    web_only = [w for w in web_only if (w.get("status") or "").strip().lower() != "sold"]
 
     # 7) Clearance comparison
     clearance_and_inventory = []
