@@ -106,3 +106,26 @@ class WebtoolsIndexViewTest(TestCase):
         resp = self.client.get(reverse("webtools_index"))
         self.assertEqual(resp.status_code, 200)
         mock_get_web.assert_not_called()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_sheds_excluded_from_web_only(self, mock_get_web, mock_get_inv):
+        cache.clear()
+
+        mock_get_inv.return_value = []
+        mock_get_web.return_value = {
+            "standard": [
+                {"serial": "LS111111", "status": "Sold", "description": "8x12"},
+                {"serial": "LS222222", "status": "Available", "description": "10x16"},
+                {"serial": "LS333333", "status": "sold", "description": "12x20"},
+            ],
+            "clearance": [],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+        self.assertEqual(resp.status_code, 200)
+
+        serials = [w["serial"] for w in resp.context["web_only"]]
+        self.assertNotIn("LS111111", serials)
+        self.assertNotIn("LS333333", serials)
+        self.assertIn("LS222222", serials)
