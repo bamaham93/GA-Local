@@ -219,7 +219,7 @@
 
               {% for structure in meta.structures %}
               <tr>
-                <td class="fw-semibold">{{ structure.serial|default:"—" }}</td>
+                <td class="fw-semibold">{% if structure.serial %}<a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>{% else %}—{% endif %}</td>
                 <td><span class="badge bg-info">Shade Structure</span></td>
                 <td>{{ structure.customer_code|default:"—" }}</td>
                 <td>
@@ -240,7 +240,9 @@
                     <span class="text-danger small">No date</span>
                   {% endif %}
                 </td>
-                <td></td>
+                <td>
+                  <a href="{% url 'edit_shade_structure' structure.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                </td>
               </tr>
               {% endfor %}
 

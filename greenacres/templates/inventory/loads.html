@@ -118,7 +118,7 @@
                   {% for structure in load.shade_structures.all %}
                     <div class="card border shadow-sm">
                       <div class="card-header fw-semibold">
-                        {{ structure.serial }}
+                        <a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>
                         <span class="badge bg-info">Shade Structure</span>
                         {% if structure.kit %}
                           <span class="badge bg-warning">Kit</span>
