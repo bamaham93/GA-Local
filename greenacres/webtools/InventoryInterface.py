@@ -20,6 +20,16 @@ def _parse_size_from_description(desc: str) -> tuple[int, int]:
     return (0, 0)
 
 
+def _inv_size_key(inv) -> tuple[int, int]:
+    """Return (width, length) as integers for sorting inventory Shed objects."""
+    try:
+        w = getattr(inv, "width", None)
+        ln = getattr(inv, "length", None)
+        return (int(w) if w is not None else 0, int(ln) if ln is not None else 0)
+    except (TypeError, ValueError):
+        return (0, 0)
+
+
 def compare_shed_lists(
     web_list: Iterable[dict],
     inventory_list: Iterable[Any],
@@ -74,12 +84,14 @@ def compare_shed_lists(
         if resolve_web_serial(w.get("serial")) not in inv_serials_set
     ]
 
-    # Optional: stable ordering helps keep cards steady
+    # Sort each section by size (width, then length).
+    # Web dicts are sorted by size parsed from the description string;
+    # inventory Shed objects are sorted by their actual width/length fields.
     inventory_and_web.sort(
-        key=lambda d: (alias_map.get(d.get("serial", ""), d.get("serial", "")) or "")
+        key=lambda d: _parse_size_from_description(d.get("description", ""))
     )
     web_list_only.sort(key=lambda d: _parse_size_from_description(d.get("description", "")))
-    inventory_list_only.sort(key=lambda inv: inv_serial(inv))
+    inventory_list_only.sort(key=_inv_size_key)
 
     return web_list_only, inventory_list_only, inventory_and_web
 
