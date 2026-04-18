@@ -1387,11 +1387,29 @@ def shade_structures(request):
 # ---------------------------------------------------------------------------
 
 def _default_layout_data():
-    """Return a copy of the built-in element coordinates as a JSON-serialisable dict."""
+    """
+    Return a copy of the built-in element coordinates as a JSON-serialisable dict
+    using the new element-descriptor format: {name: {type, x, y, w, h, text}}.
+
+    Legacy tuple elements in ``option_coords_painted`` are normalised automatically.
+    """
+    result = {}
+    for name, coords in Buildsheet.option_coords_painted.items():
+        if not coords:
+            continue
+        result[name] = Buildsheet._normalise_element(coords)
+    return result
+
+
+def _normalise_layout_data(raw: dict) -> dict:
+    """
+    Ensure all entries in ``raw`` use the new element-descriptor format.
+    Accepts both the legacy list format and the current dict format.
+    """
     return {
-        name: list(coords)
-        for name, coords in Buildsheet.option_coords_painted.items()
-        if coords  # skip empty-tuple stubs
+        name: Buildsheet._normalise_element(elem)
+        for name, elem in raw.items()
+        if elem
     }
 
 
@@ -1456,12 +1474,20 @@ def buildsheet_layout_editor(request, pk):
     layout = get_object_or_404(BuildsheetLayout, pk=pk)
     audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[:20]
 
-    # Merge saved positions with defaults (fall back to default for any missing element)
-    default_data = _default_layout_data()
-    elements = {}
-    for elem_name, default_coords in default_data.items():
-        saved = layout.layout_data.get(elem_name)
-        elements[elem_name] = saved if (saved and len(saved) == 4) else default_coords
+    # Normalise saved data (handles both legacy list and new dict formats).
+    # Start from the saved layout data (not merged with defaults) so that
+    # deleted elements stay deleted and user-added elements are preserved.
+    elements = _normalise_layout_data(layout.layout_data) if layout.layout_data else {}
+
+    # If the layout has no elements at all, seed from defaults.
+    if not elements:
+        elements = _default_layout_data()
+
+    # Build background image URL for the editor canvas
+    if layout.background_image:
+        bg_url = layout.background_image.url
+    else:
+        bg_url = None  # JS will fall back to the static default
 
     return render(
         request,
@@ -1473,6 +1499,7 @@ def buildsheet_layout_editor(request, pk):
             "original_width": Buildsheet.ORIGINAL_WIDTH,
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
+            "bg_url": bg_url,
         },
     )
 
@@ -1494,6 +1521,9 @@ def buildsheet_layout_save(request, pk):
     new_layout_data = body.get("layout_data")
     if not isinstance(new_layout_data, dict):
         return JsonResponse({"error": "layout_data must be a JSON object"}, status=400)
+
+    # Normalise to ensure consistent schema before storing
+    new_layout_data = _normalise_layout_data(new_layout_data)
 
     note = str(body.get("note", ""))[:500]
 

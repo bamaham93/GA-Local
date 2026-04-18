@@ -226,11 +226,33 @@ class BuildsheetLayoutAuditLogInline(admin.TabularInline):
 
 @admin.register(BuildsheetLayout)
 class BuildsheetLayoutAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_default", "created_by", "created_at", "updated_at")
+    list_display = ("name", "is_default", "created_by", "created_at", "updated_at", "open_editor_link")
     list_filter = ("is_default",)
     search_fields = ("name", "description")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at", "open_editor_link")
+    fields = (
+        "name",
+        "description",
+        "is_default",
+        "background_image",
+        "open_editor_link",
+        "created_at",
+        "updated_at",
+    )
     inlines = [BuildsheetLayoutAuditLogInline]
+
+    def open_editor_link(self, obj):
+        if obj.pk:
+            from django.urls import reverse
+            from django.utils.html import format_html
+            url = reverse("buildsheet_layout_editor", kwargs={"pk": obj.pk})
+            return format_html(
+                '<a class="button" href="{}" target="_blank">🎨 Open Visual Editor</a>',
+                url,
+            )
+        return "—"
+
+    open_editor_link.short_description = "Visual Editor"
 
 
 @admin.register(BuildsheetLayoutAuditLog)

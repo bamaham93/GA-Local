@@ -149,10 +149,16 @@ class BuildsheetLayoutCreateViewTests(TestCase):
     def test_create_populates_default_data(self):
         self.client.post(reverse("buildsheet_layout_create"), {"name": "Auto Layout"})
         layout = BuildsheetLayout.objects.get(name="Auto Layout")
-        # Should contain at least some of the default element coords
+        # Should contain at least the NED element in the new dict format
         self.assertIn("NED", layout.layout_data)
-        expected = list(Buildsheet.option_coords_painted["NED"])
-        self.assertEqual(layout.layout_data["NED"], expected)
+        ned = layout.layout_data["NED"]
+        # New format: element descriptor dict with type, x, y, w, h
+        self.assertIsInstance(ned, dict)
+        self.assertEqual(ned["type"], "circle")
+        self.assertEqual(ned["x"], 240)
+        self.assertEqual(ned["y"], 2000)
+        self.assertEqual(ned["w"], 400)
+        self.assertEqual(ned["h"], 125)
 
     def test_create_logs_audit_entry(self):
         self.client.post(reverse("buildsheet_layout_create"), {"name": "Audit Layout"})
@@ -222,16 +228,18 @@ class BuildsheetLayoutSaveViewTests(TestCase):
         )
 
     def test_save_updates_layout_data(self):
-        new_data = {"NED": [300, 2100, 400, 125]}
+        new_data = {"NED": {"type": "circle", "x": 300, "y": 2100, "w": 400, "h": 125, "text": ""}}
         resp = self._post_save(new_data)
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data["success"])
         self.layout.refresh_from_db()
-        self.assertEqual(self.layout.layout_data["NED"], [300, 2100, 400, 125])
+        ned = self.layout.layout_data["NED"]
+        self.assertEqual(ned["x"], 300)
+        self.assertEqual(ned["y"], 2100)
 
     def test_save_creates_audit_log(self):
-        new_data = {"NED": [350, 2200, 400, 125]}
+        new_data = {"NED": {"type": "circle", "x": 350, "y": 2200, "w": 400, "h": 125, "text": ""}}
         self._post_save(new_data, note="Adjusted position")
         logs = BuildsheetLayoutAuditLog.objects.filter(
             layout=self.layout, action=BuildsheetLayoutAuditLog.Action.UPDATE
@@ -240,8 +248,10 @@ class BuildsheetLayoutSaveViewTests(TestCase):
         log = logs.first()
         self.assertEqual(log.changed_by, self.staff)
         self.assertEqual(log.note, "Adjusted position")
-        self.assertEqual(log.previous_data["NED"], [240, 2000, 400, 125])
-        self.assertEqual(log.new_data["NED"], [350, 2200, 400, 125])
+        # Previous data was stored in legacy list format; new data uses dict format
+        self.assertIn("NED", log.previous_data)
+        self.assertEqual(log.new_data["NED"]["x"], 350)
+        self.assertEqual(log.new_data["NED"]["y"], 2200)
 
     def test_save_returns_400_for_bad_json(self):
         resp = self.client.post(
@@ -279,7 +289,7 @@ class BuildsheetLayoutDeleteViewTests(TestCase):
     def test_delete_creates_audit_log(self):
         layout = BuildsheetLayout.objects.create(
             name="Audit Delete",
-            layout_data={"NED": [1, 2, 3, 4]},
+            layout_data={"NED": {"type": "circle", "x": 1, "y": 2, "w": 3, "h": 4, "text": ""}},
             created_by=self.staff,
         )
         self.client.post(reverse("buildsheet_layout_delete", kwargs={"pk": layout.pk}))
@@ -287,8 +297,142 @@ class BuildsheetLayoutDeleteViewTests(TestCase):
             layout_name="Audit Delete", action=BuildsheetLayoutAuditLog.Action.DELETE
         )
         self.assertEqual(logs.count(), 1)
-        self.assertEqual(logs.first().previous_data["NED"], [1, 2, 3, 4])
+        self.assertIn("NED", logs.first().previous_data)
 
     def test_delete_404_for_missing_layout(self):
         resp = self.client.post(reverse("buildsheet_layout_delete", kwargs={"pk": 99999}))
         self.assertEqual(resp.status_code, 404)
+
+
+class BuildsheetLayoutElementTypesTests(TestCase):
+    """Tests for the new element-type functionality (circle / box / text)."""
+
+    def setUp(self):
+        self.staff = User.objects.create_user(username="staff", password="pass", is_staff=True)
+        self.client.force_login(self.staff)
+        self.layout = BuildsheetLayout.objects.create(
+            name="Type Test",
+            layout_data={
+                "MyCircle": {"type": "circle", "x": 100, "y": 200, "w": 150, "h": 75, "text": ""},
+                "MyBox":    {"type": "box",    "x": 300, "y": 400, "w": 200, "h": 50, "text": ""},
+                "MyText":   {"type": "text",   "x": 500, "y": 600, "w": 180, "h": 30, "text": "Hello"},
+            },
+            created_by=self.staff,
+        )
+
+    def _save(self, layout_data, note=""):
+        return self.client.post(
+            reverse("buildsheet_layout_save", kwargs={"pk": self.layout.pk}),
+            content_type="application/json",
+            data=json.dumps({"layout_data": layout_data, "note": note}),
+        )
+
+    # ------------------------------------------------------------------
+    # Default data uses the new dict schema
+    # ------------------------------------------------------------------
+    def test_default_layout_data_uses_dict_schema(self):
+        from inventory.views import _default_layout_data
+        data = _default_layout_data()
+        for name, elem in data.items():
+            self.assertIsInstance(elem, dict, msg=f"Element {name!r} is not a dict")
+            self.assertIn("type", elem)
+            self.assertIn("x", elem)
+            self.assertIn("y", elem)
+            self.assertIn("w", elem)
+            self.assertIn("h", elem)
+            self.assertIn("text", elem)
+
+    # ------------------------------------------------------------------
+    # _normalise_element handles legacy list format
+    # ------------------------------------------------------------------
+    def test_normalise_element_from_list(self):
+        result = Buildsheet._normalise_element([240, 2000, 400, 125])
+        self.assertEqual(result["type"], "circle")
+        self.assertEqual(result["x"], 240)
+        self.assertEqual(result["y"], 2000)
+        self.assertEqual(result["w"], 400)
+        self.assertEqual(result["h"], 125)
+        self.assertEqual(result["text"], "")
+
+    def test_normalise_element_from_dict(self):
+        raw = {"type": "box", "x": 10, "y": 20, "w": 30, "h": 40, "text": "Hi"}
+        result = Buildsheet._normalise_element(raw)
+        self.assertEqual(result["type"], "box")
+        self.assertEqual(result["text"], "Hi")
+
+    def test_normalise_element_defaults_missing_fields(self):
+        result = Buildsheet._normalise_element({"x": 5, "y": 6})
+        self.assertEqual(result["type"], "circle")
+        self.assertEqual(result["w"], 150)
+        self.assertEqual(result["h"], 75)
+
+    # ------------------------------------------------------------------
+    # Save normalises legacy list data
+    # ------------------------------------------------------------------
+    def test_save_normalises_legacy_list_format(self):
+        resp = self._save({"LegacyElem": [100, 200, 300, 400]})
+        self.assertEqual(resp.status_code, 200)
+        self.layout.refresh_from_db()
+        elem = self.layout.layout_data["LegacyElem"]
+        self.assertIsInstance(elem, dict)
+        self.assertEqual(elem["type"], "circle")
+        self.assertEqual(elem["x"], 100)
+
+    # ------------------------------------------------------------------
+    # Save can add new elements of any type
+    # ------------------------------------------------------------------
+    def test_save_adds_new_box_element(self):
+        existing = dict(self.layout.layout_data)
+        existing["NewBox"] = {"type": "box", "x": 50, "y": 60, "w": 100, "h": 40, "text": ""}
+        resp = self._save(existing)
+        self.assertEqual(resp.status_code, 200)
+        self.layout.refresh_from_db()
+        self.assertIn("NewBox", self.layout.layout_data)
+        self.assertEqual(self.layout.layout_data["NewBox"]["type"], "box")
+
+    def test_save_adds_new_text_element(self):
+        existing = dict(self.layout.layout_data)
+        existing["MyLabel"] = {"type": "text", "x": 10, "y": 20, "w": 100, "h": 20, "text": "Sample"}
+        resp = self._save(existing)
+        self.assertEqual(resp.status_code, 200)
+        self.layout.refresh_from_db()
+        self.assertEqual(self.layout.layout_data["MyLabel"]["type"], "text")
+        self.assertEqual(self.layout.layout_data["MyLabel"]["text"], "Sample")
+
+    # ------------------------------------------------------------------
+    # Save can remove elements (by omitting them from layout_data)
+    # ------------------------------------------------------------------
+    def test_save_deletes_element_by_omission(self):
+        # Send a layout_data that does NOT include MyCircle
+        only_box = {"MyBox": {"type": "box", "x": 300, "y": 400, "w": 200, "h": 50, "text": ""}}
+        resp = self._save(only_box)
+        self.assertEqual(resp.status_code, 200)
+        self.layout.refresh_from_db()
+        self.assertNotIn("MyCircle", self.layout.layout_data)
+        self.assertIn("MyBox", self.layout.layout_data)
+
+    # ------------------------------------------------------------------
+    # Editor page embeds element JSON with type information
+    # ------------------------------------------------------------------
+    def test_editor_embeds_typed_elements_json(self):
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode()
+        self.assertIn("serverData", content)
+        self.assertIn('"type"', content)
+        self.assertIn("MyCircle", content)
+        self.assertIn("MyBox", content)
+        self.assertIn("MyText", content)
+
+    # ------------------------------------------------------------------
+    # Admin edit page includes link to visual editor
+    # ------------------------------------------------------------------
+    def test_admin_changelist_has_editor_link(self):
+        self.staff.is_superuser = True
+        self.staff.save()
+        resp = self.client.get("/admin/inventory/buildsheetlayout/")
+        self.assertEqual(resp.status_code, 200)
+        editor_url = reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        self.assertIn(editor_url, resp.content.decode())

@@ -274,31 +274,75 @@ class Buildsheet:
     def has_option_name(self, name: str) -> bool:
         return self.shed.option_links.filter(option__name__iexact=name).exists()
 
+    @staticmethod
+    def _normalise_element(raw) -> dict:
+        """
+        Accept either the legacy list format ``[x, y, w, h]`` or the new dict
+        format ``{type, x, y, w, h, text}`` and always return the dict form.
+        """
+        if isinstance(raw, (list, tuple)):
+            coords = list(raw)
+            x, y = coords[0], coords[1]
+            w = coords[2] if len(coords) > 2 else 150
+            h = coords[3] if len(coords) > 3 else 75
+            return {"type": "circle", "x": x, "y": y, "w": w, "h": h, "text": ""}
+        if isinstance(raw, dict):
+            return {
+                "type": raw.get("type", "circle"),
+                "x": raw.get("x", 0),
+                "y": raw.get("y", 0),
+                "w": raw.get("w", 150),
+                "h": raw.get("h", 75),
+                "text": raw.get("text", ""),
+            }
+        return {"type": "circle", "x": 0, "y": 0, "w": 150, "h": 75, "text": ""}
+
+    def draw_element(self, c, elem: dict) -> None:
+        """
+        Draw a single element on the canvas using its typed descriptor.
+
+        Supported types:
+          - ``circle``: ellipse outline (the original behaviour)
+          - ``box``:    rectangle outline
+          - ``text``:   string drawn at the element's anchor point
+        """
+        x = elem.get("x", 0)
+        y = elem.get("y", 0)
+        w = elem.get("w", 150)
+        h = elem.get("h", 75)
+        elem_type = elem.get("type", "circle")
+        text = elem.get("text", "")
+
+        scaled_x, scaled_y, scaled_w, scaled_h = self.translate_coords(x, y, w, h)
+
+        c.setStrokeColor(black)
+        c.setLineWidth(10 * self.scale_x)
+
+        if elem_type == "box":
+            x1 = scaled_x - scaled_w / 2
+            y1 = scaled_y - scaled_h / 2
+            c.rect(x1, y1, scaled_w, scaled_h)
+        elif elem_type == "text":
+            font_size = max(6, min(int(scaled_h * 0.7), 24))
+            c.setFont("Helvetica-Bold", font_size)
+            c.setFillColor(black)
+            c.drawCentredString(scaled_x, scaled_y - font_size / 2, text or "")
+        else:
+            # Default: circle / ellipse
+            x1 = scaled_x - scaled_w / 2
+            y1 = scaled_y - scaled_h / 2
+            x2 = scaled_x + scaled_w / 2
+            y2 = scaled_y + scaled_h / 2
+            c.ellipse(x1, y1, x2, y2)
+
     def circle_option(self, c, item):
         data = self.option_coords_painted.get(item)
         if not data:
             logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
             return
 
-        if len(data) == 4:
-            x, y, width, height = data
-        else:
-            x, y = data
-            width, height = 150, 75  # default if size isn't specified
-
-        # Translate coordinates to new page size
-        scaled_x, scaled_y, scaled_width, scaled_height = self.translate_coords(
-            x, y, width, height
-        )
-
-        x1 = scaled_x - scaled_width / 2
-        y1 = scaled_y - scaled_height / 2
-        x2 = scaled_x + scaled_width / 2
-        y2 = scaled_y + scaled_height / 2
-
-        c.setStrokeColor(black)
-        c.setLineWidth(10 * self.scale_x)  # Scale line width too
-        c.ellipse(x1, y1, x2, y2)
+        elem = self._normalise_element(data)
+        self.draw_element(c, elem)
 
     def circle_options_from_related(self, c):
         """
