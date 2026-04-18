@@ -4,6 +4,7 @@
   --bs-secondary: #7A5C3E; /* Wood-brown tone */
   --bs-light-bg: #F5F5F0;
   --bs-dark: #1E1E1E;
+  --cc-tan: #C8A87C; /* CrossCut Tan */
 }
 
 /* Typography */
@@ -91,6 +92,28 @@ footer a {
 
 .card-title {
   color: var(--bs-primary);
+}
+
+/* Loads page: hierarchy colour coding */
+.load-card-header {
+  background-color: #3a6e2e;
+  color: #fff;
+  border-radius: 0.75rem 0.75rem 0 0 !important;
+}
+
+.load-card-header a,
+.load-card-header .card-subtitle {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.shed-card-header {
+  background-color: #a8864f;
+  color: #fff;
+}
+
+.shed-card-header a,
+.shed-card-header .badge {
+  color: #fff;
 }
 
 /* Softer tone versions of Bootstrap buttons */
