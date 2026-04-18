@@ -173,6 +173,12 @@ class Buildsheet:
     TARGET_WIDTH = 612  # 8.5 inches * 72 points/inch
     TARGET_HEIGHT = 792  # 11 inches * 72 points/inch
 
+    # Default element dimensions used when a legacy 2-element [x, y] entry or a
+    # dict with missing w/h is encountered.  Match the most common option bubble
+    # size in option_coords_painted.
+    DEFAULT_ELEMENT_WIDTH = 150
+    DEFAULT_ELEMENT_HEIGHT = 75
+
     # Debug visualization constants
     DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
 
@@ -293,8 +299,8 @@ class Buildsheet:
     def has_option_name(self, name: str) -> bool:
         return self.shed.option_links.filter(option__name__iexact=name).exists()
 
-    @staticmethod
-    def _normalise_element(raw) -> dict:
+    @classmethod
+    def _normalise_element(cls, raw) -> dict:
         """
         Accept either the legacy list format ``[x, y, w, h]`` or the new dict
         format ``{type, x, y, w, h, text}`` and always return the dict form.
@@ -302,19 +308,22 @@ class Buildsheet:
         if isinstance(raw, (list, tuple)):
             coords = list(raw)
             x, y = coords[0], coords[1]
-            w = coords[2] if len(coords) > 2 else 150
-            h = coords[3] if len(coords) > 3 else 75
+            w = coords[2] if len(coords) > 2 else cls.DEFAULT_ELEMENT_WIDTH
+            h = coords[3] if len(coords) > 3 else cls.DEFAULT_ELEMENT_HEIGHT
             return {"type": "circle", "x": x, "y": y, "w": w, "h": h, "text": ""}
         if isinstance(raw, dict):
             return {
                 "type": raw.get("type", "circle"),
                 "x": raw.get("x", 0),
                 "y": raw.get("y", 0),
-                "w": raw.get("w", 150),
-                "h": raw.get("h", 75),
+                "w": raw.get("w", cls.DEFAULT_ELEMENT_WIDTH),
+                "h": raw.get("h", cls.DEFAULT_ELEMENT_HEIGHT),
                 "text": raw.get("text", ""),
             }
-        return {"type": "circle", "x": 0, "y": 0, "w": 150, "h": 75, "text": ""}
+        return {
+            "type": "circle", "x": 0, "y": 0,
+            "w": cls.DEFAULT_ELEMENT_WIDTH, "h": cls.DEFAULT_ELEMENT_HEIGHT, "text": "",
+        }
 
     def draw_element(self, c, elem: dict) -> None:
         """
@@ -342,6 +351,9 @@ class Buildsheet:
             y1 = scaled_y - scaled_h / 2
             c.rect(x1, y1, scaled_w, scaled_h)
         elif elem_type == "text":
+            # Font size: scale with element height, clamp to a readable range.
+            # 0.7 factor: approximately 70% of the element height as cap-height.
+            # Range 6–24 pt keeps text legible without overflowing small elements.
             font_size = max(6, min(int(scaled_h * 0.7), 24))
             c.setFont("Helvetica-Bold", font_size)
             c.setFillColor(black)

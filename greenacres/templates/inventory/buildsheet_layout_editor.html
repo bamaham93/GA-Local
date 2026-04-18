@@ -267,6 +267,10 @@
     let saveModal = null;
     function getSaveModal() {
         if (!saveModal) {
+            if (typeof bootstrap === "undefined") {
+                showStatus("Bootstrap is not loaded; cannot open save dialog.", "danger");
+                return null;
+            }
             saveModal = new bootstrap.Modal(document.getElementById("save-modal"));
         }
         return saveModal;
@@ -404,7 +408,9 @@
     // -----------------------------------------------------------------------
     function updateTableRow(name, elem) {
         const tbody = document.getElementById("element-table-body");
-        const safeId = "row-" + name.replace(/[^a-z0-9]/gi, "_");
+        // Use a stable, unique DOM id by encoding every character that could
+        // collide: e.g. 'My-Elem' and 'My_Elem' must produce different ids.
+        const safeId = "row-" + btoa(encodeURIComponent(name)).replace(/[^a-z0-9]/gi, "_");
         let tr = document.getElementById(safeId);
         if (!tr) {
             tr = document.createElement("tr");
@@ -443,7 +449,8 @@
         marker.className = "layout-element";
         marker.dataset.name = name;
 
-        // The anchor (ox,oy) is the centre; place top-left of box
+        // The anchor (ox, oy) is the bottom-left origin (ReportLab convention).
+        // pxY is already the flipped CSS y for the bottom edge, so top = pxY - pxH.
         marker.style.cssText = `
             position:absolute;
             left:${pxX - pxW/2}px;
@@ -569,12 +576,14 @@
     // -----------------------------------------------------------------------
     btnSave.addEventListener("click", () => {
         document.getElementById("save-note").value = "";
-        getSaveModal().show();
+        const modal = getSaveModal();
+        if (modal) modal.show();
     });
 
     document.getElementById("btn-confirm-save").addEventListener("click", async () => {
         const note = document.getElementById("save-note").value.trim();
-        getSaveModal().hide();
+        const modal = getSaveModal();
+        if (modal) modal.hide();
         btnSave.disabled = true;
         btnSave.textContent = "Saving…";
 
