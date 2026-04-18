@@ -17,53 +17,141 @@
             Save Layout
         </button>
         <button id="btn-reset" class="btn btn-outline-secondary">
-            Reset to Defaults
+            Reset to Saved
         </button>
     </div>
 </div>
 
 <div class="alert alert-info small py-2 mb-3" id="save-status" style="display:none;"></div>
 
-<div class="row">
+<div class="row g-3">
     <!-- Editor canvas -->
     <div class="col-lg-8">
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">Layout Editor</span>
-                <span class="small text-muted">Drag elements to reposition · Coordinates update in real-time</span>
+                <span class="small text-muted">Drag to reposition · Click to select · Resize handles on corners</span>
             </div>
             <div class="card-body p-2">
-                <!-- Relative container sized to the buildsheet image -->
                 <div id="editor-canvas"
                      style="position:relative; overflow:hidden; background:#f8f8f8; border:1px solid #dee2e6;"
                      data-orig-width="{{ original_width }}"
                      data-orig-height="{{ original_height }}">
                     <img id="buildsheet-bg"
-                         src="{% static 'inventory/buildsheet.jpg' %}"
+                         src="{{ bg_url|default:'' }}"
+                         data-default-src="{% static 'inventory/buildsheet.jpg' %}"
                          alt="Buildsheet background"
                          style="display:block; width:100%; height:auto; user-select:none; pointer-events:none;"
                          draggable="false">
-                    <!-- Draggable element markers are injected by JS -->
+                    <!-- Element markers are injected by JS -->
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Sidebar: element list + audit log -->
+    <!-- Right-side panels -->
     <div class="col-lg-4">
+
+        <!-- Add Element Panel -->
         <div class="card mb-3">
-            <div class="card-header fw-semibold">Elements</div>
+            <div class="card-header fw-semibold">Add Element</div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Name <span class="text-danger">*</span></label>
+                    <input type="text" id="new-elem-name" class="form-control form-control-sm"
+                           placeholder="e.g. My Label" maxlength="80">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Type</label>
+                    <select id="new-elem-type" class="form-select form-select-sm">
+                        <option value="circle">Circle (ellipse)</option>
+                        <option value="box">Box (rectangle)</option>
+                        <option value="text">Text</option>
+                    </select>
+                </div>
+                <div class="mb-2" id="new-elem-text-row" style="display:none;">
+                    <label class="form-label form-label-sm">Text content</label>
+                    <input type="text" id="new-elem-text" class="form-control form-control-sm"
+                           placeholder="Text to display" maxlength="200">
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">X (orig px)</label>
+                        <input type="number" id="new-elem-x" class="form-control form-control-sm" value="200" min="0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Y (orig px)</label>
+                        <input type="number" id="new-elem-y" class="form-control form-control-sm" value="1500" min="0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Width</label>
+                        <input type="number" id="new-elem-w" class="form-control form-control-sm" value="150" min="10">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Height</label>
+                        <input type="number" id="new-elem-h" class="form-control form-control-sm" value="75" min="10">
+                    </div>
+                </div>
+                <button id="btn-add-element" class="btn btn-sm btn-primary w-100">Add Element</button>
+            </div>
+        </div>
+
+        <!-- Selected Element Properties Panel -->
+        <div class="card mb-3" id="props-panel" style="display:none;">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>Properties: <span id="props-name" class="text-primary"></span></span>
+                <button id="btn-delete-element" class="btn btn-sm btn-outline-danger">Delete</button>
+            </div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Type</label>
+                    <select id="props-type" class="form-select form-select-sm">
+                        <option value="circle">Circle (ellipse)</option>
+                        <option value="box">Box (rectangle)</option>
+                        <option value="text">Text</option>
+                    </select>
+                </div>
+                <div class="mb-2" id="props-text-row" style="display:none;">
+                    <label class="form-label form-label-sm">Text content</label>
+                    <input type="text" id="props-text" class="form-control form-control-sm" maxlength="200">
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">X</label>
+                        <input type="number" id="props-x" class="form-control form-control-sm" min="0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Y</label>
+                        <input type="number" id="props-y" class="form-control form-control-sm" min="0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Width</label>
+                        <input type="number" id="props-w" class="form-control form-control-sm" min="10">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm">Height</label>
+                        <input type="number" id="props-h" class="form-control form-control-sm" min="10">
+                    </div>
+                </div>
+                <button id="btn-apply-props" class="btn btn-sm btn-outline-primary w-100">Apply Changes</button>
+            </div>
+        </div>
+
+        <!-- Element List -->
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">
+                Elements <span id="elem-count" class="badge bg-secondary ms-1">0</span>
+            </div>
             <div class="card-body p-0">
                 <div id="element-list"
-                     style="max-height:340px; overflow-y:auto; font-size:0.8rem;">
+                     style="max-height:220px; overflow-y:auto; font-size:0.8rem;">
                     <table class="table table-sm mb-0">
                         <thead class="table-light sticky-top">
                             <tr>
                                 <th>Name</th>
+                                <th>Type</th>
                                 <th>X</th>
                                 <th>Y</th>
-                                <th>W</th>
-                                <th>H</th>
                             </tr>
                         </thead>
                         <tbody id="element-table-body">
@@ -74,10 +162,11 @@
             </div>
         </div>
 
+        <!-- Audit Trail -->
         <div class="card">
             <div class="card-header fw-semibold">Audit Trail <span class="badge bg-secondary">{{ audit_logs|length }}</span></div>
             <div class="card-body p-0">
-                <div style="max-height:300px; overflow-y:auto; font-size:0.75rem;">
+                <div style="max-height:200px; overflow-y:auto; font-size:0.75rem;">
                     {% if audit_logs %}
                     <table class="table table-sm mb-0">
                         <thead class="table-light sticky-top">
@@ -138,7 +227,7 @@
     </div>
 </div>
 
-<!-- Interact.js (drag library) -->
+<!-- Interact.js (drag + resize library) -->
 <script src="https://cdn.jsdelivr.net/npm/interactjs@1.10.27/dist/interact.min.js"
         integrity="sha256-l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8="
         crossorigin="anonymous"></script>
@@ -146,42 +235,71 @@
 <script>
 (function () {
     // -----------------------------------------------------------------------
-    // Data: element positions in original coordinate space (2478 × 3228)
+    // Constants
     // -----------------------------------------------------------------------
-    const ORIG_W = {{ original_width }};
-    const ORIG_H = {{ original_height }};
+    const ORIG_W   = {{ original_width }};
+    const ORIG_H   = {{ original_height }};
     const SAVE_URL = "{% url 'buildsheet_layout_save' pk=layout.pk %}";
     const CSRF_TOKEN = "{{ csrf_token }}";
 
-    // Deep-copy the server-provided element data so we can detect changes.
+    // Colours for element types in the editor
+    const TYPE_STYLE = {
+        circle: { stroke: "rgba(220,53,69,0.85)",  fill: "rgba(220,53,69,0.12)",  label: "#a00"  },
+        box:    { stroke: "rgba(13,110,253,0.85)",  fill: "rgba(13,110,253,0.10)", label: "#003"  },
+        text:   { stroke: "rgba(25,135,84,0.85)",   fill: "rgba(25,135,84,0.08)",  label: "#004"  },
+    };
+    function styleFor(type) { return TYPE_STYLE[type] || TYPE_STYLE.circle; }
+
+    // -----------------------------------------------------------------------
+    // State
+    // -----------------------------------------------------------------------
     const serverData = {{ elements_json|safe }};
-    let currentData = JSON.parse(JSON.stringify(serverData));
-    let isDirty = false;
+    let currentData  = JSON.parse(JSON.stringify(serverData));
+    let isDirty      = false;
+    let selectedName = null;
 
-    const canvas  = document.getElementById("editor-canvas");
-    const bgImg   = document.getElementById("buildsheet-bg");
-    const btnSave = document.getElementById("btn-save");
+    const canvas     = document.getElementById("editor-canvas");
+    const bgImg      = document.getElementById("buildsheet-bg");
+    const btnSave    = document.getElementById("btn-save");
     const saveStatus = document.getElementById("save-status");
-    const saveModal  = new bootstrap.Modal(document.getElementById("save-modal"));
+
+    // Lazy-init Bootstrap Modal so we don't crash when Bootstrap hasn't loaded yet.
+    let saveModal = null;
+    function getSaveModal() {
+        if (!saveModal) {
+            if (typeof bootstrap === "undefined") {
+                showStatus("Bootstrap is not loaded; cannot open save dialog.", "danger");
+                return null;
+            }
+            saveModal = new bootstrap.Modal(document.getElementById("save-modal"));
+        }
+        return saveModal;
+    }
 
     // -----------------------------------------------------------------------
-    // Helpers
+    // Background image
     // -----------------------------------------------------------------------
-    function scaleX(origX) {
-        return (origX / ORIG_W) * canvas.offsetWidth;
-    }
-    function scaleY(origY) {
-        // ReportLab uses bottom-left origin; HTML uses top-left.
-        // Flip: html_y = image_height - orig_y - element_height
-        return canvas.offsetHeight - ((origY / ORIG_H) * canvas.offsetHeight);
-    }
-    function toOrigX(pxX) { return (pxX / canvas.offsetWidth)  * ORIG_W; }
-    function toOrigY(pxY) { return (1 - (pxY / canvas.offsetHeight)) * ORIG_H; }
+    const customBg = "{{ bg_url|default:'' }}";
+    bgImg.src = customBg || bgImg.dataset.defaultSrc;
 
-    function setDirty() {
-        isDirty = true;
-        btnSave.disabled = false;
+    // -----------------------------------------------------------------------
+    // Coordinate helpers  (ReportLab: bottom-left → HTML: top-left)
+    // -----------------------------------------------------------------------
+    function scaleX(ox)   { return (ox / ORIG_W) * canvas.offsetWidth; }
+    function scaleY(oy)   { return canvas.offsetHeight - (oy / ORIG_H) * canvas.offsetHeight; }
+    function toOrigX(px)  { return Math.round((px / canvas.offsetWidth)  * ORIG_W); }
+    function toOrigY(py)  { return Math.round((1 - py / canvas.offsetHeight) * ORIG_H); }
+    function scaleDim(od, axis) {
+        return axis === "w"
+            ? (od / ORIG_W) * canvas.offsetWidth
+            : (od / ORIG_H) * canvas.offsetHeight;
     }
+
+    // -----------------------------------------------------------------------
+    // Dirty-state helpers
+    // -----------------------------------------------------------------------
+    function setDirty()  { isDirty = true; btnSave.disabled = false; }
+    function clearDirty(){ isDirty = false; btnSave.disabled = true; }
 
     function showStatus(msg, type) {
         saveStatus.className = `alert alert-${type} small py-2 mb-3`;
@@ -191,129 +309,266 @@
     }
 
     // -----------------------------------------------------------------------
-    // Build table row
+    // Selection
     // -----------------------------------------------------------------------
-    function updateTableRow(name, coords) {
+    function selectElement(name) {
+        selectedName = name;
+        // Highlight selected marker
+        canvas.querySelectorAll(".layout-element").forEach(el => {
+            el.style.outline = el.dataset.name === name
+                ? "3px solid #0d6efd"
+                : "none";
+        });
+        openProps(name);
+    }
+
+    function deselectElement() {
+        selectedName = null;
+        canvas.querySelectorAll(".layout-element").forEach(el => el.style.outline = "none");
+        document.getElementById("props-panel").style.display = "none";
+    }
+
+    // -----------------------------------------------------------------------
+    // Properties panel
+    // -----------------------------------------------------------------------
+    function openProps(name) {
+        const elem = currentData[name];
+        if (!elem) return;
+        document.getElementById("props-panel").style.display = "";
+        document.getElementById("props-name").textContent = name;
+        document.getElementById("props-type").value = elem.type || "circle";
+        document.getElementById("props-text").value = elem.text || "";
+        document.getElementById("props-text-row").style.display = elem.type === "text" ? "" : "none";
+        document.getElementById("props-x").value = Math.round(elem.x);
+        document.getElementById("props-y").value = Math.round(elem.y);
+        document.getElementById("props-w").value = Math.round(elem.w);
+        document.getElementById("props-h").value = Math.round(elem.h);
+    }
+
+    document.getElementById("props-type").addEventListener("change", function () {
+        document.getElementById("props-text-row").style.display =
+            this.value === "text" ? "" : "none";
+    });
+
+    document.getElementById("btn-apply-props").addEventListener("click", () => {
+        if (!selectedName) return;
+        const elem = currentData[selectedName];
+        if (!elem) return;
+        elem.type = document.getElementById("props-type").value;
+        elem.text = document.getElementById("props-text").value;
+        elem.x    = parseInt(document.getElementById("props-x").value, 10) || 0;
+        elem.y    = parseInt(document.getElementById("props-y").value, 10) || 0;
+        elem.w    = parseInt(document.getElementById("props-w").value, 10) || 10;
+        elem.h    = parseInt(document.getElementById("props-h").value, 10) || 10;
+        refreshCanvas();
+        setDirty();
+        selectElement(selectedName);
+    });
+
+    document.getElementById("btn-delete-element").addEventListener("click", () => {
+        if (!selectedName) return;
+        if (!confirm(`Delete element "${selectedName}"? This cannot be undone until you reset or reload.`)) return;
+        delete currentData[selectedName];
+        deselectElement();
+        refreshCanvas();
+        setDirty();
+        showStatus(`Element "${selectedName}" removed.`, "warning");
+    });
+
+    // -----------------------------------------------------------------------
+    // Add Element panel
+    // -----------------------------------------------------------------------
+    document.getElementById("new-elem-type").addEventListener("change", function () {
+        document.getElementById("new-elem-text-row").style.display =
+            this.value === "text" ? "" : "none";
+    });
+
+    document.getElementById("btn-add-element").addEventListener("click", () => {
+        const name = document.getElementById("new-elem-name").value.trim();
+        if (!name) { showStatus("Element name is required.", "danger"); return; }
+        if (currentData[name]) {
+            showStatus(`An element named "${name}" already exists.`, "danger"); return;
+        }
+        const type = document.getElementById("new-elem-type").value;
+        const text = document.getElementById("new-elem-text").value;
+        const x    = parseInt(document.getElementById("new-elem-x").value, 10) || 200;
+        const y    = parseInt(document.getElementById("new-elem-y").value, 10) || 1500;
+        const w    = parseInt(document.getElementById("new-elem-w").value, 10) || 150;
+        const h    = parseInt(document.getElementById("new-elem-h").value, 10) || 75;
+        currentData[name] = { type, x, y, w, h, text };
+        document.getElementById("new-elem-name").value = "";
+        refreshCanvas();
+        setDirty();
+        selectElement(name);
+        showStatus(`Element "${name}" added.`, "success");
+    });
+
+    // -----------------------------------------------------------------------
+    // Element table
+    // -----------------------------------------------------------------------
+    function updateTableRow(name, elem) {
         const tbody = document.getElementById("element-table-body");
-        let tr = document.getElementById("row-" + CSS.escape(name));
+        // Use a stable, unique DOM id by encoding every character that could
+        // collide: e.g. 'My-Elem' and 'My_Elem' must produce different ids.
+        const safeId = "row-" + btoa(encodeURIComponent(name)).replace(/[^a-z0-9]/gi, "_");
+        let tr = document.getElementById(safeId);
         if (!tr) {
             tr = document.createElement("tr");
-            tr.id = "row-" + name.replace(/\s+/g, "-");
+            tr.id = safeId;
+            tr.style.cursor = "pointer";
+            tr.addEventListener("click", () => selectElement(name));
             tbody.appendChild(tr);
         }
+        const s = styleFor(elem.type || "circle");
         tr.innerHTML = `
-            <td title="${name}" style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</td>
-            <td>${Math.round(coords[0])}</td>
-            <td>${Math.round(coords[1])}</td>
-            <td>${Math.round(coords[2])}</td>
-            <td>${Math.round(coords[3])}</td>`;
+            <td title="${name}" style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</td>
+            <td><span class="badge" style="background:${s.stroke}">${elem.type||"circle"}</span></td>
+            <td>${Math.round(elem.x)}</td>
+            <td>${Math.round(elem.y)}</td>`;
+    }
+
+    function rebuildTable() {
+        const tbody = document.getElementById("element-table-body");
+        tbody.innerHTML = "";
+        Object.entries(currentData).forEach(([name, elem]) => updateTableRow(name, elem));
+        document.getElementById("elem-count").textContent = Object.keys(currentData).length;
     }
 
     // -----------------------------------------------------------------------
-    // Render elements onto canvas
+    // Render markers onto canvas
     // -----------------------------------------------------------------------
-    function renderElements() {
-        // Remove existing markers
+    function renderMarker(name, elem) {
+        const ox = elem.x, oy = elem.y, ow = elem.w, oh = elem.h;
+        const pxX = scaleX(ox);
+        const pxY = scaleY(oy);          // this is the *bottom* y in CSS (flipped)
+        const pxW = scaleDim(ow, "w");
+        const pxH = scaleDim(oh, "h");
+
+        const s = styleFor(elem.type || "circle");
+        const marker = document.createElement("div");
+        marker.className = "layout-element";
+        marker.dataset.name = name;
+
+        // The anchor (ox, oy) is the bottom-left origin (ReportLab convention).
+        // pxY is already the flipped CSS y for the bottom edge, so top = pxY - pxH.
+        marker.style.cssText = `
+            position:absolute;
+            left:${pxX - pxW/2}px;
+            top:${pxY  - pxH}px;
+            width:${pxW}px;
+            height:${pxH}px;
+            border:2px solid ${s.stroke};
+            background:${s.fill};
+            border-radius:${elem.type === "circle" ? "50%" : "3px"};
+            cursor:move;
+            box-sizing:border-box;
+            touch-action:none;
+            user-select:none;
+        `;
+
+        // Label
+        const label = document.createElement("span");
+        label.textContent = elem.type === "text" ? (elem.text || name) : name;
+        label.style.cssText = `
+            display:block;
+            font-size:9px;
+            font-weight:600;
+            line-height:1.1;
+            color:${s.label};
+            overflow:hidden;
+            white-space:nowrap;
+            text-overflow:ellipsis;
+            padding:1px 2px;
+        `;
+        marker.appendChild(label);
+
+        // Resize handle (bottom-right corner)
+        const handle = document.createElement("div");
+        handle.className = "resize-handle";
+        handle.style.cssText = `
+            position:absolute;
+            right:0; bottom:0;
+            width:10px; height:10px;
+            background:${s.stroke};
+            cursor:se-resize;
+            border-radius:2px;
+        `;
+        marker.appendChild(handle);
+
+        marker.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectElement(name);
+        });
+
+        canvas.appendChild(marker);
+    }
+
+    function refreshCanvas() {
         canvas.querySelectorAll(".layout-element").forEach(el => el.remove());
-
-        Object.entries(currentData).forEach(([name, coords]) => {
-            const [ox, oy, ow, oh] = coords;
-            const px = scaleX(ox);
-            const py = scaleY(oy);       // top-left y in CSS pixels (flipped)
-            const pw = scaleX(ow);
-            const ph = (oh / ORIG_H) * canvas.offsetHeight;
-
-            const marker = document.createElement("div");
-            marker.className = "layout-element";
-            marker.dataset.name = name;
-            // Adjust to put the anchor at top-left of the element visually
-            marker.style.cssText = `
-                position:absolute;
-                left:${px}px;
-                top:${py - ph}px;
-                width:${pw}px;
-                height:${ph}px;
-                border:2px solid rgba(220,53,69,0.85);
-                background:rgba(220,53,69,0.15);
-                border-radius:3px;
-                cursor:move;
-                box-sizing:border-box;
-                touch-action:none;
-                user-select:none;
-            `;
-            const label = document.createElement("span");
-            label.textContent = name;
-            label.style.cssText = `
-                display:block;
-                font-size:9px;
-                font-weight:600;
-                line-height:1.1;
-                color:#a00;
-                overflow:hidden;
-                white-space:nowrap;
-                text-overflow:ellipsis;
-                padding:1px 2px;
-            `;
-            marker.appendChild(label);
-            canvas.appendChild(marker);
-
-            updateTableRow(name, coords);
-        });
-
-        attachDragHandlers();
+        Object.entries(currentData).forEach(([name, elem]) => renderMarker(name, elem));
+        rebuildTable();
+        attachInteract();
     }
 
+    // Click on canvas background → deselect
+    canvas.addEventListener("click", deselectElement);
+
     // -----------------------------------------------------------------------
-    // Drag handlers via interact.js
+    // Interact.js: drag + resize
     // -----------------------------------------------------------------------
-    function attachDragHandlers() {
-        interact(".layout-element").draggable({
-            listeners: {
-                move(event) {
-                    const target = event.target;
-                    const x = (parseFloat(target.getAttribute("data-x")) || 0) + event.dx;
-                    const y = (parseFloat(target.getAttribute("data-y")) || 0) + event.dy;
+    function attachInteract() {
+        interact(".layout-element").unset();
 
-                    target.style.transform = `translate(${x}px, ${y}px)`;
-                    target.setAttribute("data-x", x);
-                    target.setAttribute("data-y", y);
+        interact(".layout-element")
+            .draggable({
+                ignoreFrom: ".resize-handle",
+                listeners: {
+                    move(event) {
+                        const t = event.target;
+                        const x = (parseFloat(t.getAttribute("data-dx")) || 0) + event.dx;
+                        const y = (parseFloat(t.getAttribute("data-dy")) || 0) + event.dy;
+                        t.style.transform = `translate(${x}px, ${y}px)`;
+                        t.setAttribute("data-dx", x);
+                        t.setAttribute("data-dy", y);
+                    },
+                    end(event) {
+                        const t = event.target;
+                        const name = t.dataset.name;
+                        const rect  = t.getBoundingClientRect();
+                        const cRect = canvas.getBoundingClientRect();
+                        const newPxX = rect.left - cRect.left + rect.width  / 2;
+                        const newPxY = rect.top  - cRect.top  + rect.height;
+                        const old = currentData[name];
+                        currentData[name] = {
+                            ...old,
+                            x: Math.max(0, toOrigX(newPxX)),
+                            y: Math.max(0, toOrigY(newPxY)),
+                        };
+                        t.style.transform = "";
+                        t.setAttribute("data-dx", 0);
+                        t.setAttribute("data-dy", 0);
+                        refreshCanvas();
+                        setDirty();
+                        if (selectedName === name) openProps(name);
+                    },
                 },
-                end(event) {
-                    const target  = event.target;
-                    const name    = target.dataset.name;
-                    const dx = parseFloat(target.getAttribute("data-x")) || 0;
-                    const dy = parseFloat(target.getAttribute("data-y")) || 0;
-
-                    // Compute new CSS top-left
-                    const rect   = target.getBoundingClientRect();
-                    const cRect  = canvas.getBoundingClientRect();
-                    const newPxX = rect.left - cRect.left;
-                    const newPxY = rect.top  - cRect.top;
-
-                    // Convert back to original coords (bottom-left origin)
-                    const newOX = toOrigX(newPxX);
-                    // newPxY is the top-left in CSS; flip to get bottom-left orig y
-                    const ph = rect.height;
-                    const newOY = toOrigY(newPxY + ph);   // bottom edge in orig coords
-
-                    const old = currentData[name];
-                    currentData[name] = [
-                        Math.max(0, Math.round(newOX)),
-                        Math.max(0, Math.round(newOY)),
-                        Math.round(old[2]),
-                        Math.round(old[3]),
-                    ];
-
-                    // Reset transform and re-render to snap to grid
-                    target.style.transform = "";
-                    target.setAttribute("data-x", 0);
-                    target.setAttribute("data-y", 0);
-
-                    updateTableRow(name, currentData[name]);
-                    setDirty();
+            })
+            .resizable({
+                edges: { right: ".resize-handle", bottom: ".resize-handle" },
+                listeners: {
+                    end(event) {
+                        const t    = event.target;
+                        const name = t.dataset.name;
+                        const newW = Math.max(10, Math.round((event.rect.width  / canvas.offsetWidth)  * ORIG_W));
+                        const newH = Math.max(10, Math.round((event.rect.height / canvas.offsetHeight) * ORIG_H));
+                        const old = currentData[name];
+                        currentData[name] = { ...old, w: newW, h: newH };
+                        refreshCanvas();
+                        setDirty();
+                        if (selectedName === name) openProps(name);
+                    },
                 },
-            },
-        });
+            });
     }
 
     // -----------------------------------------------------------------------
@@ -321,13 +576,14 @@
     // -----------------------------------------------------------------------
     btnSave.addEventListener("click", () => {
         document.getElementById("save-note").value = "";
-        saveModal.show();
+        const modal = getSaveModal();
+        if (modal) modal.show();
     });
 
     document.getElementById("btn-confirm-save").addEventListener("click", async () => {
         const note = document.getElementById("save-note").value.trim();
-        saveModal.hide();
-
+        const modal = getSaveModal();
+        if (modal) modal.hide();
         btnSave.disabled = true;
         btnSave.textContent = "Saving…";
 
@@ -343,7 +599,7 @@
             });
             const data = await resp.json();
             if (resp.ok && data.success) {
-                isDirty = false;
+                clearDirty();
                 showStatus(data.message || "Saved.", "success");
             } else {
                 showStatus(data.error || "Save failed.", "danger");
@@ -353,46 +609,32 @@
             showStatus("Network error: " + err.message, "danger");
             btnSave.disabled = false;
         }
-
         btnSave.textContent = "Save Layout";
     });
 
     // -----------------------------------------------------------------------
-    // Reset to defaults (re-renders from serverData copy)
+    // Reset
     // -----------------------------------------------------------------------
     document.getElementById("btn-reset").addEventListener("click", () => {
-        if (!isDirty && confirm("Reset all elements to the currently saved positions?") === false) return;
         if (isDirty && !confirm("Discard unsaved changes and reset to last saved positions?")) return;
+        if (!isDirty && !confirm("Reset all elements to the last saved positions?")) return;
         currentData = JSON.parse(JSON.stringify(serverData));
-        isDirty = false;
-        btnSave.disabled = true;
-        document.getElementById("element-table-body").innerHTML = "";
-        renderElements();
+        clearDirty();
+        deselectElement();
+        refreshCanvas();
         showStatus("Reset to saved positions.", "info");
     });
 
     // -----------------------------------------------------------------------
-    // Re-render when the background image loads / window resizes
+    // Re-render on resize / image load
     // -----------------------------------------------------------------------
-    function onResize() {
-        document.getElementById("element-table-body").innerHTML = "";
-        renderElements();
-    }
-
+    function onResize() { refreshCanvas(); }
     bgImg.addEventListener("load", onResize);
     window.addEventListener("resize", onResize);
+    if (bgImg.complete) onResize();
 
-    // Initial render (image may already be cached)
-    if (bgImg.complete) {
-        onResize();
-    }
-
-    // Warn before leaving with unsaved changes
     window.addEventListener("beforeunload", (e) => {
-        if (isDirty) {
-            e.preventDefault();
-            e.returnValue = "";
-        }
+        if (isDirty) { e.preventDefault(); e.returnValue = ""; }
     });
 })();
 </script>

@@ -1120,8 +1120,22 @@ class BuildsheetLayout(models.Model):
     """
     A named set of element positions for the buildsheet PDF overlay.
 
-    ``layout_data`` stores a mapping of element name → [x, y, width, height]
-    in the original 2478×3228 coordinate space used by buildsheet_tool.py.
+    ``layout_data`` stores a mapping of element name → element descriptor dict:
+      {
+        "NED": {
+          "type": "circle",   # "circle" | "box" | "text"
+          "x": 240,
+          "y": 2000,
+          "w": 400,
+          "h": 125,
+          "text": ""          # display text (used for "text" elements)
+        },
+        ...
+      }
+
+    Legacy format (list [x, y, w, h]) is accepted and normalised on read.
+    All coordinates are in the original 2478×3228 coordinate space used by
+    buildsheet_tool.py.
     """
 
     name = models.CharField(max_length=100)
@@ -1132,7 +1146,20 @@ class BuildsheetLayout(models.Model):
     )
     layout_data = models.JSONField(
         default=dict,
-        help_text="Element positions: {element_name: [x, y, width, height]}",
+        help_text=(
+            "Element descriptors: "
+            "{element_name: {type, x, y, w, h, text}}. "
+            "Legacy list format [x, y, w, h] is also accepted."
+        ),
+    )
+    background_image = models.ImageField(
+        upload_to="buildsheet_backgrounds/",
+        blank=True,
+        null=True,
+        help_text=(
+            "Optional custom background image for this layout. "
+            "Leave blank to use the default buildsheet image."
+        ),
     )
     created_by = models.ForeignKey(
         User,

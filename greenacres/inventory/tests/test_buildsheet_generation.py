@@ -182,3 +182,170 @@ class BuildsheetGenerationTests(TestCase):
             "Expected fewer rect calls when window_trim_color is None",
         )
 
+
+class BuildsheetLayoutDrivenGenerationTests(TestCase):
+    """
+    Tests for PDF generation when a BuildsheetLayout is provided, confirming that:
+    - element positions from the layout override the class defaults
+    - static box/text elements are rendered
+    - the default layout is automatically used by the filled_form view
+    """
+
+    def setUp(self):
+        self.shed = Shed.objects.create(
+            serial="LS000200",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="inv",
+        )
+
+    # ------------------------------------------------------------------
+    # Buildsheet respects layout element positions
+    # ------------------------------------------------------------------
+    def test_buildsheet_uses_layout_element_position(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Custom NED",
+            layout_data={
+                "NED": {"type": "circle", "x": 999, "y": 888, "w": 100, "h": 50, "text": ""},
+            },
+            is_default=False,
+        )
+
+        bs = Buildsheet(self.shed, layout=layout)
+        # The effective element for "NED" should use the custom position
+        ned = bs._effective_elements.get("NED")
+        self.assertIsNotNone(ned)
+        self.assertEqual(ned["x"], 999)
+        self.assertEqual(ned["y"], 888)
+
+    def test_buildsheet_without_layout_uses_class_defaults(self):
+        bs = Buildsheet(self.shed)
+        # No layout → _effective_elements is None → class attribute used
+        self.assertIsNone(bs._effective_elements)
+
+    def test_layout_adds_new_element_to_effective_map(self):
+        """A custom element not in class defaults is added to _effective_elements."""
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Extra Element",
+            layout_data={
+                "BrandNewElement": {"type": "circle", "x": 50, "y": 60, "w": 80, "h": 40, "text": ""},
+            },
+            is_default=False,
+        )
+        bs = Buildsheet(self.shed, layout=layout)
+        self.assertIn("BrandNewElement", bs._effective_elements)
+        # Class defaults should also still be present
+        self.assertIn("NED", bs._effective_elements)
+
+    # ------------------------------------------------------------------
+    # Static elements (box/text) are drawn when layout is active
+    # ------------------------------------------------------------------
+    def test_static_text_element_is_rendered(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="With Static Text",
+            layout_data={
+                "MyLabel": {"type": "text", "x": 500, "y": 1000, "w": 200, "h": 40, "text": "CUSTOM LABEL"},
+            },
+            is_default=False,
+        )
+
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch("reportlab.pdfgen.canvas.Canvas.drawCentredString", autospec=True, side_effect=_record):
+            bs = Buildsheet(self.shed, layout=layout)
+            bs.generate()
+
+        self.assertIn("CUSTOM LABEL", drawn_strings)
+
+    def test_circle_elements_not_drawn_as_static(self):
+        """draw_static_layout_elements must only draw box/text, not circle."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Circle Only",
+            layout_data={
+                "SomeCircle": {"type": "circle", "x": 500, "y": 1000, "w": 100, "h": 50, "text": ""},
+            },
+            is_default=False,
+        )
+
+        centred_calls = []
+
+        def _record(self_canvas, x, y, text):
+            centred_calls.append(text)
+
+        from reportlab.pdfgen import canvas as rl_canvas
+
+        with patch("reportlab.pdfgen.canvas.Canvas.drawCentredString", autospec=True, side_effect=_record):
+            bs = Buildsheet(self.shed, layout=layout)
+            c = rl_canvas.Canvas(bs.buffer, pagesize=(bs.TARGET_WIDTH, bs.TARGET_HEIGHT))
+            bs.draw_static_layout_elements(c)
+
+        # Circle element should not have produced a drawCentredString call
+        self.assertNotIn("SomeCircle", centred_calls)
+
+    # ------------------------------------------------------------------
+    # filled_form view uses default layout when one is marked is_default
+    # ------------------------------------------------------------------
+    def test_filled_form_uses_default_layout(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Default Layout",
+            layout_data={
+                "NED": {"type": "circle", "x": 123, "y": 456, "w": 100, "h": 50, "text": ""},
+            },
+            is_default=True,
+        )
+
+        constructed_layouts = []
+        real_init = Buildsheet.__init__
+
+        def capturing_init(self_bs, shed, layout=None):
+            constructed_layouts.append(layout)
+            real_init(self_bs, shed, layout=layout)
+
+        User.objects.create_user(username="testuser3", password="testpass")
+        self.client.login(username="testuser3", password="testpass")
+
+        with patch.object(Buildsheet, "__init__", capturing_init):
+            response = self.client.get(
+                reverse("filled_form", args=[self.shed.pk])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(any(lay is not None for lay in constructed_layouts))
+        used_layout = next((lay for lay in constructed_layouts if lay is not None), None)
+        self.assertEqual(used_layout.pk, layout.pk)
+
+    def test_filled_form_no_default_layout_still_works(self):
+        """When no default layout exists the view must still return a valid PDF."""
+        from inventory.models import BuildsheetLayout
+
+        BuildsheetLayout.objects.filter(is_default=True).update(is_default=False)
+
+        User.objects.create_user(username="testuser4", password="testpass")
+        self.client.login(username="testuser4", password="testpass")
+        response = self.client.get(reverse("filled_form", args=[self.shed.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")

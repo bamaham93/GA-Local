@@ -173,6 +173,12 @@ class Buildsheet:
     TARGET_WIDTH = 612  # 8.5 inches * 72 points/inch
     TARGET_HEIGHT = 792  # 11 inches * 72 points/inch
 
+    # Default element dimensions used when a legacy 2-element [x, y] entry or a
+    # dict with missing w/h is encountered.  Match the most common option bubble
+    # size in option_coords_painted.
+    DEFAULT_ELEMENT_WIDTH = 150
+    DEFAULT_ELEMENT_HEIGHT = 75
+
     # Debug visualization constants
     DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
 
@@ -229,14 +235,18 @@ class Buildsheet:
         # "Extra Wall Raise": (x, y, width, height),  # Coordinates TBD
     }
 
-    def __init__(self, shed: Shed):
+    def __init__(self, shed: Shed, layout=None):
         self.shed = shed
         self.buffer = BytesIO()
+        self._layout = layout  # optional BuildsheetLayout instance
 
-        # Use absolute path based on Django BASE_DIR to ensure the image can be found
-        # regardless of current working directory
-        self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
-        self.img = ImageReader(self.image_path)
+        # If the layout provides a custom background image, use it; otherwise
+        # fall back to the bundled default.
+        if layout and layout.background_image:
+            self.img = ImageReader(layout.background_image.path)
+        else:
+            self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
+            self.img = ImageReader(self.image_path)
 
         # Calculate scale factors for coordinate translation
         # Note: Different X and Y scale factors will distort the aspect ratio.
@@ -244,6 +254,21 @@ class Buildsheet:
         # The background image and all elements are stretched to fill the page.
         self.scale_x = self.TARGET_WIDTH / self.ORIGINAL_WIDTH
         self.scale_y = self.TARGET_HEIGHT / self.ORIGINAL_HEIGHT
+
+        # Build the effective element-position map:
+        # If a layout is provided, merge its positions on top of the class defaults.
+        # Elements in the layout override the defaults; new elements are added.
+        if layout and layout.layout_data:
+            merged = {}
+            for name, coords in self.option_coords_painted.items():
+                if coords:  # skip empty-tuple stubs
+                    merged[name] = self._normalise_element(coords)
+            for name, elem in layout.layout_data.items():
+                if elem:
+                    merged[name] = self._normalise_element(elem)
+            self._effective_elements = merged
+        else:
+            self._effective_elements = None  # use class attribute directly
 
     def translate_coords(self, x, y, width=None, height=None):
         """
@@ -274,31 +299,106 @@ class Buildsheet:
     def has_option_name(self, name: str) -> bool:
         return self.shed.option_links.filter(option__name__iexact=name).exists()
 
-    def circle_option(self, c, item):
-        data = self.option_coords_painted.get(item)
-        if not data:
-            logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
-            return
+    @classmethod
+    def _normalise_element(cls, raw) -> dict:
+        """
+        Accept either the legacy list format ``[x, y, w, h]`` or the new dict
+        format ``{type, x, y, w, h, text}`` and always return the dict form.
+        """
+        if isinstance(raw, (list, tuple)):
+            coords = list(raw)
+            x, y = coords[0], coords[1]
+            w = coords[2] if len(coords) > 2 else cls.DEFAULT_ELEMENT_WIDTH
+            h = coords[3] if len(coords) > 3 else cls.DEFAULT_ELEMENT_HEIGHT
+            return {"type": "circle", "x": x, "y": y, "w": w, "h": h, "text": ""}
+        if isinstance(raw, dict):
+            return {
+                "type": raw.get("type", "circle"),
+                "x": raw.get("x", 0),
+                "y": raw.get("y", 0),
+                "w": raw.get("w", cls.DEFAULT_ELEMENT_WIDTH),
+                "h": raw.get("h", cls.DEFAULT_ELEMENT_HEIGHT),
+                "text": raw.get("text", ""),
+            }
+        return {
+            "type": "circle", "x": 0, "y": 0,
+            "w": cls.DEFAULT_ELEMENT_WIDTH, "h": cls.DEFAULT_ELEMENT_HEIGHT, "text": "",
+        }
 
-        if len(data) == 4:
-            x, y, width, height = data
-        else:
-            x, y = data
-            width, height = 150, 75  # default if size isn't specified
+    def draw_element(self, c, elem: dict) -> None:
+        """
+        Draw a single element on the canvas using its typed descriptor.
 
-        # Translate coordinates to new page size
-        scaled_x, scaled_y, scaled_width, scaled_height = self.translate_coords(
-            x, y, width, height
-        )
+        Supported types:
+          - ``circle``: ellipse outline (the original behaviour)
+          - ``box``:    rectangle outline
+          - ``text``:   string drawn at the element's anchor point
+        """
+        x = elem.get("x", 0)
+        y = elem.get("y", 0)
+        w = elem.get("w", 150)
+        h = elem.get("h", 75)
+        elem_type = elem.get("type", "circle")
+        text = elem.get("text", "")
 
-        x1 = scaled_x - scaled_width / 2
-        y1 = scaled_y - scaled_height / 2
-        x2 = scaled_x + scaled_width / 2
-        y2 = scaled_y + scaled_height / 2
+        scaled_x, scaled_y, scaled_w, scaled_h = self.translate_coords(x, y, w, h)
 
         c.setStrokeColor(black)
-        c.setLineWidth(10 * self.scale_x)  # Scale line width too
-        c.ellipse(x1, y1, x2, y2)
+        c.setLineWidth(10 * self.scale_x)
+
+        if elem_type == "box":
+            x1 = scaled_x - scaled_w / 2
+            y1 = scaled_y - scaled_h / 2
+            c.rect(x1, y1, scaled_w, scaled_h)
+        elif elem_type == "text":
+            # Font size: scale with element height, clamp to a readable range.
+            # 0.7 factor: approximately 70% of the element height as cap-height.
+            # Range 6–24 pt keeps text legible without overflowing small elements.
+            font_size = max(6, min(int(scaled_h * 0.7), 24))
+            c.setFont("Helvetica-Bold", font_size)
+            c.setFillColor(black)
+            c.drawCentredString(scaled_x, scaled_y - font_size / 2, text or "")
+        else:
+            # Default: circle / ellipse
+            x1 = scaled_x - scaled_w / 2
+            y1 = scaled_y - scaled_h / 2
+            x2 = scaled_x + scaled_w / 2
+            y2 = scaled_y + scaled_h / 2
+            c.ellipse(x1, y1, x2, y2)
+
+    def circle_option(self, c, item):
+        # Prefer the per-instance merged map (set when a BuildsheetLayout is active),
+        # otherwise fall back to the class-level defaults.
+        if self._effective_elements is not None:
+            data = self._effective_elements.get(item)
+            if not data:
+                logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
+                return
+            # Values in _effective_elements are already normalised dicts
+            self.draw_element(c, data)
+        else:
+            data = self.option_coords_painted.get(item)
+            if not data:
+                logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
+                return
+            elem = self._normalise_element(data)
+            self.draw_element(c, elem)
+
+    def draw_static_layout_elements(self, c) -> None:
+        """
+        Draw layout-defined ``box`` and ``text`` elements that are always rendered
+        on the PDF (they are not tied to a specific option).  ``circle`` elements
+        are drawn only when the corresponding option is active (via circle_option).
+
+        All entries in ``_effective_elements`` are already normalised dicts when this
+        method is called; no further normalisation is needed.
+        """
+        if not self._effective_elements:
+            return
+        for _name, elem in self._effective_elements.items():
+            # elem is already a normalised dict (built in __init__)
+            if isinstance(elem, dict) and elem.get("type") in ("box", "text"):
+                self.draw_element(c, elem)
 
     def circle_options_from_related(self, c):
         """
@@ -677,6 +777,9 @@ class Buildsheet:
 
         # Circle bubbles from related Option objects (by code/name)
         self.circle_options_from_related(c)
+
+        # Draw static layout elements (box / text) that are always visible
+        self.draw_static_layout_elements(c)
 
         # if shed.door_location:
         #     self.circle_option(c, shed.door_location.capitalize())
