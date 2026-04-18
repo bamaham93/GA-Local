@@ -229,14 +229,18 @@ class Buildsheet:
         # "Extra Wall Raise": (x, y, width, height),  # Coordinates TBD
     }
 
-    def __init__(self, shed: Shed):
+    def __init__(self, shed: Shed, layout=None):
         self.shed = shed
         self.buffer = BytesIO()
+        self._layout = layout  # optional BuildsheetLayout instance
 
-        # Use absolute path based on Django BASE_DIR to ensure the image can be found
-        # regardless of current working directory
-        self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
-        self.img = ImageReader(self.image_path)
+        # If the layout provides a custom background image, use it; otherwise
+        # fall back to the bundled default.
+        if layout and layout.background_image:
+            self.img = ImageReader(layout.background_image.path)
+        else:
+            self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
+            self.img = ImageReader(self.image_path)
 
         # Calculate scale factors for coordinate translation
         # Note: Different X and Y scale factors will distort the aspect ratio.
@@ -244,6 +248,21 @@ class Buildsheet:
         # The background image and all elements are stretched to fill the page.
         self.scale_x = self.TARGET_WIDTH / self.ORIGINAL_WIDTH
         self.scale_y = self.TARGET_HEIGHT / self.ORIGINAL_HEIGHT
+
+        # Build the effective element-position map:
+        # If a layout is provided, merge its positions on top of the class defaults.
+        # Elements in the layout override the defaults; new elements are added.
+        if layout and layout.layout_data:
+            merged = {}
+            for name, coords in self.option_coords_painted.items():
+                if coords:  # skip empty-tuple stubs
+                    merged[name] = self._normalise_element(coords)
+            for name, elem in layout.layout_data.items():
+                if elem:
+                    merged[name] = self._normalise_element(elem)
+            self._effective_elements = merged
+        else:
+            self._effective_elements = None  # use class attribute directly
 
     def translate_coords(self, x, y, width=None, height=None):
         """
@@ -336,13 +355,38 @@ class Buildsheet:
             c.ellipse(x1, y1, x2, y2)
 
     def circle_option(self, c, item):
-        data = self.option_coords_painted.get(item)
-        if not data:
-            logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
-            return
+        # Prefer the per-instance merged map (set when a BuildsheetLayout is active),
+        # otherwise fall back to the class-level defaults.
+        if self._effective_elements is not None:
+            data = self._effective_elements.get(item)
+            if not data:
+                logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
+                return
+            # Values in _effective_elements are already normalised dicts
+            self.draw_element(c, data)
+        else:
+            data = self.option_coords_painted.get(item)
+            if not data:
+                logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
+                return
+            elem = self._normalise_element(data)
+            self.draw_element(c, elem)
 
-        elem = self._normalise_element(data)
-        self.draw_element(c, elem)
+    def draw_static_layout_elements(self, c) -> None:
+        """
+        Draw layout-defined ``box`` and ``text`` elements that are always rendered
+        on the PDF (they are not tied to a specific option).  ``circle`` elements
+        are drawn only when the corresponding option is active (via circle_option).
+
+        All entries in ``_effective_elements`` are already normalised dicts when this
+        method is called; no further normalisation is needed.
+        """
+        if not self._effective_elements:
+            return
+        for _name, elem in self._effective_elements.items():
+            # elem is already a normalised dict (built in __init__)
+            if isinstance(elem, dict) and elem.get("type") in ("box", "text"):
+                self.draw_element(c, elem)
 
     def circle_options_from_related(self, c):
         """
@@ -721,6 +765,9 @@ class Buildsheet:
 
         # Circle bubbles from related Option objects (by code/name)
         self.circle_options_from_related(c)
+
+        # Draw static layout elements (box / text) that are always visible
+        self.draw_static_layout_elements(c)
 
         # if shed.door_location:
         #     self.circle_option(c, shed.door_location.capitalize())

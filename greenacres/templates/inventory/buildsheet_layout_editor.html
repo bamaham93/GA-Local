@@ -262,7 +262,15 @@
     const bgImg      = document.getElementById("buildsheet-bg");
     const btnSave    = document.getElementById("btn-save");
     const saveStatus = document.getElementById("save-status");
-    const saveModal  = new bootstrap.Modal(document.getElementById("save-modal"));
+
+    // Lazy-init Bootstrap Modal so we don't crash when Bootstrap hasn't loaded yet.
+    let saveModal = null;
+    function getSaveModal() {
+        if (!saveModal) {
+            saveModal = new bootstrap.Modal(document.getElementById("save-modal"));
+        }
+        return saveModal;
+    }
 
     // -----------------------------------------------------------------------
     // Background image
@@ -561,12 +569,12 @@
     // -----------------------------------------------------------------------
     btnSave.addEventListener("click", () => {
         document.getElementById("save-note").value = "";
-        saveModal.show();
+        getSaveModal().show();
     });
 
     document.getElementById("btn-confirm-save").addEventListener("click", async () => {
         const note = document.getElementById("save-note").value.trim();
-        saveModal.hide();
+        getSaveModal().hide();
         btnSave.disabled = true;
         btnSave.textContent = "Saving…";
 

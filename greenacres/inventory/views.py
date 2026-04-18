@@ -1183,7 +1183,12 @@ def send_me_an_email(request, shed_id):
 @login_required()
 def filled_form(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id)
-    buildsheet = Buildsheet(shed)
+    # Use the default BuildsheetLayout when one is available; fall back to
+    # built-in hardcoded positions when no layout is configured.
+    default_layout = (
+        BuildsheetLayout.objects.filter(is_default=True).order_by("-updated_at").first()
+    )
+    buildsheet = Buildsheet(shed, layout=default_layout)
     pdf = buildsheet.generate()
     return FileResponse(pdf, as_attachment=False, filename=f"{shed.serial}.pdf", content_type="application/pdf")
 
