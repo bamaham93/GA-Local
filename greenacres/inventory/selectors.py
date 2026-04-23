@@ -1,7 +1,7 @@
 """
 Store-scoped selector helpers for inventory list views.
 
-These functions centralise the query logic needed to retrieve inventory
+These functions centralize the query logic needed to retrieve inventory
 objects filtered by store, keeping view code free of raw ORM filter calls.
 
 Usage example::
