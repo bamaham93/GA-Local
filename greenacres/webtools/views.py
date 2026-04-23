@@ -23,6 +23,75 @@ from .models import SerialAlias
 logger = logging.getLogger(__name__)
 
 
+def _annotate_aliases(items, alias_map):
+    """
+    For each web dict in *items*, if its serial is a photo alias, add
+    ``photo_serial`` (the raw alias) and ``resolved_serial`` (the canonical
+    inventory serial) keys so templates can display both.
+    """
+    out = []
+    for w in items:
+        orig = (w.get("serial") or "").strip()
+        resolved = alias_map.get(orig, orig)
+        if resolved and resolved != orig:
+            w = {**w, "photo_serial": orig, "resolved_serial": resolved}
+        out.append(w)
+    return out
+
+
+def _split_sold_discrepancies(web_only, inventory_and_web):
+    """
+    Detect sold-status mismatches between CrossCut (DB) and the website.
+
+    Returns a 4-tuple:
+      (filtered_web_only, filtered_inventory_and_web,
+       sold_in_cc_active_on_web, sold_on_web_active_in_cc)
+
+    * sold_in_cc_active_on_web  – shed is SOLD in CrossCut but the website
+      still lists it as available (not sold).  Pulled out of *web_only* before
+      the generic sold-item filter so the discrepancy isn't silently dropped.
+    * sold_on_web_active_in_cc  – website shows the shed as "sold" but
+      CrossCut still has it as Inventory.  Pulled out of *inventory_and_web*.
+    """
+    sold_serials = frozenset(
+        Shed.objects.filter(status=Shed.Status.SOLD).values_list("serial", flat=True)
+    )
+
+    # Case A: Sold in CrossCut, active on website
+    sold_in_cc_active_on_web = []
+    remaining_web_only = []
+    for w in web_only:
+        web_status = (w.get("status") or "").strip().lower()
+        resolved = (w.get("resolved_serial") or w.get("serial") or "").strip()
+        if resolved in sold_serials and web_status != "sold":
+            sold_in_cc_active_on_web.append(w)
+        else:
+            remaining_web_only.append(w)
+
+    # Remove items the website itself already marks sold (both sides agree).
+    filtered_web_only = [
+        w for w in remaining_web_only
+        if (w.get("status") or "").strip().lower() != "sold"
+    ]
+
+    # Case B: Sold on website, still Inventory in CrossCut
+    sold_on_web_active_in_cc = []
+    filtered_inventory_and_web = []
+    for w in inventory_and_web:
+        web_status = (w.get("status") or "").strip().lower()
+        if web_status == "sold":
+            sold_on_web_active_in_cc.append(w)
+        else:
+            filtered_inventory_and_web.append(w)
+
+    return (
+        filtered_web_only,
+        filtered_inventory_and_web,
+        sold_in_cc_active_on_web,
+        sold_on_web_active_in_cc,
+    )
+
+
 def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
     """
     Return a frozenset of inventory serials for which the 'Photo' checklist item
@@ -120,19 +189,13 @@ def webtools_index(request):
     _save_website_urls(inventory_and_web, alias_map)
 
     # 6) Annotate (adds display hint for alias matches)
-    def annotate_aliases(items):
-        out = []
-        for w in items:
-            orig = (w.get("serial") or "").strip()
-            resolved = alias_map.get(orig, orig)
-            if resolved and resolved != orig:
-                w = {**w, "photo_serial": orig, "resolved_serial": resolved}
-            out.append(w)
-        return out
+    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
+    web_only = _annotate_aliases(web_only, alias_map)
 
-    inventory_and_web = annotate_aliases(inventory_and_web)
-    web_only = annotate_aliases(web_only)
-    web_only = [w for w in web_only if (w.get("status") or "").strip().lower() != "sold"]
+    # -- Sold-status discrepancy detection --
+    web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
+        _split_sold_discrepancies(web_only, inventory_and_web)
+    )
 
     # 7) Clearance comparison
     clearance_and_inventory = []
@@ -162,6 +225,8 @@ def webtools_index(request):
         "clearance_unmatched": clearance_only,
         "fetched_at": fetched_at,
         "photo_checked_serials": photo_checked_serials,
+        "sold_in_cc_active_on_web": sold_in_cc_active_on_web,
+        "sold_on_web_active_in_cc": sold_on_web_active_in_cc,
     }
     return render(request, "webtools/webtools_index.html", context)
 
@@ -219,6 +284,13 @@ def webtools_comparison_pdf(request):
         web_list=website_data.get("standard", []),
         inventory_list=inventory,
         alias_map=alias_map,
+    )
+
+    # Apply alias annotation and split sold discrepancies
+    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
+    web_only = _annotate_aliases(web_only, alias_map)
+    web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
+        _split_sold_discrepancies(web_only, inventory_and_web)
     )
 
     photo_checked_serials = _get_photo_checked_serials(
@@ -337,6 +409,52 @@ def webtools_comparison_pdf(request):
         story.append(both_table)
     else:
         story.append(Paragraph("No matched sheds.", styles["Normal"]))
+
+    story.append(Spacer(1, 6 * mm))
+
+    # --- Section 4: Sold in CrossCut, Active on Website ---
+    story.append(
+        Paragraph(
+            f"⚠️ Sold in CC, Active on Website ({len(sold_in_cc_active_on_web)})",
+            section_style,
+        )
+    )
+    if sold_in_cc_active_on_web:
+        cc_data = [["Serial", "Description / Title", "Website Status"]]
+        for shed in sold_in_cc_active_on_web:
+            serial = shed.get("resolved_serial") or shed.get("serial") or ""
+            desc = shed.get("description") or shed.get("title") or ""
+            status = shed.get("status") or ""
+            cc_data.append([serial, desc, status])
+        cc_table = Table(cc_data, colWidths=[60 * mm, None, 30 * mm], repeatRows=1)
+        cc_table.setStyle(header_style)
+        story.append(cc_table)
+    else:
+        story.append(Paragraph("No discrepancies found.", styles["Normal"]))
+
+    story.append(Spacer(1, 6 * mm))
+
+    # --- Section 5: Sold on Website, Active in CrossCut ---
+    story.append(
+        Paragraph(
+            f"⚠️ Sold on Website, Active in CC ({len(sold_on_web_active_in_cc)})",
+            section_style,
+        )
+    )
+    if sold_on_web_active_in_cc:
+        web_sold_data = [["Serial", "Description / Title", "Website Status"]]
+        for shed in sold_on_web_active_in_cc:
+            serial = shed.get("resolved_serial") or shed.get("serial") or ""
+            desc = shed.get("description") or shed.get("title") or ""
+            status = shed.get("status") or ""
+            web_sold_data.append([serial, desc, status])
+        web_sold_table = Table(
+            web_sold_data, colWidths=[60 * mm, None, 30 * mm], repeatRows=1
+        )
+        web_sold_table.setStyle(header_style)
+        story.append(web_sold_table)
+    else:
+        story.append(Paragraph("No discrepancies found.", styles["Normal"]))
 
     # --- Page numbers ---
     def draw_page_number(c, _doc):

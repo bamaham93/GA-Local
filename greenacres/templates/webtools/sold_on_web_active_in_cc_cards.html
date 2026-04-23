@@ -1,0 +1,43 @@
+<div class="alert alert-warning mb-3" role="alert">
+  <strong>Action required:</strong> These sheds are marked <strong>Sold</strong> on the website but are still <strong>Inventory</strong> in CrossCut. CrossCut should be updated to mark them as sold.
+</div>
+
+{% if sold_on_web_active_in_cc %}
+<div class="row g-3">
+  {% for shed in sold_on_web_active_in_cc %}
+  <div class="col-sm-6 col-lg-4">
+    <div class="card h-100 border-warning">
+      {% if shed.img_link %}
+        {% firstof shed.description shed.title shed.serial as alt_text %}
+        <img src="{{ shed.img_link }}" class="card-img-top" alt="{{ alt_text }}">
+      {% endif %}
+      <div class="card-header bg-warning bg-opacity-25 fw-semibold">
+        {% if shed.resolved_serial %}
+          {{ shed.resolved_serial }}
+          <small class="text-muted">(photo {{ shed.photo_serial }})</small>
+        {% else %}
+          {{ shed.serial }}
+        {% endif %}
+        <span class="badge bg-danger ms-2">Sold on Web</span>
+      </div>
+      <div class="card-body">
+        {% firstof shed.description shed.title as body_text %}
+        {% if body_text %}
+          <p class="card-text">{{ body_text }}</p>
+        {% endif %}
+        {% if shed.status %}
+          <p class="mb-1"><small class="text-muted">Website status:</small>
+            <span class="badge bg-secondary">{{ shed.status }}</span>
+          </p>
+        {% endif %}
+        {% if shed.url %}
+          <a href="{{ shed.url }}" target="_blank" class="btn btn-sm btn-outline-warning mt-2">View on Website</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-success mb-0">No discrepancies — all website-sold sheds are also marked sold in CrossCut.</div>
+{% endif %}

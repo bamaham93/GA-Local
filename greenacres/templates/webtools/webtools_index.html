@@ -27,6 +27,14 @@
   <li class="nav-item" role="presentation">
     <button class="nav-link" id="both-tab" data-bs-toggle="tab" data-bs-target="#both" type="button" role="tab" aria-controls="both" aria-selected="false">Web & Inventory</button>
   </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link{% if sold_in_cc_active_on_web or sold_on_web_active_in_cc %} text-warning fw-semibold{% endif %}" id="discrepancies-tab" data-bs-toggle="tab" data-bs-target="#discrepancies" type="button" role="tab" aria-controls="discrepancies" aria-selected="false">
+      ⚠️ Discrepancies
+      {% with total=sold_in_cc_active_on_web|length|add:sold_on_web_active_in_cc|length %}
+        {% if total %}<span class="badge bg-warning text-dark ms-1">{{ total }}</span>{% endif %}
+      {% endwith %}
+    </button>
+  </li>
 </ul>
 
 <!-- Tab Panes -->
@@ -39,6 +47,17 @@
   </div>
   <div class="tab-pane fade" id="both" role="tabpanel" aria-labelledby="both-tab">
     {% include 'webtools/web_and_inventory_cards.html' %}
+  </div>
+  <div class="tab-pane fade" id="discrepancies" role="tabpanel" aria-labelledby="discrepancies-tab">
+    <h5 class="mb-3">Sold in CrossCut, Active on Website
+      <span class="badge bg-warning text-dark">{{ sold_in_cc_active_on_web|length }}</span>
+    </h5>
+    {% include 'webtools/sold_in_cc_active_on_web_cards.html' %}
+    <hr class="my-4">
+    <h5 class="mb-3">Sold on Website, Active in CrossCut
+      <span class="badge bg-warning text-dark">{{ sold_on_web_active_in_cc|length }}</span>
+    </h5>
+    {% include 'webtools/sold_on_web_active_in_cc_cards.html' %}
   </div>
 </div>
 
