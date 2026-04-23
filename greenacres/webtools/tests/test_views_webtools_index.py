@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from inventory.models import Shed
 
 User = get_user_model()
 
@@ -129,3 +130,128 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS111111", serials)
         self.assertNotIn("LS333333", serials)
         self.assertIn("LS222222", serials)
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_active_on_web_detected(self, mock_get_web, mock_get_inv):
+        """
+        A shed that is SOLD in CrossCut but still active on the website
+        should appear in sold_in_cc_active_on_web, not in web_only.
+        """
+        cache.clear()
+
+        # Create a SOLD shed in the DB
+        sold_shed = Shed.objects.create(
+            serial="LS777777",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+
+        mock_get_inv.return_value = []
+        mock_get_web.return_value = {
+            "standard": [
+                # Sold in CC, but website shows it as active (not sold)
+                {"serial": "LS777777", "status": "Available", "description": "10x16 Apex"},
+                # Normal web-only shed
+                {"serial": "LS888888", "status": "Available", "description": "8x12 Apex"},
+            ],
+            "clearance": [],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+        self.assertEqual(resp.status_code, 200)
+
+        ctx = resp.context
+        cc_discrepancies = [w["serial"] for w in ctx["sold_in_cc_active_on_web"]]
+        web_only_serials = [w["serial"] for w in ctx["web_only"]]
+
+        # LS777777 is sold in CC and active on web → discrepancy
+        self.assertIn("LS777777", cc_discrepancies)
+        # LS777777 should NOT appear in the normal web_only list
+        self.assertNotIn("LS777777", web_only_serials)
+        # LS888888 is not sold in CC → stays in normal web_only
+        self.assertIn("LS888888", web_only_serials)
+
+        sold_shed.delete()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_on_web_active_in_cc_detected(self, mock_get_web, mock_get_inv):
+        """
+        A shed that is still INVENTORY in CrossCut but sold on the website
+        should appear in sold_on_web_active_in_cc, not in inventory_and_web.
+        """
+        cache.clear()
+
+        mock_get_inv.return_value = [
+            InvItem("LS100001"),  # matched, normal
+            InvItem("LS200002"),  # matched, but website says sold
+        ]
+        mock_get_web.return_value = {
+            "standard": [
+                {"serial": "LS100001", "status": "Available", "description": "8x12 Cape Cod"},
+                # Website shows sold, but CrossCut still has it as inventory
+                {"serial": "LS200002", "status": "Sold", "description": "10x16 Quaker"},
+            ],
+            "clearance": [],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+        self.assertEqual(resp.status_code, 200)
+
+        ctx = resp.context
+        web_discrepancies = [w["serial"] for w in ctx["sold_on_web_active_in_cc"]]
+        inv_and_web_serials = [w["serial"] for w in ctx["inventory_and_web"]]
+
+        # LS200002 is sold on web but active in CC → discrepancy
+        self.assertIn("LS200002", web_discrepancies)
+        # LS200002 should NOT appear in the normal inventory_and_web list
+        self.assertNotIn("LS200002", inv_and_web_serials)
+        # LS100001 is normal match → stays in inventory_and_web
+        self.assertIn("LS100001", inv_and_web_serials)
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_and_sold_on_web_no_discrepancy(self, mock_get_web, mock_get_inv):
+        """
+        A shed sold in both CrossCut AND the website is not a discrepancy
+        and should not appear in either discrepancy list.
+        """
+        cache.clear()
+
+        sold_shed = Shed.objects.create(
+            serial="LS999000",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+
+        mock_get_inv.return_value = []
+        mock_get_web.return_value = {
+            "standard": [
+                # Sold on both sides → no discrepancy
+                {"serial": "LS999000", "status": "Sold", "description": "10x16 Apex"},
+            ],
+            "clearance": [],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+        self.assertEqual(resp.status_code, 200)
+
+        ctx = resp.context
+        self.assertNotIn("LS999000", [w["serial"] for w in ctx["sold_in_cc_active_on_web"]])
+        self.assertNotIn("LS999000", [w["serial"] for w in ctx["sold_on_web_active_in_cc"]])
+        self.assertNotIn("LS999000", [w["serial"] for w in ctx["web_only"]])
+
+        sold_shed.delete()
