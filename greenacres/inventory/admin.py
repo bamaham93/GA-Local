@@ -43,7 +43,7 @@ class ShedOptionAssignmentInline(admin.TabularInline):
 class ShedAdmin(admin.ModelAdmin):
     """ """
 
-    list_display = ["serial", "width", "length", "style", "status", "checklist_type"]
+    list_display = ["serial", "width", "length", "style", "status", "checklist_type", "store"]
     exclude = ("reviewed_at_1", "reviewed_at_2")
     readonly_fields = (
         "reviewed_by_1",
@@ -54,6 +54,7 @@ class ShedAdmin(admin.ModelAdmin):
     inlines = [ShedOptionAssignmentInline]
     autocomplete_fields = ["contained_in_shed"]
     search_fields = ["serial", "customer_code"]
+    list_filter = ["store", "status", "style"]
 
 
 @admin.register(ShadeStructure)
@@ -76,8 +77,9 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "order_date",
         "load",
         "checklist_type",
+        "store",
     ]
-    list_filter = ["structure_style", "shape", "kit", "checklist_type", "load"]
+    list_filter = ["store", "structure_style", "shape", "kit", "checklist_type", "load"]
     search_fields = [
         "serial",
         "customer_code",
@@ -112,6 +114,10 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         (
             "Truck Load",
             {"fields": ("load",)},
+        ),
+        (
+            "Store",
+            {"fields": ("store",)},
         ),
     )
 
@@ -149,8 +155,8 @@ class AdminTruckLoad(admin.ModelAdmin):
 
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
-    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck"]
-    list_filter = ["load", "category", "checklist_type"]
+    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck", "store"]
+    list_filter = ["store", "load", "category", "checklist_type"]
     search_fields = ["name", "serial", "notes"]
     filter_horizontal = ["contained_in_sheds"]
 
