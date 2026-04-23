@@ -117,7 +117,7 @@ class ShedReadinessRule(ValidationRule):
                 continue
             issues = get_shed_readiness_issues(item)
             if issues:
-                label = item.serial if item.serial else f"(unserialed shed #{item.pk})"
+                label = item.serial if item.serial else f"(shed without serial, pk={item.pk})"
                 problem_sheds.append(f"{label}: {', '.join(issues)}")
 
         if not problem_sheds:

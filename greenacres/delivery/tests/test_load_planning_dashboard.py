@@ -257,14 +257,14 @@ class LoadPlanningDashboardViewTests(TestCase):
     # ── readiness indicators ─────────────────────────────────────────────────
 
     def _shed_incomplete(self, serial="", load=None, status="ordd"):
-        """Create a shed with missing serial (triggers readiness warning)."""
+        """Create a shed with missing siding color (triggers readiness warning)."""
         return Shed.objects.create(
             serial=serial,
             width="10",
             length="12",
             style="M",
             siding_painted=True,
-            siding_color="",   # missing — triggers readiness
+            siding_color="",   # missing -- triggers readiness
             trim_color="Black",
             roofing_color="DBla",
             status=status,

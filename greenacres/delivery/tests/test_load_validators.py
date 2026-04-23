@@ -475,7 +475,11 @@ class LoadValidatorTest(TestCase):
 
 
 class GetShedReadinessIssuesTest(TestCase):
-    """Tests for the get_shed_readiness_issues helper function."""
+    """Tests for the get_shed_readiness_issues helper function.
+
+    Uses unsaved Shed instances (``Shed(...)``) to test field checks directly
+    without triggering the auto-serial-generation that fires on ``save()``.
+    """
 
     def _shed(self, **kwargs):
         defaults = dict(
@@ -524,7 +528,14 @@ class GetShedReadinessIssuesTest(TestCase):
 
 
 class ShedReadinessRuleTest(TestCase):
-    """Tests for the ShedReadinessRule validator."""
+    """Tests for the ShedReadinessRule validator.
+
+    Uses saved Shed instances (``Shed.objects.create()``) to exercise the
+    full DB-backed path.  Serials are always provided explicitly here because
+    ``Shed.save()`` auto-generates a serial when the field is blank, making
+    empty-serial scenarios unreachable for persisted objects.  Those edge cases
+    are covered by ``GetShedReadinessIssuesTest`` which uses unsaved instances.
+    """
 
     def setUp(self):
         self.load = TruckLoad.objects.create(year=2026, load_number=10)
