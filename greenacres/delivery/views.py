@@ -4,7 +4,7 @@ from decimal import Decimal
 from delivery.forms import TruckLoadDatesForm
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_planner import get_suggestions
-from delivery.validators import LoadValidator
+from delivery.validators import LoadValidator, get_shed_readiness_issues
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -99,6 +99,12 @@ def review_load(request, load_id):
     unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
     unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
+
+    # Annotate sheds with readiness issues for visual indicators
+    for shed in assigned_sheds:
+        shed.readiness_issues = get_shed_readiness_issues(shed)
+    for shed in unassigned_sheds:
+        shed.readiness_issues = get_shed_readiness_issues(shed)
 
     top_deck = []
     lower_deck = []
@@ -362,6 +368,10 @@ def load_planning_dashboard(request):
         structures = list(load.shade_structures.filter(contained_in_shed__isnull=True))
         extra_items = list(load.extra_load_items.all())
         shed_parts = list(load.shed_shipment_parts.all())
+
+        # Annotate each shed with readiness issues for per-row visual indicators
+        for shed in sheds:
+            shed.readiness_issues = get_shed_readiness_issues(shed)
 
         total_items = len(sheds) + len(structures) + len(extra_items) + len(shed_parts)
         if total_items == 0:

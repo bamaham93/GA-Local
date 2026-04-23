@@ -254,3 +254,52 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertContains(resp, "View Past Alerts")
         self.assertContains(resp, f"past-alerts-modal-{load.id}")
 
+    # ── readiness indicators ─────────────────────────────────────────────────
+
+    def _shed_incomplete(self, serial="", load=None, status="ordd"):
+        """Create a shed with missing serial (triggers readiness warning)."""
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="",   # missing — triggers readiness
+            trim_color="Black",
+            roofing_color="DBla",
+            status=status,
+            load=load,
+        )
+
+    def test_readiness_badge_shown_for_incomplete_shed(self):
+        """Dashboard should display a 'Not Ready' badge for sheds with missing data."""
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed_incomplete(serial="NOSID-001", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, "Not Ready")
+
+    def test_readiness_badge_absent_for_complete_shed(self):
+        """Dashboard should not display a 'Not Ready' badge when shed is complete."""
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("SH-COMPLETE", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertNotContains(resp, "Not Ready")
+
+    def test_readiness_warning_in_load_level_alerts(self):
+        """An incomplete shed should trigger a load-level readiness warning."""
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed_incomplete(serial="NOSID-002", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        readiness_warnings = [w for w in meta["warnings"] if "incomplete data" in w["message"]]
+        self.assertEqual(len(readiness_warnings), 1)
+
+    def test_readiness_issues_annotated_on_shed_in_context(self):
+        """Sheds in the dashboard context must have a readiness_issues attribute."""
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed_incomplete(serial="NOSID-003", load=load)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+        shed = meta["sheds"][0]
+        self.assertTrue(hasattr(shed, "readiness_issues"))
+        self.assertIn("missing siding color", shed.readiness_issues)

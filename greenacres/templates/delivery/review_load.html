@@ -127,6 +127,11 @@
                 <span class="badge bg-dark">Shed Part</span>
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+              {% if item.readiness_issues %}
+                <span class="badge bg-warning text-dark ms-1"
+                      title="Readiness issues: {{ item.readiness_issues|join:', ' }}"
+                      data-bs-toggle="tooltip">⚠ Not Ready</span>
+              {% endif %}
             </span>
           </div>
           {% if item.structure_style %}
@@ -201,6 +206,11 @@
                 <span class="badge bg-dark">Shed Part</span>
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
+              {% if item.readiness_issues %}
+                <span class="badge bg-warning text-dark ms-1"
+                      title="Readiness issues: {{ item.readiness_issues|join:', ' }}"
+                      data-bs-toggle="tooltip">⚠ Not Ready</span>
+              {% endif %}
             </span>
           </div>
           {% if item.structure_style %}
@@ -320,7 +330,13 @@
         {% for shed in unassigned_sheds %}
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)
+            {% if shed.readiness_issues %}
+              <span class="badge bg-warning text-dark ms-1"
+                    title="Readiness issues: {{ shed.readiness_issues|join:', ' }}"
+                    data-bs-toggle="tooltip">⚠ Not Ready</span>
+            {% endif %}
+          </span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
@@ -416,6 +432,13 @@
         .catch(error => {
           showAssignmentError(error.message || 'Assignment failed. Please try again.');
         });
+    });
+  });
+
+  // Enable Bootstrap tooltips (used by shed readiness badges)
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+      new bootstrap.Tooltip(el);
     });
   });
 

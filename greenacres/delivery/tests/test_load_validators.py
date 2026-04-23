@@ -7,8 +7,10 @@ from delivery.validators import (
     ValidationRule,
     ValidationResult,
     MaxLoadLengthRule,
+    ShedReadinessRule,
     LoadValidationContext,
     LoadValidator,
+    get_shed_readiness_issues,
 )
 
 
@@ -189,10 +191,11 @@ class LoadValidatorTest(TestCase):
         self.load = TruckLoad.objects.create(year=2026, load_number=1)
     
     def test_validator_with_default_rules(self):
-        """Test validator uses default rules."""
+        """Test validator uses default rules (MaxLoadLengthRule + ShedReadinessRule)."""
         validator = LoadValidator()
-        self.assertEqual(len(validator.rules), 1)
+        self.assertEqual(len(validator.rules), 2)
         self.assertIsInstance(validator.rules[0], MaxLoadLengthRule)
+        self.assertIsInstance(validator.rules[1], ShedReadinessRule)
     
     def test_validator_with_custom_rules(self):
         """Test validator with custom rules."""
@@ -469,3 +472,145 @@ class LoadValidatorTest(TestCase):
 
         self.assertEqual(len(LoadValidator()._get_load_items(self.load)), 1)
         self.assertEqual(len(LoadValidator()._get_load_items(other_load)), 1)
+
+
+class GetShedReadinessIssuesTest(TestCase):
+    """Tests for the get_shed_readiness_issues helper function."""
+
+    def _shed(self, **kwargs):
+        defaults = dict(
+            serial="S001",
+            width="10",
+            length="12",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+        )
+        defaults.update(kwargs)
+        return Shed(**defaults)
+
+    def test_no_issues_for_complete_shed(self):
+        shed = self._shed()
+        self.assertEqual(get_shed_readiness_issues(shed), [])
+
+    def test_missing_serial_flagged(self):
+        shed = self._shed(serial="")
+        issues = get_shed_readiness_issues(shed)
+        self.assertIn("missing serial number", issues)
+
+    def test_missing_siding_color_flagged(self):
+        shed = self._shed(siding_color="")
+        issues = get_shed_readiness_issues(shed)
+        self.assertIn("missing siding color", issues)
+
+    def test_missing_trim_color_flagged(self):
+        shed = self._shed(trim_color="")
+        issues = get_shed_readiness_issues(shed)
+        self.assertIn("missing trim color", issues)
+
+    def test_missing_roofing_color_flagged(self):
+        shed = self._shed(roofing_color="")
+        issues = get_shed_readiness_issues(shed)
+        self.assertIn("missing roofing color", issues)
+
+    def test_multiple_missing_fields_all_flagged(self):
+        shed = self._shed(serial="", siding_color="", roofing_color="")
+        issues = get_shed_readiness_issues(shed)
+        self.assertIn("missing serial number", issues)
+        self.assertIn("missing siding color", issues)
+        self.assertIn("missing roofing color", issues)
+
+
+class ShedReadinessRuleTest(TestCase):
+    """Tests for the ShedReadinessRule validator."""
+
+    def setUp(self):
+        self.load = TruckLoad.objects.create(year=2026, load_number=10)
+
+    def _shed(self, serial="S001", siding_color="Whi", trim_color="Black",
+              roofing_color="CGray"):
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length="12",
+            style=Shed.Style.CLASSIC,
+            siding_color=siding_color,
+            trim_color=trim_color,
+            roofing_color=roofing_color,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+
+    def test_passes_when_all_sheds_are_complete(self):
+        shed = self._shed()
+        rule = ShedReadinessRule()
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed]))
+        self.assertIsNone(result)
+
+    def test_fails_when_shed_missing_siding_color(self):
+        shed = self._shed(siding_color="")
+        rule = ShedReadinessRule()
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed]))
+        self.assertIsNotNone(result)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.code, "shed_readiness")
+        self.assertIn("missing siding color", result.message)
+
+    def test_fails_when_shed_missing_color_options(self):
+        shed = self._shed(siding_color="", trim_color="")
+        rule = ShedReadinessRule()
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed]))
+        self.assertIsNotNone(result)
+        self.assertFalse(result.passed)
+        self.assertIn("missing siding color", result.message)
+        self.assertIn("missing trim color", result.message)
+
+    def test_reports_count_of_problem_sheds(self):
+        shed1 = self._shed(siding_color="")
+        shed2 = self._shed(siding_color="Whi")  # complete — should not count
+        shed3 = self._shed(siding_color="")
+        rule = ShedReadinessRule()
+        result = rule.validate(LoadValidationContext(load=self.load, items=[shed1, shed2, shed3]))
+        self.assertIsNotNone(result)
+        self.assertIn("2 shed(s)", result.message)
+
+    def test_shade_structure_items_are_skipped(self):
+        """ShedReadinessRule should not flag ShadeStructure items."""
+        structure = ShadeStructure.objects.create(
+            serial="",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+        )
+        rule = ShedReadinessRule()
+        result = rule.validate(LoadValidationContext(load=self.load, items=[structure]))
+        self.assertIsNone(result)
+
+    def test_load_validator_includes_readiness_rule_by_default(self):
+        """LoadValidator default rules must include ShedReadinessRule."""
+        validator = LoadValidator()
+        rule_types = [type(r) for r in validator.rules]
+        self.assertIn(ShedReadinessRule, rule_types)
+
+    def test_load_validator_raises_readiness_warning_for_incomplete_shed(self):
+        """Full integration: validator should surface readiness issues via validate_load."""
+        Shed.objects.create(
+            serial="NOSID-INT",
+            width="10",
+            length="12",
+            style=Shed.Style.CLASSIC,
+            siding_color="",  # missing siding color
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        validator = LoadValidator()
+        failures = validator.validate_load(self.load)
+        readiness_failures = [f for f in failures if f.code == "shed_readiness"]
+        self.assertEqual(len(readiness_failures), 1)
+        self.assertIn("missing siding color", readiness_failures[0].message)

@@ -186,7 +186,12 @@
               {% for shed in meta.sheds %}
               <tr>
                 <td>
-                  <a href="{% url 'edit_shed' shed.id %}" class="fw-semibold">{{ shed.serial }}</a>
+                  <a href="{% url 'edit_shed' shed.id %}" class="fw-semibold">{{ shed.serial|default:"(no serial)" }}</a>
+                  {% if shed.readiness_issues %}
+                    <span class="badge bg-warning text-dark ms-1"
+                          title="Readiness issues: {{ shed.readiness_issues|join:', ' }}"
+                          data-bs-toggle="tooltip">⚠ Not Ready</span>
+                  {% endif %}
                 </td>
                 <td><span class="badge bg-primary">Shed</span></td>
                 <td>{{ shed.customer_code|default:"—" }}</td>
@@ -324,4 +329,13 @@
   {% endfor %}
 
 </div>
+
+<script>
+  // Enable Bootstrap tooltips (used by shed readiness badges)
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+      new bootstrap.Tooltip(el);
+    });
+  });
+</script>
 {% endblock %}

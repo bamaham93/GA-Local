@@ -73,11 +73,75 @@ class MaxLoadLengthRule(ValidationRule):
         return None
 
 
+def get_shed_readiness_issues(shed) -> list[str]:
+    """
+    Return a list of readiness issue descriptions for a single shed.
+
+    Checks that the shed has all required fields populated before it can
+    be confidently scheduled for pickup:
+      - serial number (identifies the physical unit)
+      - width and length (dimensions needed for load planning)
+      - siding color, trim color, roofing color (build specification)
+    """
+    issues = []
+    if not shed.serial:
+        issues.append("missing serial number")
+    if not shed.width:
+        issues.append("missing width")
+    if not shed.length:
+        issues.append("missing length")
+    if not shed.siding_color:
+        issues.append("missing siding color")
+    if not shed.trim_color:
+        issues.append("missing trim color")
+    if not shed.roofing_color:
+        issues.append("missing roofing color")
+    return issues
+
+
+class ShedReadinessRule(ValidationRule):
+    """
+    Validates that all sheds on a load have the required fields populated.
+
+    Checks each shed for: serial number, dimensions (width/length), and
+    color options (siding, trim, roofing).  A single warning is raised
+    that lists every non-ready shed so planners can act before scheduling.
+    """
+
+    def validate(self, context: LoadValidationContext) -> Optional[ValidationResult]:
+        """Check that every shed on the load is ready for pickup."""
+        problem_sheds = []
+        for item in context.items:
+            # Only check Shed instances (not ShadeStructure, ExtraLoadItem, etc.)
+            if not hasattr(item, "siding_color"):
+                continue
+            issues = get_shed_readiness_issues(item)
+            if issues:
+                label = item.serial if item.serial else f"(unserialed shed #{item.pk})"
+                problem_sheds.append(f"{label}: {', '.join(issues)}")
+
+        if not problem_sheds:
+            return None
+
+        count = len(problem_sheds)
+        message = (
+            f"{count} shed(s) on Load {context.load} have incomplete data — "
+            + "; ".join(problem_sheds)
+        )
+        return ValidationResult(
+            passed=False,
+            message=message,
+            severity=self.severity,
+            rule_name=self.name,
+            code="shed_readiness",
+        )
+
+
 class LoadValidator:
     """Service for validating TruckLoad instances against multiple rules."""
 
     def __init__(self, rules: Optional[list[ValidationRule]] = None):
-        self.rules = rules if rules is not None else [MaxLoadLengthRule()]
+        self.rules = rules if rules is not None else [MaxLoadLengthRule(), ShedReadinessRule()]
         self.engine = ValidatorEngine(self.rules)
 
     def validate_load(self, load) -> list[ValidationResult]:
