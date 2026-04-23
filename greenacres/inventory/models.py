@@ -402,6 +402,14 @@ class Shed(LifecycleModelMixin, models.Model):
         help_text="The built shed that contains this kit shed during shipping",
     )
 
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        help_text="The store this shed belongs to.",
+    )
+
     class Meta:
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
@@ -742,6 +750,14 @@ class ShadeStructure(models.Model):
         related_name="shade_structures",
     )
 
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        help_text="The store this shade structure belongs to.",
+    )
+
     class Meta:
         indexes = [
             models.Index(fields=["serial"]),
@@ -869,6 +885,13 @@ class ExtraLoadItem(models.Model):
         blank=True,
         related_name="contained_extra_items",
         help_text="Sheds that contain all/part of this load item during shipping",
+    )
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        help_text="The store this extra load item belongs to.",
     )
 
     @property
