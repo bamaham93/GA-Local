@@ -15,6 +15,7 @@ class DiscoverOnlyInstalledAppsTestRunner(DiscoverRunner):
             "delivery",
             "inventory",
             "leadtime",
+            "maintenance",
             "reports",
             "webtools",
         ]

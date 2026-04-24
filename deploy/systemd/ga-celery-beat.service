@@ -1,0 +1,24 @@
+[Unit]
+Description=GA-Local Celery Beat Scheduler
+After=network.target redis.service
+Requires=redis.service
+# Ensure only one Beat process runs at a time.
+# If you run multiple app servers, only enable this unit on one of them.
+
+[Service]
+Type=simple
+User=ga-local
+Group=ga-local
+WorkingDirectory=/opt/ga-local/greenacres
+EnvironmentFile=/etc/ga-local/env
+ExecStart=/opt/ga-local/.venv/bin/celery \
+    -A greenacres beat \
+    --loglevel=info \
+    --logfile=/var/log/ga-local/celery-beat.log
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
