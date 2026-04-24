@@ -1,0 +1,132 @@
+"""
+Celery tasks for routine maintenance jobs.
+
+Run a worker and beat scheduler to execute these tasks on a schedule:
+
+    celery -A greenacres worker -Q maintenance -c 1 --loglevel=info
+    celery -A greenacres beat --loglevel=info
+
+Schedules are managed via Django admin → Periodic Tasks (django-celery-beat).
+"""
+
+import gzip
+import logging
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from celery import shared_task
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+
+def _get_backup_dir() -> Path:
+    """Return the backup directory path, creating it if necessary."""
+    backup_dir = Path(
+        getattr(settings, "BACKUP_DIR", str(Path(settings.BASE_DIR) / "backups"))
+    )
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    return backup_dir
+
+
+def _backup_sqlite(source_path: Path, dest_path: Path) -> None:
+    """
+    Create a consistent SQLite backup using the online backup API.
+
+    The sqlite3 backup() method performs a hot backup that is safe even
+    while other connections are reading or writing the database.
+    """
+    with sqlite3.connect(str(source_path)) as src_conn:
+        with sqlite3.connect(str(dest_path)) as dst_conn:
+            src_conn.backup(dst_conn)
+
+
+def _compress_file(source_path: Path, dest_path: Path) -> None:
+    """Compress *source_path* to *dest_path* using gzip."""
+    with open(source_path, "rb") as f_in, gzip.open(dest_path, "wb") as f_out:
+        shutil.copyfileobj(f_in, f_out)
+
+
+def deliver_backup(artifact_path: Path, metadata: dict) -> None:
+    """
+    Stub: deliver the backup artifact to its final destination.
+
+    Replace (or extend) this function when a delivery method is chosen.
+    Current options under consideration:
+      - Email as attachment (small DBs only)
+      - Upload to S3 / NAS + email a pre-signed link
+
+    TODO: implement delivery once the storage strategy is finalised.
+    """
+    logger.info(
+        "deliver_backup stub called — no delivery configured. "
+        "artifact=%s size_bytes=%s",
+        artifact_path,
+        metadata.get("size_bytes"),
+    )
+
+
+@shared_task(
+    bind=True,
+    name="maintenance.tasks.backup_sqlite_db",
+    queue="maintenance",
+    max_retries=2,
+    default_retry_delay=60,
+)
+def backup_sqlite_db(self):
+    """
+    Create a compressed backup of the SQLite database.
+
+    Steps
+    -----
+    1. Locate the database file from Django settings.
+    2. Use sqlite3's online backup API for a consistent snapshot.
+    3. Compress the snapshot with gzip.
+    4. Log the artifact path and size.
+    5. Call ``deliver_backup`` stub (no-op until delivery is implemented).
+
+    Returns a metadata dict with keys: ``path``, ``size_bytes``, ``timestamp``.
+    """
+    db_path = Path(settings.DATABASES["default"]["NAME"])
+
+    if not db_path.exists():
+        raise FileNotFoundError(f"SQLite database not found at {db_path}")
+
+    backup_dir = _get_backup_dir()
+    timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d-%H%M%S")
+    artifact_name = f"greenacres-{timestamp}.sqlite3.gz"
+    artifact_path = backup_dir / artifact_name
+
+    logger.info("Starting SQLite backup: source=%s", db_path)
+
+    # Step 1 – consistent hot backup into a temporary file
+    with tempfile.NamedTemporaryFile(suffix=".sqlite3", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+
+    try:
+        _backup_sqlite(db_path, tmp_path)
+
+        # Step 2 – compress the temporary backup
+        _compress_file(tmp_path, artifact_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    size_bytes = artifact_path.stat().st_size
+    metadata = {
+        "path": str(artifact_path),
+        "size_bytes": size_bytes,
+        "timestamp": timestamp,
+    }
+
+    logger.info(
+        "SQLite backup complete: artifact=%s size_bytes=%s",
+        artifact_path,
+        size_bytes,
+    )
+
+    deliver_backup(artifact_path, metadata)
+
+    return metadata

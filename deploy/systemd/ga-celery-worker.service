@@ -1,0 +1,24 @@
+[Unit]
+Description=GA-Local Celery Worker
+After=network.target redis.service
+Requires=redis.service
+
+[Service]
+Type=simple
+User=ga-local
+Group=ga-local
+WorkingDirectory=/opt/ga-local/greenacres
+EnvironmentFile=/etc/ga-local/env
+ExecStart=/opt/ga-local/.venv/bin/celery \
+    -A greenacres worker \
+    -Q default,maintenance \
+    --concurrency=2 \
+    --loglevel=info \
+    --logfile=/var/log/ga-local/celery-worker.log
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

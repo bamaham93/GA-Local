@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "webtools",
     "api",
     "notifications",  # New notification system
+    "maintenance",  # Background / maintenance tasks
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -71,6 +72,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "django_filters",
+    "django_celery_beat",
 ]
 
 MIDDLEWARE = [
@@ -243,3 +245,35 @@ except Exception:  # pragma: no cover - fallback
     import logging
 
     logging.basicConfig(level=logging.INFO)
+
+
+# ---------------------------------------------------------------------------
+# Celery configuration
+# ---------------------------------------------------------------------------
+
+# Broker: Redis running locally (default for Raspberry Pi deployment).
+# Override via environment variable in production.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
+
+# Store task results in Redis as well (optional but handy for monitoring).
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
+
+# Always use the project timezone for scheduled tasks.
+CELERY_TIMEZONE = TIME_ZONE
+
+# Use JSON for serialisation — safe and human-readable.
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+
+# django-celery-beat stores schedules in the database so they can be
+# managed via Django admin without redeploying.
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+
+# ---------------------------------------------------------------------------
+# Backup settings
+# ---------------------------------------------------------------------------
+
+# Directory where SQLite backup files are written.
+# The process user only needs write access to this single directory.
+BACKUP_DIR = os.environ.get("BACKUP_DIR", str(BASE_DIR / "backups"))
