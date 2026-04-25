@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container my-4" style="max-width: 640px;">
+
+  <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
+    &larr; Back to POS Dashboard
+  </a>
+
+  <!-- ZIP Code Input -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="card-title mb-3">Delivery ZIP Code Lookup</h5>
+      <form id="zip-lookup-form" autocomplete="off">
+        {% csrf_token %}
+        <div class="input-group input-group-lg">
+          <input
+            type="text"
+            id="zip-input"
+            class="form-control"
+            placeholder="Enter ZIP code"
+            maxlength="10"
+            inputmode="numeric"
+            pattern="\d{5}(-\d{4})?"
+            required
+            aria-label="ZIP code"
+          >
+          <button class="btn btn-primary" type="submit">Look Up</button>
+        </div>
+        <div id="zip-error" class="form-text text-danger mt-1" style="display:none;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Results placeholder -->
+  <div id="zip-results" style="display:none;">
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">
+        Results for ZIP: <span id="result-zip" class="font-monospace"></span>
+      </div>
+      <ul class="list-group list-group-flush" id="result-list">
+        <!-- Populated by JS / future AJAX -->
+      </ul>
+      <div class="card-body text-muted small" id="result-placeholder">
+        <em>Additional delivery details (distance, zone, fee, etc.) will appear here.</em>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+document.getElementById('zip-lookup-form').addEventListener('submit', function handleZipLookup(e) {
+  e.preventDefault();
+
+  const raw = document.getElementById('zip-input').value.trim();
+  const errorEl = document.getElementById('zip-error');
+  const resultsEl = document.getElementById('zip-results');
+  const resultZipEl = document.getElementById('result-zip');
+
+  // Basic client-side validation
+  if (!/^\d{5}(-\d{4})?$/.test(raw)) {
+    errorEl.textContent = 'Please enter a valid 5-digit ZIP code.';
+    errorEl.style.display = '';
+    resultsEl.style.display = 'none';
+    return;
+  }
+
+  errorEl.style.display = 'none';
+
+  // Show placeholder results panel
+  resultZipEl.textContent = raw;
+  document.getElementById('result-list').innerHTML = '';
+  document.getElementById('result-placeholder').style.display = '';
+  resultsEl.style.display = '';
+
+  // Future: replace the block above with an AJAX call to the backend
+  // fetch(`/pos/delivery-calculator/lookup/?zip=${encodeURIComponent(raw)}`)
+  //   .then(r => r.json())
+  //   .then(data => renderResults(data));
+}
+</script>
+{% endblock %}
