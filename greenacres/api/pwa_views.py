@@ -1,0 +1,155 @@
+"""
+PWA views: web app manifest, service worker, and offline sync endpoint.
+
+Serving manifest and SW as Django views (rather than raw static files) is
+required so that:
+- The manifest uses {% static %} to resolve hashed icon URLs correctly under
+  WhiteNoise CompressedManifestStaticFilesStorage.
+- The service worker is served from the root path (/sw.js) so its default
+  scope covers the whole site, and receives the Service-Worker-Allowed: /
+  response header required for that scope when the file is not at the root.
+"""
+
+from datetime import timedelta
+
+from django.db.models import Q
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.templatetags.static import static
+from django.utils import timezone
+from inventory.models import Shed, TruckLoad
+from leadtime.models import LeadTime
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from schedule.models import CalendarEvent
+from webtools.models import SerialAlias
+
+from .serializers import (
+    CalendarEventSerializer,
+    LeadTimeSerializer,
+    SerialAliasSerializer,
+    ShedSerializer,
+    TruckLoadSerializer,
+)
+
+
+def manifest_view(request):
+    """
+    Return the PWA web app manifest as JSON with correctly hashed icon URLs.
+
+    Using a Django view instead of a static file ensures that WhiteNoise's
+    content-hashed URLs (CompressedManifestStaticFilesStorage) are reflected
+    in the icon ``src`` values, which prevents 404s after a deployment that
+    rotates static file hashes.
+    """
+    data = {
+        "name": "CrossCut Management",
+        "short_name": "CrossCut",
+        "description": "Green Acres Management System",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#F5F5F0",
+        "theme_color": "#4B8B3B",
+        "icons": [
+            {
+                "src": static("icons/icon-192x192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": static("icons/icon-512x512.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+        ],
+    }
+    return JsonResponse(data, content_type="application/manifest+json")
+
+
+def service_worker_view(request):
+    """
+    Serve the service worker from the root path with the required headers.
+
+    ``Service-Worker-Allowed: /`` grants the SW full-site scope even though
+    the file is registered at ``/sw.js``.
+    ``Cache-Control: no-store`` prevents the browser from caching the SW
+    itself so updates are picked up promptly.
+
+    Static asset URLs are resolved in Python and passed as context so the
+    template doesn't need ``{% load static %}`` inside a JavaScript file
+    (which can confuse the Django template parser when the tag syntax appears
+    in comments).
+    """
+    context = {
+        "css_url": static("css/stylesheet.css"),
+        "icon_192_url": static("icons/icon-192x192.png"),
+        "icon_512_url": static("icons/icon-512x512.png"),
+    }
+    response = render(
+        request, "pwa/sw.js", context, content_type="application/javascript"
+    )
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def _six_months_ago():
+    return timezone.now().date() - timedelta(days=180)
+
+
+class OfflineSyncView(APIView):
+    """
+    Aggregated read-only snapshot for seeding the client-side offline cache.
+
+    Returns sheds, truck loads, lead times, calendar events, and serial
+    aliases in a single JSON response so the PWA client can populate
+    IndexedDB (or a similar local store) in one request.
+
+    Pagination is intentionally disabled — the client receives the full
+    dataset.  The shed/truckload queries mirror ShedViewSet's default
+    6-month window so the payload size stays bounded.
+
+    Requires authentication (token or session).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        six_months_ago = _six_months_ago()
+
+        sheds_qs = (
+            Shed.objects.filter(
+                Q(order_date__gte=six_months_ago)
+                | Q(order_date__isnull=True, pickup_date__gte=six_months_ago)
+                | Q(order_date__isnull=True, pickup_date__isnull=True)
+                | Q(order_date__gt=timezone.now().date())
+                | Q(pickup_date__gt=timezone.now().date())
+            )
+            .select_related("load")
+            .prefetch_related("option_links__option")
+        )
+
+        truckloads_qs = TruckLoad.objects.filter(
+            Q(pickup_date__gte=six_months_ago)
+            | Q(pickup_date__isnull=True, year__gte=timezone.now().year)
+            | Q(pickup_date__gt=timezone.now().date())
+        )
+
+        return Response(
+            {
+                "generated_at": timezone.now().isoformat(),
+                "sheds": ShedSerializer(sheds_qs, many=True).data,
+                "truckloads": TruckLoadSerializer(truckloads_qs, many=True).data,
+                "leadtimes": LeadTimeSerializer(LeadTime.objects.all(), many=True).data,
+                "events": CalendarEventSerializer(
+                    CalendarEvent.objects.all(), many=True
+                ).data,
+                "serial_aliases": SerialAliasSerializer(
+                    SerialAlias.objects.all(), many=True
+                ).data,
+            }
+        )

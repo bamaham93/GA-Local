@@ -15,12 +15,22 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from api.pwa_views import manifest_view, service_worker_view
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import TemplateView
 from inventory import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    # PWA endpoints — served at root level so the service worker scope is "/"
+    path("sw.js", service_worker_view, name="service-worker"),
+    path("manifest.webmanifest", manifest_view, name="pwa-manifest"),
+    path(
+        "offline/",
+        TemplateView.as_view(template_name="offline.html"),
+        name="offline",
+    ),
     path("admin/", admin.site.urls),
     path("api/", include("api.urls")),
     path("reports/", include("reports.urls")),
