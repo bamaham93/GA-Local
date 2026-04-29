@@ -119,16 +119,12 @@
 
 <script>
 function openSellModal(shedId) {
-    document.getElementById('customerCode').value = '';
     var form = document.getElementById('sellShedForm');
-    // Reset the form body in case a previous attempt left error markup.
-    form.querySelector('#sellShedFormBody').innerHTML =
-        '<input type="hidden" id="shedId" name="shed_id" value="' + shedId + '">' +
-        '<div class="mb-3">' +
-        '<label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>' +
-        '<input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase();">' +
-        '<div class="form-text">This field is required to track the shed sale.</div>' +
-        '</div>';
+    // Reset the customer code input.
+    form.querySelector('#customerCode').value = '';
+    // Remove error feedback injected by a previous HTMX response.
+    form.querySelector('#customerCode').classList.remove('is-invalid');
+    form.querySelectorAll('.invalid-feedback, .alert.alert-danger').forEach(function(el) { el.remove(); });
     // Point the HTMX form at the correct shed URL and re-process HTMX bindings.
     form.setAttribute('hx-post', '/inventory/sell_shed/' + shedId);
     htmx.process(form);

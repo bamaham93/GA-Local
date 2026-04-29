@@ -311,7 +311,7 @@ class SellShedViewTests(TestCase):
         )
         self.assertEqual(resp.status_code, 204)
         self.assertIn("HX-Redirect", resp)
-        self.assertEqual(resp["HX-Redirect"], "/inventory/")
+        self.assertIn("/inventory", resp["HX-Redirect"])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)

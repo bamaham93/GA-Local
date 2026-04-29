@@ -12,6 +12,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
 from django.views.decorators.http import require_GET, require_POST
@@ -843,11 +844,14 @@ def sell_shed(request, shed_id):
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
-            response["HX-Redirect"] = "/inventory/"
+            response["HX-Redirect"] = reverse("home")
             return response
 
         return JsonResponse(
-            {"success": True, "redirect_url": request.build_absolute_uri("/inventory/")}
+            {
+                "success": True,
+                "redirect_url": request.build_absolute_uri(reverse("home")),
+            }
         )
 
     if request.headers.get("HX-Request"):
@@ -1952,7 +1956,8 @@ def floorplan_save(request, shed_id: int):
             ValueError,
             TypeError,
         ) as exc:
-            errors.append(f"Entry {i}: {exc}")
+            logger.warning("Floorplan save validation error for entry %d: %s", i, exc)
+            errors.append(f"Entry {i}: invalid placement data")
 
     if errors:
         return JsonResponse(
