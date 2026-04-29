@@ -1,19 +1,14 @@
-"""
-URL configuration for the GA-Local API.
-
-This module defines all API endpoints using Django REST Framework routers.
-"""
-
-from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from django.urls import include, path
 from rest_framework.authtoken.views import obtain_auth_token
+from rest_framework.routers import DefaultRouter
 
+from .pwa_views import OfflineSyncView
 from .views import (
-    TruckLoadViewSet,
-    ShedViewSet,
     CalendarEventViewSet,
     LeadTimeViewSet,
     SerialAliasViewSet,
+    ShedViewSet,
+    TruckLoadViewSet,
 )
 
 # Create a router and register our viewsets
@@ -28,4 +23,5 @@ router.register(r"serialaliases", SerialAliasViewSet, basename="serialalias")
 urlpatterns = [
     path("", include(router.urls)),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
+    path("offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
 ]

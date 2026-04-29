@@ -714,3 +714,169 @@ class ShedCreateAPITestCase(TestCase):
 
         # Verify shed was not deleted
         self.assertTrue(Shed.objects.filter(id=shed.id).exists())
+
+
+# ---------------------------------------------------------------------------
+# PWA views
+# ---------------------------------------------------------------------------
+
+
+class ManifestViewTestCase(TestCase):
+    """Tests for the /manifest.webmanifest endpoint."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_manifest_returns_200(self):
+        """GET /manifest.webmanifest should return HTTP 200."""
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+
+    def test_manifest_content_type(self):
+        """Response should use the application/manifest+json content type."""
+        response = self.client.get("/manifest.webmanifest")
+        self.assertIn("application/manifest+json", response["Content-Type"])
+
+    def test_manifest_required_keys(self):
+        """Manifest JSON must include the required PWA fields."""
+        response = self.client.get("/manifest.webmanifest")
+        data = response.json()
+        for key in ("name", "short_name", "start_url", "display", "icons", "scope"):
+            self.assertIn(key, data, f"Missing manifest key: {key}")
+
+    def test_manifest_icons_have_purpose(self):
+        """All icon entries should declare a 'purpose' that includes 'maskable'."""
+        response = self.client.get("/manifest.webmanifest")
+        icons = response.json()["icons"]
+        self.assertTrue(len(icons) >= 2)
+        for icon in icons:
+            self.assertIn("maskable", icon["purpose"])
+
+    def test_manifest_scope_is_root(self):
+        """Manifest scope should be '/' so the full app is in scope."""
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.json()["scope"], "/")
+
+
+class ServiceWorkerViewTestCase(TestCase):
+    """Tests for the /sw.js endpoint."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_sw_returns_200(self):
+        """GET /sw.js should return HTTP 200."""
+        response = self.client.get("/sw.js")
+        self.assertEqual(response.status_code, 200)
+
+    def test_sw_content_type(self):
+        """Response should use application/javascript content type."""
+        response = self.client.get("/sw.js")
+        self.assertIn("application/javascript", response["Content-Type"])
+
+    def test_sw_allowed_header(self):
+        """Response must include Service-Worker-Allowed: / so the SW can
+        control the full site even though the script is served from /sw.js."""
+        response = self.client.get("/sw.js")
+        self.assertEqual(response["Service-Worker-Allowed"], "/")
+
+    def test_sw_no_store_cache_control(self):
+        """Service worker scripts must not be cached by the browser."""
+        response = self.client.get("/sw.js")
+        self.assertEqual(response["Cache-Control"], "no-store")
+
+    def test_sw_contains_offline_url(self):
+        """SW source must reference /offline/ as the fallback page."""
+        response = self.client.get("/sw.js")
+        self.assertIn(b"/offline/", response.content)
+
+
+class OfflinePageTestCase(TestCase):
+    """Tests for the /offline/ fallback page."""
+
+    def test_offline_page_returns_200(self):
+        """GET /offline/ should return HTTP 200."""
+        response = self.client.get("/offline/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_offline_page_contains_retry_button(self):
+        """Offline page should contain a way for users to retry."""
+        response = self.client.get("/offline/")
+        # The page has either a reload button or a link back to /
+        self.assertTrue(
+            b"reload" in response.content.lower()
+            or b'href="/"' in response.content
+        )
+
+
+class OfflineSyncViewTestCase(TestCase):
+    """Tests for the GET /api/offline/sync/ aggregated snapshot endpoint."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="syncuser", password="syncpass123"
+        )
+        self.token = Token.objects.create(user=self.user)
+
+    def test_sync_requires_authentication(self):
+        """Unauthenticated requests should be rejected with 401."""
+        response = self.client.get("/api/offline/sync/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_sync_returns_200_authenticated(self):
+        """Authenticated requests should return HTTP 200."""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_sync_response_keys(self):
+        """Response must contain the expected top-level keys."""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        for key in (
+            "generated_at",
+            "sheds",
+            "truckloads",
+            "leadtimes",
+            "events",
+            "serial_aliases",
+        ):
+            self.assertIn(key, response.data, f"Missing key in sync response: {key}")
+
+    def test_sync_response_is_not_paginated(self):
+        """The sync response must not be wrapped in a paginated envelope."""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        # Paginated responses have 'count', 'next', 'results'; we must not.
+        self.assertNotIn("count", response.data)
+        self.assertNotIn("results", response.data)
+
+    def test_sync_includes_shed_data(self):
+        """If sheds exist they should appear in the snapshot."""
+        Shed.objects.create(
+            width="10",
+            length="12",
+            style="M",
+            status="inv",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Brown",
+            roofing_color="DBla",
+            order_date=date.today(),
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(response.data["sheds"]), 1)
+
+    def test_sync_includes_truckload_data(self):
+        """If truckloads exist they should appear in the snapshot."""
+        TruckLoad.objects.create(
+            year=date.today().year,
+            load_number=77,
+            pickup_date=date.today() - timedelta(days=10),
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        self.assertGreaterEqual(len(response.data["truckloads"]), 1)

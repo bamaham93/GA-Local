@@ -34,12 +34,12 @@ class PWATemplateTests(TestCase):
         self.assertIn('name="apple-mobile-web-app-status-bar-style"', html)
 
     def test_base_template_has_manifest_link(self):
-        """Test that base template includes manifest link tag."""
+        """Test that base template includes manifest link pointing to /manifest.webmanifest."""
         request = self.request_factory.get("/")
         html = render_to_string("base.html", {"title": "Test"}, request=request)
-        
+
         self.assertIn('rel="manifest"', html)
-        self.assertIn('manifest.json', html)
+        self.assertIn('manifest.webmanifest', html)
 
     def test_base_template_has_apple_touch_icon(self):
         """Test that base template includes apple-touch-icon link tag."""
