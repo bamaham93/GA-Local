@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "api",
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
+    "pos",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

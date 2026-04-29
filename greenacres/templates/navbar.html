@@ -12,6 +12,19 @@
     </button>
     <div class="collapse navbar-collapse" id="navbarNav">
       <ul class="navbar-nav">
+        <li class="nav-item dropdown d-flex align-items-center">
+          <a class="nav-link" href="{% url 'pos:dashboard' %}">POS</a>
+          <button class="btn btn-link nav-link dropdown-toggle dropdown-toggle-split px-1 py-0 border-0"
+                  data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="visually-hidden">Toggle POS menu</span>
+          </button>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{% url 'pos:dashboard' %}">POS Dashboard</a></li>
+            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery Calculator</a></li>
+          </ul>
+        </li>
+
         <li class="nav-item">
           <a class="nav-link" href="{% url 'wishlist' %}">Wishlist</a>
         </li>
