@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div style="max-width: 560px;">
+  <p>
+    Upload a CSV exported from the delivery pricing spreadsheet. The file must have
+    these headers (in any order):
+  </p>
+  <code>ZIP, Furniture - No Setup, Furniture - w/ Setup, 6-8 Wide Delivery,
+10-12 Wide Delivery, 14 Wide Delivery, BOS, Gazebo Delivery, Pavillion Delivery,
+Double Delivery, Playset Delivery with Setup, Mule Delivery</code>
+  <p class="mt-3">
+    Existing rows are updated by ZIP code; new ZIP codes are created.
+    Dollar signs and "N/A" values are handled automatically.
+  </p>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label for="csv_file" class="required">CSV file</label><br>
+      <input type="file" name="csv_file" id="csv_file" accept=".csv,text/csv" required>
+    </div>
+    <input type="submit" value="Import" class="default">
+    &nbsp;
+    <a href="../" class="button cancel-link">Cancel</a>
+  </form>
+</div>
+{% endblock %}
