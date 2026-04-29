@@ -26,7 +26,9 @@ class ChecklistEndpointTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="check-user", password="pw")
         self.client.force_login(self.user)
-        self.load = TruckLoad.objects.create(year=2026, load_number=1, pickup_date=date(2026, 1, 2))
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=1, pickup_date=date(2026, 1, 2)
+        )
 
     def test_shed_checklist_data_creates_persistent_states(self):
         shed = Shed.objects.create(
@@ -45,8 +47,12 @@ class ChecklistEndpointTests(TestCase):
             target_type=ChecklistTemplate.TargetType.SHED,
             category_key=Shed.Style.CLASSIC,
         )
-        ChecklistTemplateItem.objects.create(template=template, label="Anchors installed", sort_order=1)
-        ChecklistTemplateItem.objects.create(template=template, label="Door adjusted", sort_order=2)
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Anchors installed", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Door adjusted", sort_order=2
+        )
 
         response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
         self.assertEqual(response.status_code, 200)
@@ -73,10 +79,16 @@ class ChecklistEndpointTests(TestCase):
             target_type=ChecklistTemplate.TargetType.SHADE_STRUCTURE,
             category_key=ShadeStructure.StructureStyle.PAVILION,
         )
-        item = ChecklistTemplateItem.objects.create(template=template, label="Posts secured", sort_order=1)
+        item = ChecklistTemplateItem.objects.create(
+            template=template, label="Posts secured", sort_order=1
+        )
 
-        self.client.get(reverse("checklist_data", args=["shade_structure", structure.id]))
-        toggle_url = reverse("checklist_toggle", args=["shade_structure", structure.id, item.id])
+        self.client.get(
+            reverse("checklist_data", args=["shade_structure", structure.id])
+        )
+        toggle_url = reverse(
+            "checklist_toggle", args=["shade_structure", structure.id, item.id]
+        )
 
         first = self.client.post(toggle_url)
         self.assertEqual(first.status_code, 200)
@@ -107,13 +119,18 @@ class ChecklistEndpointTests(TestCase):
             target_type=ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
             category_key=ExtraLoadItem.Category.FURNITURE,
         )
-        ChecklistTemplateItem.objects.create(template=template, label="Wrapped", sort_order=1)
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Wrapped", sort_order=1
+        )
 
-        response = self.client.get(reverse("checklist_data", args=["extra_load_item", extra.id]))
+        response = self.client.get(
+            reverse("checklist_data", args=["extra_load_item", extra.id])
+        )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual(payload["template_names"], ["Furniture Checklist"])
         self.assertEqual(payload["total_count"], 1)
+
     def test_extra_load_item_uses_matching_checklist_type_template(self):
         extra = ExtraLoadItem.objects.create(
             name="Patio Premium",
@@ -133,17 +150,22 @@ class ChecklistEndpointTests(TestCase):
             category_key=ExtraLoadItem.Category.FURNITURE,
             checklist_type=ChecklistVariant.STOCK_SHED,
         )
-        ChecklistTemplateItem.objects.create(template=default_template, label="Ordered step", sort_order=1)
-        ChecklistTemplateItem.objects.create(template=premium_template, label="Stock step", sort_order=1)
+        ChecklistTemplateItem.objects.create(
+            template=default_template, label="Ordered step", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=premium_template, label="Stock step", sort_order=1
+        )
 
-        response = self.client.get(reverse("checklist_data", args=["extra_load_item", extra.id]))
+        response = self.client.get(
+            reverse("checklist_data", args=["extra_load_item", extra.id])
+        )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
 
         self.assertEqual(payload["template_names"], ["Furniture Stock"])
         self.assertEqual(payload["total_count"], 1)
         self.assertEqual(payload["items"][0]["label"], "Stock step")
-
 
 
 class ChecklistVariantValidationTests(TestCase):
@@ -177,8 +199,12 @@ class ChecklistVariantValidationTests(TestCase):
         shed_form = ShedForm()
         shade_form = ShadeStructureForm()
 
-        self.assertEqual(shed_form.fields["checklist_type"].widget.__class__.__name__, "Select")
-        self.assertEqual(shade_form.fields["checklist_type"].widget.__class__.__name__, "Select")
+        self.assertEqual(
+            shed_form.fields["checklist_type"].widget.__class__.__name__, "Select"
+        )
+        self.assertEqual(
+            shade_form.fields["checklist_type"].widget.__class__.__name__, "Select"
+        )
 
 
 class ChecklistTemplateRenderingTests(TestCase):
@@ -187,7 +213,9 @@ class ChecklistTemplateRenderingTests(TestCase):
         self.client.force_login(self.user)
 
     def test_loads_page_renders_checklist_panels(self):
-        load = TruckLoad.objects.create(year=2026, load_number=2, pickup_date=date(2026, 2, 3))
+        load = TruckLoad.objects.create(
+            year=2026, load_number=2, pickup_date=date(2026, 2, 3)
+        )
         shed = Shed.objects.create(
             serial="LS264099",
             width="10",
@@ -210,20 +238,27 @@ class ChecklistTemplateRenderingTests(TestCase):
         ExtraLoadItem.objects.create(name="Outdoor Chairs", load=load)
 
         response = self.client.get(reverse("loads"))
+        # Checklist panels are now loaded lazily via HTMX hx-get fragments.
         self.assertContains(
             response,
-            f'data-checklist-target="shed" data-checklist-object-id="{shed.id}"',
+            f"/inventory/checklists/shed/{shed.id}/panel/",
             html=False,
         )
-        self.assertContains(response, 'data-checklist-target="shade_structure"', html=False)
-        self.assertContains(response, 'data-checklist-target="extra_load_item"', html=False)
+        self.assertContains(
+            response, "/inventory/checklists/shade_structure/", html=False
+        )
+        self.assertContains(
+            response, "/inventory/checklists/extra_load_item/", html=False
+        )
 
 
 class ChecklistDashboardTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="dash-user", password="pw")
         self.client.force_login(self.user)
-        self.load = TruckLoad.objects.create(year=2026, load_number=8, pickup_date=date(2026, 3, 4))
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=8, pickup_date=date(2026, 3, 4)
+        )
         self.shed = Shed.objects.create(
             serial="LS264700",
             width="10",
@@ -240,8 +275,12 @@ class ChecklistDashboardTests(TestCase):
             target_type=ChecklistTemplate.TargetType.SHED,
             category_key=Shed.Style.CLASSIC,
         )
-        self.item_one = ChecklistTemplateItem.objects.create(template=template, label="Anchors installed", sort_order=1)
-        self.item_two = ChecklistTemplateItem.objects.create(template=template, label="Door adjusted", sort_order=2)
+        self.item_one = ChecklistTemplateItem.objects.create(
+            template=template, label="Anchors installed", sort_order=1
+        )
+        self.item_two = ChecklistTemplateItem.objects.create(
+            template=template, label="Door adjusted", sort_order=2
+        )
 
     def test_checklists_page_renders_dashboard_without_inventory_sections(self):
         response = self.client.get(reverse("checklists"))
@@ -254,14 +293,18 @@ class ChecklistDashboardTests(TestCase):
     def test_set_item_endpoint_updates_single_item_and_returns_row_fragment(self):
         self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
         response = self.client.post(
-            reverse("checklist_set_item", args=["shed", self.shed.id, self.item_one.id]),
+            reverse(
+                "checklist_set_item", args=["shed", self.shed.id, self.item_one.id]
+            ),
             {"is_completed": "true"},
             HTTP_HX_REQUEST="true",
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "1/2")
 
-        state = ChecklistItemState.objects.get(template_item=self.item_one, object_id=self.shed.id)
+        state = ChecklistItemState.objects.get(
+            template_item=self.item_one, object_id=self.shed.id
+        )
         self.assertTrue(state.is_completed)
 
     def test_bulk_update_updates_only_selected_items(self):
@@ -279,14 +322,19 @@ class ChecklistDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "1/2")
 
-        one = ChecklistItemState.objects.get(template_item=self.item_one, object_id=self.shed.id)
-        two = ChecklistItemState.objects.get(template_item=self.item_two, object_id=self.shed.id)
+        one = ChecklistItemState.objects.get(
+            template_item=self.item_one, object_id=self.shed.id
+        )
+        two = ChecklistItemState.objects.get(
+            template_item=self.item_two, object_id=self.shed.id
+        )
         self.assertTrue(one.is_completed)
         self.assertFalse(two.is_completed)
 
-
     def test_checklist_row_invalid_target_returns_400_json(self):
-        response = self.client.get(reverse("checklist_row", args=["invalid", self.shed.id]))
+        response = self.client.get(
+            reverse("checklist_row", args=["invalid", self.shed.id])
+        )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"error": "Invalid checklist target."})
 
@@ -297,7 +345,9 @@ class ChecklistDashboardTests(TestCase):
 
     def test_checklist_set_item_invalid_target_returns_400_json(self):
         response = self.client.post(
-            reverse("checklist_set_item", args=["invalid", self.shed.id, self.item_one.id]),
+            reverse(
+                "checklist_set_item", args=["invalid", self.shed.id, self.item_one.id]
+            ),
             {"is_completed": "true"},
         )
         self.assertEqual(response.status_code, 400)
@@ -317,14 +367,18 @@ class ChecklistDashboardTests(TestCase):
             target_type=ChecklistTemplate.TargetType.SHED,
             category_key=Shed.Style.DUTCH_BARN,
         )
-        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
+        other_item = ChecklistTemplateItem.objects.create(
+            template=other_template, label="Barn step", sort_order=1
+        )
 
         response = self.client.post(
             reverse("checklist_set_item", args=["shed", self.shed.id, other_item.id]),
             {"is_completed": "true"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
+        self.assertEqual(
+            response.json(), {"error": "Checklist item not configured for this object."}
+        )
 
     def test_checklist_bulk_update_invalid_target_returns_400_json(self):
         response = self.client.post(
@@ -358,7 +412,9 @@ class ChecklistDashboardTests(TestCase):
             target_type=ChecklistTemplate.TargetType.SHED,
             category_key=Shed.Style.DUTCH_BARN,
         )
-        other_item = ChecklistTemplateItem.objects.create(template=other_template, label="Barn step", sort_order=1)
+        other_item = ChecklistTemplateItem.objects.create(
+            template=other_template, label="Barn step", sort_order=1
+        )
 
         response = self.client.post(
             reverse("checklist_bulk_update"),
@@ -370,14 +426,140 @@ class ChecklistDashboardTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"error": "Checklist item not configured for this object."})
+        self.assertEqual(
+            response.json(), {"error": "Checklist item not configured for this object."}
+        )
+
+
+class ChecklistPanelFragmentTests(TestCase):
+    """Tests for the compact HTMX checklist panel endpoints."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="panel-user", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=10, pickup_date=date(2026, 5, 1)
+        )
+        self.shed = Shed.objects.create(
+            serial="LS264800",
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Panel QA",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+        )
+        self.item = ChecklistTemplateItem.objects.create(
+            template=template, label="Panel step", sort_order=1
+        )
+
+    def test_panel_fragment_get_returns_200(self):
+        response = self.client.get(
+            reverse("checklist_panel_fragment", args=["shed", self.shed.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_panel_fragment_contains_checklist_items(self):
+        response = self.client.get(
+            reverse("checklist_panel_fragment", args=["shed", self.shed.id])
+        )
+        self.assertContains(response, "Panel step")
+
+    def test_panel_fragment_invalid_target_returns_400(self):
+        response = self.client.get(
+            reverse("checklist_panel_fragment", args=["invalid", self.shed.id])
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_panel_fragment_missing_object_returns_404(self):
+        response = self.client.get(
+            reverse("checklist_panel_fragment", args=["shed", 999999])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_panel_toggle_marks_item_complete(self):
+        response = self.client.post(
+            reverse(
+                "checklist_panel_toggle", args=["shed", self.shed.id, self.item.id]
+            ),
+            {"is_completed": "true"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        state = ChecklistItemState.objects.get(
+            template_item=self.item, object_id=self.shed.id
+        )
+        self.assertTrue(state.is_completed)
+
+    def test_panel_toggle_marks_item_incomplete(self):
+        # First mark complete
+        ChecklistItemState.objects.create(
+            template_item=self.item,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=self.shed.id,
+            is_completed=True,
+        )
+        response = self.client.post(
+            reverse(
+                "checklist_panel_toggle", args=["shed", self.shed.id, self.item.id]
+            ),
+            {},  # no is_completed → desired_state=False
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        state = ChecklistItemState.objects.get(
+            template_item=self.item, object_id=self.shed.id
+        )
+        self.assertFalse(state.is_completed)
+
+    def test_panel_toggle_returns_html_fragment(self):
+        response = self.client.post(
+            reverse(
+                "checklist_panel_toggle", args=["shed", self.shed.id, self.item.id]
+            ),
+            {"is_completed": "true"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        # Response should contain the panel HTML, not JSON.
+        content = response.content.decode()
+        self.assertIn("checklist-panel-htmx", content)
+        self.assertIn("Panel step", content)
+
+    def test_panel_fragment_no_checklist_shows_placeholder(self):
+        # Shed with no assigned template shows "No checklist configured".
+        bare_shed = Shed.objects.create(
+            serial="LS264801",
+            width="10",
+            length="12",
+            style=Shed.Style.DUTCH_BARN,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        response = self.client.get(
+            reverse("checklist_panel_fragment", args=["shed", bare_shed.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No checklist configured")
 
 
 class GagaChecklistAutoAssignmentTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="gaga-user", password="pw")
         self.client.force_login(self.user)
-        self.load = TruckLoad.objects.create(year=2026, load_number=9, pickup_date=date(2026, 4, 1))
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=9, pickup_date=date(2026, 4, 1)
+        )
         self.stock_template = ChecklistTemplate.objects.create(
             name="Stock Shed",
             target_type=ChecklistTemplate.TargetType.SHED,
@@ -390,8 +572,12 @@ class GagaChecklistAutoAssignmentTests(TestCase):
             category_key=Shed.Style.CLASSIC,
             checklist_type=ChecklistVariant.BUILD_ON_SITE,
         )
-        ChecklistTemplateItem.objects.create(template=self.stock_template, label="Stock step", sort_order=1)
-        ChecklistTemplateItem.objects.create(template=self.build_template, label="Build step", sort_order=1)
+        ChecklistTemplateItem.objects.create(
+            template=self.stock_template, label="Stock step", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=self.build_template, label="Build step", sort_order=1
+        )
 
     def _make_shed(self, serial, customer_code=None):
         return Shed.objects.create(
@@ -469,8 +655,12 @@ class ChecklistAssignmentTests(TestCase):
             category_key=Shed.Style.CLASSIC,
             checklist_type=ChecklistVariant.BUILD_ON_SITE,
         )
-        ChecklistTemplateItem.objects.create(template=self.template_a, label="Ordered Step", sort_order=1)
-        ChecklistTemplateItem.objects.create(template=self.template_b, label="Build Step", sort_order=1)
+        ChecklistTemplateItem.objects.create(
+            template=self.template_a, label="Ordered Step", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=self.template_b, label="Build Step", sort_order=1
+        )
 
     def test_assignment_dropdown_shows_human_readable_template_labels(self):
         response = self.client.get(reverse("checklists"))
@@ -504,7 +694,10 @@ class ChecklistAssignmentTests(TestCase):
         )
 
         response = self.client.post(
-            reverse("checklist_remove_template", args=["shed", self.shed.id, self.template_a.id]),
+            reverse(
+                "checklist_remove_template",
+                args=["shed", self.shed.id, self.template_a.id],
+            ),
             HTTP_HX_REQUEST="true",
         )
         self.assertEqual(response.status_code, 200)
@@ -516,22 +709,36 @@ class ChecklistAssignmentTests(TestCase):
         )
 
     def test_checklist_detail_renders_full_item_checklist(self):
-        self.client.post(reverse("checklist_assign_template", args=["shed", self.shed.id]), {"template_id": str(self.template_a.id)})
-        self.client.post(reverse("checklist_assign_template", args=["shed", self.shed.id]), {"template_id": str(self.template_b.id)})
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_a.id)},
+        )
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_b.id)},
+        )
 
-        response = self.client.get(reverse("checklist_detail", args=["shed", self.shed.id]))
+        response = self.client.get(
+            reverse("checklist_detail", args=["shed", self.shed.id])
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Ordered Step")
         self.assertContains(response, "Build Step")
 
     def test_dashboard_filters_open_rows_by_default(self):
-        self.client.post(reverse("checklist_assign_template", args=["shed", self.shed.id]), {"template_id": str(self.template_a.id)})
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_a.id)},
+        )
         response = self.client.get(reverse("checklists"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.shed.serial)
 
     def test_dashboard_step_filter_matches_labels(self):
-        self.client.post(reverse("checklist_assign_template", args=["shed", self.shed.id]), {"template_id": str(self.template_a.id)})
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_a.id)},
+        )
         response = self.client.get(reverse("checklists"), {"step": "Ordered"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.shed.serial)

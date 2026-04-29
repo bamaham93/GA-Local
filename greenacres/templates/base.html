@@ -58,6 +58,18 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 <script>
+  // Configure HTMX to send the Django CSRF token on every request so that
+  // HTMX fragments outside of <form> elements work without explicit {% csrf_token %}.
+  document.body.addEventListener('htmx:configRequest', function (evt) {
+    var cookie = document.cookie.split('; ').find(function (row) {
+      return row.startsWith('csrftoken=');
+    });
+    if (cookie) {
+      evt.detail.headers['X-CSRFToken'] = decodeURIComponent(cookie.split('=')[1]);
+    }
+  });
+</script>
+<script>
   // Checklist interaction: select-all checkbox and bulk complete/reset buttons
   document.addEventListener('click', function (event) {
     const button = event.target.closest('[data-select-all]');

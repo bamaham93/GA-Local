@@ -83,6 +83,8 @@
     }
   </style>
 
+  <div id="deck-panels">
+
   <div class="row mb-3">
     <div class="col">
       <h3>Total Trailer <small class="text-muted">(Used: {{ total_used }} / 53.00 ft)</small></h3>
@@ -130,19 +132,25 @@
             </span>
           </div>
           {% if item.structure_style %}
-            <div class="mt-2 checklist-panel" data-checklist-target="shade_structure" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'shade_structure' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% elif item.name %}
-            <div class="mt-2 checklist-panel" data-checklist-target="extra_load_item" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'extra_load_item' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% elif not item.part_name %}
-            <div class="mt-2 checklist-panel" data-checklist-target="shed" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'shed' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% endif %}
         </li>
@@ -204,19 +212,25 @@
             </span>
           </div>
           {% if item.structure_style %}
-            <div class="mt-2 checklist-panel" data-checklist-target="shade_structure" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'shade_structure' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% elif item.name %}
-            <div class="mt-2 checklist-panel" data-checklist-target="extra_load_item" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'extra_load_item' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% elif not item.part_name %}
-            <div class="mt-2 checklist-panel" data-checklist-target="shed" data-checklist-object-id="{{ item.id }}">
-              <div class="small text-muted checklist-status">Loading checklist…</div>
-              <div class="checklist-items mt-1"></div>
+            <div class="mt-2"
+                 hx-get="{% url 'checklist_panel_fragment' 'shed' item.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
             </div>
           {% endif %}
         </li>
@@ -371,54 +385,70 @@
       </ul>
     </div>
   </div>
-</div>
+</div>{# end #deck-panels #}
+</div>{# end container #}
 
 <script>
   const alertBanner = document.getElementById('assignment-alert');
   const showAssignmentError = message => {
-    if (!alertBanner) {
-      return;
-    }
+    if (!alertBanner) return;
     alertBanner.textContent = message;
     alertBanner.classList.remove('d-none');
   };
 
   const currentLoadId = '{{ load.id }}';
 
-  document.querySelectorAll('[draggable=true]').forEach(item => {
-    item.addEventListener('dragstart', e => {
-      e.dataTransfer.setData('text/plain', item.dataset.shedId);
-      e.dataTransfer.effectAllowed = 'move';
+  function initDragDrop() {
+    document.querySelectorAll('[draggable=true]').forEach(item => {
+      item.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', item.dataset.shedId);
+        e.dataTransfer.effectAllowed = 'move';
+      });
     });
-  });
 
-  ['top-deck', 'lower-deck', 'unassigned', 'unassigned-shade'].forEach(deckId => {
-    const deck = document.getElementById(deckId);
-    deck.addEventListener('dragover', e => e.preventDefault());
-    deck.addEventListener('drop', e => {
-      e.preventDefault();
-      const shedId = e.dataTransfer.getData('text/plain');
-      fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
-        method: 'POST',
-        headers: {
-          'X-CSRFToken': '{{ csrf_token }}',
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: new URLSearchParams({ load_id: currentLoadId })
-      })
-        .then(response => {
-          if (!response.ok) {
-            throw new Error(`Assignment failed with status ${response.status}`);
-          }
-          return response.text();
+    ['top-deck', 'lower-deck', 'unassigned', 'unassigned-shade'].forEach(deckId => {
+      const deck = document.getElementById(deckId);
+      if (!deck) return;
+      deck.addEventListener('dragover', e => e.preventDefault());
+      deck.addEventListener('drop', e => {
+        e.preventDefault();
+        const shedId = e.dataTransfer.getData('text/plain');
+        fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
+          method: 'POST',
+          headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/x-www-form-urlencoded'
+          },
+          body: new URLSearchParams({ load_id: currentLoadId })
         })
-        .then(() => location.reload())
-        .catch(error => {
-          showAssignmentError(error.message || 'Assignment failed. Please try again.');
-        });
+          .then(response => {
+            if (!response.ok) {
+              throw new Error(`Assignment failed with status ${response.status}`);
+            }
+            return response.text();
+          })
+          .then(() => {
+            // Partial refresh: replace only the dynamic deck panels, not the full page.
+            htmx.ajax('GET', window.location.href, {
+              target: '#deck-panels',
+              select: '#deck-panels',
+              swap: 'outerHTML'
+            });
+          })
+          .catch(error => {
+            showAssignmentError(error.message || 'Assignment failed. Please try again.');
+          });
+      });
     });
-  });
+  }
 
+  initDragDrop();
+
+  // Re-initialise drag/drop after HTMX swaps the deck panels.
+  document.body.addEventListener('htmx:afterSettle', evt => {
+    if (evt.detail.target && evt.detail.target.id === 'deck-panels') {
+      initDragDrop();
+    }
+  });
 </script>
-<script src="{% static 'js/checklist_panels.js' %}"></script>
 {% endblock %}

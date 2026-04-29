@@ -1,0 +1,28 @@
+{# Partial for the sell-shed modal body, returned on HTMX validation errors. #}
+<input type="hidden" id="shedId" name="shed_id" value="{{ shed_id }}">
+<div class="mb-3">
+  <label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>
+  <input
+    type="text"
+    class="form-control {% if form.customer_code.errors %}is-invalid{% endif %}"
+    id="customerCode"
+    name="customer_code"
+    placeholder="Enter customer code"
+    maxlength="10"
+    required
+    style="text-transform: uppercase;"
+    oninput="this.value = this.value.toUpperCase();"
+    value="{{ form.customer_code.value|default:'' }}"
+  >
+  <div class="form-text">This field is required to track the shed sale.</div>
+  {% if form.customer_code.errors %}
+    <div class="invalid-feedback">
+      {% for error in form.customer_code.errors %}{{ error }}{% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% if form.non_field_errors %}
+  <div class="alert alert-danger py-2">
+    {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+  </div>
+{% endif %}

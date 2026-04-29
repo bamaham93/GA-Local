@@ -1,0 +1,27 @@
+{# Compact checklist panel for embedding in load views (loads.html, review_load.html). #}
+{# Loaded via hx-get and updated via hx-post on each checkbox toggle. #}
+<div
+  id="checklist-panel-{{ target_type }}-{{ object_id }}"
+  class="mt-2 checklist-panel-htmx"
+>
+  {% if items %}
+    <div class="small text-muted">{{ completed_count }}/{{ total_count }} complete</div>
+    {% for item in items %}
+      <label class="form-check d-flex align-items-center gap-2 mb-1">
+        <input
+          class="form-check-input"
+          type="checkbox"
+          {% if item.is_completed %}checked{% endif %}
+          hx-post="{% url 'checklist_panel_toggle' target_type object_id item.template_item_id %}"
+          hx-target="#checklist-panel-{{ target_type }}-{{ object_id }}"
+          hx-swap="outerHTML"
+          name="is_completed"
+          value="true"
+        >
+        <span class="small">{{ item.label }}</span>
+      </label>
+    {% endfor %}
+  {% else %}
+    <div class="small text-muted">No checklist configured for this category.</div>
+  {% endif %}
+</div>

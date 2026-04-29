@@ -9,7 +9,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.contrib.contenttypes.models import ContentType
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -46,9 +46,17 @@ def _checklist_target_and_category(obj):
     if isinstance(obj, Shed):
         return ChecklistTemplate.TargetType.SHED, obj.style, checklist_type
     if isinstance(obj, ShadeStructure):
-        return ChecklistTemplate.TargetType.SHADE_STRUCTURE, obj.structure_style, checklist_type
+        return (
+            ChecklistTemplate.TargetType.SHADE_STRUCTURE,
+            obj.structure_style,
+            checklist_type,
+        )
     if isinstance(obj, ExtraLoadItem):
-        return ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, obj.category, checklist_type
+        return (
+            ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM,
+            obj.category,
+            checklist_type,
+        )
     return None, None, None
 
 
@@ -68,15 +76,12 @@ def _auto_assign_templates(obj):
     if not auto_type:
         return []
 
-    template = (
-        ChecklistTemplate.objects.filter(
-            target_type=target_type,
-            category_key=category_key,
-            checklist_type=auto_type,
-            is_active=True,
-        )
-        .first()
-    )
+    template = ChecklistTemplate.objects.filter(
+        target_type=target_type,
+        category_key=category_key,
+        checklist_type=auto_type,
+        is_active=True,
+    ).first()
     if not template:
         return []
 
@@ -111,7 +116,9 @@ def _assigned_templates_for_object(obj):
     auto_templates = _auto_assign_templates(obj)
     if auto_templates:
         return list(
-            ChecklistTemplate.objects.filter(id__in=[template.id for template in auto_templates])
+            ChecklistTemplate.objects.filter(
+                id__in=[template.id for template in auto_templates]
+            )
             .prefetch_related("items")
             .order_by("name")
         )
@@ -130,7 +137,9 @@ def _assigned_templates_for_object(obj):
 
 
 def _get_checklist_payload(obj):
-    templates = [template for template in _assigned_templates_for_object(obj) if template]
+    templates = [
+        template for template in _assigned_templates_for_object(obj) if template
+    ]
     if not templates:
         return {"templates": [], "items": []}
 
@@ -182,7 +191,11 @@ def _get_checklist_payload(obj):
                     "label": item.label,
                     "is_completed": bool(state and state.is_completed),
                     "completed_at": state.completed_at if state else None,
-                    "completed_by": state.completed_by.username if (state and state.completed_by_id) else "",
+                    "completed_by": (
+                        state.completed_by.username
+                        if (state and state.completed_by_id)
+                        else ""
+                    ),
                 }
             )
 
@@ -217,7 +230,9 @@ def _build_dashboard_row(target_type, obj):
         .values("id", "name", "checklist_type")
     )
     for t in available_templates:
-        t["checklist_type_label"] = _variant_labels.get(t["checklist_type"], t["checklist_type"])
+        t["checklist_type_label"] = _variant_labels.get(
+            t["checklist_type"], t["checklist_type"]
+        )
     return {
         "target_type": target_type,
         "object": obj,
@@ -241,12 +256,14 @@ def _dashboard_groups(rows):
         if key not in groups:
             groups[key] = {"load": load, "rows": []}
         groups[key]["rows"].append(row)
+
     def sort_key(group):
         load = group["load"]
         if not load:
             return (1, "", 0)
         pickup = load.pickup_date.isoformat() if load.pickup_date else "9999-12-31"
         return (0, pickup, load.load_number)
+
     return sorted(groups.values(), key=sort_key)
 
 
@@ -256,10 +273,16 @@ def _dashboard_groups(rows):
 @login_required()
 def config_validation_lab(request):
     """Staff-only preview page for composable configuration validation warnings."""
-    if not getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False) or not request.user.is_staff:
+    if (
+        not getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False)
+        or not request.user.is_staff
+    ):
         raise Http404()
 
-    from .config_validators import ShedConfigurationValidator, build_shed_configuration_context
+    from .config_validators import (
+        ShedConfigurationValidator,
+        build_shed_configuration_context,
+    )
 
     sheds = (
         Shed.objects.all()
@@ -270,7 +293,9 @@ def config_validation_lab(request):
     validator = ShedConfigurationValidator()
     rows = []
     for shed in sheds:
-        context = build_shed_configuration_context(shed, option_assignments=shed.option_links.all())
+        context = build_shed_configuration_context(
+            shed, option_assignments=shed.option_links.all()
+        )
         failures = validator.validate(context)
         rows.append({"shed": shed, "failures": failures})
 
@@ -347,7 +372,9 @@ def add_shed(request):
             "option_formset": formset,
             "shed_list": Shed.objects.filter(status="wl").prefetch_related("options"),
             "wishlist_count": Shed.objects.filter(status="wl").count(),
-            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related("options"),
+            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related(
+                "options"
+            ),
             "to_order_count": Shed.objects.filter(status="toord").count(),
         },
     )
@@ -425,7 +452,7 @@ def loads(request):
     for load in qs:
         widest_width = 0
         total_length = 0
-        
+
         # Process sheds
         for shed in load.shed_set.all():
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
@@ -449,19 +476,21 @@ def loads(request):
                 ned_str = "NED" if shed.NED else ""
                 paint_str = "P" if shed.siding_painted else "V"
                 kit_str = "~KIT" if shed.is_kit else ""
-                pickup_str = shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"
-                
+                pickup_str = (
+                    shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"
+                )
+
                 elk_title = (
                     f"{shed.serial}~{shed.width}x{shed.length}{ned_str}{paint_str}"
                     f"{shed.display_abbreviation()}{kit_str}~{shed.customer_code}~f/d {pickup_str}~JMM"
                 )
-                
+
                 # Build Marietta calendar title
                 marietta_title = (
                     f"Shed~{shed.customer_code}~{shed.width}x{shed.length}{ned_str}{paint_str}"
                     f"{shed.display_abbreviation()}{kit_str}~JMM"
                 )
-                
+
                 try:
                     shed.elk_calendar_url = build_google_calendar_event_link(
                         title=elk_title,
@@ -503,28 +532,46 @@ def loads(request):
             # Generate Google Calendar URLs for shade structures
             structure_date = structure.order_date or load.pickup_date
             if structure_date:
-                structure_details = f"Customer: {structure.customer_code}\n" if structure.customer_code else ""
-                structure_details += f"Type: {structure.get_structure_style_display()}\n"
+                structure_details = (
+                    f"Customer: {structure.customer_code}\n"
+                    if structure.customer_code
+                    else ""
+                )
+                structure_details += (
+                    f"Type: {structure.get_structure_style_display()}\n"
+                )
                 structure_details += f"Shape: {structure.get_shape_display()}"
-                
+
                 # Build Elk calendar title for shade structure
                 kit_str = "~KIT" if structure.kit else ""
                 # Use kit dimensions if available for display
-                display_width = structure.kit_width if (structure.kit and structure.kit_width) else structure.width
-                display_length = structure.kit_length if (structure.kit and structure.kit_length) else structure.length
-                pickup_str = structure.order_date.strftime("%m/%d/%Y") if structure.order_date else "TBD"
-                
+                display_width = (
+                    structure.kit_width
+                    if (structure.kit and structure.kit_width)
+                    else structure.width
+                )
+                display_length = (
+                    structure.kit_length
+                    if (structure.kit and structure.kit_length)
+                    else structure.length
+                )
+                pickup_str = (
+                    structure.order_date.strftime("%m/%d/%Y")
+                    if structure.order_date
+                    else "TBD"
+                )
+
                 elk_title = (
                     f"{structure.serial}~{display_width}x{display_length}"
                     f"{kit_str}~{structure.customer_code or 'N/A'}~f/d {pickup_str}~JMM"
                 )
-                
+
                 # Build Marietta calendar title for shade structure
                 marietta_title = (
                     f"Shade~{structure.customer_code or 'N/A'}~{display_width}x{display_length}"
                     f"{kit_str}~JMM"
                 )
-                
+
                 try:
                     structure.elk_calendar_url = build_google_calendar_event_link(
                         title=elk_title,
@@ -554,13 +601,20 @@ def loads(request):
             if structure.contained_in_shed_id:
                 continue
             try:
-                width = int(structure.kit_width) if (structure.kit and structure.kit_width) else int(structure.width)
-                length = int(structure.kit_length) if (structure.kit and structure.kit_length) else int(structure.length)
+                width = (
+                    int(structure.kit_width)
+                    if (structure.kit and structure.kit_width)
+                    else int(structure.width)
+                )
+                length = (
+                    int(structure.kit_length)
+                    if (structure.kit and structure.kit_length)
+                    else int(structure.length)
+                )
             except (TypeError, ValueError):
                 continue
             widest_width = max(widest_width, width)
             total_length += length
-
 
         for extra_item in load.extra_load_items.all():
             item_date = load.pickup_date
@@ -626,9 +680,7 @@ def loads(request):
 
         if total_length:
             width_segment = f"{widest_width} wide " if widest_width else ""
-            load.elk_calendar_header = (
-                f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
-            )
+            load.elk_calendar_header = f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
         else:
             load.elk_calendar_header = None
 
@@ -755,7 +807,9 @@ def ordered_shed(request, shed_id):
 @login_required()
 def sold_sheds(request):
     context = {
-        "sheds": Shed.objects.all().filter(status=Shed.Status.SOLD).prefetch_related("options")
+        "sheds": Shed.objects.all()
+        .filter(status=Shed.Status.SOLD)
+        .prefetch_related("options")
     }
     return render(request, "inventory/sold_sheds.html", context=context)
 
@@ -767,6 +821,11 @@ def sell_shed(request, shed_id):
     Mark a shed as sold with customer code.
     Handles POST requests from the modal form.
     Email notification is sent via signal.
+
+    HTMX requests receive:
+      - Success: empty 204 response with HX-Redirect header to /inventory/
+      - Validation error: 422 HTML fragment to swap into the modal body
+    Non-HTMX requests retain the legacy JSON contract for backwards compatibility.
     """
     shed = get_object_or_404(Shed, pk=shed_id)
     form = ShedSoldForm(request.POST)
@@ -781,12 +840,25 @@ def sell_shed(request, shed_id):
         shed.save()
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = "/inventory/"
+            return response
+
         return JsonResponse(
             {"success": True, "redirect_url": request.build_absolute_uri("/inventory/")}
         )
 
-    return JsonResponse({"success": False, "errors": form.errors}, status=400)
+    if request.headers.get("HX-Request"):
+        return render(
+            request,
+            "inventory/partials/sell_shed_form_body.html",
+            {"form": form, "shed_id": shed_id},
+            status=422,
+        )
 
+    return JsonResponse({"success": False, "errors": form.errors}, status=400)
 
 
 @login_required()
@@ -796,9 +868,17 @@ def checklists(request):
     extras = list(ExtraLoadItem.objects.select_related("load"))
 
     rows = []
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds)
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure) for structure in structures)
-    rows.extend(_build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item) for item in extras)
+    rows.extend(
+        _build_dashboard_row(ChecklistTemplate.TargetType.SHED, shed) for shed in sheds
+    )
+    rows.extend(
+        _build_dashboard_row(ChecklistTemplate.TargetType.SHADE_STRUCTURE, structure)
+        for structure in structures
+    )
+    rows.extend(
+        _build_dashboard_row(ChecklistTemplate.TargetType.EXTRA_LOAD_ITEM, item)
+        for item in extras
+    )
 
     checklist_type_filter = request.GET.get("checklist_type", "")
     step_filter = request.GET.get("step", "").strip().lower()
@@ -806,26 +886,40 @@ def checklists(request):
 
     if checklist_type_filter:
         rows = [
-            row for row in rows
+            row
+            for row in rows
             if getattr(row["object"], "checklist_type", "") == checklist_type_filter
         ]
 
     if step_filter:
         rows = [
-            row for row in rows
+            row
+            for row in rows
             if any(step_filter in item["label"].lower() for item in row["items"])
         ]
 
     if status_filter == "open":
-        rows = [row for row in rows if any(not item["is_completed"] for item in row["items"])]
+        rows = [
+            row
+            for row in rows
+            if any(not item["is_completed"] for item in row["items"])
+        ]
     elif status_filter == "complete":
-        rows = [row for row in rows if row["items"] and all(item["is_completed"] for item in row["items"])]
+        rows = [
+            row
+            for row in rows
+            if row["items"] and all(item["is_completed"] for item in row["items"])
+        ]
 
     groups = _dashboard_groups(rows)
     context = {
         "groups": groups,
         "total_rows": len(rows),
-        "completed_rows": sum(1 for row in rows if row["total_count"] and row["completed_count"] == row["total_count"]),
+        "completed_rows": sum(
+            1
+            for row in rows
+            if row["total_count"] and row["completed_count"] == row["total_count"]
+        ),
         "checklist_type_choices": ChecklistVariant.choices,
         "selected_checklist_type": checklist_type_filter,
         "selected_step": request.GET.get("step", ""),
@@ -930,7 +1024,9 @@ def checklist_set_item(request, target_type, object_id, template_item_id):
     payload = _get_checklist_payload(obj)
     valid_item_ids = {item["template_item_id"] for item in payload["items"]}
     if template_item_id not in valid_item_ids:
-        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+        return JsonResponse(
+            {"error": "Checklist item not configured for this object."}, status=400
+        )
 
     desired_state = request.POST.get("is_completed") == "true"
     content_type = ContentType.objects.get_for_model(obj.__class__)
@@ -981,7 +1077,9 @@ def checklist_bulk_update(request):
     parsed_item_ids = {int(item_id) for item_id in raw_item_ids if item_id.isdigit()}
 
     if parsed_item_ids - valid_item_ids:
-        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+        return JsonResponse(
+            {"error": "Checklist item not configured for this object."}, status=400
+        )
 
     selected_ids = parsed_item_ids & valid_item_ids
     if not selected_ids:
@@ -1021,7 +1119,9 @@ def checklist_data(request, target_type, object_id):
     completed_count = sum(1 for item in items if item["is_completed"])
     return JsonResponse(
         {
-            "template_name": payload["templates"][0].name if payload["templates"] else "",
+            "template_name": (
+                payload["templates"][0].name if payload["templates"] else ""
+            ),
             "template_names": [template.name for template in payload["templates"]],
             "target_type": target_type,
             "object_id": object_id,
@@ -1048,7 +1148,9 @@ def checklist_toggle(request, target_type, object_id, template_item_id):
     payload = _get_checklist_payload(obj)
     valid_item_ids = {item["template_item_id"] for item in payload["items"]}
     if template_item_id not in valid_item_ids:
-        return JsonResponse({"error": "Checklist item not configured for this object."}, status=400)
+        return JsonResponse(
+            {"error": "Checklist item not configured for this object."}, status=400
+        )
 
     content_type = ContentType.objects.get_for_model(model)
     state, _ = ChecklistItemState.objects.get_or_create(
@@ -1069,9 +1171,90 @@ def checklist_toggle(request, target_type, object_id, template_item_id):
         {
             "template_item_id": template_item_id,
             "is_completed": state.is_completed,
-            "completed_at": state.completed_at.isoformat() if state.completed_at else None,
-            "completed_by": state.completed_by.username if state.completed_by_id else "",
+            "completed_at": (
+                state.completed_at.isoformat() if state.completed_at else None
+            ),
+            "completed_by": (
+                state.completed_by.username if state.completed_by_id else ""
+            ),
         }
+    )
+
+
+@login_required
+@require_GET
+def checklist_panel_fragment(request, target_type, object_id):
+    """Return a compact checklist panel HTML fragment for embedding in load views."""
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    payload = _get_checklist_payload(obj)
+    items = payload["items"]
+    completed_count = sum(1 for item in items if item["is_completed"])
+    return render(
+        request,
+        "inventory/partials/checklist_panel.html",
+        {
+            "target_type": target_type,
+            "object_id": object_id,
+            "items": items,
+            "completed_count": completed_count,
+            "total_count": len(items),
+        },
+    )
+
+
+@login_required
+@require_POST
+def checklist_panel_toggle(request, target_type, object_id, template_item_id):
+    """Toggle a checklist item and return the updated compact panel fragment."""
+    if target_type not in _checklist_model_map():
+        return JsonResponse({"error": "Invalid checklist target."}, status=400)
+
+    obj = _resolve_checklist_object(target_type, object_id)
+    if not obj:
+        return JsonResponse({"error": "Checklist object not found."}, status=404)
+
+    payload = _get_checklist_payload(obj)
+    valid_item_ids = {item["template_item_id"] for item in payload["items"]}
+    if template_item_id not in valid_item_ids:
+        return JsonResponse(
+            {"error": "Checklist item not configured for this object."}, status=400
+        )
+
+    desired_state = request.POST.get("is_completed") == "true"
+    content_type = ContentType.objects.get_for_model(obj.__class__)
+    state, _ = ChecklistItemState.objects.get_or_create(
+        template_item_id=template_item_id,
+        content_type=content_type,
+        object_id=obj.id,
+    )
+    state.is_completed = desired_state
+    if state.is_completed:
+        state.completed_at = timezone.now()
+        state.completed_by = request.user
+    else:
+        state.completed_at = None
+        state.completed_by = None
+    state.save(update_fields=["is_completed", "completed_at", "completed_by"])
+
+    payload = _get_checklist_payload(obj)
+    items = payload["items"]
+    completed_count = sum(1 for item in items if item["is_completed"])
+    return render(
+        request,
+        "inventory/partials/checklist_panel.html",
+        {
+            "target_type": target_type,
+            "object_id": object_id,
+            "items": items,
+            "completed_count": completed_count,
+            "total_count": len(items),
+        },
     )
 
 
@@ -1190,7 +1373,12 @@ def filled_form(request, shed_id):
     )
     buildsheet = Buildsheet(shed, layout=default_layout)
     pdf = buildsheet.generate()
-    return FileResponse(pdf, as_attachment=False, filename=f"{shed.serial}.pdf", content_type="application/pdf")
+    return FileResponse(
+        pdf,
+        as_attachment=False,
+        filename=f"{shed.serial}.pdf",
+        content_type="application/pdf",
+    )
 
 
 @login_required()
@@ -1295,6 +1483,7 @@ def receive_load(request, load_id):
     )
     return redirect(request.META.get("HTTP_REFERER", "loads"))
 
+
 # ============================================================================
 # Shade Structure Views
 # ============================================================================
@@ -1391,6 +1580,7 @@ def shade_structures(request):
 # Buildsheet Layout Editor views
 # ---------------------------------------------------------------------------
 
+
 def _default_layout_data():
     """
     Return a copy of the built-in element coordinates as a JSON-serialisable dict
@@ -1412,9 +1602,7 @@ def _normalise_layout_data(raw: dict) -> dict:
     Accepts both the legacy list format and the current dict format.
     """
     return {
-        name: Buildsheet._normalise_element(elem)
-        for name, elem in raw.items()
-        if elem
+        name: Buildsheet._normalise_element(elem) for name, elem in raw.items() if elem
     }
 
 
@@ -1477,7 +1665,9 @@ def buildsheet_layout_editor(request, pk):
         return redirect("home")
 
     layout = get_object_or_404(BuildsheetLayout, pk=pk)
-    audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[:20]
+    audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[
+        :20
+    ]
 
     # Normalise saved data (handles both legacy list and new dict formats).
     # Start from the saved layout data (not merged with defaults) so that
@@ -1623,9 +1813,9 @@ def _sync_floorplan_notifications(shed: Shed, user) -> None:
         .values_list("option_assignment_id", "cnt")
     )
 
-    locatable_assignments = (
-        shed.option_links.filter(option__is_locatable=True).select_related("option")
-    )
+    locatable_assignments = shed.option_links.filter(
+        option__is_locatable=True
+    ).select_related("option")
 
     for assignment in locatable_assignments:
         needed = assignment.quantity
@@ -1756,11 +1946,18 @@ def floorplan_save(request, shed_id: int):
                     placed_by=request.user,
                 )
             )
-        except (ShedOptionAssignment.DoesNotExist, KeyError, ValueError, TypeError) as exc:
+        except (
+            ShedOptionAssignment.DoesNotExist,
+            KeyError,
+            ValueError,
+            TypeError,
+        ) as exc:
             errors.append(f"Entry {i}: {exc}")
 
     if errors:
-        return JsonResponse({"error": "Validation failed.", "details": errors}, status=400)
+        return JsonResponse(
+            {"error": "Validation failed.", "details": errors}, status=400
+        )
 
     with transaction.atomic():
         FloorplanPlacement.objects.filter(shed=shed).delete()

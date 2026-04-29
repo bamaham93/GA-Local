@@ -286,7 +286,16 @@ class ReviewLoadViewTests(TestCase):
             year=2025, load_number=100, pickup_date=date(2025, 9, 1)
         )
 
-    def _create_shed(self, serial, length="10", width="10", load=None, deck=None, customer_code="", **kwargs):
+    def _create_shed(
+        self,
+        serial,
+        length="10",
+        width="10",
+        load=None,
+        deck=None,
+        customer_code="",
+        **kwargs,
+    ):
         """Helper to create a shed for testing."""
         defaults = dict(
             serial=serial,
@@ -377,8 +386,7 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="lower-deck-progress"')
         self.assertContains(resp, 'style="width: 85.00%"')
         self.assertContains(resp, 'class="drag-handle')
-        self.assertContains(resp, 'Customer: CUST900')
-
+        self.assertContains(resp, "Customer: CUST900")
 
     def test_review_load_shows_shed_planning_code_next_to_customer(self):
         self._create_shed(
@@ -496,6 +504,19 @@ class ReviewLoadViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "View Load Alerts")
 
+    def test_review_load_contains_deck_panels_wrapper(self):
+        """review_load page must include the #deck-panels wrapper for HTMX partial refresh."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="deck-panels"')
+
+    def test_review_load_uses_htmx_partial_refresh_not_location_reload(self):
+        """The drag/drop JS must use htmx.ajax for partial refresh, not location.reload()."""
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode()
+        self.assertNotIn("location.reload()", content)
+        self.assertIn("htmx.ajax", content)
 
 
 class UpdateLoadDatesViewTests(TestCase):
@@ -538,7 +559,6 @@ class UpdateLoadDatesViewTests(TestCase):
         self.load.refresh_from_db()
         self.assertEqual(self.load.pickup_date, date(2025, 7, 20))
         self.assertEqual(self.load.received_date, date(2025, 7, 22))
-
 
     def test_update_both_dates(self):
         resp = self.client.post(
