@@ -6,8 +6,10 @@ from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_planner import get_suggestions
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
+from django.db.models import Max
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
 
@@ -422,3 +424,20 @@ def load_planning_dashboard(request):
             "summary": summary,
         },
     )
+
+
+@login_required
+@require_POST
+def create_next_load(request):
+    """
+    Create the next sequential TruckLoad for the current year.
+
+    Determines the highest existing load_number for the current year and
+    creates a new load at number + 1 (starting at 1 if none exist).
+    The new load has no pickup date so the user can set it from the dashboard.
+    """
+    current_year = timezone.now().year
+    result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
+    next_number = (result["load_number__max"] or 0) + 1
+    load = TruckLoad.objects.create(year=current_year, load_number=next_number)
+    return redirect("load_planning_dashboard")
