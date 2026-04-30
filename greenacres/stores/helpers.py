@@ -28,6 +28,22 @@ def get_user_stores(user: User) -> "QuerySet[Store]":  # noqa: F821
     return Store.objects.filter(name__in=store_names, active=True)
 
 
+MANAGEMENT_GROUP = "Management"
+
+
+def is_management(user: User) -> bool:
+    """
+    Return ``True`` if *user* is a member of the ``"Management"`` Django group.
+
+    Returns ``False`` for anonymous/unauthenticated users (those without a
+    ``groups`` relation) as well as authenticated users who are not in the
+    group.
+    """
+    if not hasattr(user, "groups"):
+        return False
+    return user.groups.filter(name=MANAGEMENT_GROUP).exists()
+
+
 def get_default_store(user: User) -> Store | None:
     """
     Return the user's default store, or ``None`` if not set.
