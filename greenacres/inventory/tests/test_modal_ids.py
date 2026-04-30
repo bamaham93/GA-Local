@@ -29,14 +29,15 @@ class ModalIDTests(TestCase):
         self.assertNotIn('id="exampleModalLabel"', content)
 
     def test_sell_shed_modal_id_in_shed_table(self):
-        """Verify that the sellShedModal uses a descriptive ID."""
+        """Verify that the sellShedModal uses a descriptive ID and HTMX form post."""
         resp = self.client.get(reverse("home"))
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode("utf-8")
 
         # Check that the sell modal has a descriptive ID and client-side normalization
-
         self.assertIn('id="sellShedModal"', content)
         self.assertIn('id="sellShedModalLabel"', content)
         self.assertIn('oninput="this.value = this.value.toUpperCase();"', content)
-        self.assertIn("trim().toUpperCase()", content)
+        # The form uses HTMX (hx-post is set dynamically by openSellModal).
+        self.assertIn('id="sellShedForm"', content)
+        self.assertIn('hx-target="#sellShedFormBody"', content)

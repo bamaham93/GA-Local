@@ -302,6 +302,35 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
 
+    def test_sell_shed_htmx_success_returns_hx_redirect(self):
+        """HTMX sell shed POST returns 204 + HX-Redirect on success."""
+        resp = self.client.post(
+            reverse("sell_shed", args=[self.shed.pk]),
+            {"customer_code": "HTMX01"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 204)
+        self.assertIn("HX-Redirect", resp)
+        self.assertIn("/inventory", resp["HX-Redirect"])
+
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.status, Shed.Status.SOLD)
+
+    def test_sell_shed_htmx_validation_error_returns_422_html(self):
+        """HTMX sell shed POST returns 422 HTML fragment on validation error."""
+        resp = self.client.post(
+            reverse("sell_shed", args=[self.shed.pk]),
+            {"customer_code": ""},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 422)
+        # Response should be HTML (not JSON) containing the form error.
+        content = resp.content.decode()
+        self.assertNotIn('"success"', content)
+        # Shed should remain in inventory.
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.status, "inv")
+
 
 class DeleteShedViewTests(TestCase):
     def setUp(self):
@@ -333,7 +362,7 @@ class DeleteShedViewTests(TestCase):
         # Should redirect after successful deletion
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/inventory/", resp["Location"])
-        
+
         # Verify shed was deleted
         self.assertFalse(Shed.objects.filter(id=shed_id).exists())
 
@@ -344,7 +373,7 @@ class DeleteShedViewTests(TestCase):
         # Should redirect to login
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
-        
+
         # Verify shed was not deleted
         self.assertTrue(Shed.objects.filter(id=self.shed.id).exists())
 
@@ -407,7 +436,9 @@ class EditShedDateRegressionTests(TestCase):
         self.shed.pickup_date = date(2025, 6, 15)
         self.shed.save(update_fields=["order_date", "pickup_date"])
 
-        response = self.client.get(reverse("edit_shed", kwargs={"shed_id": self.shed.id}))
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
 
         self.assertContains(response, 'name="order_date"')
         self.assertContains(response, 'value="2025-06-10"')

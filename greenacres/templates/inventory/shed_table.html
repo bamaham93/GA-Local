@@ -93,16 +93,18 @@
         <h5 class="modal-title" id="sellShedModalLabel">Mark Shed as Sold</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form id="sellShedForm">
+      <form id="sellShedForm"
+            hx-post=""
+            hx-target="#sellShedFormBody"
+            hx-swap="innerHTML">
         {% csrf_token %}
-        <div class="modal-body">
+        <div id="sellShedFormBody" class="modal-body">
           <input type="hidden" id="shedId" name="shed_id">
           <div class="mb-3">
             <label for="customerCode" class="form-label">Customer Code <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="customerCode" name="customer_code" placeholder="Enter customer code" maxlength="10" required style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase();">
             <div class="form-text">This field is required to track the shed sale.</div>
           </div>
-          <div id="formErrors" class="alert alert-danger d-none"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -117,60 +119,18 @@
 
 <script>
 function openSellModal(shedId) {
-    document.getElementById('shedId').value = shedId;
-    document.getElementById('customerCode').value = '';
-    document.getElementById('formErrors').classList.add('d-none');
+    var form = document.getElementById('sellShedForm');
+    // Reset the customer code input.
+    form.querySelector('#customerCode').value = '';
+    // Remove error feedback injected by a previous HTMX response.
+    form.querySelector('#customerCode').classList.remove('is-invalid');
+    form.querySelectorAll('.invalid-feedback, .alert.alert-danger').forEach(function(el) { el.remove(); });
+    // Point the HTMX form at the correct shed URL and re-process HTMX bindings.
+    form.setAttribute('hx-post', '/inventory/sell_shed/' + shedId);
+    htmx.process(form);
     var modal = new bootstrap.Modal(document.getElementById('sellShedModal'));
     modal.show();
 }
-
-document.getElementById('sellShedForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    
-    var shedId = document.getElementById('shedId').value;
-    var customerCode = document.getElementById('customerCode').value.trim().toUpperCase();
-    var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-
-    // Client-side validation
-    if (!customerCode) {
-        var errorDiv = document.getElementById('formErrors');
-        errorDiv.textContent = 'Customer code is required to sell a shed.';
-        errorDiv.classList.remove('d-none');
-        return;
-    }
-    
-    fetch('/inventory/sell_shed/' + shedId, {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': csrfToken
-        },
-        body: new URLSearchParams({ customer_code: customerCode })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // Close modal and reload page to show updated inventory
-            var modal = bootstrap.Modal.getInstance(document.getElementById('sellShedModal'));
-            modal.hide();
-            window.location.href = data.redirect_url || '/inventory/';
-        } else {
-            // Show errors from server
-            var errorDiv = document.getElementById('formErrors');
-            if (data.errors && data.errors.customer_code) {
-                errorDiv.textContent = data.errors.customer_code.join(', ');
-            } else {
-                errorDiv.textContent = 'An error occurred. Please check your input and try again.';
-            }
-            errorDiv.classList.remove('d-none');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        var errorDiv = document.getElementById('formErrors');
-        errorDiv.textContent = 'An error occurred. Please try again.';
-        errorDiv.classList.remove('d-none');
-    });
-});
 
 document.getElementById('checklistModal').addEventListener('hidden.bs.modal', function () {
     document.getElementById('checklistModalBody').innerHTML =

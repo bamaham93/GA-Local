@@ -9,7 +9,11 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
-    path("config-validation-lab/", views.config_validation_lab, name="config_validation_lab"),
+    path(
+        "config-validation-lab/",
+        views.config_validation_lab,
+        name="config_validation_lab",
+    ),
     path("checklists", views.checklists, name="checklists"),
     path(
         "checklists/<str:target_type>/<int:object_id>/detail/",
@@ -50,6 +54,16 @@ urlpatterns = [
         "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/toggle/",
         views.checklist_toggle,
         name="checklist_toggle",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/panel/",
+        views.checklist_panel_fragment,
+        name="checklist_panel_fragment",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/panel-toggle/",
+        views.checklist_panel_toggle,
+        name="checklist_panel_toggle",
     ),
     path("edit_shed/<int:shed_id>", views.edit_shed, name="edit_shed"),
     path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),
