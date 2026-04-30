@@ -104,6 +104,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "greenacres.context_processors.build_info",
                 "greenacres.context_processors.feature_flags",
+                "greenacres.context_processors.user_roles",
             ],
         },
     },

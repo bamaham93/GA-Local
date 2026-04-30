@@ -1,9 +1,9 @@
 """Tests for the stores app: Store model, UserProfile, and helper functions."""
-from django.contrib.auth.models import Group, User
-from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser, Group, User
+from django.test import RequestFactory, TestCase
 
 from accounts.models import UserProfile
-from stores.helpers import get_default_store, get_user_stores
+from stores.helpers import get_default_store, get_user_stores, is_management
 from stores.models import Store
 
 
@@ -132,3 +132,46 @@ class GetUserStoresTest(TestCase):
         self.assertFalse(
             result.filter(name__in=["Test-Alpha", "Test-Beta"]).exists()
         )
+
+
+class IsManagementTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="dave", password="pw")
+        self.mgmt_group, _ = Group.objects.get_or_create(name="Management")
+
+    def test_returns_true_for_management_member(self):
+        self.user.groups.add(self.mgmt_group)
+        self.assertTrue(is_management(self.user))
+
+    def test_returns_false_when_not_in_management(self):
+        self.assertFalse(is_management(self.user))
+
+    def test_returns_false_for_anonymous_user(self):
+        self.assertFalse(is_management(AnonymousUser()))
+
+
+class UserRolesContextProcessorTest(TestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.user = User.objects.create_user(username="eve", password="pw")
+        self.mgmt_group, _ = Group.objects.get_or_create(name="Management")
+
+    def _get_context(self, user):
+        from greenacres.context_processors import user_roles
+
+        request = self.factory.get("/")
+        request.user = user
+        return user_roles(request)
+
+    def test_management_member_gets_true(self):
+        self.user.groups.add(self.mgmt_group)
+        ctx = self._get_context(self.user)
+        self.assertTrue(ctx["is_management"])
+
+    def test_non_management_member_gets_false(self):
+        ctx = self._get_context(self.user)
+        self.assertFalse(ctx["is_management"])
+
+    def test_anonymous_user_gets_false(self):
+        ctx = self._get_context(AnonymousUser())
+        self.assertFalse(ctx["is_management"])
