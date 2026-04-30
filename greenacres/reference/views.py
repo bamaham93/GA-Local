@@ -1,6 +1,8 @@
 from django.shortcuts import render
 from django.urls import reverse
 
+from .models import VendorLink
+
 
 def index(request):
     sections = [
@@ -40,6 +42,11 @@ def index(request):
             "title": "Delivery & Site Prep",
             "desc": "What customers should know; our process.",
             "href": "#",
+        },
+        {
+            "title": "Vendor Links",
+            "desc": "Quick access to vendor websites and resources.",
+            "href": reverse("reference:vendor_links"),
         },
     ]
     return render(request, "reference/index.html", {"sections": sections})
@@ -153,3 +160,8 @@ def ebms(request):
             # "product_code_examples": product_code_examples,  # include if you already defined it
         },
     )
+
+
+def vendor_links(request):
+    vendors = VendorLink.objects.all()
+    return render(request, "reference/vendor_links.html", {"vendors": vendors})
