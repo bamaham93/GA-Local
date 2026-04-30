@@ -3,10 +3,20 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
+from django.urls import reverse
 from inventory.models import Shed
 
 
 class SoldReportFilterTests(TestCase):
+    """
+    Tests for the sold-report/inventory-explorer filtering behaviour.
+
+    sold_shed_report redirects to the explorer; actual shed data is served by
+    inventory_explorer_data (JSON) and filtered client-side.  These tests
+    verify that the JSON endpoint returns the correct data for each filtering
+    scenario so the client-side filter logic has the right inputs.
+    """
+
     def setUp(self):
         User = get_user_model()
         self.user = User.objects.create_user(username="inv_admin", password="pw")
@@ -42,7 +52,7 @@ class SoldReportFilterTests(TestCase):
             pickup_date=date(2024, 2, 20),
         )
 
-        # Non-sold sheds (should never show up)
+        # Non-sold sheds (should never appear in sold-scope JSON results)
         Shed.objects.create(
             serial="INV1",
             width=12,
@@ -68,54 +78,81 @@ class SoldReportFilterTests(TestCase):
             pickup_date=date(2024, 2, 20),
         )
 
-    def _get_html(self, params=None):
-        resp = self.client.get("/reports/sold/", params or {}, follow=True)
+    def _get_json_sheds(self):
+        resp = self.client.get(reverse("inventory_explorer_data"))
         self.assertEqual(resp.status_code, 200)
-        return resp.content.decode("utf-8")
+        return resp.json()["sheds"]
 
-    def _assert_present(self, html, serials):
-        for s in serials:
-            self.assertIn(s, html, msg=f"Expected to find {s} in sold report HTML.")
+    def _sold_sheds(self, all_sheds):
+        return {s["serial"]: s for s in all_sheds if s["status"] == "sold"}
 
-    def _assert_absent(self, html, serials):
-        for s in serials:
-            self.assertNotIn(
-                s, html, msg=f"Did not expect to find {s} in sold report HTML."
-            )
+    def _non_sold_serials(self, all_sheds):
+        return {s["serial"] for s in all_sheds if s["status"] not in ("sold",)}
 
-    def test_default_lists_all_sold_and_excludes_non_sold(self):
-        html = self._get_html()
-        self._assert_present(html, ["SOLD0", "SOLD1", "SOLD2", "SOLD3"])
-        self._assert_absent(html, ["INV1", "ORD1", "WISH1"])
+    def test_default_lists_all_sold_and_excludes_wishlist(self):
+        """JSON includes all sold sheds and excludes wishlist (wl) sheds."""
+        sheds = self._get_json_sheds()
+        serials = {s["serial"] for s in sheds}
 
-    def test_filter_by_year(self):
-        html = self._get_html({"year": "2024"})
-        self._assert_present(html, ["SOLD2", "SOLD3"])
-        self._assert_absent(html, ["SOLD0", "SOLD1", "INV1", "ORD1", "WISH1"])
+        for s in ("SOLD0", "SOLD1", "SOLD2", "SOLD3"):
+            self.assertIn(s, serials)
 
-    def test_filter_by_month(self):
-        html = self._get_html({"month": "2"})
-        # Any sold shed in month=2 (any year)
-        self._assert_present(html, ["SOLD2", "SOLD3"])
-        self._assert_absent(html, ["SOLD0", "SOLD1", "INV1", "ORD1", "WISH1"])
+        # Wishlist sheds must not appear
+        self.assertNotIn("WISH1", serials)
 
-    def test_filter_by_year_and_month(self):
-        html = self._get_html({"year": "2024", "month": "2"})
-        self._assert_present(html, ["SOLD2", "SOLD3"])
-        self._assert_absent(html, ["SOLD0", "SOLD1", "INV1", "ORD1", "WISH1"])
+        # Inventory and ordered sheds are present (needed for those scopes)
+        self.assertIn("INV1", serials)
+        self.assertIn("ORD1", serials)
 
-    def test_invalid_numeric_inputs_are_ignored(self):
-        # Invalid inputs should behave like the default (no date filtering)
-        html = self._get_html({"year": "taco", "month": "13"})
-        self._assert_present(html, ["SOLD0", "SOLD1", "SOLD2", "SOLD3"])
-        self._assert_absent(html, ["INV1", "ORD1", "WISH1"])
+    def test_sold_sheds_have_pickup_year_and_month_for_client_filtering(self):
+        """Sold sheds expose pickup_year/pickup_month so the client can filter."""
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
 
-    def test_never_includes_non_sold(self):
-        html = self._get_html({"year": "2024", "month": "2"})
-        self._assert_absent(html, ["INV1", "ORD1", "WISH1"])
+        # SOLD2: 2024-02-10
+        self.assertEqual(sold["SOLD2"]["pickup_year"], 2024)
+        self.assertEqual(sold["SOLD2"]["pickup_month"], 2)
+
+        # SOLD3: 2024-02-20
+        self.assertEqual(sold["SOLD3"]["pickup_year"], 2024)
+        self.assertEqual(sold["SOLD3"]["pickup_month"], 2)
+
+        # SOLD1: 2023-06-15
+        self.assertEqual(sold["SOLD1"]["pickup_year"], 2023)
+        self.assertEqual(sold["SOLD1"]["pickup_month"], 6)
+
+    def test_filter_by_year_data_present(self):
+        """Sold sheds for a given year have the correct pickup_year value."""
+        sheds = self._get_json_sheds()
+        year_2024 = [
+            s for s in sheds
+            if s["status"] == "sold" and s.get("pickup_year") == 2024
+        ]
+        serials = {s["serial"] for s in year_2024}
+        self.assertIn("SOLD2", serials)
+        self.assertIn("SOLD3", serials)
+        self.assertNotIn("SOLD1", serials)
+
+    def test_filter_by_month_data_present(self):
+        """Sold sheds for a given month have the correct pickup_month value."""
+        sheds = self._get_json_sheds()
+        month_2 = [
+            s for s in sheds
+            if s["status"] == "sold" and s.get("pickup_month") == 2
+        ]
+        serials = {s["serial"] for s in month_2}
+        self.assertIn("SOLD2", serials)
+        self.assertIn("SOLD3", serials)
+        self.assertNotIn("SOLD1", serials)
+
+    def test_never_includes_wishlist(self):
+        """Wishlist sheds are never returned by the JSON endpoint."""
+        sheds = self._get_json_sheds()
+        serials = {s["serial"] for s in sheds}
+        self.assertNotIn("WISH1", serials)
 
     def test_sold_sheds_with_customer_codes_display(self):
-        # Add a sold shed with customer code
+        """Sold sheds include customer_code in JSON for display."""
         Shed.objects.create(
             serial="SOLD_CUST",
             width=10,
@@ -125,48 +162,29 @@ class SoldReportFilterTests(TestCase):
             customer_code="ABC123",
             pickup_date=date(2024, 1, 10),
         )
-        html = self._get_html({"year": "2024"})
-        self._assert_present(html, ["SOLD_CUST", "ABC123"])
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+        self.assertIn("SOLD_CUST", sold)
+        self.assertEqual(sold["SOLD_CUST"]["customer_code"], "ABC123")
 
-    def test_sold_sheds_without_customer_code_still_display(self):
-        # Verify shed without customer code still appears
-        html = self._get_html()
-        # SOLD0 has no customer code
-        self._assert_present(html, ["SOLD0"])
-
-    def test_sold_shed_report_ordering(self):
-        # Recent dates should appear first (descending order)
-        resp = self.client.get("/reports/sold/", {"year": "2024"}, follow=True)
-        html = resp.content.decode("utf-8")
-
-        # Find positions of SOLD2 and SOLD3 in HTML
-        pos_sold2 = html.find("SOLD2")
-        pos_sold3 = html.find("SOLD3")
-
-        # SOLD3 (Feb 20) should appear before SOLD2 (Feb 10) due to descending order
-        self.assertGreater(pos_sold2, pos_sold3, "Sheds should be ordered by pickup_date descending")
+    def test_sold_sheds_without_customer_code_still_present(self):
+        """Sold sheds without a customer code appear in JSON with empty string."""
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+        self.assertIn("SOLD0", sold)
+        self.assertIn("customer_code", sold["SOLD0"])
 
     def test_null_pickup_date_handling(self):
-        # Verify shed with no pickup date is included in default view
-        html = self._get_html()
-        self._assert_present(html, ["SOLD0"])
+        """Shed with no pickup_date has null pickup_date/year/month in JSON."""
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+        self.assertIn("SOLD0", sold)
+        self.assertIsNone(sold["SOLD0"]["pickup_date"])
+        self.assertIsNone(sold["SOLD0"]["pickup_year"])
+        self.assertIsNone(sold["SOLD0"]["pickup_month"])
 
-        # But excluded when filtering by year
-        html = self._get_html({"year": "2024"})
-        self._assert_absent(html, ["SOLD0"])
-
-    def test_edge_case_year_boundaries(self):
-        # Test edge years
-        html_min = self._get_html({"year": "1900"})
-        self._assert_absent(html_min, ["SOLD1", "SOLD2", "SOLD3"])
-
-        html_max = self._get_html({"year": "9999"})
-        self._assert_absent(html_max, ["SOLD1", "SOLD2", "SOLD3"])
-
-    def test_edge_case_month_boundaries(self):
-        # Test month edge cases
-        html_jan = self._get_html({"month": "1"})
-        self._assert_absent(html_jan, ["SOLD1", "SOLD2", "SOLD3"])
-
-        html_dec = self._get_html({"month": "12"})
-        self._assert_absent(html_dec, ["SOLD1", "SOLD2", "SOLD3"])
+    def test_sold_report_redirect_still_works(self):
+        """sold_shed_report still redirects to the explorer with sold scope."""
+        resp = self.client.get("/reports/sold/", follow=False)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("scope=sold", resp.headers["Location"])

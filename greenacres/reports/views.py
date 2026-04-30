@@ -4,10 +4,9 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import Count, IntegerField
 from django.db.models.functions import Cast, Trim, Upper
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
@@ -17,8 +16,6 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
-
-from .querying.inventory_explorer import build_queryset, parse_params
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -202,25 +199,7 @@ def inventory_report(request):
 
 @login_required
 def inventory_explorer(request):
-    params = parse_params(request.GET)
-    if params.scope == "sold":
-        qs = build_queryset(params).order_by("-pickup_date", "serial")
-    else:
-        qs = build_queryset(params).order_by("status", "serial")
-
-    count = qs.count()
-    paginator = Paginator(qs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
-
-    selected_opt_all = [int(x) for x in request.GET.getlist("opt_all") if x.isdigit()]
-    selected_opt_exclude = [
-        int(x) for x in request.GET.getlist("opt_exclude") if x.isdigit()
-    ]
-
     context = {
-        "params": params,
-        "count": count,
-        "page_obj": page_obj,
         "options": ShedOption.objects.all(),
         "scope_choices": [
             ("inventory", "Inventory"),
@@ -228,18 +207,73 @@ def inventory_explorer(request):
             ("both", "Both"),
             ("sold", "Sold"),
         ],
-        "status_labels": dict(Shed.Status.choices),
-        "selected_opt_all": selected_opt_all,
-        "selected_opt_exclude": selected_opt_exclude,
         "width_choices": Shed.Width.choices,
         "length_choices": Shed.Length.choices,
         "style_choices": Shed.Style.choices,
         "color_choices": Shed.Color.choices,
         "roof_choices": Shed.RoofingColor.choices,
         "door_location_choices": Shed.DoorLocation.choices,
-        "is_sold_scope": params.scope == "sold",
     }
     return render(request, "reports/inventory_explorer.html", context)
+
+
+@login_required
+def inventory_explorer_data(request):
+    """Return all explorer-eligible sheds as JSON for client-side filtering."""
+    qs = (
+        Shed.objects.filter(
+            status__in=[
+                Shed.Status.INVENTORY,
+                Shed.Status.TO_ORDER,
+                Shed.Status.ORDERED,
+                Shed.Status.SOLD,
+            ]
+        )
+        .select_related("load")
+        .prefetch_related("option_links")
+    )
+
+    sheds = []
+    for shed in qs:
+        customer_code_norm = (shed.customer_code or "").strip().upper()
+        sheds.append(
+            {
+                "serial": shed.serial or "",
+                "customer_code": shed.customer_code or "",
+                "status": shed.status,
+                "status_display": shed.get_status_display(),
+                "width": shed.width or "",
+                "length": shed.length or "",
+                "style": shed.style or "",
+                "style_display": shed.get_style_display(),
+                "siding_color": shed.siding_color or "",
+                "siding_color_display": shed.get_siding_color_display(),
+                "lp_smart_siding": shed.lp_smart_siding,
+                "trim_color": shed.trim_color or "",
+                "trim_color_display": shed.get_trim_color_display(),
+                "roofing_color": shed.roofing_color or "",
+                "roofing_color_display": shed.get_roofing_color_display(),
+                "door_location": shed.door_location or "",
+                "door_location_display": shed.get_door_location_display() or "",
+                "notes": shed.notes or "",
+                "pickup_date": (
+                    shed.pickup_date.isoformat() if shed.pickup_date else None
+                ),
+                "pickup_year": (
+                    shed.pickup_date.year if shed.pickup_date else None
+                ),
+                "pickup_month": (
+                    shed.pickup_date.month if shed.pickup_date else None
+                ),
+                "load_number": shed.load.load_number if shed.load else None,
+                "option_ids": [
+                    link.option_id for link in shed.option_links.all()
+                ],
+                "is_gaga": customer_code_norm == "GAGA",
+            }
+        )
+
+    return JsonResponse({"sheds": sheds})
 
 
 def _pipeline_qs():
