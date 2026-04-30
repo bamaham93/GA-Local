@@ -254,3 +254,52 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertContains(resp, "View Past Alerts")
         self.assertContains(resp, f"past-alerts-modal-{load.id}")
 
+
+class CreateNextLoadViewTests(TestCase):
+    """Tests for the Add Next Load button / create_next_load view."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner", password="pw")
+        self.client.force_login(self.user)
+
+    def test_requires_login(self):
+        self.client.logout()
+        resp = self.client.post(reverse("create_next_load"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+
+    def test_requires_post(self):
+        resp = self.client.get(reverse("create_next_load"))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_creates_load_1_when_no_loads_exist(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        resp = self.client.post(reverse("create_next_load"))
+        self.assertRedirects(resp, reverse("load_planning_dashboard"))
+        load = TruckLoad.objects.get(year=year, load_number=1)
+        self.assertIsNone(load.pickup_date)
+
+    def test_creates_next_sequential_load_number(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.create(year=year, load_number=1)
+        TruckLoad.objects.create(year=year, load_number=2)
+        self.client.post(reverse("create_next_load"))
+        self.assertTrue(TruckLoad.objects.filter(year=year, load_number=3).exists())
+
+    def test_new_load_has_no_pickup_date(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        self.client.post(reverse("create_next_load"))
+        load = TruckLoad.objects.get(year=year, load_number=1)
+        self.assertIsNone(load.pickup_date)
+        self.assertIsNone(load.received_date)
+
+    def test_add_next_load_button_present_on_dashboard(self):
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, reverse("create_next_load"))
+        self.assertContains(resp, "Add Next Load")

@@ -5,6 +5,10 @@
     <h1 class="fw-bold text-primary">📦 Load Planning Dashboard</h1>
     <div>
       <a href="{% url 'loads' %}" class="btn btn-outline-secondary btn-sm me-2">Load Schedule</a>
+      <form method="post" action="{% url 'create_next_load' %}" class="d-inline me-2">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-success btn-sm">➕ Add Next Load</button>
+      </form>
       <a href="{% url 'make_load' %}" class="btn btn-primary btn-sm">+ New Load</a>
     </div>
   </div>
