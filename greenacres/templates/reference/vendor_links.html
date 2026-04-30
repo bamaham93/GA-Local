@@ -42,7 +42,9 @@
             <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
               <a href="{% url 'leadtime_index' %}#manufacturer-{{ vendor.manufacturer.code }}"
                  class="btn btn-outline-success btn-sm w-100">
-                ⏱ Lead Times
+                {% with lead_times=vendor.manufacturer.lead_times.all %}
+                  ⏱{% if lead_times %}{% for lt in lead_times %} {{ lt.lead_time }} {{ lt.get_leadtime_units_display }}{% if not forloop.last %} ·{% endif %}{% endfor %}{% else %} Lead Times{% endif %}
+                {% endwith %}
               </a>
             </div>
             {% endif %}
@@ -60,14 +62,8 @@
 
 <style>
   .vendor-card {
-    cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
     border-radius: 1rem;
     min-height: 180px;
-  }
-  .vendor-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 .75rem 1.5rem rgba(0,0,0,.15) !important;
   }
   .vendor-icon {
     font-size: 3rem;
