@@ -7,21 +7,14 @@
 <div class="container m-2">
   <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
 
-    {% for vendor_name, items in grouped_lead_times.items %}
+    {% for manufacturer, items in grouped_lead_times.items %}
     <div class="col">
       <div class="card h-100 shadow-sm rounded-4">
         <div class="card-body">
-          <h4 class="card-title">{{ vendor_name }}</h4>
-          <p class="card-text text-muted">
-            {% if "Berlin" in vendor_name %}Lead times for furniture and accessories.
-            {% elif "Country Lane" in vendor_name %}Lead times for gazebos, pavilions, and pergolas.
-            {% elif "Lantz" in vendor_name %}Lead times for sheds and garages.
-            {% elif "Leisure" in vendor_name %}Lead times for poly furniture.
-            {% elif "King" in vendor_name %}Lead times for custom casual furniture.
-            {% elif "Finch" in vendor_name %}Lead times for poly furniture collections.
-            {% else %}Lead times by product line.
-            {% endif %}
-          </p>
+          <h4 class="card-title">{{ manufacturer.name }}</h4>
+          {% if manufacturer.description %}
+          <p class="card-text text-muted">{{ manufacturer.description }}</p>
+          {% endif %}
         </div>
         <ul class="list-group list-group-flush">
           {% for item in items %}
