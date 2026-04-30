@@ -1,0 +1,489 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-4">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h1 class="mb-1">How CrossCut Works</h1>
+      <div class="text-muted">New-hire orientation — app overview, inventory flow, and key concepts</div>
+    </div>
+    <a href="{% url 'reference:index' %}" class="btn btn-outline-secondary btn-sm">← Reference Library</a>
+  </div>
+
+  <!-- ===== Quick Nav ===== -->
+  <nav class="mb-4">
+    <div class="d-flex flex-wrap gap-2">
+      <a href="#what-is-crosscut"  class="btn btn-sm btn-outline-primary">What is CrossCut?</a>
+      <a href="#item-flow"         class="btn btn-sm btn-outline-primary">Item → Inventory Flow</a>
+      <a href="#shed-statuses"     class="btn btn-sm btn-outline-primary">Shed Statuses</a>
+      <a href="#serial-numbers"    class="btn btn-sm btn-outline-primary">Serial Numbers</a>
+      <a href="#item-types"        class="btn btn-sm btn-outline-primary">Item Types</a>
+      <a href="#app-sections"      class="btn btn-sm btn-outline-primary">App Sections</a>
+      <a href="#truckload-lifecycle" class="btn btn-sm btn-outline-primary">TruckLoad Lifecycle</a>
+    </div>
+  </nav>
+
+  <!-- ===== What is CrossCut ===== -->
+  <section id="what-is-crosscut" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">What is CrossCut?</h2>
+    <p>
+      <strong>CrossCut</strong> is the internal management application for <strong>Green Acres Outdoor Living</strong>.
+      It tracks everything from the moment a shed is ordered from a manufacturer through delivery, inventory,
+      and final sale — along with the furniture and shade structures that travel on the same trucks.
+    </p>
+    <p class="mb-0">
+      CrossCut is built on <strong>Django</strong> and runs in the browser. Every page is accessible from the
+      top navigation bar. The app is designed for use by lot staff, sales staff, and management.
+    </p>
+  </section>
+
+  <!-- ===== Item → Inventory Flow ===== -->
+  <section id="item-flow" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">Item → Inventory Flow</h2>
+    <p class="text-muted mb-4">
+      Three types of items can be assigned to a <strong>TruckLoad</strong> and eventually become
+      part of inventory at a store location.
+    </p>
+
+    <!-- Source items row -->
+    <div class="row g-3 justify-content-center text-center mb-2">
+      <div class="col-12 col-md-4">
+        <div class="card border-primary h-100 shadow-sm">
+          <div class="card-header bg-primary text-white fw-bold">🏚 Shed</div>
+          <div class="card-body">
+            <p class="mb-1 small">The main product — a storage shed or garage</p>
+            <code class="small text-muted">Serial: LS26XNNN</code>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div class="card border-success h-100 shadow-sm">
+          <div class="card-header bg-success text-white fw-bold">⛺ Shade Structure</div>
+          <div class="card-body">
+            <p class="mb-1 small">CLW pavilion, pergola, or gazebo</p>
+            <code class="small text-muted">Serial: CL26XNNN</code>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div class="card border-warning h-100 shadow-sm">
+          <div class="card-header bg-warning text-dark fw-bold">🪑 Extra Load Item</div>
+          <div class="card-body">
+            <p class="mb-1 small">Furniture, shade components, or misc cargo</p>
+            <code class="small text-muted">No standard serial format</code>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow down -->
+    <div class="text-center my-2 flow-arrow" aria-hidden="true">
+      <div class="flow-arrow-line mx-auto"></div>
+      <div class="flow-arrow-head mx-auto"></div>
+    </div>
+
+    <!-- TruckLoad box -->
+    <div class="row justify-content-center mb-2">
+      <div class="col-12 col-md-8">
+        <div class="card border-secondary shadow-sm text-center">
+          <div class="card-header bg-secondary text-white fw-bold">🚛 TruckLoad</div>
+          <div class="card-body">
+            <p class="mb-1 small">
+              A numbered load for a given year (e.g. <code>2026 Load #14</code>).
+              Items are assigned to a load during <strong>load planning</strong>.
+            </p>
+            <div class="d-flex justify-content-center gap-4 mt-2 flex-wrap">
+              <span class="badge bg-light text-dark border">Pickup Date → items leave manufacturer</span>
+              <span class="badge bg-light text-dark border">Received Date → items arrive at lot</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow down -->
+    <div class="text-center my-2 flow-arrow" aria-hidden="true">
+      <div class="flow-arrow-line mx-auto"></div>
+      <div class="flow-arrow-head mx-auto"></div>
+    </div>
+
+    <!-- Inventory box -->
+    <div class="row justify-content-center mb-2">
+      <div class="col-12 col-md-6">
+        <div class="card border-info shadow-sm text-center">
+          <div class="card-header bg-info text-white fw-bold">📦 Inventory</div>
+          <div class="card-body small">
+            Sheds move to <strong>Inventory</strong> status once the load is received.
+            They appear on the website and are available for sale.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow down -->
+    <div class="text-center my-2 flow-arrow" aria-hidden="true">
+      <div class="flow-arrow-line mx-auto"></div>
+      <div class="flow-arrow-head mx-auto"></div>
+    </div>
+
+    <!-- Sold box -->
+    <div class="row justify-content-center">
+      <div class="col-12 col-md-6">
+        <div class="card border-danger shadow-sm text-center">
+          <div class="card-header bg-danger text-white fw-bold">✅ Sold</div>
+          <div class="card-body small">
+            A shed is marked <strong>Sold</strong> once a customer purchases it.
+            A sale notification email is automatically sent to the marketing team.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Shed Statuses ===== -->
+  <section id="shed-statuses" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">Shed Status Lifecycle</h2>
+    <p class="text-muted mb-3">
+      Every shed moves through these statuses. Transitions are logged automatically in CrossCut.
+    </p>
+    <div class="table-responsive">
+      <table class="table table-bordered align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Status</th>
+            <th>Internal Code</th>
+            <th>What it means</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge bg-light text-dark border">Wish List</span></td>
+            <td><code>wl</code></td>
+            <td>Shed is being considered for ordering but not yet committed.</td>
+          </tr>
+          <tr>
+            <td><span class="badge bg-warning text-dark">To Order</span></td>
+            <td><code>toord</code></td>
+            <td>Shed has been selected to order; waiting to be placed with the manufacturer.</td>
+          </tr>
+          <tr>
+            <td><span class="badge bg-primary text-white">Ordered</span></td>
+            <td><code>ordd</code></td>
+            <td>Order has been placed with the manufacturer. Shed is assigned to an upcoming TruckLoad.</td>
+          </tr>
+          <tr>
+            <td><span class="badge bg-info text-white">Inventory</span></td>
+            <td><code>inv</code></td>
+            <td>Shed has been received at the lot and is available for sale. Shown on the website.</td>
+          </tr>
+          <tr>
+            <td><span class="badge bg-danger text-white">Sold</span></td>
+            <td><code>sold</code></td>
+            <td>Shed has been sold to a customer and is no longer available.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="alert alert-info small mb-0">
+      <strong>Note:</strong> A sold shed can be returned to Inventory status if a sale falls through.
+      All status changes are recorded in the shed's status log for auditing.
+    </div>
+  </section>
+
+  <!-- ===== Serial Number Formats ===== -->
+  <section id="serial-numbers" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">Serial Number Formats</h2>
+    <p class="text-muted mb-3">
+      CrossCut auto-generates serial numbers when items are created, following a consistent format.
+    </p>
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <div class="card h-100">
+          <div class="card-header fw-bold">🏚 Shed Serial</div>
+          <div class="card-body">
+            <code class="d-block mb-2 fs-5">LS{YY}{STORE}{NNN}</code>
+            <ul class="mb-0 small">
+              <li><strong>LS</strong> — fixed prefix (Lot Shed)</li>
+              <li><strong>YY</strong> — last 2 digits of the year (e.g. <code>26</code>)</li>
+              <li><strong>STORE</strong> — store number (e.g. <code>4</code>)</li>
+              <li><strong>NNN</strong> — 3-digit sequential number (e.g. <code>021</code>)</li>
+            </ul>
+            <div class="mt-2 p-2 bg-light rounded small">
+              Example: <code>LS264021</code> → Shed #21 at Store 4 in 2026
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card h-100">
+          <div class="card-header fw-bold">⛺ Shade Structure Serial</div>
+          <div class="card-body">
+            <code class="d-block mb-2 fs-5">CL{YY}{STORE}{NNN}</code>
+            <ul class="mb-0 small">
+              <li><strong>CL</strong> — fixed prefix (CLW structure)</li>
+              <li><strong>YY</strong> — last 2 digits of the year (e.g. <code>26</code>)</li>
+              <li><strong>STORE</strong> — store number (e.g. <code>4</code>)</li>
+              <li><strong>NNN</strong> — 3-digit sequential number (e.g. <code>001</code>)</li>
+            </ul>
+            <div class="mt-2 p-2 bg-light rounded small">
+              Example: <code>CL264001</code> → CLW Structure #1 at Store 4 in 2026
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="alert alert-warning small mb-0">
+      <strong>Important:</strong> For all structures (sheds and CLW pavilions, pergolas, gazebos),
+      the <em>EBMS SKU</em> equals the CrossCut serial number.
+    </div>
+  </section>
+
+  <!-- ===== Item Types ===== -->
+  <section id="item-types" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">Item Types in Detail</h2>
+
+    <!-- Sheds -->
+    <h5 class="mt-3">🏚 Sheds</h5>
+    <p class="text-muted small">The core product. Sheds have the richest set of attributes in CrossCut.</p>
+    <div class="row g-2 mb-3">
+      <div class="col-sm-6 col-lg-3">
+        <div class="card card-body small h-100">
+          <strong>Styles</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Monterey, Cape Cod, A-Frame, Classic, Provincial, Quaker, Dutch Barn, Mini Barn, Studio</li>
+            <li>Garages: A-Frame, Cape Cod, Dutch Barn, Classic, Double-Wide</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <div class="card card-body small h-100">
+          <strong>Siding</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Painted (<code>P</code>) — LP SmartSide</li>
+            <li>Vinyl (<code>V</code>) — wider color range</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <div class="card card-body small h-100">
+          <strong>Roofing</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Shingle colors (Charcoal Gray, Weather Wood, etc.)</li>
+            <li>Metal roofing (many colors)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <div class="card card-body small h-100">
+          <strong>Other Attributes</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Sizes: width × length (ft)</li>
+            <li>Door location: Gable / Side / Both</li>
+            <li>NED (No End Door)</li>
+            <li>Kit sheds: shipped flat, assembled on-site</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shade Structures -->
+    <h5 class="mt-3">⛺ Shade Structures</h5>
+    <p class="text-muted small">CLW-brand pavilions, pergolas, and gazebos. Fewer attributes than sheds.</p>
+    <div class="row g-2 mb-3">
+      <div class="col-sm-6">
+        <div class="card card-body small h-100">
+          <strong>Structure Styles</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Pavilion, Pergola, Gazebo, Custom</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-sm-6">
+        <div class="card card-body small h-100">
+          <strong>Shapes</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Rectangle, Octagon, Dodecagon, Oval</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Extra Load Items -->
+    <h5 class="mt-3">🪑 Extra Load Items</h5>
+    <p class="text-muted small">
+      Cargo that ships on a truck but isn't a shed or shade structure — most commonly outdoor furniture.
+    </p>
+    <div class="row g-2">
+      <div class="col-sm-4">
+        <div class="card card-body small h-100">
+          <strong>Furniture</strong><br>
+          <span class="text-muted">Outdoor chairs, tables, swings from vendors like Berlin Gardens</span>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="card card-body small h-100">
+          <strong>Shade Component</strong><br>
+          <span class="text-muted">Parts/components for a CLW shade structure</span>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="card card-body small h-100">
+          <strong>Misc</strong><br>
+          <span class="text-muted">Anything else that rides along on the truck</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== TruckLoad Lifecycle ===== -->
+  <section id="truckload-lifecycle" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">TruckLoad Lifecycle</h2>
+    <p class="text-muted mb-3">
+      A TruckLoad groups items for a single delivery trip. It moves through four stages:
+    </p>
+    <ol class="list-group list-group-numbered mb-3">
+      <li class="list-group-item">
+        <strong>Planning</strong> — Items are assigned to the load using the <em>Delivery Planner</em>.
+        The planner shows a top/bottom-deck layout to help fit items on the truck.
+      </li>
+      <li class="list-group-item">
+        <strong>Picked Up</strong> — A <em>Pickup Date</em> is set when items leave the manufacturer.
+        CrossCut automatically copies the pickup date to each shed on the load.
+      </li>
+      <li class="list-group-item">
+        <strong>In Transit</strong> — Items are on the truck between pickup and delivery.
+      </li>
+      <li class="list-group-item">
+        <strong>Received</strong> — A <em>Received Date</em> is set when items arrive at the lot.
+        Ordered sheds on the load automatically move to <strong>Inventory</strong> status.
+        The load is auto-closed when its last ordered shed is received.
+      </li>
+    </ol>
+    <div class="alert alert-info small mb-0">
+      <strong>Rule:</strong> A <em>Received Date</em> cannot be set unless a <em>Pickup Date</em> is
+      already set and the received date is on or after the pickup date.
+    </div>
+  </section>
+
+  <!-- ===== App Sections ===== -->
+  <section id="app-sections" class="mb-5">
+    <h2 class="h4 border-bottom pb-2 mb-3">CrossCut App Sections</h2>
+    <p class="text-muted mb-3">
+      Use the navigation bar at the top to move between sections. Here is what each section does:
+    </p>
+    <div class="row g-3">
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">📦 Inventory</h6>
+            <p class="card-text small text-muted">
+              View and manage all sheds, shade structures, and extra load items.
+              Filter by status, style, color, and more. Mark sheds as sold.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">🚛 Delivery</h6>
+            <p class="card-text small text-muted">
+              Plan and manage TruckLoads. Assign sheds/items to loads, set pickup and received dates,
+              and use the visual load planner to arrange items on the truck.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">📄 Reports</h6>
+            <p class="card-text small text-muted">
+              Generate buildsheet PDFs for sheds, view sales and inventory reports.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">🌐 Web Tools</h6>
+            <p class="card-text small text-muted">
+              Compare CrossCut inventory against the Green Acres website to find
+              discrepancies between what's online and what's actually on the lot.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">⏱ Lead Times</h6>
+            <p class="card-text small text-muted">
+              Track manufacturer lead times so sales staff can give customers accurate
+              delivery estimates when ordering custom structures.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">📅 Schedule</h6>
+            <p class="card-text small text-muted">
+              View upcoming load arrivals and delivery events on a calendar.
+              Synced automatically when TruckLoad dates change.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">📋 Conditions</h6>
+            <p class="card-text small text-muted">
+              Configure inventory condition rules and alerts for lot monitoring.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">✅ To-Do</h6>
+            <p class="card-text small text-muted">
+              Personal and team task tracking for lot staff.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-title fw-bold">📚 Reference Library</h6>
+            <p class="card-text small text-muted">
+              Training material, product guides, EBMS tips, vendor links, and this overview page.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<style>
+  .flow-arrow-line {
+    width: 2px;
+    height: 28px;
+    background: #6c757d;
+  }
+  .flow-arrow-head {
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-top: 12px solid #6c757d;
+  }
+</style>
+{% endblock %}
