@@ -16,6 +16,14 @@ class VendorLink(models.Model):
         default=0,
         help_text="Lower numbers appear first.",
     )
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="vendor_links",
+        help_text="Link to a manufacturer to enable the 'Lead Times' button on this card.",
+    )
 
     class Meta:
         ordering = ["order", "name"]

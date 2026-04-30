@@ -163,5 +163,5 @@ def ebms(request):
 
 
 def vendor_links(request):
-    vendors = VendorLink.objects.all()
+    vendors = VendorLink.objects.select_related("manufacturer").all()
     return render(request, "reference/vendor_links.html", {"vendors": vendors})
