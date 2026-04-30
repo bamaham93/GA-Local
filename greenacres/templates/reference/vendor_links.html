@@ -15,31 +15,38 @@
     <div class="row g-4">
       {% for vendor in vendors %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-          <a href="{{ vendor.url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
-            <div class="card h-100 shadow border-0 text-center py-4 vendor-card">
-              <div class="card-body d-flex flex-column align-items-center justify-content-center">
-                {% if vendor.image_url %}
-                  <div class="vendor-logo mb-3">
-                    <img src="{{ vendor.image_url }}" alt="{{ vendor.name }} logo"
-                         class="img-fluid" style="max-height: 80px; max-width: 140px; object-fit: contain;">
-                  </div>
-                {% else %}
-                  <div class="vendor-icon mb-3">🔗</div>
-                {% endif %}
-                <h5 class="card-title fw-bold mb-1">{{ vendor.name }}</h5>
-                {% if vendor.description %}
-                  <p class="card-text text-muted small mb-0">{{ vendor.description }}</p>
-                {% endif %}
-                <span class="badge bg-light text-secondary mt-2 small">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16" class="me-1">
-                    <path d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"/>
-                    <path d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0v-5z"/>
-                  </svg>
-                  Opens in new tab
-                </span>
-              </div>
+          <div class="card h-100 shadow border-0 text-center py-3 vendor-card">
+            <div class="card-body d-flex flex-column align-items-center justify-content-center">
+              {% if vendor.image_url %}
+                <div class="vendor-logo mb-3">
+                  <img src="{{ vendor.image_url }}" alt="{{ vendor.name }} logo"
+                       class="img-fluid" style="max-height: 80px; max-width: 140px; object-fit: contain;">
+                </div>
+              {% else %}
+                <div class="vendor-icon mb-3">🔗</div>
+              {% endif %}
+              <h5 class="card-title fw-bold mb-1">{{ vendor.name }}</h5>
+              {% if vendor.description %}
+                <p class="card-text text-muted small mb-2">{{ vendor.description }}</p>
+              {% endif %}
+              <a href="{{ vendor.url }}" target="_blank" rel="noopener noreferrer"
+                 class="btn btn-outline-primary btn-sm mt-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16" class="me-1">
+                  <path d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"/>
+                  <path d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0v-5z"/>
+                </svg>
+                Visit Site
+              </a>
             </div>
-          </a>
+            {% if vendor.manufacturer %}
+            <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
+              <a href="{% url 'leadtime_index' %}#manufacturer-{{ vendor.manufacturer.code }}"
+                 class="btn btn-outline-success btn-sm w-100">
+                ⏱ Lead Times
+              </a>
+            </div>
+            {% endif %}
+          </div>
         </div>
       {% endfor %}
     </div>

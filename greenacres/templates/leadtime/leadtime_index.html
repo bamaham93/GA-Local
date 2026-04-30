@@ -9,7 +9,7 @@
 
     {% for manufacturer, items in grouped_lead_times.items %}
     <div class="col">
-      <div class="card h-100 shadow-sm rounded-4">
+      <div class="card h-100 shadow-sm rounded-4" id="manufacturer-{{ manufacturer.code }}">
         <div class="card-body">
           <h4 class="card-title">{{ manufacturer.name }}</h4>
           {% if manufacturer.description %}
