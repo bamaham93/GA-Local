@@ -7,6 +7,11 @@ from .models import VendorLink
 def index(request):
     sections = [
         {
+            "title": "How CrossCut Works",
+            "desc": "App overview, item-to-inventory flow, shed statuses, serial formats, and new-hire orientation.",
+            "href": reverse("reference:crosscut_overview"),
+        },
+        {
             "title": "EBMS",
             "desc": "POS/quoting/invoicing basics: daily flow, common tasks, and tips.",
             "href": reverse(
@@ -167,3 +172,7 @@ def vendor_links(request):
         "manufacturer__lead_times"
     ).all()
     return render(request, "reference/vendor_links.html", {"vendors": vendors})
+
+
+def crosscut_overview(request):
+    return render(request, "reference/crosscut_overview.html")
