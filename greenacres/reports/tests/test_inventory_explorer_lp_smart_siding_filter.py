@@ -62,17 +62,16 @@ class InventoryExplorerLPSmartSidingFilterTests(TestCase):
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"LP-NO"})
 
-    def test_inventory_explorer_view_filters_by_lp_smart_siding(self):
-        url = reverse("inventory_explorer")
+    def test_inventory_explorer_data_endpoint_includes_lp_smart_siding_field(self):
+        """JSON endpoint includes lp_smart_siding so the client can filter on it."""
+        url = reverse("inventory_explorer_data")
 
-        resp_yes = self.client.get(url, {"scope": "inventory", "lp_smart_siding": "true"})
-        html_yes = resp_yes.content.decode("utf-8")
-        self.assertEqual(resp_yes.status_code, 200)
-        self.assertIn("LP-YES", html_yes)
-        self.assertNotIn("LP-NO", html_yes)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
 
-        resp_no = self.client.get(url, {"scope": "inventory", "lp_smart_siding": "false"})
-        html_no = resp_no.content.decode("utf-8")
-        self.assertEqual(resp_no.status_code, 200)
-        self.assertIn("LP-NO", html_no)
-        self.assertNotIn("LP-YES", html_no)
+        sheds_by_serial = {s["serial"]: s for s in data["sheds"]}
+        self.assertIn("LP-YES", sheds_by_serial)
+        self.assertIn("LP-NO", sheds_by_serial)
+        self.assertTrue(sheds_by_serial["LP-YES"]["lp_smart_siding"])
+        self.assertFalse(sheds_by_serial["LP-NO"]["lp_smart_siding"])

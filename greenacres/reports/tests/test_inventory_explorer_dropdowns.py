@@ -35,35 +35,35 @@ class InventoryExplorerDropdownTests(TestCase):
         html = resp.content.decode("utf-8")
 
         # Width / Length: check a few representative values
-        self.assertIn('<select class="form-select" name="width">', html)
+        self.assertIn('name="width"', html)
         self.assertIn('value="12"', html)  # Shed.Width.W12
 
-        self.assertIn('<select class="form-select" name="length">', html)
+        self.assertIn('name="length"', html)
         self.assertIn('value="16"', html)  # Shed.Length.L16
 
         # Style: check a couple representative styles by stored value
-        self.assertIn('<select class="form-select" name="style">', html)
+        self.assertIn('name="style"', html)
         self.assertIn('value="M"', html)  # Monterey
         self.assertIn('value="DBarn"', html)  # Dutch Barn
 
-        self.assertIn('<select class="form-select" name="lp_smart_siding">', html)
+        self.assertIn('name="lp_smart_siding"', html)
         self.assertIn('value="true"', html)
         self.assertIn('value="false"', html)
 
         # Colors: check a couple representative color stored values
-        self.assertIn('<select class="form-select" name="siding_color">', html)
+        self.assertIn('name="siding_color"', html)
         self.assertIn('value="Whi"', html)  # White
 
-        self.assertIn('<select class="form-select" name="trim_color">', html)
+        self.assertIn('name="trim_color"', html)
         self.assertIn('value="Black"', html)  # Black
 
         # Roofing colors: check a couple representative stored values
-        self.assertIn('<select class="form-select" name="roofing_color">', html)
+        self.assertIn('name="roofing_color"', html)
         self.assertIn('value="DBla"', html)  # Dual Black
         self.assertIn('value="CGray"', html)  # Charcoal Gray
 
         # Door location
-        self.assertIn('<select class="form-select" name="door_location">', html)
+        self.assertIn('name="door_location"', html)
         self.assertIn('value="gable"', html)
         self.assertIn('value="side"', html)
 

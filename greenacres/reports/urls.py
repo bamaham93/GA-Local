@@ -8,5 +8,10 @@ urlpatterns = [
     path("inventory/", views.inventory_report, name="inventory_report"),
     path("inventory/pdf/", views.inventory_report_pdf, name="inventory_report_pdf"),
     path("explorer/", views.inventory_explorer, name="inventory_explorer"),
+    path(
+        "explorer/data/",
+        views.inventory_explorer_data,
+        name="inventory_explorer_data",
+    ),
     path("executive/", views.executive_report, name="executive_report"),
 ]

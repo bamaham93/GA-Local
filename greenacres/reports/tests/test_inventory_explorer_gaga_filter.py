@@ -264,57 +264,78 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         self.assertIn("TO-GAGA3", serials)  # " GAGA "
 
     def test_inventory_explorer_view_with_pipeline_scope(self):
-        """Integration test: inventory_explorer view with pipeline scope."""
-        url = reverse("inventory_explorer")
-        resp = self.client.get(url, {"scope": "pipeline"})
+        """Integration test: inventory_explorer_data JSON endpoint with pipeline scope."""
+        url = reverse("inventory_explorer_data")
+        resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode("utf-8")
+        data = resp.json()
+        serials = [s["serial"] for s in data["sheds"]]
 
-        # Should show GAGA pipeline sheds
-        self.assertIn("TO-GAGA1", html)
-        self.assertIn("TO-GAGA2", html)
-        self.assertIn("TO-GAGA3", html)
-        self.assertIn("ORD-GAGA1", html)
+        # All pipeline sheds are returned; scope filtering happens client-side.
+        # Verify GAGA pipeline sheds are present with correct is_gaga flag.
+        gaga_pipeline = [
+            s for s in data["sheds"]
+            if s["serial"] in ("TO-GAGA1", "TO-GAGA2", "TO-GAGA3", "ORD-GAGA1")
+        ]
+        self.assertEqual(len(gaga_pipeline), 4)
+        for shed in gaga_pipeline:
+            self.assertTrue(shed["is_gaga"])
+            self.assertIn(shed["status"], ("toord", "ordd"))
 
-        # Should NOT show non-GAGA pipeline sheds
-        self.assertNotIn("TO-OTHER1", html)
-        self.assertNotIn("ORD-OTHER1", html)
+        # Non-GAGA pipeline sheds present but flagged correctly
+        non_gaga = [s for s in data["sheds"] if s["serial"] in ("TO-OTHER1", "ORD-OTHER1")]
+        for shed in non_gaga:
+            self.assertFalse(shed["is_gaga"])
+
+        # Sold sheds not in scope for pipeline — but they appear in the full JSON dataset;
+        # the client handles scope filtering.
+        self.assertIn("SOLD-GAGA1", serials)
 
     def test_inventory_explorer_view_with_both_scope(self):
-        """Integration test: inventory_explorer view with both scope."""
-        url = reverse("inventory_explorer")
-        resp = self.client.get(url, {"scope": "both"})
+        """Integration test: inventory_explorer_data returns data for all explorer scopes."""
+        url = reverse("inventory_explorer_data")
+        resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode("utf-8")
+        data = resp.json()
+        serials = [s["serial"] for s in data["sheds"]]
 
-        # Should show all inventory sheds
-        self.assertIn("INV-GAGA1", html)
-        self.assertIn("INV-OTHER1", html)
-        self.assertIn("INV-NONE", html)
+        # All inventory, pipeline, and sold sheds present in the JSON
+        for serial in (
+            "INV-GAGA1", "INV-OTHER1", "INV-NONE",
+            "TO-GAGA1", "TO-GAGA2", "TO-GAGA3", "ORD-GAGA1",
+            "TO-OTHER1", "ORD-OTHER1", "SOLD-GAGA1",
+        ):
+            self.assertIn(serial, serials)
 
-        # Should show GAGA pipeline sheds
-        self.assertIn("TO-GAGA1", html)
-        self.assertIn("ORD-GAGA1", html)
+        # Inventory sheds have status='inv'
+        inv_sheds = {s["serial"]: s for s in data["sheds"] if s["serial"].startswith("INV-")}
+        for shed in inv_sheds.values():
+            self.assertEqual(shed["status"], "inv")
 
-        # Should NOT show non-GAGA pipeline sheds
-        self.assertNotIn("TO-OTHER1", html)
-        self.assertNotIn("ORD-OTHER1", html)
+        # GAGA pipeline sheds are flagged correctly
+        gaga_pipe = {s["serial"]: s for s in data["sheds"]
+                     if s["serial"] in ("TO-GAGA1", "ORD-GAGA1")}
+        for shed in gaga_pipe.values():
+            self.assertTrue(shed["is_gaga"])
+
+        # Non-GAGA pipeline sheds are flagged correctly
+        non_gaga = {s["serial"]: s for s in data["sheds"]
+                    if s["serial"] in ("TO-OTHER1", "ORD-OTHER1")}
+        for shed in non_gaga.values():
+            self.assertFalse(shed["is_gaga"])
 
     def test_inventory_explorer_view_with_inventory_scope(self):
-        """Integration test: inventory_explorer view with inventory scope."""
-        url = reverse("inventory_explorer")
-        resp = self.client.get(url, {"scope": "inventory"})
+        """Integration test: inventory_explorer_data includes inventory sheds."""
+        url = reverse("inventory_explorer_data")
+        resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode("utf-8")
+        data = resp.json()
+        serials = [s["serial"] for s in data["sheds"]]
 
-        # Should show all inventory sheds
-        self.assertIn("INV-GAGA1", html)
-        self.assertIn("INV-OTHER1", html)
-        self.assertIn("INV-NONE", html)
-
-        # Should NOT show pipeline sheds
-        self.assertNotIn("TO-GAGA1", html)
-        self.assertNotIn("TO-OTHER1", html)
+        # All inventory sheds are present
+        self.assertIn("INV-GAGA1", serials)
+        self.assertIn("INV-OTHER1", serials)
+        self.assertIn("INV-NONE", serials)
 
 
 class InventoryExplorerSoldScopeDateFilterTests(TestCase):
@@ -355,11 +376,21 @@ class InventoryExplorerSoldScopeDateFilterTests(TestCase):
         self.client.force_login(self.user)
 
     def test_sold_scope_year_and_month_filters_apply(self):
-        response = self.client.get(reverse("inventory_explorer"), {"scope": "sold", "year": "2024", "month": "2"})
-        self.assertEqual(response.status_code, 200)
-        html = response.content.decode("utf-8")
-        self.assertIn("SOLD-2024-02", html)
-        self.assertNotIn("SOLD-2023-06", html)
+        """JSON endpoint returns sold sheds with pickup_date data for client-side filtering."""
+        url = reverse("inventory_explorer_data")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+
+        sold_sheds = {s["serial"]: s for s in data["sheds"] if s["status"] == "sold"}
+        self.assertIn("SOLD-2024-02", sold_sheds)
+        self.assertIn("SOLD-2023-06", sold_sheds)
+
+        # Verify pickup_year/pickup_month are present for client-side date filtering
+        self.assertEqual(sold_sheds["SOLD-2024-02"]["pickup_year"], 2024)
+        self.assertEqual(sold_sheds["SOLD-2024-02"]["pickup_month"], 2)
+        self.assertEqual(sold_sheds["SOLD-2023-06"]["pickup_year"], 2023)
+        self.assertEqual(sold_sheds["SOLD-2023-06"]["pickup_month"], 6)
 
     def test_sold_scope_displays_customer_and_pickup_columns(self):
         response = self.client.get(reverse("inventory_explorer"), {"scope": "sold"})
