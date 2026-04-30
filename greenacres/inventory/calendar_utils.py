@@ -3,6 +3,25 @@
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote_plus, urlencode
 
+
+def following_monday(d: date) -> date:
+    """Return the Monday of the week immediately following the week that contains *d*.
+
+    The containing week is defined as the ISO week (Monday–Sunday) that holds *d*.
+    The returned date is therefore always at least 1 day and at most 7 days after *d*.
+
+    Examples::
+
+        following_monday(date(2025, 9, 1))  # Monday  → 2025-09-08
+        following_monday(date(2025, 9, 3))  # Wednesday → 2025-09-08
+        following_monday(date(2025, 9, 7))  # Sunday   → 2025-09-08
+        following_monday(date(2025, 9, 8))  # Monday   → 2025-09-15
+    """
+    # d.weekday() == 0 means Monday.  Subtract weekday to get Monday of current
+    # week, then add 7 days to get the Monday of the *next* week.
+    days_since_monday = d.weekday()  # 0=Mon … 6=Sun
+    return d - timedelta(days=days_since_monday) + timedelta(weeks=1)
+
 GOOGLE_CALENDAR_TEMPLATE_URL = "https://calendar.google.com/calendar/render"
 
 

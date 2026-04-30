@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from inventory.calendar_utils import following_monday
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, TruckLoad
 
 User = get_user_model()
@@ -252,4 +253,157 @@ class LoadScheduleTemplateTests(TestCase):
         response = self.client.get(reverse("loads"))
 
         self.assertContains(response, "Load: #2025-20 16 ft")
+
+
+class CalendarDateOffsetTests(TestCase):
+    """Tests that Google Calendar event dates use the Monday following pickup week."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="caltest", password="pw")
+        self.client.force_login(self.user)
+
+    def _calendar_date_str(self, d):
+        """Format date as YYYYMMDD for Google Calendar URL assertion."""
+        return d.strftime("%Y%m%d")
+
+    def test_single_load_uses_following_monday(self):
+        """A single load's calendar event falls on the Monday after its pickup week."""
+        # 2025-09-03 is a Wednesday; following Monday = 2025-09-08
+        pickup = date(2025, 9, 3)
+        expected_cal_date = following_monday(pickup)
+        self.assertEqual(expected_cal_date, date(2025, 9, 8))
+
+        load = TruckLoad.objects.create(
+            year=2025, load_number=30, pickup_date=pickup
+        )
+        Shed.objects.create(
+            serial="CAL001",
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="TST001",
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        # Calendar URL must include the following Monday, not the pickup date
+        self.assertIn(self._calendar_date_str(expected_cal_date), content)
+        self.assertNotIn(
+            f"dates={self._calendar_date_str(pickup)}", content,
+            "Calendar URL should not use the raw pickup date",
+        )
+
+    def test_two_loads_same_week_get_monday_and_tuesday(self):
+        """Two loads in the same pickup week get Monday (+0) and Tuesday (+1)."""
+        # Both pickups are in the same ISO week (Sep 1–7, 2025)
+        # Following Monday = Sep 8
+        pickup_a = date(2025, 9, 1)  # Monday (load_number=1)
+        pickup_b = date(2025, 9, 3)  # Wednesday (load_number=2)
+        expected_monday = following_monday(pickup_a)
+        self.assertEqual(expected_monday, date(2025, 9, 8))
+
+        load1 = TruckLoad.objects.create(
+            year=2025, load_number=1, pickup_date=pickup_a
+        )
+        load2 = TruckLoad.objects.create(
+            year=2025, load_number=2, pickup_date=pickup_b
+        )
+        for load, serial in ((load1, "WK2501"), (load2, "WK2502")):
+            Shed.objects.create(
+                serial=serial,
+                width="10",
+                length="12",
+                style="M",
+                siding_painted=True,
+                siding_color="Whi",
+                trim_color="Black",
+                roofing_color="DBla",
+                status="ordd",
+                customer_code="TST",
+                load=load,
+            )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        monday_str = self._calendar_date_str(expected_monday)          # 20250908
+        tuesday_str = self._calendar_date_str(expected_monday + date.resolution)  # 20250909
+
+        self.assertIn(monday_str, content, "First load should use Monday")
+        self.assertIn(tuesday_str, content, "Second load should use Tuesday")
+
+    def test_three_loads_same_week_get_mon_tue_wed(self):
+        """Three loads in the same pickup week are spread Mon/Tue/Wed."""
+        pickup = date(2025, 9, 2)  # Tuesday
+        expected_monday = following_monday(pickup)  # 2025-09-08
+
+        for i in (1, 2, 3):
+            load = TruckLoad.objects.create(
+                year=2025, load_number=i, pickup_date=pickup
+            )
+            Shed.objects.create(
+                serial=f"TRI00{i}",
+                width="10",
+                length="12",
+                style="M",
+                siding_painted=True,
+                siding_color="Whi",
+                trim_color="Black",
+                roofing_color="DBla",
+                status="ordd",
+                customer_code=f"C{i}",
+                load=load,
+            )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        from datetime import timedelta
+
+        for offset, label in ((0, "Monday"), (1, "Tuesday"), (2, "Wednesday")):
+            d = expected_monday + timedelta(days=offset)
+            self.assertIn(
+                self._calendar_date_str(d),
+                content,
+                f"Load {offset + 1} should use {label}",
+            )
+
+    def test_loads_in_different_weeks_are_independent(self):
+        """Loads in different weeks each start on their own following Monday."""
+        # Week 1: pickup Sep 1 → following Mon Sep 8
+        # Week 2: pickup Sep 8 → following Mon Sep 15
+        load1 = TruckLoad.objects.create(
+            year=2025, load_number=10, pickup_date=date(2025, 9, 1)
+        )
+        load2 = TruckLoad.objects.create(
+            year=2025, load_number=11, pickup_date=date(2025, 9, 8)
+        )
+        for load, serial in ((load1, "DW2510"), (load2, "DW2511")):
+            Shed.objects.create(
+                serial=serial,
+                width="10",
+                length="12",
+                style="M",
+                siding_painted=True,
+                siding_color="Whi",
+                trim_color="Black",
+                roofing_color="DBla",
+                status="ordd",
+                customer_code="DWT",
+                load=load,
+            )
+
+        response = self.client.get(reverse("loads"))
+        content = response.content.decode("utf-8")
+
+        self.assertIn("20250908", content, "Load 1 calendar should be Sep 8")
+        self.assertIn("20250915", content, "Load 2 calendar should be Sep 15")
+
 

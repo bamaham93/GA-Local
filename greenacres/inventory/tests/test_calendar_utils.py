@@ -3,8 +3,54 @@
 from datetime import date, datetime, timezone
 
 from django.test import TestCase
-from inventory.calendar_utils import (_format_google_datetime,
-                                      build_google_calendar_event_link)
+from inventory.calendar_utils import (
+    _format_google_datetime,
+    build_google_calendar_event_link,
+    following_monday,
+)
+
+
+class TestFollowingMonday(TestCase):
+    """Tests for following_monday utility."""
+
+    def test_from_monday_returns_next_monday(self):
+        """A Monday input returns the Monday 7 days later."""
+        # 2025-09-01 is a Monday
+        self.assertEqual(following_monday(date(2025, 9, 1)), date(2025, 9, 8))
+
+    def test_from_wednesday_returns_following_monday(self):
+        """A Wednesday returns the Monday starting the next week."""
+        # 2025-09-03 is a Wednesday; its week's Monday is Sep 1 → +7 = Sep 8
+        self.assertEqual(following_monday(date(2025, 9, 3)), date(2025, 9, 8))
+
+    def test_from_sunday_returns_next_monday(self):
+        """A Sunday (last day of the ISO week) returns the very next day's Monday."""
+        # 2025-09-07 is a Sunday; week Monday is Sep 1 → +7 = Sep 8
+        self.assertEqual(following_monday(date(2025, 9, 7)), date(2025, 9, 8))
+
+    def test_different_weeks_return_different_mondays(self):
+        """Dates in different ISO weeks map to different following Mondays."""
+        # Sep 7 (Sun, week of Sep 1) → Sep 8
+        # Sep 8 (Mon, week of Sep 8) → Sep 15
+        self.assertNotEqual(
+            following_monday(date(2025, 9, 7)),
+            following_monday(date(2025, 9, 8)),
+        )
+
+    def test_same_week_same_monday(self):
+        """All dates within the same ISO week map to the same following Monday."""
+        mon = following_monday(date(2025, 9, 1))
+        tue = following_monday(date(2025, 9, 2))
+        fri = following_monday(date(2025, 9, 5))
+        sun = following_monday(date(2025, 9, 7))
+        self.assertEqual(mon, tue)
+        self.assertEqual(mon, fri)
+        self.assertEqual(mon, sun)
+
+    def test_year_boundary(self):
+        """Works across a year boundary."""
+        # 2025-12-29 is a Monday; following Monday = 2026-01-05
+        self.assertEqual(following_monday(date(2025, 12, 29)), date(2026, 1, 5))
 
 
 class TestFormatGoogleDatetime(TestCase):
