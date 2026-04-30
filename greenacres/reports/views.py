@@ -235,7 +235,6 @@ def inventory_explorer_data(request):
 
     sheds = []
     for shed in qs:
-        customer_code_norm = (shed.customer_code or "").strip().upper()
         sheds.append(
             {
                 "serial": shed.serial or "",
@@ -269,7 +268,7 @@ def inventory_explorer_data(request):
                 "option_ids": [
                     link.option_id for link in shed.option_links.all()
                 ],
-                "is_gaga": customer_code_norm == "GAGA",
+                "is_gaga": (shed.customer_code or "").strip().upper() == "GAGA",
             }
         )
 

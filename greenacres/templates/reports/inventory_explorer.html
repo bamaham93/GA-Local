@@ -197,6 +197,8 @@
   'use strict';
 
   var DATA_URL = "{% url 'inventory_explorer_data' %}";
+  var DEBOUNCE_DELAY = 300;  // ms to wait after last keystroke before filtering
+  var EMPTY_CELL = '\u2013';  // en dash placeholder for missing values
   var PAGE_SIZE = 50;
 
   var allSheds = [];
@@ -296,7 +298,7 @@
 
   // ---- Date formatting ----
   function fmtDate(iso) {
-    if (!iso) return '\u2013';
+    if (!iso) return EMPTY_CELL;
     var parts = iso.split('-');
     var d = new Date(
       Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]))
@@ -349,11 +351,11 @@
           '<td>' + (shed.lp_smart_siding ? 'Yes' : 'No') + '</td>' +
           '<td>' + esc(shed.trim_color_display) + '</td>' +
           '<td>' + esc(shed.roofing_color_display) + '</td>' +
-          '<td>' + (esc(shed.door_location_display) || '\u2013') + '</td>' +
-          '<td class="sold-col">' + (esc(shed.customer_code) || '\u2013') + '</td>' +
+          '<td>' + (esc(shed.door_location_display) || EMPTY_CELL) + '</td>' +
+          '<td class="sold-col">' + (esc(shed.customer_code) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + fmtDate(shed.pickup_date) + '</td>' +
           '<td>' +
-          (shed.load_number !== null ? esc(String(shed.load_number)) : '\u2013') +
+          (shed.load_number !== null ? esc(String(shed.load_number)) : EMPTY_CELL) +
           '</td>' +
           '</tr>';
       }).join('');
@@ -455,7 +457,7 @@
     document.querySelectorAll('#filter-form input').forEach(function (el) {
       el.addEventListener('input', function () {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(applyFilters, 300);
+        debounceTimer = setTimeout(applyFilters, DEBOUNCE_DELAY);
       });
     });
 
