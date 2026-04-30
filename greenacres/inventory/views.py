@@ -18,7 +18,7 @@ from django.utils.html import strip_tags
 from django.views.decorators.http import require_GET, require_POST
 
 from .buildsheet_tool import Buildsheet
-from .calendar_utils import build_google_calendar_event_link
+from .calendar_utils import build_google_calendar_event_link, following_monday
 from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
 from .models import (
     BuildsheetLayout,
@@ -444,15 +444,44 @@ def loads(request):
         "shed_shipment_parts__shed",
     )
 
+    # ------------------------------------------------------------------ #
+    # Pre-compute the Google Calendar date for each load.                 #
+    #                                                                      #
+    # Events are placed on the Monday *following* the load's pickup week. #
+    # When multiple loads share the same pickup week, they are offset by   #
+    # sequential load_number: 1st load → Monday, 2nd → Tuesday, etc.      #
+    # ------------------------------------------------------------------ #
+    # Evaluate the queryset once so we can iterate it twice.
+    truck_loads = list(qs)
+
+    # Group loads by their following-Monday, sorted by (year, load_number) ascending
+    # within each group so we can assign a stable 0-based position.
+    from collections import defaultdict
+    from datetime import timedelta as _td
+
+    _week_groups: dict = defaultdict(list)
+    for _load in truck_loads:
+        if _load.pickup_date:
+            _key = following_monday(_load.pickup_date)
+            _week_groups[_key].append(_load)
+
+    for _monday, _group in _week_groups.items():
+        _group.sort(key=lambda l: (l.year, l.load_number))
+        for _pos, _load in enumerate(_group):
+            _load._calendar_date = _monday + _td(days=_pos)
+
     def _parse_dimension(value):
         try:
             return int(float(value))
         except (TypeError, ValueError):
             return None
 
-    for load in qs:
+    for load in truck_loads:
         widest_width = 0
         total_length = 0
+
+        # _calendar_date is set above for any load with a pickup_date.
+        cal_date = getattr(load, "_calendar_date", None)
 
         # Process sheds
         for shed in load.shed_set.all():
@@ -495,16 +524,16 @@ def loads(request):
                 try:
                     shed.elk_calendar_url = build_google_calendar_event_link(
                         title=elk_title,
-                        start=shed_date,
-                        end=shed_date,
+                        start=cal_date,
+                        end=cal_date,
                         details=shed_details,
                         location="",
                         all_day=True,
                     )
                     shed.marietta_calendar_url = build_google_calendar_event_link(
                         title=marietta_title,
-                        start=shed_date,
-                        end=shed_date,
+                        start=cal_date,
+                        end=cal_date,
                         details=shed_details,
                         location="",
                         all_day=True,
@@ -576,16 +605,16 @@ def loads(request):
                 try:
                     structure.elk_calendar_url = build_google_calendar_event_link(
                         title=elk_title,
-                        start=structure_date,
-                        end=structure_date,
+                        start=cal_date,
+                        end=cal_date,
                         details=structure_details,
                         location="",
                         all_day=True,
                     )
                     structure.marietta_calendar_url = build_google_calendar_event_link(
                         title=marietta_title,
-                        start=structure_date,
-                        end=structure_date,
+                        start=cal_date,
+                        end=cal_date,
                         details=structure_details,
                         location="",
                         all_day=True,
@@ -638,16 +667,16 @@ def loads(request):
                 try:
                     extra_item.elk_calendar_url = build_google_calendar_event_link(
                         title=elk_title,
-                        start=item_date,
-                        end=item_date,
+                        start=cal_date,
+                        end=cal_date,
                         details="\n".join(item_details),
                         location="",
                         all_day=True,
                     )
                     extra_item.marietta_calendar_url = build_google_calendar_event_link(
                         title=marietta_title,
-                        start=item_date,
-                        end=item_date,
+                        start=cal_date,
+                        end=cal_date,
                         details="\n".join(item_details),
                         location="",
                         all_day=True,
@@ -686,12 +715,12 @@ def loads(request):
             load.elk_calendar_header = None
 
         # Generate Google Calendar URL for the load
-        if load.pickup_date and load.elk_calendar_header:
+        if cal_date and load.elk_calendar_header:
             try:
                 load.google_calendar_url = build_google_calendar_event_link(
                     title=load.elk_calendar_header,
-                    start=load.pickup_date,
-                    end=load.pickup_date,
+                    start=cal_date,
+                    end=cal_date,
                     details=f"Load Details:\n{load.notes or 'No notes'}",
                     location="",
                     all_day=True,
@@ -708,8 +737,8 @@ def loads(request):
         "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
             "options"
         ),
-        "truck_loads": qs,
-        "loads": qs,  # back-compat if template uses 'loads'
+        "truck_loads": truck_loads,
+        "loads": truck_loads,  # back-compat if template uses 'loads'
         "years": TruckLoad.objects.values_list("year", flat=True)
         .distinct()
         .order_by("-year"),
