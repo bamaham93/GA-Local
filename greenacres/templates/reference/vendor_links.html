@@ -42,7 +42,9 @@
             <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
               <a href="{% url 'leadtime_index' %}#manufacturer-{{ vendor.manufacturer.code }}"
                  class="btn btn-outline-success btn-sm w-100">
-                ⏱ Lead Times
+                {% with lead_times=vendor.manufacturer.lead_times.all %}
+                  ⏱{% if lead_times %}{% for lt in lead_times %} {{ lt.lead_time }} {{ lt.get_leadtime_units_display }}{% if not forloop.last %} ·{% endif %}{% endfor %}{% else %} Lead Times{% endif %}
+                {% endwith %}
               </a>
             </div>
             {% endif %}
