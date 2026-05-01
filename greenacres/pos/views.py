@@ -8,6 +8,10 @@ def dashboard(request):
     return render(request, "pos/dashboard.html", {"title": "POS Dashboard"})
 
 
+def calculator(request):
+    return render(request, "pos/calculator.html", {"title": "Calculator"})
+
+
 def delivery_calculator(request):
     return render(
         request,

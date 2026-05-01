@@ -13,6 +13,14 @@ class PosDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Shed Calculator")
         self.assertContains(response, "Delivery Calculator")
+        self.assertContains(response, "Calculator")
+
+    def test_calculator_ok(self):
+        response = self.client.get(reverse("pos:calculator"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "TI-84")
+        self.assertContains(response, "calc-screen")
+        self.assertContains(response, "calc-expr")
 
     def test_delivery_calculator_ok(self):
         response = self.client.get(reverse("pos:delivery_calculator"))
@@ -101,4 +109,3 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         response = self.client.post(url, {}, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No file was uploaded")
-
