@@ -1,0 +1,549 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block section1 %}
+<div class="container my-3">
+  <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
+    &larr; Back to POS Dashboard
+  </a>
+
+  <div class="d-flex justify-content-center">
+    <div class="ti84-body">
+
+      <!-- ── Brand bar ── -->
+      <div class="ti84-brand">
+        <span class="ti84-brand-name">TI-84 Plus CE</span>
+        <span class="ti84-brand-sub">CrossCut Edition</span>
+      </div>
+
+      <!-- ── Screen housing ── -->
+      <div class="ti84-screen-housing">
+        <div class="ti84-screen" id="calc-screen" aria-live="polite" aria-label="Calculator display">
+
+          <!-- Status bar -->
+          <div class="ti84-status-bar">
+            <span id="calc-ind-2nd" class="ti84-indicator">2ND</span>
+            <span class="ti84-indicator-sep"></span>
+            <span id="calc-ind-deg" class="ti84-indicator active">DEG</span>
+          </div>
+
+          <!-- Scrollable history -->
+          <div class="ti84-history" id="calc-history" aria-label="Calculation history"></div>
+
+          <!-- Current expression line -->
+          <div class="ti84-expr-line">
+            <span id="calc-expr" class="ti84-expr-text">0</span><span class="ti84-cursor" aria-hidden="true">▌</span>
+          </div>
+
+          <!-- Result line -->
+          <div class="ti84-result-line">
+            <span id="calc-result" class="ti84-result-text"></span>
+          </div>
+
+        </div>
+      </div><!-- /screen-housing -->
+
+      <!-- ── Keyboard ── -->
+      <div class="ti84-keyboard">
+
+        <!-- Row: Graphing function keys (decorative — graphing not yet implemented) -->
+        <div class="calc-row graph-row">
+          <div class="key-col">
+            <span class="key-2nd-label">STAT PLOT</span>
+            <button class="calc-key graph-key" data-action="noop" title="Y= graphing coming soon">Y=</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">TBLSET</span>
+            <button class="calc-key graph-key" data-action="noop" title="WINDOW">WINDOW</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">FORMAT</span>
+            <button class="calc-key graph-key" data-action="noop" title="ZOOM">ZOOM</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">CALC</span>
+            <button class="calc-key graph-key" data-action="noop" title="TRACE">TRACE</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">TABLE</span>
+            <button class="calc-key graph-key" data-action="noop" title="GRAPH">GRAPH</button>
+          </div>
+        </div>
+
+        <!-- Upper section: left keys + navigation pad -->
+        <div class="ti84-upper-section">
+
+          <!-- Left column of upper keys -->
+          <div class="ti84-upper-left">
+
+            <div class="calc-row">
+              <div class="key-col">
+                <span class="key-2nd-label">&nbsp;</span>
+                <button class="calc-key second-key" id="calc-btn-2nd"
+                        data-action="toggle_2nd" aria-label="2nd function">2nd</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">QUIT</span>
+                <button class="calc-key upper-key" data-action="noop">MODE</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">INS</span>
+                <button class="calc-key upper-key delete-key"
+                        data-action="del" data-action2nd="clear"
+                        aria-label="Delete / Clear">DEL</button>
+              </div>
+            </div>
+
+            <div class="calc-row mt-1">
+              <div class="key-col">
+                <span class="key-2nd-label">α-LOCK</span>
+                <button class="calc-key upper-key" data-action="noop">ALPHA</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">LIST</span>
+                <button class="calc-key upper-key" data-action="noop">STAT</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">DEG/RAD</span>
+                <button class="calc-key upper-key" data-action="toggle_deg"
+                        aria-label="Toggle degrees/radians">UNIT</button>
+              </div>
+            </div>
+
+            <div class="calc-row mt-1">
+              <div class="key-col">
+                <span class="key-2nd-label">TEST</span>
+                <button class="calc-key upper-key" data-action="noop">MATH</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">ANGLE</span>
+                <button class="calc-key upper-key" data-action="noop">APPS</button>
+              </div>
+              <div class="key-col">
+                <span class="key-2nd-label">DISTR</span>
+                <button class="calc-key upper-key" data-action="noop">VARS</button>
+              </div>
+            </div>
+
+          </div><!-- /upper-left -->
+
+          <!-- Navigation pad + CLEAR -->
+          <div class="ti84-nav-pad">
+            <div class="nav-row">
+              <button class="calc-key nav-key" data-action="cursor_up"
+                      aria-label="Previous expression">▲</button>
+            </div>
+            <div class="nav-row nav-mid">
+              <button class="calc-key nav-key" data-action="cursor_left"
+                      aria-label="Cursor left">◀</button>
+              <div class="nav-center" aria-hidden="true"></div>
+              <button class="calc-key nav-key" data-action="cursor_right"
+                      aria-label="Cursor right">▶</button>
+            </div>
+            <div class="nav-row">
+              <button class="calc-key nav-key" data-action="cursor_down"
+                      aria-label="Next expression">▼</button>
+            </div>
+            <div class="nav-row mt-1">
+              <button class="calc-key clear-key" data-action="clear"
+                      aria-label="Clear">CLEAR</button>
+            </div>
+          </div><!-- /nav-pad -->
+
+        </div><!-- /upper-section -->
+
+        <!-- Row: x⁻¹ / Trig / Power -->
+        <div class="calc-row">
+          <div class="key-col">
+            <span class="key-2nd-label">ABS</span>
+            <button class="calc-key fn-key" data-action="inv" data-action2nd="abs"
+                    aria-label="x inverse / absolute value">x⁻¹</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">sin⁻¹</span>
+            <button class="calc-key fn-key" data-action="sin" data-action2nd="asin"
+                    aria-label="sine / arcsine">SIN</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">cos⁻¹</span>
+            <button class="calc-key fn-key" data-action="cos" data-action2nd="acos"
+                    aria-label="cosine / arccosine">COS</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">tan⁻¹</span>
+            <button class="calc-key fn-key" data-action="tan" data-action2nd="atan"
+                    aria-label="tangent / arctangent">TAN</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">π</span>
+            <button class="calc-key fn-key" data-action="pow" data-action2nd="pi"
+                    aria-label="power / pi">^</button>
+          </div>
+        </div>
+
+        <!-- Row: x² / √ / LN / LOG / ×10ⁿ -->
+        <div class="calc-row">
+          <div class="key-col">
+            <span class="key-2nd-label">x³</span>
+            <button class="calc-key fn-key" data-action="squared" data-action2nd="cubed"
+                    aria-label="square / cube">x²</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">∛</span>
+            <button class="calc-key fn-key" data-action="sqrt" data-action2nd="cbrt"
+                    aria-label="square root / cube root">√</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">eˣ</span>
+            <button class="calc-key fn-key" data-action="ln" data-action2nd="ex"
+                    aria-label="natural log / e to the x">LN</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">10ˣ</span>
+            <button class="calc-key fn-key" data-action="log" data-action2nd="tenx"
+                    aria-label="log base 10 / ten to the x">LOG</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">ℯ</span>
+            <button class="calc-key fn-key" data-action="ee" data-action2nd="e_const"
+                    aria-label="scientific notation / Euler constant">×10ⁿ</button>
+          </div>
+        </div>
+
+        <!-- Row: STO / paren / ÷ -->
+        <div class="calc-row">
+          <div class="key-col">
+            <span class="key-2nd-label">RCL</span>
+            <button class="calc-key fn-key" data-action="ans" data-action2nd="ans"
+                    aria-label="Ans (last answer)">STO▶</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">&nbsp;</span>
+            <button class="calc-key fn-key" data-action="noop">,</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">&nbsp;</span>
+            <button class="calc-key fn-key" data-action="lparen" aria-label="left parenthesis">(</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">&nbsp;</span>
+            <button class="calc-key fn-key" data-action="rparen" aria-label="right parenthesis">)</button>
+          </div>
+          <div class="key-col">
+            <span class="key-2nd-label">&nbsp;</span>
+            <button class="calc-key op-key" data-action="div" aria-label="divide">÷</button>
+          </div>
+        </div>
+
+        <!-- Number pad -->
+        <div class="ti84-numpad">
+
+          <div class="calc-row numpad-row">
+            <button class="calc-key num-key" data-action="7">7</button>
+            <button class="calc-key num-key" data-action="8">8</button>
+            <button class="calc-key num-key" data-action="9">9</button>
+            <button class="calc-key op-key"  data-action="mul" aria-label="multiply">×</button>
+          </div>
+
+          <div class="calc-row numpad-row">
+            <button class="calc-key num-key" data-action="4">4</button>
+            <button class="calc-key num-key" data-action="5">5</button>
+            <button class="calc-key num-key" data-action="6">6</button>
+            <button class="calc-key op-key"  data-action="sub" aria-label="subtract">−</button>
+          </div>
+
+          <div class="calc-row numpad-row">
+            <button class="calc-key num-key" data-action="1">1</button>
+            <button class="calc-key num-key" data-action="2">2</button>
+            <button class="calc-key num-key" data-action="3">3</button>
+            <button class="calc-key op-key"  data-action="add" aria-label="add">+</button>
+          </div>
+
+          <div class="calc-row numpad-bottom-row">
+            <button class="calc-key num-key" data-action="0" aria-label="zero">0</button>
+            <button class="calc-key num-key" data-action="dot" aria-label="decimal point">.</button>
+            <button class="calc-key num-key negate-key" data-action="negate" aria-label="negate">(-)</button>
+            <button class="calc-key enter-key" data-action="enter" aria-label="enter / equals">ENTER</button>
+          </div>
+
+        </div><!-- /numpad -->
+
+      </div><!-- /keyboard -->
+    </div><!-- /ti84-body -->
+  </div>
+</div>
+
+<style>
+  /* ─────────────────────────────────────────────
+     TI-84 Plus CE – CrossCut Edition styles
+     ───────────────────────────────────────────── */
+
+  .ti84-body {
+    width: min(340px, 94vw);
+    background: linear-gradient(160deg, #232b3a 0%, #1a2030 100%);
+    border-radius: 18px 18px 36px 36px;
+    padding: 12px 12px 20px;
+    box-shadow:
+      0 12px 40px rgba(0,0,0,.7),
+      0 2px 8px rgba(0,0,0,.5),
+      inset 0 1px 0 rgba(255,255,255,.08);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── Brand ── */
+  .ti84-brand { text-align: center; margin-bottom: 8px; }
+  .ti84-brand-name {
+    display: block;
+    color: #c0ccd8;
+    font-size: 9px;
+    font-family: Arial, sans-serif;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .ti84-brand-sub {
+    display: block;
+    color: #5a7a9a;
+    font-size: 7.5px;
+    letter-spacing: 1.5px;
+    font-style: italic;
+  }
+
+  /* ── Screen ── */
+  .ti84-screen-housing {
+    background: #080c10;
+    border-radius: 6px 6px 4px 4px;
+    padding: 8px 8px 10px;
+    margin-bottom: 10px;
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.9);
+  }
+  .ti84-screen {
+    background: #b8d4a0;
+    border: 1px solid #8aaa6e;
+    border-radius: 2px;
+    min-height: 148px;
+    padding: 5px 7px 6px;
+    font-family: 'Courier New', Courier, monospace;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Status bar */
+  .ti84-status-bar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 3px;
+    font-size: 8px;
+    font-weight: 700;
+    color: #1c4010;
+  }
+  .ti84-indicator      { opacity: .3; }
+  .ti84-indicator.active { opacity: 1; }
+  .ti84-indicator-sep  { flex: 1; }
+
+  /* History scroll */
+  .ti84-history {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 56px;
+    max-height: 72px;
+    scrollbar-width: none;
+  }
+  .ti84-history::-webkit-scrollbar { display: none; }
+  .calc-hist-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px;
+    padding: 1px 0;
+    border-bottom: 1px solid rgba(28,64,16,.15);
+    font-size: 10px;
+  }
+  .hist-expr { color: #2e5c1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-ans  { color: #1c4010; font-weight: 700; white-space: nowrap; }
+
+  /* Expression line */
+  .ti84-expr-line {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 20px;
+    font-size: 13px;
+    color: #1c4010;
+    gap: 1px;
+  }
+  .ti84-expr-text {
+    word-break: break-all;
+    text-align: right;
+    max-width: calc(100% - 12px);
+  }
+  .ti84-cursor {
+    animation: calc-blink 1s step-end infinite;
+    font-size: 13px;
+    color: #1c4010;
+  }
+  @keyframes calc-blink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0; }
+  }
+
+  /* Result line */
+  .ti84-result-line {
+    min-height: 24px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #1c4010;
+    text-align: right;
+  }
+
+  /* ── Keyboard layout ── */
+  .ti84-keyboard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .calc-row {
+    display: flex;
+    gap: 3px;
+    justify-content: center;
+  }
+
+  /* key column (label + button stacked) */
+  .key-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .key-2nd-label {
+    font-size: 6.5px;
+    font-weight: 700;
+    color: #d4a820;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    height: 9px;
+    line-height: 9px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    transition: color .15s;
+  }
+  .key-2nd-label.highlighted {
+    color: #ffd730;
+    text-shadow: 0 0 5px rgba(255,215,48,.6);
+  }
+
+  /* ── Base key style ── */
+  .calc-key {
+    width: 100%;
+    height: 26px;
+    border: none;
+    border-radius: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    cursor: pointer;
+    transition: filter .08s ease, transform .08s ease;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+    box-shadow: 0 2px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.12);
+    font-family: 'Arial Narrow', Arial, sans-serif;
+    line-height: 1;
+    padding: 0 2px;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .calc-key:active {
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 rgba(0,0,0,.4);
+    filter: brightness(.82);
+  }
+  .calc-key:focus-visible {
+    outline: 2px solid #ffd730;
+    outline-offset: 1px;
+  }
+
+  /* Key colour variants */
+  .graph-key   { background: #1565c0; font-size: 8.5px; }
+  .second-key  { background: #455a64; }
+  .ti84-btn-2nd-active { background: #e65100 !important; color: #fff; }
+  .upper-key   { background: #37474f; }
+  .delete-key  { background: #37474f; }
+  .clear-key   { background: #b71c1c; width: 100%; }
+  .fn-key      { background: #37474f; }
+  .op-key      { background: #4a6572; }
+  .num-key     { background: #455a64; font-size: 14px; height: 30px; }
+  .negate-key  { font-size: 10px; }
+  .enter-key   { background: #1565c0; height: 30px; font-size: 10px; }
+  .nav-key     {
+    background: #37474f;
+    width: 28px;
+    flex: 0 0 28px;
+    height: 26px;
+    font-size: 10px;
+    border-radius: 50%;
+  }
+
+  /* Graph row: tighter font */
+  .graph-row { gap: 3px; }
+  .graph-row .key-2nd-label { font-size: 5.5px; }
+
+  /* ── Upper section (left keys + nav pad side by side) ── */
+  .ti84-upper-section {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .ti84-upper-left {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  /* Nav pad */
+  .ti84-nav-pad {
+    width: 84px;
+    flex: 0 0 84px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .nav-mid { gap: 3px; }
+  .nav-center {
+    width: 22px;
+    height: 22px;
+    background: #2e3e4e;
+    border-radius: 50%;
+    border: 2px solid #37474f;
+    flex: 0 0 22px;
+  }
+
+  /* ── Number pad ── */
+  .ti84-numpad {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .numpad-row { gap: 3px; }
+  .numpad-bottom-row {
+    display: flex;
+    gap: 3px;
+  }
+  .numpad-row    .calc-key { flex: 1; }
+  .numpad-bottom-row .calc-key { flex: 1; }
+</style>
+
+<script src="{% static 'js/calculator.js' %}"></script>
+{% endblock %}
