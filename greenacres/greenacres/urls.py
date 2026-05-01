@@ -47,4 +47,5 @@ urlpatterns = [
     path("schedule/", include("schedule.urls")),
     path("notifications/", include("notifications.urls")),
     path("pos/", include("pos.urls")),
+    path("management/", include("stores.urls")),
 ]

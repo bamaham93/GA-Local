@@ -92,7 +92,11 @@
             Management
           </a>
           <ul class="dropdown-menu">
-            {# Management-only links go here #}
+            {% for link in management_nav_links %}
+              <li><a class="dropdown-item" href="{% url link.url_name %}">{{ link.label }}</a></li>
+            {% empty %}
+              {# No management links configured #}
+            {% endfor %}
           </ul>
         </li>
         {% endif %}
