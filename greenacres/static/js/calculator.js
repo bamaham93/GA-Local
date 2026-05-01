@@ -210,6 +210,18 @@
 
     /* ------------------------------------------------------------------ */
     /* Evaluation                                                           */
+    /*                                                                      */
+    /* Security design:                                                     */
+    /*   1. The expression string is built ONLY by controlled button-press  */
+    /*      handlers and a narrow keyboard whitelist — no raw user text.    */
+    /*   2. toJS() rewrites display symbols to named helper identifiers     */
+    /*      (_sin, _cos, …) before the expression ever reaches Function().  */
+    /*   3. validateSafe() then scans the fully-transformed JS string and   */
+    /*      throws if any token other than digits, the allowed operators,   */
+    /*      and our named identifiers is present.                           */
+    /*   4. new Function() receives only our helper scope — Math and        */
+    /*      global objects are NOT injected, so even a bypass of step 3     */
+    /*      cannot reach window/document/fetch/etc.                         */
     /* ------------------------------------------------------------------ */
     function evaluate() {
         var trimmed = expr.trim();
@@ -272,6 +284,12 @@
 
     /* ------------------------------------------------------------------ */
     /* Expression → JavaScript translation                                 */
+    /*                                                                      */
+    /* Replacement order matters — multi-character tokens must be          */
+    /* substituted before their shorter sub-strings:                       */
+    /*   • sin⁻¹( / cos⁻¹( / tan⁻¹(  before  sin( / cos( / tan(          */
+    /*   • 10^( / ℯ^(                 before  ^  → **                      */
+    /*   • (-  → (0-                  before  ^  → **  (avoids SyntaxError) */
     /* ------------------------------------------------------------------ */
     function toJS(e) {
         var js = e;
@@ -327,6 +345,15 @@
 
     /* ------------------------------------------------------------------ */
     /* Safety validation: ensure no unexpected tokens after transformation */
+    /*                                                                      */
+    /* Strategy: strip every pattern that toJS() is allowed to produce,   */
+    /* then assert nothing remains.  After stripping:                      */
+    /*   • function call prefixes (_sin(, _cos(, …)                       */
+    /*   • our constant names (PI, EC, _ans)                              */
+    /*   • digits, standard operators, parens, whitespace, and 'e'/'E'    */
+    /*     (valid in JS scientific-notation literals like 1.5e3)           */
+    /*   • '*' covers the '**' exponentiation operator                    */
+    /* Any remaining character means an unexpected identifier slipped in.  */
     /* ------------------------------------------------------------------ */
     function validateSafe(js) {
         var s = js;
