@@ -146,7 +146,7 @@ def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
 
 def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active_in_cc, cc_total):
     """
-    Verify that the categorised counts add up to CrossCut's total inventory.
+    Verify that the categorized counts add up to CrossCut's total inventory.
 
     Inventory Only + Web & Inventory + Sold on Website/Active in CC should equal
     the number of sheds CrossCut (the DB) shows as inventory.  If they differ,
@@ -168,7 +168,7 @@ def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active
             NotificationService.create(
                 message=(
                     f"CrossCut inventory count mismatch: CrossCut shows {cc_total} shed(s) "
-                    f"in inventory, but the categorised total is {local_count} "
+                    f"in inventory, but the categorized total is {local_count} "
                     f"(Inventory Only: {inv_only_count}, "
                     f"Web & Inventory: {iaw_count}, "
                     f"Sold on Web/Active in CC: {sowaic_count})."
