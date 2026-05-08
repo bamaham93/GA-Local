@@ -1,6 +1,8 @@
 from django.shortcuts import render
 from django.urls import reverse
 
+from stores.helpers import is_management
+
 from .models import VendorLink
 
 
@@ -170,7 +172,11 @@ def ebms(request):
 def vendor_links(request):
     vendors = VendorLink.objects.select_related("manufacturer").prefetch_related(
         "manufacturer__lead_times"
-    ).all()
+    )
+
+    if not is_management(request.user):
+        vendors = vendors.filter(management_only=False)
+
     return render(request, "reference/vendor_links.html", {"vendors": vendors})
 
 

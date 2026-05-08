@@ -16,6 +16,10 @@ class VendorLink(models.Model):
         default=0,
         help_text="Lower numbers appear first.",
     )
+    management_only = models.BooleanField(
+        default=False,
+        help_text="Show this link only to users in the Management group.",
+    )
     manufacturer = models.ForeignKey(
         "leadtime.Manufacturer",
         on_delete=models.SET_NULL,

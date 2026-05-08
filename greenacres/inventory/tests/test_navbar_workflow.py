@@ -73,3 +73,10 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn('>Sold Sheds<', content)
         self.assertNotIn('Sold Sheds List', content)
         self.assertNotIn('Sold Sheds Explorer', content)
+
+    def test_management_tab_is_not_rendered(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+
+        content = response.content.decode()
+        self.assertNotIn(">Management<", content)
