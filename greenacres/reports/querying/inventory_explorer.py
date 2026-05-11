@@ -31,6 +31,9 @@ ALLOWED_FIELDS = {
 }
 
 
+ALLOWED_OPERATORS = {"eq", "gt", "lt"}
+
+
 @dataclass(frozen=True)
 class ExplorerParams:
     scope: str = "inventory"
@@ -39,10 +42,14 @@ class ExplorerParams:
     note_contains: str = ""
     sold_year: Optional[int] = None
     sold_month: Optional[int] = None
+    sold_year_op: str = "eq"
+    sold_month_op: str = "eq"
 
     # exact-match filters (AND/ALL)
-    width: Optional[str] = None
-    length: Optional[str] = None
+    width: Optional[int] = None
+    length: Optional[int] = None
+    width_op: str = "eq"
+    length_op: str = "eq"
     style: Optional[str] = None
     lp_smart_siding: Optional[bool] = None
     siding_color: Optional[str] = None
@@ -68,6 +75,11 @@ def _parse_int_values(values) -> tuple[int, ...]:
         except (TypeError, ValueError):
             continue
     return tuple(out)
+
+
+def _clean_operator(op: str, default: str = "eq") -> str:
+    op = (op or "").strip().lower()
+    return op if op in ALLOWED_OPERATORS else default
 
 
 def parse_params(get) -> ExplorerParams:
@@ -103,8 +115,14 @@ def parse_params(get) -> ExplorerParams:
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
-        sold_year=_to_int(get.get("year"), 1900, 9999),
+        sold_year=_to_int(get.get("year"), 1, 9999),
         sold_month=_to_int(get.get("month"), 1, 12),
+        sold_year_op=_clean_operator(get.get("year_op"), "eq"),
+        sold_month_op=_clean_operator(get.get("month_op"), "eq"),
+        width=_to_int(get.get("width"), 1, 999),
+        length=_to_int(get.get("length"), 1, 999),
+        width_op=_clean_operator(get.get("width_op"), "eq"),
+        length_op=_clean_operator(get.get("length_op"), "eq"),
         lp_smart_siding=lp_smart_siding,
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
@@ -144,10 +162,20 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
         qs = Shed.objects.filter(status__in=statuses)
 
     if scope == "sold":
+        year_lookup = {
+            "eq": "pickup_date__year",
+            "gt": "pickup_date__year__gt",
+            "lt": "pickup_date__year__lt",
+        }
+        month_lookup = {
+            "eq": "pickup_date__month",
+            "gt": "pickup_date__month__gt",
+            "lt": "pickup_date__month__lt",
+        }
         if params.sold_year is not None:
-            qs = qs.filter(pickup_date__year=params.sold_year)
+            qs = qs.filter(**{year_lookup[params.sold_year_op]: params.sold_year})
         if params.sold_month is not None:
-            qs = qs.filter(pickup_date__month=params.sold_month)
+            qs = qs.filter(**{month_lookup[params.sold_month_op]: params.sold_month})
 
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
@@ -157,8 +185,24 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
         length_i=Cast("length", IntegerField()),
     )
 
+    numeric_lookup = {
+        "eq": "",
+        "gt": "__gt",
+        "lt": "__lt",
+    }
+
+    if params.width is not None:
+        width_lookup = f"width_i{numeric_lookup[params.width_op]}"
+        qs = qs.filter(**{width_lookup: params.width})
+
+    if params.length is not None:
+        length_lookup = f"length_i{numeric_lookup[params.length_op]}"
+        qs = qs.filter(**{length_lookup: params.length})
+
     # Exact-match field filters (AND)
     for param_field, model_field in ALLOWED_FIELDS.items():
+        if param_field in {"width", "length"}:
+            continue
         value = getattr(params, param_field)
         if value is not None and value != "":
             qs = qs.filter(**{model_field: value})

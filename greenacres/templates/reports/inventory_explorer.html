@@ -31,6 +31,15 @@
       </div>
 
       <!-- Size -->
+      <div class="col-md-1">
+        <label class="form-label">Width Op</label>
+        <select class="form-select" id="f-width-op" name="width_op">
+          <option value="eq">=</option>
+          <option value="gt">&gt;</option>
+          <option value="lt">&lt;</option>
+        </select>
+      </div>
+
       <div class="col-md-2">
         <label class="form-label">Width</label>
         <select class="form-select" id="f-width" name="width">
@@ -38,6 +47,15 @@
           {% for v,lbl in width_choices %}
             <option value="{{ v }}">{{ lbl }}</option>
           {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-1">
+        <label class="form-label">Length Op</label>
+        <select class="form-select" id="f-length-op" name="length_op">
+          <option value="eq">=</option>
+          <option value="gt">&gt;</option>
+          <option value="lt">&lt;</option>
         </select>
       </div>
 
@@ -129,12 +147,30 @@
       </div>
 
       <!-- Sold-scope date filters (shown only when scope=sold) -->
-      <div class="col-md-3 sold-filter-field" style="display:none">
+      <div class="col-md-1 sold-filter-field" style="display:none">
+        <label for="f-year-op" class="form-label">Year Op</label>
+        <select class="form-select" id="f-year-op" name="year_op">
+          <option value="eq">=</option>
+          <option value="gt">&gt;</option>
+          <option value="lt">&lt;</option>
+        </select>
+      </div>
+
+      <div class="col-md-2 sold-filter-field" style="display:none">
         <label for="f-year" class="form-label">Pickup Year</label>
         <input type="number" class="form-control" id="f-year" name="year">
       </div>
 
-      <div class="col-md-3 sold-filter-field" style="display:none">
+      <div class="col-md-1 sold-filter-field" style="display:none">
+        <label for="f-month-op" class="form-label">Month Op</label>
+        <select class="form-select" id="f-month-op" name="month_op">
+          <option value="eq">=</option>
+          <option value="gt">&gt;</option>
+          <option value="lt">&lt;</option>
+        </select>
+      </div>
+
+      <div class="col-md-2 sold-filter-field" style="display:none">
         <label for="f-month" class="form-label">Pickup Month</label>
         <input type="number" class="form-control" id="f-month" name="month">
       </div>
@@ -222,7 +258,9 @@
   function getFilters() {
     return {
       scope: document.getElementById('f-scope').value,
+      width_op: document.getElementById('f-width-op').value,
       width: document.getElementById('f-width').value,
+      length_op: document.getElementById('f-length-op').value,
       length: document.getElementById('f-length').value,
       style: document.getElementById('f-style').value,
       lp_smart_siding: document.getElementById('f-lp').value,
@@ -233,7 +271,9 @@
       serial: document.getElementById('f-serial').value.trim(),
       customer_code: document.getElementById('f-customer-code').value.trim(),
       notes: document.getElementById('f-notes').value.trim(),
+      year_op: document.getElementById('f-year-op').value,
       year: document.getElementById('f-year').value.trim(),
+      month_op: document.getElementById('f-month-op').value,
       month: document.getElementById('f-month').value.trim(),
       opt_all: Array.from(
         document.getElementById('f-opt-all').selectedOptions
@@ -244,13 +284,23 @@
     };
   }
 
+  function compareNumber(actual, expectedRaw, operator) {
+    if (expectedRaw === '') return true;
+    var actualInt = parseInt(actual, 10);
+    var expectedInt = parseInt(expectedRaw, 10);
+    if (Number.isNaN(actualInt) || Number.isNaN(expectedInt)) return false;
+    if (operator === 'gt') return actualInt > expectedInt;
+    if (operator === 'lt') return actualInt < expectedInt;
+    return actualInt === expectedInt;
+  }
+
   // ---- Apply filters and re-render ----
   function applyFilters() {
     var f = getFilters();
     filteredSheds = allSheds.filter(function (shed) {
       if (!matchesScope(shed, f.scope)) return false;
-      if (f.width && shed.width !== f.width) return false;
-      if (f.length && shed.length !== f.length) return false;
+      if (!compareNumber(shed.width, f.width, f.width_op)) return false;
+      if (!compareNumber(shed.length, f.length, f.length_op)) return false;
       if (f.style && shed.style !== f.style) return false;
       if (f.lp_smart_siding !== '') {
         if (shed.lp_smart_siding !== (f.lp_smart_siding === 'true')) return false;
@@ -270,8 +320,8 @@
           (shed.notes || '').toLowerCase().indexOf(f.notes.toLowerCase()) === -1)
         return false;
       if (f.scope === 'sold') {
-        if (f.year !== '' && shed.pickup_year !== parseInt(f.year)) return false;
-        if (f.month !== '' && shed.pickup_month !== parseInt(f.month)) return false;
+        if (!compareNumber(shed.pickup_year, f.year, f.year_op)) return false;
+        if (!compareNumber(shed.pickup_month, f.month, f.month_op)) return false;
       }
       for (var i = 0; i < f.opt_all.length; i++) {
         if (shed.option_ids.indexOf(f.opt_all[i]) === -1) return false;
@@ -394,7 +444,9 @@
   function updateUrl(f) {
     var params = new URLSearchParams();
     if (f.scope && f.scope !== 'inventory') params.set('scope', f.scope);
+    if (f.width && f.width_op !== 'eq') params.set('width_op', f.width_op);
     if (f.width) params.set('width', f.width);
+    if (f.length && f.length_op !== 'eq') params.set('length_op', f.length_op);
     if (f.length) params.set('length', f.length);
     if (f.style) params.set('style', f.style);
     if (f.lp_smart_siding !== '') params.set('lp_smart_siding', f.lp_smart_siding);
@@ -405,7 +457,9 @@
     if (f.serial) params.set('serial', f.serial);
     if (f.customer_code) params.set('customer_code', f.customer_code);
     if (f.notes) params.set('notes', f.notes);
+    if (f.year && f.year_op !== 'eq') params.set('year_op', f.year_op);
     if (f.year) params.set('year', f.year);
+    if (f.month && f.month_op !== 'eq') params.set('month_op', f.month_op);
     if (f.month) params.set('month', f.month);
     f.opt_all.forEach(function (id) { params.append('opt_all', id); });
     f.opt_exclude.forEach(function (id) { params.append('opt_exclude', id); });
@@ -425,7 +479,9 @@
     }
 
     setVal('f-scope', 'scope', 'inventory');
+    setVal('f-width-op', 'width_op', 'eq');
     setVal('f-width', 'width', '');
+    setVal('f-length-op', 'length_op', 'eq');
     setVal('f-length', 'length', '');
     setVal('f-style', 'style', '');
     setVal('f-lp', 'lp_smart_siding', '');
@@ -436,7 +492,9 @@
     setVal('f-serial', 'serial', '');
     setVal('f-customer-code', 'customer_code', '');
     setVal('f-notes', 'notes', '');
+    setVal('f-year-op', 'year_op', 'eq');
     setVal('f-year', 'year', '');
+    setVal('f-month-op', 'month_op', 'eq');
     setVal('f-month', 'month', '');
 
     var optAll = params.getAll('opt_all').map(Number);
