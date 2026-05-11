@@ -444,9 +444,9 @@
   function updateUrl(f) {
     var params = new URLSearchParams();
     if (f.scope && f.scope !== 'inventory') params.set('scope', f.scope);
-    if (f.width && f.width_op !== 'eq') params.set('width_op', f.width_op);
+    if (f.width_op !== 'eq') params.set('width_op', f.width_op);
     if (f.width) params.set('width', f.width);
-    if (f.length && f.length_op !== 'eq') params.set('length_op', f.length_op);
+    if (f.length_op !== 'eq') params.set('length_op', f.length_op);
     if (f.length) params.set('length', f.length);
     if (f.style) params.set('style', f.style);
     if (f.lp_smart_siding !== '') params.set('lp_smart_siding', f.lp_smart_siding);
@@ -457,9 +457,9 @@
     if (f.serial) params.set('serial', f.serial);
     if (f.customer_code) params.set('customer_code', f.customer_code);
     if (f.notes) params.set('notes', f.notes);
-    if (f.year && f.year_op !== 'eq') params.set('year_op', f.year_op);
+    if (f.year_op !== 'eq') params.set('year_op', f.year_op);
     if (f.year) params.set('year', f.year);
-    if (f.month && f.month_op !== 'eq') params.set('month_op', f.month_op);
+    if (f.month_op !== 'eq') params.set('month_op', f.month_op);
     if (f.month) params.set('month', f.month);
     f.opt_all.forEach(function (id) { params.append('opt_all', id); });
     f.opt_exclude.forEach(function (id) { params.append('opt_exclude', id); });

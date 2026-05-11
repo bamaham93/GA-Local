@@ -115,7 +115,7 @@ def parse_params(get) -> ExplorerParams:
         serial_contains=(get.get("serial") or "").strip(),
         customer_code_contains=(get.get("customer_code") or "").strip(),
         note_contains=(get.get("notes") or "").strip(),
-        sold_year=_to_int(get.get("year"), 1, 9999),
+        sold_year=_to_int(get.get("year"), 1900, 9999),
         sold_month=_to_int(get.get("month"), 1, 12),
         sold_year_op=_clean_operator(get.get("year_op"), "eq"),
         sold_month_op=_clean_operator(get.get("month_op"), "eq"),
