@@ -31,6 +31,14 @@ ALLOWED_FIELDS = {
 }
 
 
+ALLOWED_OPERATORS = {"eq", "gt", "lt"}
+NUMERIC_OPERATOR_LOOKUP = {
+    "eq": "",
+    "gt": "__gt",
+    "lt": "__lt",
+}
+
+
 @dataclass(frozen=True)
 class ExplorerParams:
     scope: str = "inventory"
@@ -39,10 +47,14 @@ class ExplorerParams:
     note_contains: str = ""
     sold_year: Optional[int] = None
     sold_month: Optional[int] = None
+    sold_year_op: str = "eq"
+    sold_month_op: str = "eq"
 
-    # exact-match filters (AND/ALL)
+    # field filters (width/length support eq/gt/lt; others exact-match)
     width: Optional[str] = None
     length: Optional[str] = None
+    width_op: str = "eq"
+    length_op: str = "eq"
     style: Optional[str] = None
     lp_smart_siding: Optional[bool] = None
     siding_color: Optional[str] = None
@@ -70,12 +82,17 @@ def _parse_int_values(values) -> tuple[int, ...]:
     return tuple(out)
 
 
+def _clean_operator(op: str, default: str = "eq") -> str:
+    op = (op or "").strip().lower()
+    return op if op in ALLOWED_OPERATORS else default
+
+
 def parse_params(get) -> ExplorerParams:
     scope = _clean_scope(get.get("scope", "inventory"))
 
     kwargs = {}
     for key in ALLOWED_FIELDS.keys():
-        if key == "lp_smart_siding":
+        if key in {"lp_smart_siding", "width", "length"}:
             continue
         val = (get.get(key) or "").strip()
         kwargs[key] = val or None
@@ -98,6 +115,13 @@ def parse_params(get) -> ExplorerParams:
             return None
         return n
 
+    width = (get.get("width") or "").strip()
+    length = (get.get("length") or "").strip()
+    if _to_int(width, 1, 999) is None:
+        width = ""
+    if _to_int(length, 1, 999) is None:
+        length = ""
+
     return ExplorerParams(
         scope=scope,
         serial_contains=(get.get("serial") or "").strip(),
@@ -105,6 +129,12 @@ def parse_params(get) -> ExplorerParams:
         note_contains=(get.get("notes") or "").strip(),
         sold_year=_to_int(get.get("year"), 1900, 9999),
         sold_month=_to_int(get.get("month"), 1, 12),
+        sold_year_op=_clean_operator(get.get("year_op"), "eq"),
+        sold_month_op=_clean_operator(get.get("month_op"), "eq"),
+        width=width or None,
+        length=length or None,
+        width_op=_clean_operator(get.get("width_op"), "eq"),
+        length_op=_clean_operator(get.get("length_op"), "eq"),
         lp_smart_siding=lp_smart_siding,
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
@@ -117,38 +147,50 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     # Base: statuses per scope. Sold never included because it's not in the scope sets.
     scope = _clean_scope(params.scope)
     statuses = SCOPE_TO_STATUSES[scope]
-    
+
     # Filter for GAGA customer codes in pipeline scopes
     # Normalize by trimming whitespace and uppercasing for case-insensitive comparison
     if scope == "pipeline":
         # Pipeline: only GAGA-coded TO_ORDER and ORDERED sheds
-        qs = Shed.objects.filter(status__in=statuses).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(customer_code_normalized="GAGA")
+        qs = (
+            Shed.objects.filter(status__in=statuses)
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(customer_code_normalized="GAGA")
+        )
     elif scope == "both":
         # Both: all INVENTORY + GAGA-coded pipeline (TO_ORDER, ORDERED)
-        qs = Shed.objects.filter(
-            Q(status=Shed.Status.INVENTORY) |
-            (
-                Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]) &
-                Q(customer_code__isnull=False)
+        qs = (
+            Shed.objects.filter(
+                Q(status=Shed.Status.INVENTORY)
+                | (
+                    Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED])
+                    & Q(customer_code__isnull=False)
+                )
             )
-        ).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(
-            Q(status=Shed.Status.INVENTORY) |
-            Q(customer_code_normalized="GAGA")
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(
+                Q(status=Shed.Status.INVENTORY) | Q(customer_code_normalized="GAGA")
+            )
         )
     else:
         # Inventory, sold, or other scopes: no filtering by customer code
         qs = Shed.objects.filter(status__in=statuses)
 
     if scope == "sold":
+        year_lookup = {
+            "eq": "pickup_date__year",
+            "gt": "pickup_date__year__gt",
+            "lt": "pickup_date__year__lt",
+        }
+        month_lookup = {
+            "eq": "pickup_date__month",
+            "gt": "pickup_date__month__gt",
+            "lt": "pickup_date__month__lt",
+        }
         if params.sold_year is not None:
-            qs = qs.filter(pickup_date__year=params.sold_year)
+            qs = qs.filter(**{year_lookup[params.sold_year_op]: params.sold_year})
         if params.sold_month is not None:
-            qs = qs.filter(pickup_date__month=params.sold_month)
-
+            qs = qs.filter(**{month_lookup[params.sold_month_op]: params.sold_month})
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
     # (not required for your current default sort, but safe to keep around)
@@ -157,8 +199,28 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
         length_i=Cast("length", IntegerField()),
     )
 
+    if params.width is not None:
+        width_lookup = f"width_i{NUMERIC_OPERATOR_LOOKUP[params.width_op]}"
+        try:
+            width_value = int(params.width)
+        except (TypeError, ValueError):
+            width_value = None
+        if width_value is not None:
+            qs = qs.filter(**{width_lookup: width_value})
+
+    if params.length is not None:
+        length_lookup = f"length_i{NUMERIC_OPERATOR_LOOKUP[params.length_op]}"
+        try:
+            length_value = int(params.length)
+        except (TypeError, ValueError):
+            length_value = None
+        if length_value is not None:
+            qs = qs.filter(**{length_lookup: length_value})
+
     # Exact-match field filters (AND)
     for param_field, model_field in ALLOWED_FIELDS.items():
+        if param_field in {"width", "length"}:
+            continue
         value = getattr(params, param_field)
         if value is not None and value != "":
             qs = qs.filter(**{model_field: value})
