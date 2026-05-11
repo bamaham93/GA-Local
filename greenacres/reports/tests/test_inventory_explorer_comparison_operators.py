@@ -5,8 +5,8 @@ from django.http import QueryDict
 from django.test import TestCase
 from django.urls import reverse
 from inventory.models import Shed
-
-from reports.querying.inventory_explorer import ExplorerParams, build_queryset, parse_params
+from reports.querying.inventory_explorer import (ExplorerParams,
+                                                 build_queryset, parse_params)
 
 
 class InventoryExplorerComparisonOperatorTests(TestCase):

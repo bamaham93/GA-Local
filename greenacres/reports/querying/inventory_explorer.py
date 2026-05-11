@@ -87,7 +87,7 @@ def parse_params(get) -> ExplorerParams:
 
     kwargs = {}
     for key in ALLOWED_FIELDS.keys():
-        if key == "lp_smart_siding":
+        if key in {"lp_smart_siding", "width", "length"}:
             continue
         val = (get.get(key) or "").strip()
         kwargs[key] = val or None
@@ -135,27 +135,30 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
     # Base: statuses per scope. Sold never included because it's not in the scope sets.
     scope = _clean_scope(params.scope)
     statuses = SCOPE_TO_STATUSES[scope]
-    
+
     # Filter for GAGA customer codes in pipeline scopes
     # Normalize by trimming whitespace and uppercasing for case-insensitive comparison
     if scope == "pipeline":
         # Pipeline: only GAGA-coded TO_ORDER and ORDERED sheds
-        qs = Shed.objects.filter(status__in=statuses).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(customer_code_normalized="GAGA")
+        qs = (
+            Shed.objects.filter(status__in=statuses)
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(customer_code_normalized="GAGA")
+        )
     elif scope == "both":
         # Both: all INVENTORY + GAGA-coded pipeline (TO_ORDER, ORDERED)
-        qs = Shed.objects.filter(
-            Q(status=Shed.Status.INVENTORY) |
-            (
-                Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]) &
-                Q(customer_code__isnull=False)
+        qs = (
+            Shed.objects.filter(
+                Q(status=Shed.Status.INVENTORY)
+                | (
+                    Q(status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED])
+                    & Q(customer_code__isnull=False)
+                )
             )
-        ).annotate(
-            customer_code_normalized=Upper(Trim("customer_code"))
-        ).filter(
-            Q(status=Shed.Status.INVENTORY) |
-            Q(customer_code_normalized="GAGA")
+            .annotate(customer_code_normalized=Upper(Trim("customer_code")))
+            .filter(
+                Q(status=Shed.Status.INVENTORY) | Q(customer_code_normalized="GAGA")
+            )
         )
     else:
         # Inventory, sold, or other scopes: no filtering by customer code
@@ -176,7 +179,6 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
             qs = qs.filter(**{year_lookup[params.sold_year_op]: params.sold_year})
         if params.sold_month is not None:
             qs = qs.filter(**{month_lookup[params.sold_month_op]: params.sold_month})
-
 
     # Optional: numeric sorting helpers for width/length if you ever need them later
     # (not required for your current default sort, but safe to keep around)
