@@ -45,7 +45,7 @@ class ExplorerParams:
     sold_year_op: str = "eq"
     sold_month_op: str = "eq"
 
-    # exact-match filters (AND/ALL)
+    # field filters (width/length support eq/gt/lt; others exact-match)
     width: Optional[int] = None
     length: Optional[int] = None
     width_op: str = "eq"
