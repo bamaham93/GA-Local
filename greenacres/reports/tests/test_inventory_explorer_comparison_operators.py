@@ -75,9 +75,9 @@ class InventoryExplorerComparisonOperatorTests(TestCase):
                 "scope=inventory&width=12&width_op=gt&length=16&length_op=lt&year=2024&year_op=lt&month=6&month_op=gt"
             )
         )
-        self.assertEqual(params.width, 12)
+        self.assertEqual(params.width, "12")
         self.assertEqual(params.width_op, "gt")
-        self.assertEqual(params.length, 16)
+        self.assertEqual(params.length, "16")
         self.assertEqual(params.length_op, "lt")
         self.assertEqual(params.sold_year, 2024)
         self.assertEqual(params.sold_year_op, "lt")
@@ -85,20 +85,20 @@ class InventoryExplorerComparisonOperatorTests(TestCase):
         self.assertEqual(params.sold_month_op, "gt")
 
     def test_build_queryset_width_operator_filters(self):
-        params = ExplorerParams(scope="inventory", width=12, width_op="gt")
+        params = ExplorerParams(scope="inventory", width="12", width_op="gt")
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"INV-14X20"})
 
-        params = ExplorerParams(scope="inventory", width=12, width_op="lt")
+        params = ExplorerParams(scope="inventory", width="12", width_op="lt")
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"INV-10X12"})
 
-        params = ExplorerParams(scope="inventory", width=12, width_op="eq")
+        params = ExplorerParams(scope="inventory", width="12", width_op="eq")
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"INV-12X16"})
 
     def test_build_queryset_length_operator_filters(self):
-        params = ExplorerParams(scope="inventory", length=16, length_op="gt")
+        params = ExplorerParams(scope="inventory", length="16", length_op="gt")
         serials = set(build_queryset(params).values_list("serial", flat=True))
         self.assertEqual(serials, {"INV-14X20"})
 

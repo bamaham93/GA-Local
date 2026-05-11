@@ -32,6 +32,11 @@ ALLOWED_FIELDS = {
 
 
 ALLOWED_OPERATORS = {"eq", "gt", "lt"}
+NUMERIC_OPERATOR_LOOKUP = {
+    "eq": "",
+    "gt": "__gt",
+    "lt": "__lt",
+}
 
 
 @dataclass(frozen=True)
@@ -46,8 +51,8 @@ class ExplorerParams:
     sold_month_op: str = "eq"
 
     # field filters (width/length support eq/gt/lt; others exact-match)
-    width: Optional[int] = None
-    length: Optional[int] = None
+    width: Optional[str] = None
+    length: Optional[str] = None
     width_op: str = "eq"
     length_op: str = "eq"
     style: Optional[str] = None
@@ -110,6 +115,13 @@ def parse_params(get) -> ExplorerParams:
             return None
         return n
 
+    width = (get.get("width") or "").strip()
+    length = (get.get("length") or "").strip()
+    if _to_int(width, 1, 999) is None:
+        width = ""
+    if _to_int(length, 1, 999) is None:
+        length = ""
+
     return ExplorerParams(
         scope=scope,
         serial_contains=(get.get("serial") or "").strip(),
@@ -119,8 +131,8 @@ def parse_params(get) -> ExplorerParams:
         sold_month=_to_int(get.get("month"), 1, 12),
         sold_year_op=_clean_operator(get.get("year_op"), "eq"),
         sold_month_op=_clean_operator(get.get("month_op"), "eq"),
-        width=_to_int(get.get("width"), 1, 999),
-        length=_to_int(get.get("length"), 1, 999),
+        width=width or None,
+        length=length or None,
         width_op=_clean_operator(get.get("width_op"), "eq"),
         length_op=_clean_operator(get.get("length_op"), "eq"),
         lp_smart_siding=lp_smart_siding,
@@ -187,19 +199,23 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
         length_i=Cast("length", IntegerField()),
     )
 
-    numeric_lookup = {
-        "eq": "",
-        "gt": "__gt",
-        "lt": "__lt",
-    }
-
     if params.width is not None:
-        width_lookup = f"width_i{numeric_lookup[params.width_op]}"
-        qs = qs.filter(**{width_lookup: params.width})
+        width_lookup = f"width_i{NUMERIC_OPERATOR_LOOKUP[params.width_op]}"
+        try:
+            width_value = int(params.width)
+        except (TypeError, ValueError):
+            width_value = None
+        if width_value is not None:
+            qs = qs.filter(**{width_lookup: width_value})
 
     if params.length is not None:
-        length_lookup = f"length_i{numeric_lookup[params.length_op]}"
-        qs = qs.filter(**{length_lookup: params.length})
+        length_lookup = f"length_i{NUMERIC_OPERATOR_LOOKUP[params.length_op]}"
+        try:
+            length_value = int(params.length)
+        except (TypeError, ValueError):
+            length_value = None
+        if length_value is not None:
+            qs = qs.filter(**{length_lookup: length_value})
 
     # Exact-match field filters (AND)
     for param_field, model_field in ALLOWED_FIELDS.items():
