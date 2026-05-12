@@ -64,7 +64,7 @@ def _annotate_discrepancy_cards(items, *, crosscut_status, email_subject, email_
         serial = (
             item.get("resolved_serial") or item.get("serial") or "Unknown Serial"
         ).strip()
-        website_status = (item.get("status") or "Unknown").strip() or "Unknown"
+        website_status = (item.get("status") or "").strip() or "Unknown"
         annotated.append(
             {
                 **item,

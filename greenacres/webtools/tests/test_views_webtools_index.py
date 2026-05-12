@@ -177,6 +177,7 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS777777", web_only_serials)
         # LS888888 is not sold in CC → stays in normal web_only
         self.assertIn("LS888888", web_only_serials)
+        self.assertTrue(ctx["sold_in_cc_active_on_web"])
         discrepancy = ctx["sold_in_cc_active_on_web"][0]
         self.assertEqual(discrepancy["crosscut_status"], "Sold")
         self.assertEqual(discrepancy["website_status"], "Available")
@@ -224,6 +225,7 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS200002", inv_and_web_serials)
         # LS100001 is normal match → stays in inventory_and_web
         self.assertIn("LS100001", inv_and_web_serials)
+        self.assertTrue(ctx["sold_on_web_active_in_cc"])
         discrepancy = ctx["sold_on_web_active_in_cc"][0]
         self.assertEqual(discrepancy["crosscut_status"], "Inventory")
         self.assertEqual(discrepancy["website_status"], "Sold")
