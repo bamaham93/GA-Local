@@ -23,12 +23,18 @@
         <input type="text" name="step" class="form-control" value="{{ selected_step }}" placeholder="e.g. anchors">
       </div>
       <div class="col-md-2">
-        <label class="form-label mb-1">Step Status</label>
-        <select name="step_status" class="form-select">
-          <option value="open" {% if selected_step_status == 'open' %}selected{% endif %}>Open</option>
-          <option value="all" {% if selected_step_status == 'all' %}selected{% endif %}>All</option>
-          <option value="complete" {% if selected_step_status == 'complete' %}selected{% endif %}>Complete</option>
-        </select>
+        <div class="form-check form-switch pt-4">
+          <input
+            class="form-check-input"
+            type="checkbox"
+            role="switch"
+            id="show-completed"
+            name="show_completed"
+            value="1"
+            {% if selected_show_completed %}checked{% endif %}
+          >
+          <label class="form-check-label" for="show-completed">Show completed</label>
+        </div>
       </div>
       <div class="col-md-2 d-flex gap-2">
         <button type="submit" class="btn btn-primary w-100">Filter</button>

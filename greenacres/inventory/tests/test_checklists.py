@@ -655,10 +655,10 @@ class ChecklistAssignmentTests(TestCase):
             category_key=Shed.Style.CLASSIC,
             checklist_type=ChecklistVariant.BUILD_ON_SITE,
         )
-        ChecklistTemplateItem.objects.create(
+        self.template_a_item = ChecklistTemplateItem.objects.create(
             template=self.template_a, label="Ordered Step", sort_order=1
         )
-        ChecklistTemplateItem.objects.create(
+        self.template_b_item = ChecklistTemplateItem.objects.create(
             template=self.template_b, label="Build Step", sort_order=1
         )
 
@@ -733,6 +733,42 @@ class ChecklistAssignmentTests(TestCase):
         response = self.client.get(reverse("checklists"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.shed.serial)
+
+    def test_dashboard_hides_fully_completed_rows_by_default(self):
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_a.id)},
+        )
+        ChecklistItemState.objects.update_or_create(
+            template_item=self.template_a_item,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=self.shed.id,
+            defaults={"is_completed": True},
+        )
+
+        response = self.client.get(reverse("checklists"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, self.shed.serial)
+        self.assertFalse(response.context["selected_show_completed"])
+
+    def test_dashboard_show_completed_toggle_includes_fully_completed_rows(self):
+        self.client.post(
+            reverse("checklist_assign_template", args=["shed", self.shed.id]),
+            {"template_id": str(self.template_a.id)},
+        )
+        ChecklistItemState.objects.update_or_create(
+            template_item=self.template_a_item,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=self.shed.id,
+            defaults={"is_completed": True},
+        )
+
+        response = self.client.get(reverse("checklists"), {"show_completed": "1"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.shed.serial)
+        self.assertTrue(response.context["selected_show_completed"])
 
     def test_dashboard_step_filter_matches_labels(self):
         self.client.post(

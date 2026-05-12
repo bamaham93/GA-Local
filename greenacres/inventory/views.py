@@ -268,6 +268,10 @@ def _dashboard_groups(rows):
     return sorted(groups.values(), key=sort_key)
 
 
+def _is_truthy_param(value):
+    return value.strip().lower() in {"1", "true", "yes", "on"} if value else False
+
+
 # Create your views here.
 
 
@@ -915,7 +919,10 @@ def checklists(request):
 
     checklist_type_filter = request.GET.get("checklist_type", "")
     step_filter = request.GET.get("step", "").strip().lower()
-    status_filter = request.GET.get("step_status", "open")
+    show_completed = _is_truthy_param(request.GET.get("show_completed", ""))
+    status_filter = request.GET.get("step_status")
+    if status_filter is None:
+        status_filter = "all" if show_completed else "open"
 
     if checklist_type_filter:
         rows = [
@@ -956,7 +963,7 @@ def checklists(request):
         "checklist_type_choices": ChecklistVariant.choices,
         "selected_checklist_type": checklist_type_filter,
         "selected_step": request.GET.get("step", ""),
-        "selected_step_status": status_filter,
+        "selected_show_completed": show_completed,
     }
     return render(request, "inventory/checklists.html", context)
 
