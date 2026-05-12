@@ -64,11 +64,7 @@ def _annotate_discrepancy_cards(items, *, crosscut_status, email_subject, email_
     """Add display status fields and a prefilled Gmail compose link to discrepancy items."""
     annotated = []
     for item in items:
-        serial = (
-            (item.get("resolved_serial") or item.get("serial") or "Unknown Serial")
-            .strip()
-            or "Unknown Serial"
-        )
+        serial = (item.get("resolved_serial") or item.get("serial") or "Unknown Serial").strip()
         website_status = (item.get("status") or "Unknown").strip() or "Unknown"
         annotated.append(
             {
