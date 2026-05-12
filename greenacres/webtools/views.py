@@ -44,6 +44,7 @@ def _annotate_aliases(items, alias_map):
 
 
 def _build_gmail_compose_url(*, subject, body):
+    """Return a Gmail compose URL with the recipient, subject, and body filled in."""
     return (
         f"{GMAIL_COMPOSE_URL}?"
         + urlencode(
@@ -60,6 +61,7 @@ def _build_gmail_compose_url(*, subject, body):
 
 
 def _annotate_discrepancy_cards(items, *, crosscut_status, email_subject, email_body):
+    """Add display status fields and a prefilled Gmail compose link to discrepancy items."""
     annotated = []
     for item in items:
         serial = (item.get("resolved_serial") or item.get("serial") or "").strip()
