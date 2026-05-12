@@ -157,9 +157,17 @@ class WebtoolsIndexViewTest(TestCase):
         mock_get_web.return_value = {
             "standard": [
                 # Sold in CC, but website shows it as active (not sold)
-                {"serial": "LS777777", "status": "Available", "description": "10x16 Apex"},
+                {
+                    "serial": "LS777777",
+                    "status": "Available",
+                    "description": "10x16 Apex",
+                },
                 # Normal web-only shed
-                {"serial": "LS888888", "status": "Available", "description": "8x12 Apex"},
+                {
+                    "serial": "LS888888",
+                    "status": "Available",
+                    "description": "8x12 Apex",
+                },
             ],
             "clearance": [],
         }
@@ -177,6 +185,16 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS777777", web_only_serials)
         # LS888888 is not sold in CC → stays in normal web_only
         self.assertIn("LS888888", web_only_serials)
+        self.assertTrue(ctx["sold_in_cc_active_on_web"])
+        discrepancy = ctx["sold_in_cc_active_on_web"][0]
+        self.assertEqual(discrepancy["crosscut_status"], "Sold")
+        self.assertEqual(discrepancy["website_status"], "Available")
+        self.assertIn("LS777777", discrepancy["gmail_compose_url"])
+        self.assertIn(
+            "Shed+to+be+marked+sold+on+website", discrepancy["gmail_compose_url"]
+        )
+        self.assertContains(resp, "Draft Email")
+        self.assertContains(resp, "badge rounded-pill bg-danger")
 
         sold_shed.delete()
 
@@ -195,7 +213,11 @@ class WebtoolsIndexViewTest(TestCase):
         ]
         mock_get_web.return_value = {
             "standard": [
-                {"serial": "LS100001", "status": "Available", "description": "8x12 Cape Cod"},
+                {
+                    "serial": "LS100001",
+                    "status": "Available",
+                    "description": "8x12 Cape Cod",
+                },
                 # Website shows sold, but CrossCut still has it as inventory
                 {"serial": "LS200002", "status": "Sold", "description": "10x16 Quaker"},
             ],
@@ -215,10 +237,21 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS200002", inv_and_web_serials)
         # LS100001 is normal match → stays in inventory_and_web
         self.assertIn("LS100001", inv_and_web_serials)
+        self.assertTrue(ctx["sold_on_web_active_in_cc"])
+        discrepancy = ctx["sold_on_web_active_in_cc"][0]
+        self.assertEqual(discrepancy["crosscut_status"], "Inventory")
+        self.assertEqual(discrepancy["website_status"], "Sold")
+        self.assertIn("LS200002", discrepancy["gmail_compose_url"])
+        self.assertIn(
+            "Shed+to+be+marked+sold+in+CrossCut", discrepancy["gmail_compose_url"]
+        )
+        self.assertContains(resp, "badge rounded-pill bg-success")
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
-    def test_sold_in_cc_and_sold_on_web_no_discrepancy(self, mock_get_web, mock_get_inv):
+    def test_sold_in_cc_and_sold_on_web_no_discrepancy(
+        self, mock_get_web, mock_get_inv
+    ):
         """
         A shed sold in both CrossCut AND the website is not a discrepancy
         and should not appear in either discrepancy list.
@@ -250,8 +283,12 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         ctx = resp.context
-        self.assertNotIn("LS999000", [w["serial"] for w in ctx["sold_in_cc_active_on_web"]])
-        self.assertNotIn("LS999000", [w["serial"] for w in ctx["sold_on_web_active_in_cc"]])
+        self.assertNotIn(
+            "LS999000", [w["serial"] for w in ctx["sold_in_cc_active_on_web"]]
+        )
+        self.assertNotIn(
+            "LS999000", [w["serial"] for w in ctx["sold_on_web_active_in_cc"]]
+        )
         self.assertNotIn("LS999000", [w["serial"] for w in ctx["web_only"]])
 
         sold_shed.delete()
