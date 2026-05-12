@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from urllib.parse import quote_plus, urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
@@ -22,6 +23,9 @@ from .models import SerialAlias
 
 logger = logging.getLogger(__name__)
 
+GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
+DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+
 
 def _annotate_aliases(items, alias_map):
     """
@@ -37,6 +41,45 @@ def _annotate_aliases(items, alias_map):
             w = {**w, "photo_serial": orig, "resolved_serial": resolved}
         out.append(w)
     return out
+
+
+def _build_gmail_compose_url(*, subject, body):
+    return (
+        f"{GMAIL_COMPOSE_URL}?"
+        + urlencode(
+            {
+                "fs": "1",
+                "tf": "cm",
+                "to": DISCREPANCY_EMAIL_RECIPIENT,
+                "su": subject,
+                "body": body,
+            },
+            quote_via=quote_plus,
+        )
+    )
+
+
+def _annotate_discrepancy_cards(items, *, crosscut_status, email_subject, email_body):
+    annotated = []
+    for item in items:
+        serial = (item.get("resolved_serial") or item.get("serial") or "").strip()
+        website_status = (item.get("status") or "Unknown").strip() or "Unknown"
+        annotated.append(
+            {
+                **item,
+                "crosscut_status": crosscut_status,
+                "website_status": website_status,
+                "gmail_compose_url": _build_gmail_compose_url(
+                    subject=email_subject,
+                    body=email_body.format(
+                        serial=serial,
+                        crosscut_status=crosscut_status,
+                        website_status=website_status,
+                    ),
+                ),
+            }
+        )
+    return annotated
 
 
 def _split_sold_discrepancies(web_only, inventory_and_web):
@@ -195,6 +238,23 @@ def webtools_index(request):
     # -- Sold-status discrepancy detection --
     web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
         _split_sold_discrepancies(web_only, inventory_and_web)
+    )
+    sold_in_cc_active_on_web = _annotate_discrepancy_cards(
+        sold_in_cc_active_on_web,
+        crosscut_status="Sold",
+        email_subject="Shed to be marked sold on website",
+        email_body=(
+            "Hey, I noticed shed {serial} is not yet marked as sold on the website!"
+        ),
+    )
+    sold_on_web_active_in_cc = _annotate_discrepancy_cards(
+        sold_on_web_active_in_cc,
+        crosscut_status="Inventory",
+        email_subject="Shed to be marked sold in CrossCut",
+        email_body=(
+            "Hey, I noticed shed {serial} is marked as {website_status} on the "
+            "website but is still marked as {crosscut_status} in CrossCut!"
+        ),
     )
 
     # 7) Clearance comparison
