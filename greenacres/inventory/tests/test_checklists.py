@@ -739,11 +739,11 @@ class ChecklistAssignmentTests(TestCase):
             reverse("checklist_assign_template", args=["shed", self.shed.id]),
             {"template_id": str(self.template_a.id)},
         )
-        ChecklistItemState.objects.create(
+        ChecklistItemState.objects.update_or_create(
             template_item=self.template_a_item,
             content_type=ContentType.objects.get_for_model(Shed),
             object_id=self.shed.id,
-            is_completed=True,
+            defaults={"is_completed": True},
         )
 
         response = self.client.get(reverse("checklists"))
@@ -757,11 +757,11 @@ class ChecklistAssignmentTests(TestCase):
             reverse("checklist_assign_template", args=["shed", self.shed.id]),
             {"template_id": str(self.template_a.id)},
         )
-        ChecklistItemState.objects.create(
+        ChecklistItemState.objects.update_or_create(
             template_item=self.template_a_item,
             content_type=ContentType.objects.get_for_model(Shed),
             object_id=self.shed.id,
-            is_completed=True,
+            defaults={"is_completed": True},
         )
 
         response = self.client.get(reverse("checklists"), {"show_completed": "1"})
