@@ -71,8 +71,8 @@
       </div>
       <div class="row row-cols-1 row-cols-md-3 g-2 mt-1 small">
         <div><strong>Customer:</strong> {{ shed.customer_code|default:"(Not Provided)" }}</div>
-        <div><strong>Order:</strong> {{ shed.order_date|date:"F j, Y"|default:"—" }}</div>
-        <div><strong>Pickup:</strong> {{ shed.pickup_date|date:"F j, Y"|default:"—" }}</div>
+        <div><strong>Order:</strong> {{ shed.order_date|date:"F j, Y"|default:"&mdash;" }}</div>
+        <div><strong>Pickup:</strong> {{ shed.pickup_date|date:"F j, Y"|default:"&mdash;" }}</div>
       </div>
     </div>
   </div>
