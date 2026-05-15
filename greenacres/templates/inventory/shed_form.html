@@ -10,7 +10,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-          <form action="/inventory/add_shed" method="POST">
+          <form action="{% url 'wishlist' %}" method="POST">
             {% csrf_token %}
             {{ form.as_p }}
             <div class="mb-3 p-2 border rounded bg-light small" id="addShedCalcPanel">
