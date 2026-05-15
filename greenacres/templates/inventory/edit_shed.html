@@ -14,7 +14,7 @@
     align-items: center;
     gap: 0.45rem;
     padding: 0.28rem 0.75rem;
-    font-size: 0.62rem;
+    font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -27,15 +27,30 @@
     flex-shrink: 0;
   }
   .xp-hdr-summary { background: #233823; }
-  .xp-hdr-summary .xp-dot { background: #5cb85c; box-shadow: 0 0 5px #5cb85c80; }
+  .xp-hdr-summary .xp-dot {
+    background: #5cb85c;
+    box-shadow: 0 0 5px #5cb85c80;
+  }
   .xp-hdr-edit { background: #1a2a3a; }
-  .xp-hdr-edit .xp-dot { background: #5b9bd5; box-shadow: 0 0 5px #5b9bd580; }
+  .xp-hdr-edit .xp-dot {
+    background: #5b9bd5;
+    box-shadow: 0 0 5px #5b9bd580;
+  }
   .xp-hdr-opts { background: #1a162a; }
-  .xp-hdr-opts .xp-dot { background: #9b6dff; box-shadow: 0 0 5px #9b6dff80; }
+  .xp-hdr-opts .xp-dot {
+    background: #9b6dff;
+    box-shadow: 0 0 5px #9b6dff80;
+  }
   .xp-hdr-actions { background: #2e2200; }
-  .xp-hdr-actions .xp-dot { background: #f0b429; box-shadow: 0 0 5px #f0b42980; }
+  .xp-hdr-actions .xp-dot {
+    background: #f0b429;
+    box-shadow: 0 0 5px #f0b42980;
+  }
   .xp-hdr-calendar { background: #2e2010; }
-  .xp-hdr-calendar .xp-dot { background: #c8a87c; box-shadow: 0 0 5px #c8a87c80; }
+  .xp-hdr-calendar .xp-dot {
+    background: #c8a87c;
+    box-shadow: 0 0 5px #c8a87c80;
+  }
   .xp-panel-body { padding: 0.8rem; }
   .xp-form-grid p { margin-bottom: 0.75rem; }
   .xp-form-grid label { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #666; margin-bottom: 0.2rem; }
@@ -71,8 +86,8 @@
       </div>
       <div class="row row-cols-1 row-cols-md-3 g-2 mt-1 small">
         <div><strong>Customer:</strong> {{ shed.customer_code|default:"(Not Provided)" }}</div>
-        <div><strong>Order:</strong> {{ shed.order_date|date:"F j, Y"|default:"&mdash;" }}</div>
-        <div><strong>Pickup:</strong> {{ shed.pickup_date|date:"F j, Y"|default:"&mdash;" }}</div>
+        <div><strong>Order:</strong> {{ shed.order_date|date:"F j, Y"|default:"-" }}</div>
+        <div><strong>Pickup:</strong> {{ shed.pickup_date|date:"F j, Y"|default:"-" }}</div>
       </div>
     </div>
   </div>
