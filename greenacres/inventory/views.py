@@ -355,34 +355,7 @@ def home(request):
 
 @login_required
 def add_shed(request):
-    if request.method == "POST":
-        form = ShedForm(request.POST)
-        formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
-        if form.is_valid() and formset.is_valid():
-            shed = form.save()
-            formset.instance = shed
-            formset.save()
-            messages.success(request, "You have successfully created a shed!")
-            return redirect("add_shed")
-        # invalid POST falls through to render with errors (200)
-    else:
-        form = ShedForm()
-        formset = ShedOptionFormSet(instance=Shed())
-
-    return render(
-        request,
-        "inventory/add_shed.html",
-        {
-            "form": form,
-            "option_formset": formset,
-            "shed_list": Shed.objects.filter(status="wl").prefetch_related("options"),
-            "wishlist_count": Shed.objects.filter(status="wl").count(),
-            "sheds_to_order": Shed.objects.filter(status="toord").prefetch_related(
-                "options"
-            ),
-            "to_order_count": Shed.objects.filter(status="toord").count(),
-        },
-    )
+    return redirect("wishlist")
 
 
 @login_required()
@@ -391,10 +364,22 @@ def wishlist(request):
     :param request:
     :return:
     """
+    form = ShedForm()
+    formset = ShedOptionFormSet(instance=Shed())
+    if request.method == "POST":
+        form = ShedForm(request.POST)
+        formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
+        if form.is_valid() and formset.is_valid():
+            shed = form.save()
+            formset.instance = shed
+            formset.save()
+            messages.success(request, "You have successfully created a shed!")
+            return redirect("wishlist")
+
     context = {
         "title": "Wish List Page",
-        "form": ShedForm(),
-        "option_formset": ShedOptionFormSet(instance=Shed()),
+        "form": form,
+        "option_formset": formset,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),

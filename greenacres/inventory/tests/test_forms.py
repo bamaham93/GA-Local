@@ -35,7 +35,7 @@ def _find_add_url() -> Optional[str]:
     We intentionally do NOT fall back to the Django admin, because we assume
     admin is correct and only want to test our own view.
     """
-    candidates = ("add_shed",)
+    candidates = ("wishlist", "add_shed")
     for name in candidates:
         try:
             return reverse(name)
@@ -63,6 +63,11 @@ class AddShedFormIntegrationTests(TestCase):
         if self.add_url is None:
             self.skipTest("No Add Shed view found; cannot run integration test.")
         self.option_formset_prefix = ShedOptionFormSet(instance=Shed()).prefix
+
+    def test_add_shed_route_redirects_to_wishlist(self):
+        response = self.client.get(reverse("add_shed"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("wishlist"))
 
     def _option_formset_management_data(self, total_forms: int = 1) -> dict[str, str]:
         return {
