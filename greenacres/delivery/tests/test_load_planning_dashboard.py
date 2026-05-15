@@ -180,6 +180,15 @@ class LoadPlanningDashboardViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, reverse("update_load_dates", args=[load.id]))
 
+    def test_update_dates_inputs_have_unique_ids_per_load(self):
+        load1 = self._load(num=1, pickup=date(2025, 8, 1))
+        load2 = self._load(num=2, pickup=date(2025, 8, 2))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, f'id="id_load_{load1.id}_pickup_date"')
+        self.assertContains(resp, f'id="id_load_{load2.id}_pickup_date"')
+        self.assertContains(resp, f'id="id_load_{load1.id}_received_date"')
+        self.assertContains(resp, f'id="id_load_{load2.id}_received_date"')
+
     # ── max_warning_level ────────────────────────────────────────────────────
 
     def test_max_warning_level_danger_for_missing_pickup_date(self):

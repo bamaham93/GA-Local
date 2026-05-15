@@ -397,7 +397,9 @@ def load_planning_dashboard(request):
                     if any(w["level"] == "danger" for w in active_warnings)
                     else ("warning" if active_warnings else None)
                 ),
-                "dates_form": TruckLoadDatesForm(instance=load),
+                "dates_form": TruckLoadDatesForm(
+                    instance=load, auto_id=f"id_load_{load.id}_%s"
+                ),
                 "total_items": total_items,
             }
         )

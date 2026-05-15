@@ -3,193 +3,436 @@
 
 {% block section1 %}
 <style>
+  /* ── Preserve existing sold-column toggle behaviour ── */
   .hide-sold-cols .sold-col { display: none; }
-</style>
-<div class="container my-5">
-  <div class="d-flex align-items-center justify-content-between mb-3">
-    <h1 class="mb-0">Inventory Explorer</h1>
-    <button type="button" class="btn btn-outline-secondary" id="reset-btn">Reset</button>
-  </div>
 
-  <div class="alert alert-info">
-    Matching sheds: <strong id="count-display">–</strong>
-  </div>
+  /* ── Panel card component ── */
+  .xp-panel {
+    background: #fff;
+    border: 1px solid #cdd5cd;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+    overflow: hidden;
+  }
+
+  /* Dark labelled header band (instrument-bezel style) */
+  .xp-panel-hdr {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.75rem;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #d8e8d8;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  /* Coloured "indicator dot" that precedes each section title */
+  .xp-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Per-section colour themes */
+  .xp-hdr-scope   { background: #233823; }
+  .xp-hdr-scope   .xp-dot { background: #5cb85c; box-shadow: 0 0 5px #5cb85c80; }
+
+  .xp-hdr-dims    { background: #1a2a3a; }
+  .xp-hdr-dims    .xp-dot { background: #5b9bd5; box-shadow: 0 0 5px #5b9bd580; }
+
+  .xp-hdr-appear  { background: #2e2010; }
+  .xp-hdr-appear  .xp-dot { background: #c8a87c; box-shadow: 0 0 5px #c8a87c80; }
+
+  .xp-hdr-search  { background: #1e2428; }
+  .xp-hdr-search  .xp-dot { background: #adb5bd; box-shadow: 0 0 5px #adb5bd80; }
+
+  .xp-hdr-dates   { background: #2e2200; }
+  .xp-hdr-dates   .xp-dot { background: #f0b429; box-shadow: 0 0 5px #f0b42980; }
+
+  .xp-hdr-opts    { background: #1a162a; }
+  .xp-hdr-opts    .xp-dot { background: #9b6dff; box-shadow: 0 0 5px #9b6dff80; }
+
+  .xp-hdr-results { background: #1e2e1e; }
+  .xp-hdr-results .xp-dot { background: #5cb85c; box-shadow: 0 0 5px #5cb85c80; }
+
+  .xp-panel-body { padding: 0.65rem 0.75rem 0.6rem; }
+
+  /* Compact uppercase field labels */
+  .xp-label {
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #777;
+    margin-bottom: 0.15rem;
+    line-height: 1.2;
+  }
+
+  /* Emphasis variants used by the Options panel */
+  .xp-label-include { color: #3a7a3a; border-left: 2px solid #5cb85c; padding-left: 0.35rem; }
+  .xp-label-exclude { color: #b02a37; border-left: 2px solid #dc3545; padding-left: 0.35rem; }
+
+  /* Operator + value input groups */
+  .xp-op-group .form-select:first-child { max-width: 3.5rem; font-size: 0.8rem; }
+  .xp-op-group .form-select:last-child,
+  .xp-op-group .form-control { font-size: 0.8rem; }
+
+  /* ── Status / readout bar ── */
+  .xp-status-bar {
+    background: #141e14;
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+  }
+  .xp-readout-label {
+    font-size: 0.52rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(200,230,200,0.45);
+    line-height: 1;
+    margin-bottom: 0.1rem;
+  }
+  .xp-readout-value {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #5cb85c;
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+  .xp-readout-unit {
+    font-size: 0.55rem;
+    color: rgba(200,230,200,0.35);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-left: 0.25rem;
+    vertical-align: bottom;
+    line-height: 2.2;
+  }
+  .xp-status-title {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #d8e8d8;
+  }
+</style>
+
+<div class="container my-4">
 
   <div id="loading-msg" class="alert alert-secondary">Loading inventory data…</div>
 
   <div id="explorer-content" style="display:none">
-    <form id="filter-form" class="row g-3 mb-4">
-      <!-- Scope -->
-      <div class="col-md-3">
-        <label class="form-label">Scope</label>
-        <select class="form-select" id="f-scope" name="scope">
-          {% for val,label in scope_choices %}
-            <option value="{{ val }}">{{ label }}</option>
-          {% endfor %}
-        </select>
-        <div class="form-text">Pipeline excludes wishlist. Sold scope includes sold sheds only.</div>
+
+    <!-- ── STATUS / READOUT BAR ── -->
+    <div class="xp-status-bar mb-3">
+      <div>
+        <div class="xp-readout-label">Matching Sheds</div>
+        <div>
+          <span class="xp-readout-value" id="count-display">–</span>
+          <span class="xp-readout-unit">sheds</span>
+        </div>
+      </div>
+      <div class="vr mx-1" style="background:rgba(255,255,255,0.12); width:1px; height:2rem;"></div>
+      <div class="flex-grow-1">
+        <div class="xp-status-title">Inventory Explorer</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-light" id="reset-btn"
+              style="font-size:0.72rem; letter-spacing:0.07em;">
+        &#8635; Reset
+      </button>
+    </div>
+
+    <form id="filter-form">
+
+      <div class="row g-2 mb-2">
+
+        <!-- ── SCOPE ── -->
+        <div class="col-md-3 col-lg-2">
+          <div class="xp-panel h-100">
+            <div class="xp-panel-hdr xp-hdr-scope">
+              <span class="xp-dot"></span>Scope
+            </div>
+            <div class="xp-panel-body">
+              <div class="xp-label">View</div>
+              <select class="form-select form-select-sm" id="f-scope" name="scope">
+                {% for val,label in scope_choices %}
+                  <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <div class="mt-2"
+                   style="font-size:0.68rem; color:#888;
+                          border-left:2px solid #5cb85c;
+                          padding-left:0.4rem; line-height:1.4;">
+                Pipeline excludes wishlist.<br>
+                Sold scope shows sold sheds only.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── DIMENSIONS + APPEARANCE (stacked) ── -->
+        <div class="col-md-9 col-lg-10">
+
+          <!-- Dimensions -->
+          <div class="xp-panel mb-2">
+            <div class="xp-panel-hdr xp-hdr-dims">
+              <span class="xp-dot"></span>Dimensions
+            </div>
+            <div class="xp-panel-body">
+              <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                  <div class="xp-label">Width</div>
+                  <div class="input-group input-group-sm xp-op-group">
+                    <select class="form-select" id="f-width-op" name="width_op">
+                      <option value="eq">=</option>
+                      <option value="gt">&gt;</option>
+                      <option value="lt">&lt;</option>
+                    </select>
+                    <select class="form-select" id="f-width" name="width" style="min-width:7rem">
+                      <option value="">Any</option>
+                      {% for v,lbl in width_choices %}
+                        <option value="{{ v }}">{{ lbl }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+                <div class="col-auto d-flex align-items-end pb-1">
+                  <span style="font-size:1rem; color:#ccc;">&times;</span>
+                </div>
+                <div class="col-auto">
+                  <div class="xp-label">Length</div>
+                  <div class="input-group input-group-sm xp-op-group">
+                    <select class="form-select" id="f-length-op" name="length_op">
+                      <option value="eq">=</option>
+                      <option value="gt">&gt;</option>
+                      <option value="lt">&lt;</option>
+                    </select>
+                    <select class="form-select" id="f-length" name="length" style="min-width:7rem">
+                      <option value="">Any</option>
+                      {% for v,lbl in length_choices %}
+                        <option value="{{ v }}">{{ lbl }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Appearance -->
+          <div class="xp-panel">
+            <div class="xp-panel-hdr xp-hdr-appear">
+              <span class="xp-dot"></span>Appearance
+            </div>
+            <div class="xp-panel-body">
+              <div class="row g-2">
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">Style</div>
+                  <select class="form-select form-select-sm" id="f-style" name="style">
+                    <option value="">Any</option>
+                    {% for v,lbl in style_choices %}
+                      <option value="{{ v }}">{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">LP Smart Siding</div>
+                  <select class="form-select form-select-sm" id="f-lp" name="lp_smart_siding">
+                    <option value="">Any</option>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">Siding Color</div>
+                  <select class="form-select form-select-sm" id="f-siding" name="siding_color">
+                    <option value="">Any</option>
+                    {% for v,lbl in color_choices %}
+                      <option value="{{ v }}">{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">Trim Color</div>
+                  <select class="form-select form-select-sm" id="f-trim" name="trim_color">
+                    <option value="">Any</option>
+                    {% for v,lbl in color_choices %}
+                      <option value="{{ v }}">{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">Roofing Color</div>
+                  <select class="form-select form-select-sm" id="f-roof" name="roofing_color">
+                    <option value="">Any</option>
+                    {% for v,lbl in roof_choices %}
+                      <option value="{{ v }}">{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                  <div class="xp-label">Door Location</div>
+                  <select class="form-select form-select-sm" id="f-door" name="door_location">
+                    <option value="">Any</option>
+                    {% for v,lbl in door_location_choices %}
+                      <option value="{{ v }}">{{ lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /col-md-9 -->
+      </div><!-- /row -->
+
+      <!-- ── SEARCH ── -->
+      <div class="xp-panel mb-2">
+        <div class="xp-panel-hdr xp-hdr-search">
+          <span class="xp-dot"></span>Search
+        </div>
+        <div class="xp-panel-body">
+          <div class="row g-2">
+            <div class="col-md-3">
+              <div class="xp-label">Serial contains</div>
+              <input class="form-control form-control-sm" id="f-serial" name="serial">
+            </div>
+            <div class="col-md-3">
+              <div class="xp-label">Customer code contains</div>
+              <input class="form-control form-control-sm" id="f-customer-code" name="customer_code">
+            </div>
+            <div class="col-md-6">
+              <div class="xp-label">Notes contains</div>
+              <input class="form-control form-control-sm" id="f-notes" name="notes">
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- Size -->
-      <div class="col-md-2">
-        <label class="form-label">Width</label>
-        <select class="form-select" id="f-width" name="width">
-          <option value="">Any</option>
-          {% for v,lbl in width_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
+      <!-- ── PICKUP DATE RANGE (sold scope only) ── -->
+      <div class="xp-panel mb-2 sold-filter-field" style="display:none">
+        <div class="xp-panel-hdr xp-hdr-dates">
+          <span class="xp-dot"></span>Pickup Date Range
+          <span class="ms-auto" style="font-size:0.55rem; opacity:0.55; letter-spacing:0.05em;">
+            SOLD SCOPE ONLY
+          </span>
+        </div>
+        <div class="xp-panel-body">
+          <div class="row g-2 align-items-end">
+            <div class="col-auto">
+              <div class="xp-label">Year</div>
+              <div class="input-group input-group-sm xp-op-group">
+                <select class="form-select" id="f-year-op" name="year_op">
+                  <option value="eq">=</option>
+                  <option value="gt">&gt;</option>
+                  <option value="lt">&lt;</option>
+                </select>
+                <input type="number" class="form-control" id="f-year" name="year"
+                       placeholder="e.g. 2024" style="max-width:8rem">
+              </div>
+            </div>
+            <div class="col-auto d-flex align-items-end pb-1">
+              <span style="font-size:1rem; color:#ccc;">&ndash;</span>
+            </div>
+            <div class="col-auto">
+              <div class="xp-label">Month</div>
+              <div class="input-group input-group-sm xp-op-group">
+                <select class="form-select" id="f-month-op" name="month_op">
+                  <option value="eq">=</option>
+                  <option value="gt">&gt;</option>
+                  <option value="lt">&lt;</option>
+                </select>
+                <input type="number" class="form-control" id="f-month" name="month"
+                       placeholder="1–12" style="max-width:6rem">
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="col-md-2">
-        <label class="form-label">Length</label>
-        <select class="form-select" id="f-length" name="length">
-          <option value="">Any</option>
-          {% for v,lbl in length_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
+      <!-- ── OPTIONS ── -->
+      <div class="xp-panel mb-3">
+        <div class="xp-panel-hdr xp-hdr-opts">
+          <span class="xp-dot"></span>Options
+        </div>
+        <div class="xp-panel-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="xp-label xp-label-include mb-1">Must have ALL</div>
+              <select class="form-select form-select-sm" id="f-opt-all" name="opt_all"
+                      multiple size="8">
+                {% for opt in options %}
+                  <option value="{{ opt.id }}">{{ opt.name }}</option>
+                {% endfor %}
+              </select>
+              <div style="font-size:0.65rem; color:#888; margin-top:0.2rem;">
+                Hold Ctrl (Windows/Linux) or &#8984; Cmd (Mac) to select multiple
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="xp-label xp-label-exclude mb-1">Exclude</div>
+              <select class="form-select form-select-sm" id="f-opt-exclude" name="opt_exclude"
+                      multiple size="8">
+                {% for opt in options %}
+                  <option value="{{ opt.id }}">{{ opt.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- Style -->
-      <div class="col-md-3">
-        <label class="form-label">Style</label>
-        <select class="form-select" id="f-style" name="style">
-          <option value="">Any</option>
-          {% for v,lbl in style_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-3">
-        <label class="form-label">LP Smart Siding</label>
-        <select class="form-select" id="f-lp" name="lp_smart_siding">
-          <option value="">Any</option>
-          <option value="true">Yes</option>
-          <option value="false">No</option>
-        </select>
-      </div>
-
-      <!-- Colors -->
-      <div class="col-md-3">
-        <label class="form-label">Siding Color</label>
-        <select class="form-select" id="f-siding" name="siding_color">
-          <option value="">Any</option>
-          {% for v,lbl in color_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-3">
-        <label class="form-label">Trim Color</label>
-        <select class="form-select" id="f-trim" name="trim_color">
-          <option value="">Any</option>
-          {% for v,lbl in color_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-3">
-        <label class="form-label">Roofing Color</label>
-        <select class="form-select" id="f-roof" name="roofing_color">
-          <option value="">Any</option>
-          {% for v,lbl in roof_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-3">
-        <label class="form-label">Door Location</label>
-        <select class="form-select" id="f-door" name="door_location">
-          <option value="">Any</option>
-          {% for v,lbl in door_location_choices %}
-            <option value="{{ v }}">{{ lbl }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <!-- Text search -->
-      <div class="col-md-3">
-        <label class="form-label">Serial contains</label>
-        <input class="form-control" id="f-serial" name="serial">
-      </div>
-
-      <div class="col-md-3">
-        <label class="form-label">Customer code contains</label>
-        <input class="form-control" id="f-customer-code" name="customer_code">
-      </div>
-
-      <div class="col-md-6">
-        <label class="form-label">Notes contains</label>
-        <input class="form-control" id="f-notes" name="notes">
-      </div>
-
-      <!-- Sold-scope date filters (shown only when scope=sold) -->
-      <div class="col-md-3 sold-filter-field" style="display:none">
-        <label for="f-year" class="form-label">Pickup Year</label>
-        <input type="number" class="form-control" id="f-year" name="year">
-      </div>
-
-      <div class="col-md-3 sold-filter-field" style="display:none">
-        <label for="f-month" class="form-label">Pickup Month</label>
-        <input type="number" class="form-control" id="f-month" name="month">
-      </div>
-
-      <!-- Options -->
-      <div class="col-md-6">
-        <label class="form-label">Must have ALL options</label>
-        <select class="form-select" id="f-opt-all" name="opt_all" multiple size="10">
-          {% for opt in options %}
-            <option value="{{ opt.id }}">{{ opt.name }}</option>
-          {% endfor %}
-        </select>
-        <div class="form-text">Hold Ctrl (or Cmd) to select multiple.</div>
-      </div>
-
-      <div class="col-md-6">
-        <label class="form-label">Exclude options</label>
-        <select class="form-select" id="f-opt-exclude" name="opt_exclude" multiple size="10">
-          {% for opt in options %}
-            <option value="{{ opt.id }}">{{ opt.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
     </form>
 
-    <table class="table table-striped table-hover sortable hide-sold-cols" id="explorer-table">
-      <thead>
-        <tr>
-          <th>Status</th>
-          <th>Serial</th>
-          <th>Width</th>
-          <th>Length</th>
-          <th>Style</th>
-          <th>Siding</th>
-          <th>LP Smart Siding</th>
-          <th>Trim</th>
-          <th>Roof</th>
-          <th>Door Location</th>
-          <th class="sold-col">Customer Code</th>
-          <th class="sold-col">Pickup Date</th>
-          <th>Load</th>
-        </tr>
-      </thead>
-      <tbody id="explorer-tbody"></tbody>
-    </table>
+    <!-- ── RESULTS TABLE ── -->
+    <div class="xp-panel mb-3">
+      <div class="xp-panel-hdr xp-hdr-results">
+        <span class="xp-dot"></span>Results
+        <span class="ms-auto" style="font-size:0.52rem; opacity:0.45; letter-spacing:0.07em;">
+          CLICK COLUMN HEADER TO SORT
+        </span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="table table-sm table-striped table-hover sortable hide-sold-cols mb-0"
+               id="explorer-table">
+          <thead class="table-dark">
+            <tr>
+              <th>Status</th>
+              <th>Serial</th>
+              <th>Width</th>
+              <th>Length</th>
+              <th>Style</th>
+              <th>Siding</th>
+              <th>LP Smart Siding</th>
+              <th>Trim</th>
+              <th>Roof</th>
+              <th>Door</th>
+              <th class="sold-col">Customer Code</th>
+              <th class="sold-col">Pickup Date</th>
+              <th>Load</th>
+            </tr>
+          </thead>
+          <tbody id="explorer-tbody"></tbody>
+        </table>
+      </div>
+    </div>
 
-    <nav id="pagination-nav" aria-label="Explorer pagination" style="display:none">
-      <ul class="pagination"></ul>
+    <nav id="pagination-nav" aria-label="Explorer pagination" class="mt-2" style="display:none">
+      <ul class="pagination pagination-sm"></ul>
     </nav>
 
-    <div id="no-results" class="alert alert-warning" style="display:none">
+    <div id="no-results" class="alert alert-warning mt-2" style="display:none">
       No sheds match your current filters.
     </div>
-  </div>
-</div>
+
+  </div><!-- /explorer-content -->
+</div><!-- /container -->
 
 <script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 <script>
@@ -222,7 +465,9 @@
   function getFilters() {
     return {
       scope: document.getElementById('f-scope').value,
+      width_op: document.getElementById('f-width-op').value,
       width: document.getElementById('f-width').value,
+      length_op: document.getElementById('f-length-op').value,
       length: document.getElementById('f-length').value,
       style: document.getElementById('f-style').value,
       lp_smart_siding: document.getElementById('f-lp').value,
@@ -233,7 +478,9 @@
       serial: document.getElementById('f-serial').value.trim(),
       customer_code: document.getElementById('f-customer-code').value.trim(),
       notes: document.getElementById('f-notes').value.trim(),
+      year_op: document.getElementById('f-year-op').value,
       year: document.getElementById('f-year').value.trim(),
+      month_op: document.getElementById('f-month-op').value,
       month: document.getElementById('f-month').value.trim(),
       opt_all: Array.from(
         document.getElementById('f-opt-all').selectedOptions
@@ -244,13 +491,23 @@
     };
   }
 
+  function compareNumber(actual, expectedRaw, operator) {
+    if (expectedRaw === '') return true;
+    var actualInt = parseInt(actual, 10);
+    var expectedInt = parseInt(expectedRaw, 10);
+    if (Number.isNaN(actualInt) || Number.isNaN(expectedInt)) return false;
+    if (operator === 'gt') return actualInt > expectedInt;
+    if (operator === 'lt') return actualInt < expectedInt;
+    return actualInt === expectedInt;
+  }
+
   // ---- Apply filters and re-render ----
   function applyFilters() {
     var f = getFilters();
     filteredSheds = allSheds.filter(function (shed) {
       if (!matchesScope(shed, f.scope)) return false;
-      if (f.width && shed.width !== f.width) return false;
-      if (f.length && shed.length !== f.length) return false;
+      if (!compareNumber(shed.width, f.width, f.width_op)) return false;
+      if (!compareNumber(shed.length, f.length, f.length_op)) return false;
       if (f.style && shed.style !== f.style) return false;
       if (f.lp_smart_siding !== '') {
         if (shed.lp_smart_siding !== (f.lp_smart_siding === 'true')) return false;
@@ -270,8 +527,8 @@
           (shed.notes || '').toLowerCase().indexOf(f.notes.toLowerCase()) === -1)
         return false;
       if (f.scope === 'sold') {
-        if (f.year !== '' && shed.pickup_year !== parseInt(f.year)) return false;
-        if (f.month !== '' && shed.pickup_month !== parseInt(f.month)) return false;
+        if (!compareNumber(shed.pickup_year, f.year, f.year_op)) return false;
+        if (!compareNumber(shed.pickup_month, f.month, f.month_op)) return false;
       }
       for (var i = 0; i < f.opt_all.length; i++) {
         if (shed.option_ids.indexOf(f.opt_all[i]) === -1) return false;
@@ -394,7 +651,9 @@
   function updateUrl(f) {
     var params = new URLSearchParams();
     if (f.scope && f.scope !== 'inventory') params.set('scope', f.scope);
+    if (f.width_op !== 'eq') params.set('width_op', f.width_op);
     if (f.width) params.set('width', f.width);
+    if (f.length_op !== 'eq') params.set('length_op', f.length_op);
     if (f.length) params.set('length', f.length);
     if (f.style) params.set('style', f.style);
     if (f.lp_smart_siding !== '') params.set('lp_smart_siding', f.lp_smart_siding);
@@ -405,7 +664,9 @@
     if (f.serial) params.set('serial', f.serial);
     if (f.customer_code) params.set('customer_code', f.customer_code);
     if (f.notes) params.set('notes', f.notes);
+    if (f.year_op !== 'eq') params.set('year_op', f.year_op);
     if (f.year) params.set('year', f.year);
+    if (f.month_op !== 'eq') params.set('month_op', f.month_op);
     if (f.month) params.set('month', f.month);
     f.opt_all.forEach(function (id) { params.append('opt_all', id); });
     f.opt_exclude.forEach(function (id) { params.append('opt_exclude', id); });
@@ -425,7 +686,9 @@
     }
 
     setVal('f-scope', 'scope', 'inventory');
+    setVal('f-width-op', 'width_op', 'eq');
     setVal('f-width', 'width', '');
+    setVal('f-length-op', 'length_op', 'eq');
     setVal('f-length', 'length', '');
     setVal('f-style', 'style', '');
     setVal('f-lp', 'lp_smart_siding', '');
@@ -436,7 +699,9 @@
     setVal('f-serial', 'serial', '');
     setVal('f-customer-code', 'customer_code', '');
     setVal('f-notes', 'notes', '');
+    setVal('f-year-op', 'year_op', 'eq');
     setVal('f-year', 'year', '');
+    setVal('f-month-op', 'month_op', 'eq');
     setVal('f-month', 'month', '');
 
     var optAll = params.getAll('opt_all').map(Number);

@@ -25,14 +25,20 @@
         {% if body_text %}
           <p class="card-text">{{ body_text }}</p>
         {% endif %}
-        {% if shed.status %}
-          <p class="mb-1"><small class="text-muted">Website status:</small>
-            <span class="badge bg-secondary">{{ shed.status }}</span>
-          </p>
-        {% endif %}
-        {% if shed.url %}
-          <a href="{{ shed.url }}" target="_blank" class="btn btn-sm btn-outline-warning mt-2">View on Website</a>
-        {% endif %}
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+          <small class="text-muted">CrossCut status:</small>
+          <span class="badge rounded-pill bg-success">{{ shed.crosscut_status }}</span>
+          <small class="text-muted">Website status:</small>
+          <span class="badge rounded-pill {% if shed.website_status|lower == 'sold' %}bg-danger{% else %}bg-secondary{% endif %}">
+            {{ shed.website_status }}
+          </span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          {% if shed.url %}
+            <a href="{{ shed.url }}" target="_blank" class="btn btn-sm btn-outline-warning">View on Website</a>
+          {% endif %}
+          <a href="{{ shed.gmail_compose_url }}" target="_blank" aria-label="Draft email about shed discrepancy" class="btn btn-sm btn-outline-secondary">Draft Email</a>
+        </div>
       </div>
     </div>
   </div>
