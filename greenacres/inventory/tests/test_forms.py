@@ -35,7 +35,7 @@ def _find_add_url() -> Optional[str]:
     We intentionally do NOT fall back to the Django admin, because we assume
     admin is correct and only want to test our own view.
     """
-    candidates = ("wishlist", "add_shed")
+    candidates = ("wishlist",)
     for name in candidates:
         try:
             return reverse(name)
@@ -128,6 +128,7 @@ class AddShedFormIntegrationTests(TestCase):
         resp = self.client.post(self.add_url, data=data, follow=False)
         # Either a redirect or a 200 with success page; prefer redirect
         self.assertIn(resp.status_code, (302, 303))
+        self.assertEqual(resp.url, reverse("wishlist"))
 
         self.assertEqual(Shed.objects.count(), initial + 1)
         obj = Shed.objects.get(serial="INTG-001")
@@ -183,6 +184,7 @@ class AddShedFormIntegrationTests(TestCase):
         data.update(self._option_formset_management_data())
         resp = self.client.post(self.add_url, data=data, follow=False)
         self.assertIn(resp.status_code, (302, 303))
+        self.assertEqual(resp.url, reverse("wishlist"))
         self.assertEqual(Shed.objects.count(), initial + 1)
         obj = Shed.objects.get(serial="INTG-002")
         self.assertIsNone(obj.door_location)
@@ -205,6 +207,7 @@ class AddShedFormIntegrationTests(TestCase):
         resp = self.client.post(self.add_url, data=data, follow=False)
 
         self.assertIn(resp.status_code, (302, 303))
+        self.assertEqual(resp.url, reverse("wishlist"))
         shed = Shed.objects.get(serial="INTG-004")
         self.assertEqual(shed.order_date, date(2025, 6, 10))
         self.assertEqual(shed.pickup_date, date(2025, 6, 15))
@@ -229,6 +232,7 @@ class AddShedFormIntegrationTests(TestCase):
         resp = self.client.post(self.add_url, data=data, follow=False)
 
         self.assertIn(resp.status_code, (302, 303))
+        self.assertEqual(resp.url, reverse("wishlist"))
         shed = Shed.objects.get(serial="INTG-003")
         assignment = ShedOptionAssignment.objects.get(shed=shed, option=option)
         self.assertEqual(assignment.quantity, 1)

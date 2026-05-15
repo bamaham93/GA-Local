@@ -358,14 +358,9 @@ def add_shed(request):
     return redirect("wishlist")
 
 
-@login_required()
+@login_required
 def wishlist(request):
-    """
-    :param request:
-    :return:
-    """
-    form = ShedForm()
-    formset = ShedOptionFormSet(instance=Shed())
+    """Render wishlist data and process add-shed submissions from the modal form."""
     if request.method == "POST":
         form = ShedForm(request.POST)
         formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
@@ -375,6 +370,9 @@ def wishlist(request):
             formset.save()
             messages.success(request, "You have successfully created a shed!")
             return redirect("wishlist")
+    else:
+        form = ShedForm()
+        formset = ShedOptionFormSet(instance=Shed())
 
     context = {
         "title": "Wish List Page",
