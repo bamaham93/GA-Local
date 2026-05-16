@@ -11,12 +11,12 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
 
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
+    list_display = ("name", "code", "default_note", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
     list_filter = ("is_locatable",)
-    search_fields = ("name", "code")
+    search_fields = ("name", "code", "default_note")
     ordering = ("name",)
     fieldsets = (
-        (None, {"fields": ("name", "code")}),
+        (None, {"fields": ("name", "code", "default_note")}),
         (
             "Floorplan",
             {

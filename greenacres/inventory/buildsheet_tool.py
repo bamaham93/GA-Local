@@ -73,10 +73,10 @@ option_coords_painted = {
 #   key to Buildsheet.option_coords_painted when needed, and cover the change with tests.
 OPTION_CODE_TO_FORM_KEY = {
     # --- doors (map to style-only bubbles on the sheet) ---
-    "SONED3": "Raised Panel Door",  # 3' Deluxe Door
-    "SONEDD4": "Raised Panel Door",  # 4' Deluxe Double Doors
-    "SODDD5": "Raised Panel Door",  # 5' Deluxe Double Door
-    "SONEDDD6": "Raised Panel Door",  # 6' Deluxe Double Door
+    "SONED3": "New England Door",  # 3' Deluxe Door
+    "SONEDD4": "New England Door",  # 4' Deluxe Double Doors
+    "SODDD5": "New England Door",  # 5' Deluxe Double Door
+    "SONEDDD6": "New England Door",  # 6' Deluxe Double Door
     "SOD36X76": "Standard Door",  # 3' Prehung Door W/o Window
     "SOD5": "Standard Door",  # 5' Prehung Door W/o Window
     "SOD6": "Standard Door",  # 6' Prehung Door W/o

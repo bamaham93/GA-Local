@@ -1,0 +1,14 @@
+from django.test import TestCase
+
+from inventory.forms import ShedOptionAssignmentForm
+from inventory.models import ShedOption
+
+
+class ShedOptionAssignmentFormDefaultsTests(TestCase):
+    def test_default_note_is_applied_when_note_left_blank(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV", default_note="Install centered")
+        form = ShedOptionAssignmentForm(data={"option": option.pk, "quantity": "", "note": ""})
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["quantity"], 1)
+        self.assertEqual(form.cleaned_data["note"], "Install centered")

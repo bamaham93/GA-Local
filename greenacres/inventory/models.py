@@ -1070,6 +1070,12 @@ class ShedOption(models.Model):
         db_index=True,
         help_text="(Optional) EBMS or internal code. Stub for now.",
     )
+    default_note = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        help_text="Optional default note that pre-fills when this option is selected on a shed.",
+    )
     # --- Floorplan fields ---
     is_locatable = models.BooleanField(
         default=False,
