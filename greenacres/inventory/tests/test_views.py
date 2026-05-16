@@ -266,6 +266,8 @@ class SellShedViewTests(TestCase):
         self.assertIn("mail.google.com", data["compose_url"])
         self.assertIn("marietta-stock-sheds%40greenacres.info", data["compose_url"])
         self.assertIn("LS000100", data["compose_url"])
+        self.assertIn(self.shed.get_style_display().replace(" ", "+"), data["compose_url"])
+        self.assertIn("12x20", data["compose_url"])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -324,6 +326,8 @@ class SellShedViewTests(TestCase):
         self.assertIn("mail.google.com", compose_url)
         self.assertIn("marietta-stock-sheds%40greenacres.info", compose_url)
         self.assertIn("LS000100", compose_url)
+        self.assertIn(self.shed.get_style_display().replace(" ", "+"), compose_url)
+        self.assertIn("12x20", compose_url)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
