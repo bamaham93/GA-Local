@@ -142,7 +142,7 @@ if (!window.__soldGmailListenerAttached) {
     document.body.addEventListener('openSoldGmail', function (event) {
         var composeUrl = event && event.detail && event.detail.composeUrl;
         if (composeUrl) {
-            window.open(composeUrl, '_blank', 'noopener');
+            window.open(composeUrl, '_blank', 'noopener,noreferrer');
         }
     });
     window.__soldGmailListenerAttached = true;
