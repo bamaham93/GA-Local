@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import datetime
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -37,6 +38,19 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _build_sold_gmail_compose_url(shed):
+    subject = f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
+    params = urlencode(
+        {
+            "view": "cm",
+            "fs": "1",
+            "to": "marietta-stock-sheds@greenacres.info",
+            "su": subject,
+        }
+    )
+    return f"https://mail.google.com/mail/?{params}"
 
 
 def _checklist_target_and_category(obj):
@@ -855,18 +869,23 @@ def sell_shed(request, shed_id):
         shed.status = Shed.Status.SOLD
         shed._status_changed_by = request.user
         shed.save()
+        gmail_compose_url = _build_sold_gmail_compose_url(shed)
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
             response["HX-Redirect"] = reverse("home")
+            response["HX-Trigger"] = json.dumps(
+                {"openSoldGmail": {"composeUrl": gmail_compose_url}}
+            )
             return response
 
         return JsonResponse(
             {
                 "success": True,
                 "redirect_url": request.build_absolute_uri(reverse("home")),
+                "compose_url": gmail_compose_url,
             }
         )
 

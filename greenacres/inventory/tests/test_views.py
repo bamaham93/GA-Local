@@ -1,4 +1,5 @@
 # file: inventory/tests/test_views.py
+import json
 from datetime import date
 
 from django.contrib.auth import get_user_model
@@ -261,6 +262,10 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data["success"])
+        self.assertIn("compose_url", data)
+        self.assertIn("mail.google.com", data["compose_url"])
+        self.assertIn("marietta-stock-sheds%40greenacres.info", data["compose_url"])
+        self.assertIn("LS000100", data["compose_url"])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -312,6 +317,13 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 204)
         self.assertIn("HX-Redirect", resp)
         self.assertIn("/inventory", resp["HX-Redirect"])
+        self.assertIn("HX-Trigger", resp)
+        trigger_payload = json.loads(resp["HX-Trigger"])
+        self.assertIn("openSoldGmail", trigger_payload)
+        compose_url = trigger_payload["openSoldGmail"]["composeUrl"]
+        self.assertIn("mail.google.com", compose_url)
+        self.assertIn("marietta-stock-sheds%40greenacres.info", compose_url)
+        self.assertIn("LS000100", compose_url)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
