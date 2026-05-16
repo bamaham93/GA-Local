@@ -1,31 +1,328 @@
+{# templates/inventory/shed_form.html #}
+<style>
+  .as-panel {
+    background: #fff;
+    border: 1px solid #cdd5cd;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+    overflow: hidden;
+  }
+  .as-panel-hdr {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.75rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .as-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .as-panel-body { padding: 0.75rem; }
+  .as-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 0.2rem;
+  }
+  .as-hdr-identity { background: #233823; color: #d8e8d8; }
+  .as-hdr-identity .as-dot { background: #5cb85c; box-shadow: 0 0 5px #5cb85c80; }
+  .as-hdr-structure { background: #1a2a3a; color: #c8dff0; }
+  .as-hdr-structure .as-dot { background: #5b9bd5; box-shadow: 0 0 5px #5b9bd580; }
+  .as-hdr-colors { background: #2e1a0a; color: #f0d8c0; }
+  .as-hdr-colors .as-dot { background: #c8a87c; box-shadow: 0 0 5px #c8a87c80; }
+  .as-hdr-schedule { background: #1a162a; color: #d0c8f0; }
+  .as-hdr-schedule .as-dot { background: #9b6dff; box-shadow: 0 0 5px #9b6dff80; }
+  .as-hdr-kit { background: #2a1a2a; color: #e8d0e8; }
+  .as-hdr-kit .as-dot { background: #c87cd5; box-shadow: 0 0 5px #c87cd580; }
+  .as-hdr-notes { background: #2a2a2a; color: #d4d4d4; }
+  .as-hdr-notes .as-dot { background: #aaa; box-shadow: 0 0 5px #aaa8; }
+  .as-hdr-options { background: #1a162a; color: #d0c8f0; }
+  .as-hdr-options .as-dot { background: #9b6dff; box-shadow: 0 0 5px #9b6dff80; }
+  #addShedModal .modal-header {
+    background: #233823;
+    color: #d8e8d8;
+    border-bottom: none;
+  }
+  #addShedModal .modal-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  #addShedModal .modal-title .as-dot {
+    background: #5cb85c;
+    box-shadow: 0 0 5px #5cb85c80;
+  }
+</style>
+
 <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#addShedModal">
   Add Shed
 </button>
 
 <div class="modal fade" id="addShedModal" tabindex="-1" aria-labelledby="addShedModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h1 class="modal-title fs-5" id="addShedModalLabel">Add Shed</h1>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <h5 class="modal-title" id="addShedModalLabel">
+          <span class="as-dot"></span>
+          Add Shed
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">
-          <form action="{% url 'wishlist' %}" method="POST">
-            {% csrf_token %}
-            {{ form.as_p }}
-            <div class="mb-3 p-2 border rounded bg-light small" id="addShedCalcPanel">
-              <strong>Dimensions</strong>
-              <div class="d-flex gap-3 mt-1">
-                <span>Perimeter: <strong id="addShedPerim">—</strong></span>
-                <span>Area: <strong id="addShedArea">—</strong></span>
+
+      <div class="modal-body p-3">
+        <form action="{% url 'wishlist' %}" method="POST" id="addShedForm">
+          {% csrf_token %}
+
+          {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+          {% endif %}
+
+          {# ── Identity ─────────────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-identity">
+              <span class="as-dot"></span>Identity
+            </div>
+            <div class="as-panel-body">
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.serial.id_for_label }}">{{ form.serial.label }}</label>
+                  {{ form.serial }}
+                  {% if form.serial.help_text %}<div class="form-text small">{{ form.serial.help_text }}</div>{% endif %}
+                  {{ form.serial.errors }}
+                </div>
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.customer_code.id_for_label }}">{{ form.customer_code.label }}</label>
+                  {{ form.customer_code }}
+                  {{ form.customer_code.errors }}
+                </div>
+              </div>
+              <div class="row g-2 mt-1">
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+                  {{ form.status }}
+                  {{ form.status.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.store.id_for_label }}">{{ form.store.label }}</label>
+                  {{ form.store }}
+                  {{ form.store.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.checklist_type.id_for_label }}">{{ form.checklist_type.label }}</label>
+                  {{ form.checklist_type }}
+                  {{ form.checklist_type.errors }}
+                </div>
               </div>
             </div>
-            {% include "inventory/shed_option_formset.html" %}
-          <div class="modal-footer">
-              <button type="button" class="btn btn-soft-secondary" data-bs-dismiss="modal">Cancel</button>
-              <button class="btn btn-soft-success" type="submit">Add</button>
           </div>
-          </form>
+
+          {# ── Structure ────────────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-structure">
+              <span class="as-dot"></span>Structure
+            </div>
+            <div class="as-panel-body">
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.style.id_for_label }}">{{ form.style.label }}</label>
+                  {{ form.style }}
+                  {{ form.style.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.width.id_for_label }}">{{ form.width.label }}</label>
+                  {{ form.width }}
+                  {{ form.width.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.length.id_for_label }}">{{ form.length.label }}</label>
+                  {{ form.length }}
+                  {{ form.length.errors }}
+                </div>
+              </div>
+              <div class="mt-2 p-2 border rounded bg-light small" id="addShedCalcPanel">
+                <strong>Dimensions</strong>
+                <div class="d-flex gap-3 mt-1">
+                  <span>Perimeter: <strong id="addShedPerim">—</strong></span>
+                  <span>Area: <strong id="addShedArea">—</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {# ── Siding & Colors ──────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-colors">
+              <span class="as-dot"></span>Siding &amp; Colors
+            </div>
+            <div class="as-panel-body">
+              <div class="d-flex flex-wrap gap-4 mb-3">
+                <div class="form-check">
+                  {{ form.NED }}
+                  <label class="form-check-label" for="{{ form.NED.id_for_label }}">{{ form.NED.label }}</label>
+                </div>
+                <div class="form-check">
+                  {{ form.siding_painted }}
+                  <label class="form-check-label" for="{{ form.siding_painted.id_for_label }}">{{ form.siding_painted.label }}</label>
+                </div>
+                <div class="form-check">
+                  {{ form.lp_smart_siding }}
+                  <label class="form-check-label" for="{{ form.lp_smart_siding.id_for_label }}">{{ form.lp_smart_siding.label }}</label>
+                </div>
+              </div>
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.siding_color.id_for_label }}">{{ form.siding_color.label }}</label>
+                  {{ form.siding_color }}
+                  {{ form.siding_color.errors }}
+                </div>
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.trim_color.id_for_label }}">{{ form.trim_color.label }}</label>
+                  {{ form.trim_color }}
+                  {{ form.trim_color.errors }}
+                </div>
+              </div>
+              <div class="row g-2 mt-1">
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.window_trim_color.id_for_label }}">{{ form.window_trim_color.label }}</label>
+                  {{ form.window_trim_color }}
+                  {{ form.window_trim_color.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.shutter_color.id_for_label }}">{{ form.shutter_color.label }}</label>
+                  {{ form.shutter_color }}
+                  {{ form.shutter_color.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.door_color.id_for_label }}">{{ form.door_color.label }}</label>
+                  {{ form.door_color }}
+                  {{ form.door_color.errors }}
+                </div>
+              </div>
+              <div class="row g-2 mt-1">
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.roofing_color.id_for_label }}">{{ form.roofing_color.label }}</label>
+                  {{ form.roofing_color }}
+                  {{ form.roofing_color.errors }}
+                </div>
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.door_location.id_for_label }}">{{ form.door_location.label }}</label>
+                  {{ form.door_location }}
+                  {{ form.door_location.errors }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {# ── Schedule & Load ──────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-schedule">
+              <span class="as-dot"></span>Schedule &amp; Load
+            </div>
+            <div class="as-panel-body">
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.order_date.id_for_label }}">{{ form.order_date.label }}</label>
+                  {{ form.order_date }}
+                  {{ form.order_date.errors }}
+                </div>
+                <div class="col-md-6">
+                  <label class="as-label" for="{{ form.pickup_date.id_for_label }}">{{ form.pickup_date.label }}</label>
+                  {{ form.pickup_date }}
+                  {{ form.pickup_date.errors }}
+                </div>
+              </div>
+              <div class="row g-2 mt-1">
+                <div class="col-md-8">
+                  <label class="as-label" for="{{ form.load.id_for_label }}">{{ form.load.label }}</label>
+                  {{ form.load }}
+                  {{ form.load.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.planner_assigned_deck.id_for_label }}">{{ form.planner_assigned_deck.label }}</label>
+                  {{ form.planner_assigned_deck }}
+                  {{ form.planner_assigned_deck.errors }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {# ── Kit Info ─────────────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-kit">
+              <span class="as-dot"></span>Kit Info
+            </div>
+            <div class="as-panel-body">
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.kit_width.id_for_label }}">{{ form.kit_width.label }}</label>
+                  {{ form.kit_width }}
+                  {% if form.kit_width.help_text %}<div class="form-text small">{{ form.kit_width.help_text }}</div>{% endif %}
+                  {{ form.kit_width.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.kit_length.id_for_label }}">{{ form.kit_length.label }}</label>
+                  {{ form.kit_length }}
+                  {% if form.kit_length.help_text %}<div class="form-text small">{{ form.kit_length.help_text }}</div>{% endif %}
+                  {{ form.kit_length.errors }}
+                </div>
+                <div class="col-md-4">
+                  <label class="as-label" for="{{ form.contained_in_shed.id_for_label }}">{{ form.contained_in_shed.label }}</label>
+                  {{ form.contained_in_shed }}
+                  {% if form.contained_in_shed.help_text %}<div class="form-text small">{{ form.contained_in_shed.help_text }}</div>{% endif %}
+                  {{ form.contained_in_shed.errors }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {# ── Notes & Links ────────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-notes">
+              <span class="as-dot"></span>Notes &amp; Links
+            </div>
+            <div class="as-panel-body">
+              <div class="mb-2">
+                <label class="as-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
+                {{ form.notes }}
+                {{ form.notes.errors }}
+              </div>
+              <div>
+                <label class="as-label" for="{{ form.website_url.id_for_label }}">{{ form.website_url.label }}</label>
+                {{ form.website_url }}
+                {{ form.website_url.errors }}
+              </div>
+            </div>
+          </div>
+
+          {# ── Options ──────────────────────────────────────────────────── #}
+          <div class="as-panel mb-1">
+            <div class="as-panel-hdr as-hdr-options">
+              <span class="as-dot"></span>Options
+            </div>
+            <div class="as-panel-body">
+              {% include "inventory/shed_option_formset.html" %}
+            </div>
+          </div>
+
+        </form>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-soft-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" form="addShedForm" class="btn btn-soft-success">Add Shed</button>
       </div>
     </div>
   </div>
@@ -64,3 +361,4 @@
   });
 })();
 </script>
+

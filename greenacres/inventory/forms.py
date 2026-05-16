@@ -58,6 +58,31 @@ class ShedForm(ModelForm):
             "reviewed_at_2",
             "options",  # through M2M
         ]
+        widgets = {
+            "customer_code": forms.TextInput(attrs={"class": "form-control"}),
+            "width": forms.Select(attrs={"class": "form-control"}),
+            "length": forms.Select(attrs={"class": "form-control"}),
+            "style": forms.Select(attrs={"class": "form-control"}),
+            "NED": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "siding_painted": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "lp_smart_siding": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "siding_color": forms.Select(attrs={"class": "form-control"}),
+            "trim_color": forms.Select(attrs={"class": "form-control"}),
+            "window_trim_color": forms.Select(attrs={"class": "form-control"}),
+            "shutter_color": forms.Select(attrs={"class": "form-control"}),
+            "door_color": forms.Select(attrs={"class": "form-control"}),
+            "roofing_color": forms.Select(attrs={"class": "form-control"}),
+            "door_location": forms.Select(attrs={"class": "form-control"}),
+            "status": forms.Select(attrs={"class": "form-control"}),
+            "load": forms.Select(attrs={"class": "form-control"}),
+            "notes": forms.Textarea(attrs={"class": "form-control", "rows": "3"}),
+            "planner_assigned_deck": forms.Select(attrs={"class": "form-control"}),
+            "website_url": forms.URLInput(attrs={"class": "form-control"}),
+            "kit_width": forms.TextInput(attrs={"class": "form-control"}),
+            "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
+            "store": forms.Select(attrs={"class": "form-control"}),
+        }
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
