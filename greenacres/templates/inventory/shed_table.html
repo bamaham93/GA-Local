@@ -138,13 +138,13 @@ document.getElementById('checklistModal').addEventListener('hidden.bs.modal', fu
         '<span class="visually-hidden">Loading...</span></div></div>';
 });
 
-if (!window.__soldGmailListenerAttached) {
+if (!window.soldGmailListenerInitialized) {
     document.body.addEventListener('openSoldGmail', function (event) {
         var composeUrl = event && event.detail && event.detail.composeUrl;
         if (composeUrl) {
             window.open(composeUrl, '_blank', 'noopener,noreferrer');
         }
     });
-    window.__soldGmailListenerAttached = true;
+    window.soldGmailListenerInitialized = true;
 }
 </script>
