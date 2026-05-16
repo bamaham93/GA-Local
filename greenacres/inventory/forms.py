@@ -160,6 +160,9 @@ class ShedOptionAssignmentForm(ModelForm):
         if option and not quantity:
             cleaned["quantity"] = 1
 
+        if option and not (note or "").strip() and option.default_note:
+            cleaned["note"] = option.default_note
+
         return cleaned
 
 

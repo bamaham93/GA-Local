@@ -38,3 +38,9 @@ def test_floor_and_joist_codes_are_uppercase_keys():
 
     assert floor_and_joist_codes
     assert all(code == code.upper() for code in floor_and_joist_codes)
+
+def test_deluxe_door_codes_map_to_new_england_bubble():
+    mapping = _load_option_code_mapping()
+
+    for code in ["SONED3", "SONEDD4", "SODDD5", "SONEDDD6"]:
+        assert mapping[code] == "New England Door"
