@@ -162,6 +162,22 @@
             </div>
         </div>
 
+
+        <!-- Coordinate Discovery (Dev Mode) -->
+        <div class="card mb-3">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>Coordinate Discovery</span>
+                {% if dev_mode %}<span class="badge bg-warning text-dark">DEV MODE</span>{% endif %}
+            </div>
+            <div class="card-body">
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="dev-mode-toggle" {% if dev_mode %}checked{% endif %}>
+                    <label class="form-check-label small" for="dev-mode-toggle">Enable click-to-read original coordinates</label>
+                </div>
+                <div id="coord-readout" class="small text-muted">Click on the background image to inspect coordinates.</div>
+                <button id="btn-copy-coords" type="button" class="btn btn-sm btn-outline-secondary mt-2" disabled>Copy JSON snippet</button>
+            </div>
+        </div>
         <!-- Audit Trail -->
         <div class="card">
             <div class="card-header fw-semibold">Audit Trail <span class="badge bg-secondary">{{ audit_logs|length }}</span></div>
@@ -258,6 +274,8 @@
     let isDirty      = false;
     let selectedName = null;
 
+    let lastClickedCoord = null;
+
     const canvas     = document.getElementById("editor-canvas");
     const bgImg      = document.getElementById("buildsheet-bg");
     const btnSave    = document.getElementById("btn-save");
@@ -281,6 +299,46 @@
     // -----------------------------------------------------------------------
     const customBg = "{{ bg_url|default:'' }}";
     bgImg.src = customBg || bgImg.dataset.defaultSrc;
+
+    const devToggle = document.getElementById("dev-mode-toggle");
+    const copyCoordsBtn = document.getElementById("btn-copy-coords");
+
+    if (devToggle) {
+        devToggle.addEventListener("change", () => {
+            updateQueryStringDevMode(devToggle.checked);
+            showStatus(devToggle.checked
+                ? "Coordinate discovery enabled. Click the image to capture original coordinates."
+                : "Coordinate discovery disabled.",
+                "info"
+            );
+        });
+    }
+
+    canvas.addEventListener("click", (event) => {
+        if (!devToggle || !devToggle.checked) return;
+        if (event.target && event.target.classList.contains("layout-element")) return;
+        const rect = canvas.getBoundingClientRect();
+        const px = event.clientX - rect.left;
+        const py = event.clientY - rect.top;
+        const ox = toOrigX(px);
+        const oy = toOrigY(py);
+        lastClickedCoord = { x: ox, y: oy, w: 150, h: 75, type: "circle", text: "" };
+        updateCoordReadout(ox, oy);
+        if (copyCoordsBtn) copyCoordsBtn.disabled = false;
+    });
+
+    if (copyCoordsBtn) {
+        copyCoordsBtn.addEventListener("click", async () => {
+            if (!lastClickedCoord) return;
+            const payload = JSON.stringify(lastClickedCoord);
+            try {
+                await navigator.clipboard.writeText(payload);
+                showStatus("Copied coordinate JSON snippet to clipboard.", "success");
+            } catch (e) {
+                showStatus("Unable to copy to clipboard in this browser.", "warning");
+            }
+        });
+    }
 
     // -----------------------------------------------------------------------
     // Coordinate helpers  (ReportLab: bottom-left → HTML: top-left)
@@ -306,6 +364,23 @@
         saveStatus.textContent = msg;
         saveStatus.style.display = "";
         setTimeout(() => { saveStatus.style.display = "none"; }, 4000);
+    }
+
+
+    function updateCoordReadout(ox, oy) {
+        const readout = document.getElementById("coord-readout");
+        if (!readout) return;
+        readout.textContent = `x=${ox}, y=${oy} (original ${ORIG_W}×${ORIG_H})`;
+    }
+
+    function updateQueryStringDevMode(enabled) {
+        const url = new URL(window.location.href);
+        if (enabled) {
+            url.searchParams.set("dev", "1");
+        } else {
+            url.searchParams.delete("dev");
+        }
+        window.history.replaceState({}, "", url.toString());
     }
 
     // -----------------------------------------------------------------------

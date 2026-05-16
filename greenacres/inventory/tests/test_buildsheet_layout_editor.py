@@ -203,6 +203,25 @@ class BuildsheetLayoutEditorViewTests(TestCase):
         self.assertIn(b"serverData", resp.content)
         self.assertIn(b"NED", resp.content)
 
+
+    def test_editor_dev_mode_flag_enabled_by_query_param(self):
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk}) + "?dev=1"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "DEV MODE")
+        self.assertContains(resp, 'id="dev-mode-toggle"')
+        self.assertContains(resp, "checked")
+
+    def test_editor_includes_coordinate_discovery_controls(self):
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Coordinate Discovery")
+        self.assertContains(resp, 'id="coord-readout"')
+        self.assertContains(resp, 'id="btn-copy-coords"')
+
     def test_editor_404_for_missing_layout(self):
         resp = self.client.get(
             reverse("buildsheet_layout_editor", kwargs={"pk": 99999})

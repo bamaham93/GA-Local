@@ -1737,6 +1737,7 @@ def buildsheet_layout_editor(request, pk):
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
             "bg_url": bg_url,
+            "dev_mode": request.GET.get("dev") == "1",
         },
     )
 
