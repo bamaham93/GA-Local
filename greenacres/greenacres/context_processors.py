@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.conf import settings
 
 from stores.helpers import is_management
+from stores.nav_links import get_nav_links_for_user
 
 
 def build_info(request):
@@ -21,7 +22,8 @@ def feature_flags(request):
 
 
 def user_roles(request):
-    """Inject role-based booleans into every template context."""
+    """Inject role-based booleans and filtered nav links into every template context."""
     return {
         "is_management": is_management(request.user),
+        "management_nav_links": get_nav_links_for_user(request.user),
     }

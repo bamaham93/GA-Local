@@ -86,7 +86,20 @@
           </ul>
         </li>
 
-        
+        {% if is_management %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Management
+          </a>
+          <ul class="dropdown-menu">
+            {% for link in management_nav_links %}
+              <li><a class="dropdown-item" href="{% url link.url_name %}">{{ link.label }}</a></li>
+            {% empty %}
+              {# No management links configured #}
+            {% endfor %}
+          </ul>
+        </li>
+        {% endif %}
 
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="{% url 'webtools_index' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">

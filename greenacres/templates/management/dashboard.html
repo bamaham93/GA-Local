@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-0">Management Dashboard</h2>
+      <div class="text-muted">Management-only area</div>
+    </div>
+  </div>
+
+  <div class="alert alert-info">
+    <strong>Welcome, {{ user.get_full_name|default:user.username }}.</strong>
+    This page is restricted to members of the Management group.
+  </div>
+</div>
+{% endblock %}
