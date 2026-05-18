@@ -271,12 +271,41 @@ class SellShedViewTests(TestCase):
         self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
         self.assertEqual(
             query["su"],
-            [f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"],
+            [
+                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
+            ],
         )
+        self.assertIn("body", query)
+        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
+        self.assertIn("- Siding: White", query["body"][0])
+        self.assertIn("- Trim: Black", query["body"][0])
+        self.assertIn("- Roof: Dual Black", query["body"][0])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
+
+    def test_sell_shed_compose_url_includes_website_metadata_when_available(self):
+        self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000100/"
+        self.shed.website_image_url = (
+            "https://www.greenacresoutdoor.com/images/ls000100.jpg"
+        )
+        self.shed.save()
+
+        resp = self.client.post(
+            reverse("sell_shed", args=[self.shed.pk]), {"customer_code": "ABC123"}
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        query = parse_qs(urlparse(resp.json()["compose_url"]).query)
+        self.assertIn(
+            "Website Listing: https://www.greenacresoutdoor.com/sheds/ls000100/",
+            query["body"][0],
+        )
+        self.assertIn(
+            "Thumbnail: https://www.greenacresoutdoor.com/images/ls000100.jpg",
+            query["body"][0],
+        )
 
     def test_sell_shed_normalizes_customer_code_to_uppercase(self):
         """Shed sale customer code should be normalized before save."""
@@ -335,8 +364,14 @@ class SellShedViewTests(TestCase):
         self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
         self.assertEqual(
             query["su"],
-            [f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"],
+            [
+                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
+            ],
         )
+        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
+        self.assertIn("- Siding: White", query["body"][0])
+        self.assertIn("- Trim: Black", query["body"][0])
+        self.assertIn("- Roof: Dual Black", query["body"][0])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -382,7 +417,6 @@ class DeleteShedViewTests(TestCase):
     def test_delete_shed_with_post(self):
         """Shed can be deleted with POST request."""
         shed_id = self.shed.id
-        shed_serial = self.shed.serial
         resp = self.client.post(reverse("delete_shed", args=[shed_id]))
         # Should redirect after successful deletion
         self.assertEqual(resp.status_code, 302)

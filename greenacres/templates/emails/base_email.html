@@ -32,6 +32,34 @@
       border-radius: 5px;
       margin: 20px 0;
     }
+    .info-title {
+      display: block;
+      margin-bottom: 10px;
+    }
+    .details-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .details-table th,
+    .details-table td {
+      padding: 6px 0;
+      text-align: left;
+      border-bottom: 1px solid #dddddd;
+      font-size: 15px;
+      color: #555555;
+    }
+    .details-table th {
+      width: 30%;
+      color: #333333;
+    }
+    .thumbnail {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin-top: 10px;
+      border-radius: 6px;
+    }
     .footer {
       font-size: 12px;
       color: #999999;
@@ -43,14 +71,54 @@
 <body>
   <div class="container">
     <h1>We've sold shed {{ serial_number }}</h1>
-    {% if customer_code and customer_code != "N/A" %}
     <div class="info">
-      <strong>Customer Code:</strong> {{ customer_code }}
+      <strong class="info-title">Shed Details</strong>
+      <table class="details-table" role="presentation">
+        <tr>
+          <th scope="row">Serial</th>
+          <td>{{ serial_number }}</td>
+        </tr>
+        {% if customer_code and customer_code != "N/A" %}
+        <tr>
+          <th scope="row">Customer Code</th>
+          <td>{{ customer_code }}</td>
+        </tr>
+        {% endif %}
+        {% if size_style %}
+        <tr>
+          <th scope="row">Size / Style</th>
+          <td>{{ size_style }}</td>
+        </tr>
+        {% endif %}
+      </table>
+    </div>
+    {% if color_rows %}
+    <div class="info">
+      <strong class="info-title">Colors</strong>
+      <table class="details-table" role="presentation">
+        {% for label, value in color_rows %}
+        <tr>
+          <th scope="row">{{ label }}</th>
+          <td>{{ value }}</td>
+        </tr>
+        {% endfor %}
+      </table>
     </div>
     {% endif %}
     {% if website_url %}
     <div class="info">
-      <strong>Website Listing:</strong> <a href="{{ website_url }}">{{ website_url }}</a>
+      <strong class="info-title">Website Listing</strong>
+      <a href="{{ website_url }}">{{ website_url }}</a>
+      {% if website_image_url %}
+      <a href="{{ website_url }}">
+        <img src="{{ website_image_url }}" alt="{{ serial_number }} thumbnail" class="thumbnail">
+      </a>
+      {% endif %}
+    </div>
+    {% elif website_image_url %}
+    <div class="info">
+      <strong class="info-title">Thumbnail</strong>
+      <img src="{{ website_image_url }}" alt="{{ serial_number }} thumbnail" class="thumbnail">
     </div>
     {% endif %}
     <p>Thanks, and keep up the good work!</p>

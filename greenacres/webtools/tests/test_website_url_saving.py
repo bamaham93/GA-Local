@@ -1,5 +1,4 @@
 # webtools/tests/test_website_url_saving.py
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -78,6 +77,7 @@ class SaveWebsiteUrlTests(TestCase):
 
         shed.refresh_from_db()
         self.assertEqual(shed.website_url, "https://example.com/shed/ls100001/")
+        self.assertEqual(shed.website_image_url, "https://example.com/img.jpg")
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
@@ -106,6 +106,7 @@ class SaveWebsiteUrlTests(TestCase):
 
         shed.refresh_from_db()
         self.assertEqual(shed.website_url, "https://example.com/clearance/ls200001/")
+        self.assertEqual(shed.website_image_url, "https://example.com/clearance.jpg")
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
@@ -133,6 +134,7 @@ class SaveWebsiteUrlTests(TestCase):
 
         shed.refresh_from_db()
         self.assertIsNone(shed.website_url)
+        self.assertEqual(shed.website_image_url, "https://example.com/img.jpg")
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
@@ -158,6 +160,7 @@ class SaveWebsiteUrlTests(TestCase):
 
         shed.refresh_from_db()
         self.assertIsNone(shed.website_url)
+        self.assertIsNone(shed.website_image_url)
 
 
 class EmailContainsWebsiteUrlTests(TestCase):
@@ -204,6 +207,24 @@ class EmailContainsWebsiteUrlTests(TestCase):
         self.assertIn("https://www.greenacresoutdoor.com/sheds/inv002/", html_content)
         self.assertIn("Website Listing", html_content)
 
+    def test_email_contains_website_thumbnail_when_set(self):
+        shed = self._make_shed(
+            serial="INV004",
+            website_image_url="https://www.greenacresoutdoor.com/images/inv004.jpg",
+        )
+        mail.outbox = []
+
+        shed.status = Shed.Status.SOLD
+        shed._status_changed_by = self.user
+        shed.save()
+
+        self.assertEqual(len(mail.outbox), 1)
+        html_content = mail.outbox[0].alternatives[0][0]
+        self.assertIn(
+            "https://www.greenacresoutdoor.com/images/inv004.jpg", html_content
+        )
+        self.assertIn('alt="INV004 thumbnail"', html_content)
+
     def test_email_excludes_website_url_section_when_not_set(self):
         """
         When a shed has no website_url, the email does not include the website section.
@@ -218,3 +239,4 @@ class EmailContainsWebsiteUrlTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         html_content = mail.outbox[0].alternatives[0][0]
         self.assertNotIn("Website Listing", html_content)
+        self.assertNotIn('alt="INV003 thumbnail"', html_content)

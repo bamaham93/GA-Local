@@ -31,15 +31,67 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.template.loader import render_to_string
 from django.utils import timezone
-from django.utils.html import strip_tags
 from django.utils.translation import gettext_lazy as _
-from django_lifecycle import AFTER_SAVE, AFTER_UPDATE, BEFORE_UPDATE, LifecycleModelMixin, hook
+from django_lifecycle import (
+    AFTER_SAVE,
+    AFTER_UPDATE,
+    BEFORE_UPDATE,
+    LifecycleModelMixin,
+    hook,
+)
 
 logger = logging.getLogger(__name__)
 
 
 def _proper_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.strip().split())
+
+
+def build_sold_email_context(shed) -> dict[str, object]:
+    color_rows = [
+        ("Siding", shed.get_siding_color_display() if shed.siding_color else None),
+        ("Trim", shed.get_trim_color_display() if shed.trim_color else None),
+        ("Roof", shed.get_roofing_color_display() if shed.roofing_color else None),
+    ]
+    return {
+        "sender_name": "Jacob",
+        "serial_number": shed.serial,
+        "year": f"{datetime.now().year}",
+        "customer_code": shed.customer_code or "N/A",
+        "size_style": f"{shed.width}x{shed.length} {shed.get_style_display()}",
+        "color_rows": [(label, value) for label, value in color_rows if value],
+        "website_url": shed.website_url,
+        "website_image_url": shed.website_image_url,
+    }
+
+
+def build_sold_email_text(context: dict[str, object]) -> str:
+    lines = [f"We've sold shed {context['serial_number']}", ""]
+    customer_code = context.get("customer_code")
+    if customer_code and customer_code != "N/A":
+        lines.append(f"Customer Code: {customer_code}")
+    size_style = context.get("size_style")
+    if size_style:
+        lines.append(f"Size / Style: {size_style}")
+    color_rows = context.get("color_rows") or []
+    if color_rows:
+        lines.append("Colors:")
+        lines.extend(f"- {label}: {value}" for label, value in color_rows)
+    website_url = context.get("website_url")
+    if website_url:
+        lines.append(f"Website Listing: {website_url}")
+    website_image_url = context.get("website_image_url")
+    if website_image_url:
+        lines.append(f"Thumbnail: {website_image_url}")
+    lines.extend(
+        [
+            "",
+            "Thanks, and keep up the good work!",
+            "",
+            f"© {context['year']} Green Acres Outdoor Living. All rights reserved.",
+        ]
+    )
+    return "\n".join(lines)
 
 
 class ChecklistVariant(models.TextChoices):
@@ -377,6 +429,11 @@ class Shed(LifecycleModelMixin, models.Model):
         null=True,
         help_text="URL of this shed on the Green Acres website, populated when matched during a web comparison.",
     )
+    website_image_url = models.URLField(
+        blank=True,
+        null=True,
+        help_text="Thumbnail image URL for this shed on the Green Acres website, populated when matched during a web comparison.",
+    )
 
     # Kit fields
     kit_width = models.CharField(
@@ -391,7 +448,7 @@ class Shed(LifecycleModelMixin, models.Model):
         null=True,
         help_text="Kit length (if different from shed length) for load planning",
     )
-    
+
     # Container relationship - for when a kit shed is shipped inside another shed
     contained_in_shed = models.ForeignKey(
         "self",
@@ -622,7 +679,13 @@ class Shed(LifecycleModelMixin, models.Model):
             new_status=self.status,
         )
 
-    @hook(AFTER_UPDATE, when="status", has_changed=True, is_now=Status.SOLD, was_not=Status.ORDERED)
+    @hook(
+        AFTER_UPDATE,
+        when="status",
+        has_changed=True,
+        is_now=Status.SOLD,
+        was_not=Status.ORDERED,
+    )
     def _notify_marketing_on_sale(self) -> None:
         """
         Email the marketing team when a shed is sold.
@@ -631,17 +694,9 @@ class Shed(LifecycleModelMixin, models.Model):
         sale), and never fires on creation or when status is re-saved unchanged.
         """
         try:
-            html_content = render_to_string(
-                "emails/base_email.html",
-                {
-                    "sender_name": "Jacob",
-                    "serial_number": self.serial,
-                    "year": f"{datetime.now().year}",
-                    "customer_code": self.customer_code or "N/A",
-                    "website_url": self.website_url,
-                },
-            )
-            text_content = strip_tags(html_content)
+            context = build_sold_email_context(self)
+            html_content = render_to_string("emails/base_email.html", context)
+            text_content = build_sold_email_text(context)
             msg = EmailMultiAlternatives(
                 subject=f"We've sold {self.serial}",
                 body=text_content,
@@ -731,7 +786,7 @@ class ShadeStructure(models.Model):
         null=True,
         help_text="Kit length (if different from structure length)",
     )
-    
+
     # Container relationship - for when a shade structure is shipped inside a shed
     contained_in_shed = models.ForeignKey(
         "Shed",
@@ -947,7 +1002,9 @@ class ChecklistTemplate(models.Model):
         EXTRA_LOAD_ITEM = "extra_load_item", _("Extra Load Item")
 
     name = models.CharField(max_length=120)
-    target_type = models.CharField(max_length=32, choices=TargetType.choices, db_index=True)
+    target_type = models.CharField(
+        max_length=32, choices=TargetType.choices, db_index=True
+    )
     category_key = models.CharField(
         max_length=50,
         db_index=True,
@@ -1003,7 +1060,9 @@ class ChecklistItemState(models.Model):
     content_object = GenericForeignKey("content_type", "object_id")
     is_completed = models.BooleanField(default=False)
     completed_at = models.DateTimeField(blank=True, null=True)
-    completed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    completed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL
+    )
 
     class Meta:
         unique_together = [("template_item", "content_type", "object_id")]
@@ -1025,7 +1084,9 @@ class ChecklistTemplateAssignment(models.Model):
     content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
     object_id = models.PositiveIntegerField()
     content_object = GenericForeignKey("content_type", "object_id")
-    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
