@@ -1,23 +1,7 @@
 # @markdown Serial numbers with pictures and sold status
 import re
-from io import BytesIO
-
-import matplotlib.pyplot as plt
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image
-
-
-def display_photo(url: str, headers):
-    """ """
-    response = requests.get(url, headers=headers)
-    img_data = response.content
-    img = Image.open(BytesIO(img_data))
-    plt.imshow(img)
-    plt.axis("off")  # Hide the axis
-    plt.show()
-
-
 def run() -> list:
     """
     :return:
