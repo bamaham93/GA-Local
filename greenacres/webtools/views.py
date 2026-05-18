@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from io import BytesIO
 from urllib.parse import quote_plus, urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -9,14 +10,12 @@ from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import cache_page
-from io import BytesIO
-
 from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle, Spacer
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
 from .models import SerialAlias
@@ -295,20 +294,35 @@ def webtools_index(request):
 
 def _save_website_urls(matched_web_items, alias_map):
     """
-    For each matched web item, save its URL to the corresponding inventory Shed.
-    Only updates sheds whose website_url has changed to avoid unnecessary DB writes.
+    For each matched web item, save its website metadata to the corresponding
+    inventory Shed.
+
+    Only updates fields whose values have changed to avoid unnecessary DB writes.
     """
     for web_item in matched_web_items:
-        url = web_item.get("url")
-        if not url:
-            continue
         web_serial = (web_item.get("serial") or "").strip()
         inventory_serial = alias_map.get(web_serial, web_serial)
         if not inventory_serial:
             continue
-        Shed.objects.filter(
-            serial=inventory_serial, status=Shed.Status.INVENTORY
-        ).exclude(website_url=url).update(website_url=url)
+        shed = (
+            Shed.objects.filter(serial=inventory_serial, status=Shed.Status.INVENTORY)
+            .only("id", "website_url", "website_image_url")
+            .first()
+        )
+        if not shed:
+            continue
+
+        updates = {}
+        url = web_item.get("url")
+        if url and shed.website_url != url:
+            updates["website_url"] = url
+
+        image_url = web_item.get("img_link") or web_item.get("image")
+        if image_url and shed.website_image_url != image_url:
+            updates["website_image_url"] = image_url
+
+        if updates:
+            Shed.objects.filter(pk=shed.pk).update(**updates)
 
 
 @login_required

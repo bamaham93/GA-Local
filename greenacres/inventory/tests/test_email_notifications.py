@@ -142,6 +142,8 @@ class SoldEmailNotificationTests(TestCase):
             serial="INV123",
             customer_code="TEST-CUSTOMER",
             status=Shed.Status.INVENTORY,
+            website_url="https://www.greenacresoutdoor.com/sheds/inv123/",
+            website_image_url="https://www.greenacresoutdoor.com/images/inv123.jpg",
         )
 
         mail.outbox = []
@@ -159,11 +161,28 @@ class SoldEmailNotificationTests(TestCase):
         # Check body contains shed info
         body = email.body
         self.assertIn("INV123", body)
+        self.assertIn("Size / Style: 10x16 Monterey", body)
+        self.assertIn("- Siding: White", body)
+        self.assertIn("- Trim: Black", body)
+        self.assertIn("- Roof: Dual Black", body)
+        self.assertIn(
+            "Website Listing: https://www.greenacresoutdoor.com/sheds/inv123/", body
+        )
+        self.assertIn(
+            "Thumbnail: https://www.greenacresoutdoor.com/images/inv123.jpg", body
+        )
 
         # Check HTML alternative exists
         self.assertEqual(len(email.alternatives), 1)
         html_content = email.alternatives[0][0]
         self.assertIn("INV123", html_content)
+        self.assertIn("10x16 Monterey", html_content)
+        self.assertIn("Siding", html_content)
+        self.assertIn("White", html_content)
+        self.assertIn("https://www.greenacresoutdoor.com/sheds/inv123/", html_content)
+        self.assertIn(
+            "https://www.greenacresoutdoor.com/images/inv123.jpg", html_content
+        )
 
     def test_no_email_when_changing_from_sold_to_other_status(self):
         """

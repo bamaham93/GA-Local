@@ -1,26 +1,24 @@
 import json
 import logging
-from datetime import datetime
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Count, Prefetch
-from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import strip_tags
 from django.views.decorators.http import require_GET, require_POST
 
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link, following_monday
-from .forms import ShedForm, ShedOptionFormSet, ShedSoldForm, ShadeStructureForm
+from .forms import ShadeStructureForm, ShedForm, ShedOptionFormSet, ShedSoldForm
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -30,17 +28,19 @@ from .models import (
     ChecklistVariant,
     ExtraLoadItem,
     FloorplanPlacement,
+    ShadeStructure,
     Shed,
     ShedOptionAssignment,
-    ShedShipmentPart,
-    ShadeStructure,
     TruckLoad,
+    build_sold_email_context,
+    build_sold_email_text,
 )
 
 logger = logging.getLogger(__name__)
 
 
 def _build_sold_gmail_compose_url(shed):
+    context = build_sold_email_context(shed)
     subject = f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
     params = urlencode(
         {
@@ -48,6 +48,7 @@ def _build_sold_gmail_compose_url(shed):
             "fs": "1",
             "to": "marietta-stock-sheds@greenacres.info",
             "su": subject,
+            "body": build_sold_email_text(context),
         }
     )
     return f"https://mail.google.com/mail/?{params}"
@@ -467,7 +468,7 @@ def loads(request):
             _week_groups[_key].append(_load)
 
     for _monday, _group in _week_groups.items():
-        _group.sort(key=lambda l: (l.year, l.load_number))
+        _group.sort(key=lambda load: (load.year, load.load_number))
         for _pos, _load in enumerate(_group):
             _load._calendar_date = _monday + _td(days=_pos)
 
@@ -1314,15 +1315,9 @@ def send_me_an_email(request, shed_id):
     # serial_number available for template rendering where needed
 
     # Send HTML Email: Load your HTML template and context
-    html_content = render_to_string(
-        "emails/base_email.html",
-        {
-            "sender_name": "Jacob",
-            "serial_number": shed.serial,
-            "year": f"{datetime.year}",
-        },
-    )
-    text_content = strip_tags(html_content)  # Fallback plain-text version
+    context = build_sold_email_context(shed)
+    html_content = render_to_string("emails/base_email.html", context)
+    text_content = build_sold_email_text(context)
     msg = EmailMultiAlternatives(
         subject=f"We've sold {shed.serial}",
         body=text_content,
