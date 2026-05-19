@@ -341,9 +341,9 @@ class ShadeStructureForm(ModelForm):
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "store": forms.Select(attrs={"class": "form-control"}),
             "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
-            "store": forms.Select(attrs={"class": "form-control"}),
         }
 
     def clean_checklist_type(self):
