@@ -10,7 +10,6 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
-import importlib.util
 import os
 from pathlib import Path
 
@@ -179,22 +178,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 
-# Email backend configuration
-# Defaults to local SMTP backend in development/test environments where
-# django-anymail may not be installed.
-_DEFAULT_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-if importlib.util.find_spec("anymail"):
-    _DEFAULT_EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
-
-EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", _DEFAULT_EMAIL_BACKEND)
-DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
-
-ANYMAIL = {
-    "POSTMARK_SERVER_TOKEN": "d6425123-b294-47e7-99a4-ffd34095a83d",
-    # "MessageStream": "shed-updates",
-}
-DEFAULT_FROM_EMAIL = "jacob@greenacres.info"
-
 BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
 
@@ -208,13 +191,13 @@ def _env_bool(name: str, default: bool = False) -> bool:
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
 
-# Shed sale notification recipients
-SHED_NOTIFICATION_EMAIL = os.environ.get(
-    'SHED_NOTIFICATION_EMAIL', 
-    'marietta-stock-sheds@greenacres.info'
-)
-
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
+
+# Shed sale / listing notification recipient
+SHED_NOTIFICATION_EMAIL = os.environ.get(
+    "SHED_NOTIFICATION_EMAIL",
+    "marietta-stock-sheds@greenacres.info",
+)
 
 # Django REST Framework configuration
 REST_FRAMEWORK = {

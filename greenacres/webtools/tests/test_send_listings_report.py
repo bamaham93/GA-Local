@@ -1,12 +1,17 @@
 # webtools/tests/test_send_listings_report.py
 
-from datetime import datetime
 from io import StringIO
 from unittest.mock import Mock, patch
+from urllib.parse import quote_plus
 
+from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import TestCase
+
+from webtools.management.commands.send_listings_report import (
+    build_listings_report_gmail_url,
+)
 
 
 class SendListingsReportCommandTest(TestCase):
@@ -23,16 +28,14 @@ class SendListingsReportCommandTest(TestCase):
     @patch("webtools.management.commands.send_listings_report.datetime")
     @patch("webtools.management.commands.send_listings_report.get_website_listings")
     @patch("webtools.management.commands.send_listings_report.get_inventory")
-    @patch("django.core.mail.EmailMultiAlternatives.send")
-    def test_command_sends_email_on_sunday(
-        self, mock_send, mock_inventory, mock_get_listings, mock_datetime
+    def test_command_outputs_gmail_url_on_sunday(
+        self, mock_inventory, mock_get_listings, mock_datetime
     ):
-        """Test that the command sends email on Sunday."""
+        """Test that the command outputs a Gmail URL on Sunday."""
         # Mock Sunday
         mock_now = Mock()
         mock_now.weekday.return_value = 6  # Sunday
         mock_now.strftime.side_effect = lambda fmt: {
-            "%B %d, %Y at %I:%M %p": "March 10, 2026 at 02:05 AM",
             "%B %d, %Y": "March 10, 2026",
             "%A": "Sunday",
         }.get(fmt, "2026")
@@ -59,20 +62,16 @@ class SendListingsReportCommandTest(TestCase):
 
         # Mock SerialAlias
         with patch("webtools.management.commands.send_listings_report.SerialAlias"):
-            # Run the command
             out = StringIO()
             call_command("send_listings_report", stdout=out)
 
-            # Verify email was sent
-            mock_send.assert_called_once()
-
-            # Verify output
             output = out.getvalue()
-            self.assertIn("Email sent", output)
+            self.assertIn("mail.google.com", output)
+            self.assertIn("Report ready", output)
 
     @patch("webtools.management.commands.send_listings_report.datetime")
     def test_command_skips_on_non_sunday(self, mock_datetime):
-        """Test that the command skips sending on non-Sunday."""
+        """Test that the command skips on non-Sunday."""
         # Mock Monday
         mock_now = Mock()
         mock_now.weekday.return_value = 0  # Monday
@@ -83,22 +82,20 @@ class SendListingsReportCommandTest(TestCase):
         call_command("send_listings_report", stdout=out)
 
         output = out.getvalue()
-        self.assertIn("Skipping email", output)
+        self.assertIn("Skipping report", output)
         self.assertIn("not Sunday", output)
 
     @patch("webtools.management.commands.send_listings_report.datetime")
     @patch("webtools.management.commands.send_listings_report.get_website_listings")
     @patch("webtools.management.commands.send_listings_report.get_inventory")
-    @patch("django.core.mail.EmailMultiAlternatives.send")
-    def test_command_force_flag_sends_on_any_day(
-        self, mock_send, mock_inventory, mock_get_listings, mock_datetime
+    def test_command_force_flag_outputs_on_any_day(
+        self, mock_inventory, mock_get_listings, mock_datetime
     ):
-        """Test that --force flag sends email on any day."""
+        """Test that --force flag outputs a Gmail URL on any day."""
         # Mock Monday
         mock_now = Mock()
         mock_now.weekday.return_value = 0  # Monday
         mock_now.strftime.side_effect = lambda fmt: {
-            "%B %d, %Y at %I:%M %p": "March 10, 2026 at 10:00 AM",
             "%B %d, %Y": "March 10, 2026",
             "%A": "Monday",
         }.get(fmt, "2026")
@@ -116,15 +113,12 @@ class SendListingsReportCommandTest(TestCase):
             out = StringIO()
             call_command("send_listings_report", "--force", stdout=out)
 
-            # Should send email despite being Monday
-            mock_send.assert_called_once()
             output = out.getvalue()
-            self.assertIn("Email sent", output)
+            self.assertIn("mail.google.com", output)
 
     @patch("webtools.management.commands.send_listings_report.datetime")
     @patch("webtools.management.commands.send_listings_report.get_website_listings")
-    @patch("django.core.mail.EmailMultiAlternatives.send")
-    def test_command_handles_errors(self, mock_send, mock_get_listings, mock_datetime):
+    def test_command_handles_errors(self, mock_get_listings, mock_datetime):
         """Test that the command handles errors gracefully."""
         # Mock Sunday
         mock_now = Mock()
@@ -140,43 +134,52 @@ class SendListingsReportCommandTest(TestCase):
             call_command("send_listings_report", stdout=out)
 
         output = out.getvalue()
-        self.assertIn("Failed to send listings report", output)
+        self.assertIn("Failed to generate listings report", output)
 
-    @override_settings(SHED_NOTIFICATION_EMAIL="test@example.com")
-    @patch("webtools.management.commands.send_listings_report.datetime")
-    @patch("webtools.management.commands.send_listings_report.get_website_listings")
-    @patch("webtools.management.commands.send_listings_report.get_inventory")
-    @patch("webtools.management.commands.send_listings_report.EmailMultiAlternatives")
-    def test_email_uses_correct_recipient(
-        self, mock_email_class, mock_inventory, mock_get_listings, mock_datetime
-    ):
-        """Test that email is sent to the configured recipient."""
-        # Mock Sunday
-        mock_now = Mock()
-        mock_now.weekday.return_value = 6
-        mock_now.strftime.side_effect = lambda fmt: {
-            "%B %d, %Y at %I:%M %p": "March 10, 2026 at 02:05 AM",
-            "%B %d, %Y": "March 10, 2026",
-        }.get(fmt, "2026")
-        mock_now.year = 2026
-        mock_datetime.now.return_value = mock_now
 
-        # Mock data
-        mock_get_listings.return_value = {"standard": [], "clearance": []}
-        mock_inventory_qs = Mock()
-        mock_inventory_qs.count.return_value = 0
-        mock_inventory_qs.__iter__ = Mock(return_value=iter([]))
-        mock_inventory.return_value = mock_inventory_qs
+class BuildListingsReportGmailUrlTest(TestCase):
+    """Test the build_listings_report_gmail_url helper."""
 
-        mock_msg = Mock()
-        mock_email_class.return_value = mock_msg
+    def test_url_contains_gmail_base(self):
+        url = build_listings_report_gmail_url(
+            web_only=[],
+            inventory_only=[],
+            website_count=0,
+            inventory_count=0,
+            timestamp="March 10, 2026",
+        )
+        self.assertIn("https://mail.google.com/mail/", url)
 
-        with patch("webtools.management.commands.send_listings_report.SerialAlias"):
-            call_command("send_listings_report", stdout=StringIO())
+    def test_url_contains_recipient(self):
+        url = build_listings_report_gmail_url(
+            web_only=[],
+            inventory_only=[],
+            website_count=0,
+            inventory_count=0,
+            timestamp="March 10, 2026",
+        )
+        self.assertIn(quote_plus(settings.SHED_NOTIFICATION_EMAIL), url)
 
-            # Verify email was created with correct recipient
-            mock_email_class.assert_called_once()
-            call_kwargs = mock_email_class.call_args[1]
-            self.assertEqual(call_kwargs["to"], ["test@example.com"])
-            self.assertIn("Weekly Inventory Report", call_kwargs["subject"])
-            mock_msg.send.assert_called_once()
+    def test_url_contains_subject(self):
+        url = build_listings_report_gmail_url(
+            web_only=[],
+            inventory_only=[],
+            website_count=0,
+            inventory_count=0,
+            timestamp="March 10, 2026",
+        )
+        self.assertIn("Weekly+Inventory+Report", url)
+
+    def test_url_body_includes_shed_serials(self):
+        web_only = [{"serial": "WEB001", "description": "Test"}]
+        mock_shed = Mock()
+        mock_shed.serial = "INV001"
+        url = build_listings_report_gmail_url(
+            web_only=web_only,
+            inventory_only=[mock_shed],
+            website_count=1,
+            inventory_count=1,
+            timestamp="March 10, 2026",
+        )
+        self.assertIn("WEB001", url)
+        self.assertIn("INV001", url)
