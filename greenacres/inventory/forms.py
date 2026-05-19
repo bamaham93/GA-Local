@@ -315,6 +315,7 @@ class ShadeStructureForm(ModelForm):
             "customer_code",
             "order_date",
             "checklist_type",
+            "store",
             "width",
             "length",
             "structure_style",
@@ -322,6 +323,7 @@ class ShadeStructureForm(ModelForm):
             "kit",
             "kit_width",
             "kit_length",
+            "contained_in_shed",
             "load",
         ]
         widgets = {
@@ -339,6 +341,8 @@ class ShadeStructureForm(ModelForm):
             "kit": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
+            "store": forms.Select(attrs={"class": "form-control"}),
+            "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }
 
