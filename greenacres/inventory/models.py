@@ -21,15 +21,12 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
-from django.core.mail import EmailMultiAlternatives
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
-from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_lifecycle import (
@@ -678,36 +675,6 @@ class Shed(LifecycleModelMixin, models.Model):
             old_status=self.initial_value("status"),
             new_status=self.status,
         )
-
-    @hook(
-        AFTER_UPDATE,
-        when="status",
-        has_changed=True,
-        is_now=Status.SOLD,
-        was_not=Status.ORDERED,
-    )
-    def _notify_marketing_on_sale(self) -> None:
-        """
-        Email the marketing team when a shed is sold.
-
-        Suppressed for ORDERED → SOLD (shed arriving for a customer — not a new
-        sale), and never fires on creation or when status is re-saved unchanged.
-        """
-        try:
-            context = build_sold_email_context(self)
-            html_content = render_to_string("emails/base_email.html", context)
-            text_content = build_sold_email_text(context)
-            msg = EmailMultiAlternatives(
-                subject=f"We've sold {self.serial}",
-                body=text_content,
-                from_email="jacob@greenacres.info",
-                to=[settings.SHED_NOTIFICATION_EMAIL],
-            )
-            msg.attach_alternative(html_content, "text/html")
-            msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}
-            msg.send()
-        except Exception as e:
-            logger.error(f"Failed to send email for shed {self.serial}: {e}")
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
     def _maybe_close_load(self) -> None:

@@ -71,11 +71,6 @@ urlpatterns = [
     path("ordered_shed/<int:shed_id>", views.ordered_shed, name="ordered_shed"),
     path("sold_sheds", views.sold_sheds, name="sold_sheds"),
     path("sell_shed/<int:shed_id>", views.sell_shed, name="sell_shed"),
-    path(
-        "send_email_test/<int:shed_id>",
-        views.send_me_an_email,
-        name="send_email_test",
-    ),
     # path('create_buildsheet/<int:shed_id>', views.create_shed_buildsheet, name='create_buildsheet'),
     path("filled_form/<int:shed_id>", views.filled_form, name="filled_form"),
     # path('filled_form', views.filled_form, name='filled_form')

@@ -6,12 +6,10 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
-from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -1299,41 +1297,6 @@ def checklist_panel_toggle(request, target_type, object_id, template_item_id):
             "total_count": len(items),
         },
     )
-
-
-@login_required()
-def send_me_an_email(request, shed_id):
-    """
-    :param shed_id: Shed ID that is used to identify specific sheds.
-    :param request:
-    :return:
-    """
-    shed = get_object_or_404(Shed, pk=shed_id)
-    shed.status = Shed.Status.SOLD
-    shed._status_changed_by = request.user
-    shed.save()
-    # serial_number available for template rendering where needed
-
-    # Send HTML Email: Load your HTML template and context
-    context = build_sold_email_context(shed)
-    html_content = render_to_string("emails/base_email.html", context)
-    text_content = build_sold_email_text(context)
-    msg = EmailMultiAlternatives(
-        subject=f"We've sold {shed.serial}",
-        body=text_content,
-        from_email="jacob@greenacres.info",
-        to=[settings.SHED_NOTIFICATION_EMAIL],
-    )
-    msg.attach_alternative(html_content, "text/html")
-    msg.extra_headers = {"X-PM-Message-Stream": "shed-updates"}
-
-    msg.send()
-    messages.success(
-        request, f"The team has been emailed about your sale of {shed.serial}!"
-    )
-
-    # return render(request, 'inventory/send_email_test.html', context=context)
-    return redirect("home")
 
 
 # def filled_form(request, serial_number):

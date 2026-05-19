@@ -2,13 +2,10 @@
 
 import logging
 from datetime import datetime
+from urllib.parse import urlencode
 
-from django.conf import settings
 from django.core.cache import cache
-from django.core.mail import EmailMultiAlternatives
 from django.core.management.base import BaseCommand
-from django.template.loader import render_to_string
-from django.utils.html import strip_tags
 from webtools.InventoryInterface import (
     compare_shed_lists,
     get_inventory,
@@ -18,15 +15,73 @@ from webtools.models import SerialAlias
 
 logger = logging.getLogger(__name__)
 
+LISTINGS_REPORT_EMAIL = "marietta-stock-sheds@greenacres.info"
+
+
+def _build_listings_report_text(
+    web_only, inventory_only, website_count, inventory_count, timestamp
+):
+    lines = [f"Weekly Inventory vs. Website Report — {timestamp}", ""]
+
+    lines.append(
+        f"Summary: {inventory_count} inventory items, {website_count} website listings"
+    )
+    lines.append(
+        f"  Web only: {len(web_only)}  |  Inventory only: {len(inventory_only)}"
+    )
+    lines.append("")
+
+    lines.append("Sheds Only on Website (not in inventory):")
+    if web_only:
+        for shed in web_only:
+            desc = shed.get("description", "") if isinstance(shed, dict) else ""
+            serial = shed.get("serial", str(shed)) if isinstance(shed, dict) else str(shed)
+            lines.append(f"  - {serial}" + (f": {desc}" if desc else ""))
+    else:
+        lines.append("  None")
+
+    lines.append("")
+    lines.append("Sheds Only in Inventory (not on website):")
+    if inventory_only:
+        for shed in inventory_only:
+            serial = getattr(shed, "serial", str(shed))
+            lines.append(f"  - {serial}")
+    else:
+        lines.append("  None")
+
+    return "\n".join(lines)
+
+
+def build_listings_report_gmail_url(
+    web_only, inventory_only, website_count, inventory_count, timestamp
+):
+    subject = f"Weekly Inventory Report - {timestamp}"
+    body = _build_listings_report_text(
+        web_only, inventory_only, website_count, inventory_count, timestamp
+    )
+    params = urlencode(
+        {
+            "view": "cm",
+            "fs": "1",
+            "to": LISTINGS_REPORT_EMAIL,
+            "su": subject,
+            "body": body,
+        }
+    )
+    return f"https://mail.google.com/mail/?{params}"
+
 
 class Command(BaseCommand):
-    help = "Send weekly email report with sheds only on website or only in inventory."
+    help = (
+        "Generate a Gmail compose URL for the weekly inventory vs. website report. "
+        "Open the printed URL in a browser to draft and send the report email."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--force",
             action="store_true",
-            help="Force email to be sent regardless of the day of week",
+            help="Force URL generation regardless of the day of week",
         )
 
     def handle(self, *args, **options):
@@ -35,8 +90,8 @@ class Command(BaseCommand):
         if not options["force"] and today.weekday() != 6:
             self.stdout.write(
                 self.style.WARNING(
-                    f"Skipping email - today is {today.strftime('%A')} (not Sunday). "
-                    "Use --force to send anyway."
+                    f"Skipping report - today is {today.strftime('%A')} (not Sunday). "
+                    "Use --force to generate anyway."
                 )
             )
             return
@@ -69,47 +124,31 @@ class Command(BaseCommand):
                 alias_map=alias_map,
             )
 
-            # Prepare email context
-            context = {
-                "web_only": web_only,
-                "inventory_only": list(inventory_only),
-                "web_only_count": len(web_only),
-                "inventory_only_count": len(inventory_only),
-                "website_count": len(website_data.get("standard", [])),
-                "inventory_count": inventory.count(),
-                "timestamp": today.strftime("%B %d, %Y at %I:%M %p"),
-                "year": today.year,
-            }
-
-            # Render email
-            html_content = render_to_string("emails/listings_report.html", context)
-            text_content = strip_tags(html_content)
-
-            # Send email
-            msg = EmailMultiAlternatives(
-                subject=f"Weekly Inventory Report - {today.strftime('%B %d, %Y')}",
-                body=text_content,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[settings.SHED_NOTIFICATION_EMAIL],
+            timestamp = today.strftime("%B %d, %Y")
+            gmail_url = build_listings_report_gmail_url(
+                web_only=web_only,
+                inventory_only=list(inventory_only),
+                website_count=len(website_data.get("standard", [])),
+                inventory_count=inventory.count(),
+                timestamp=timestamp,
             )
-            msg.attach_alternative(html_content, "text/html")
-            msg.extra_headers = {"X-PM-Message-Stream": "inventory-reports"}
-            msg.send()
 
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"✓ Email sent to {settings.SHED_NOTIFICATION_EMAIL}: "
-                    f"{len(web_only)} web-only, {len(inventory_only)} inventory-only sheds"
+                    f"✓ Report ready: {len(web_only)} web-only, "
+                    f"{len(inventory_only)} inventory-only sheds"
                 )
             )
+            self.stdout.write("Open the following URL to draft the report email:")
+            self.stdout.write(gmail_url)
             logger.info(
-                f"Listings report email sent: {len(web_only)} web-only, "
+                f"Listings report Gmail URL generated: {len(web_only)} web-only, "
                 f"{len(inventory_only)} inventory-only"
             )
 
         except Exception as e:
             self.stdout.write(
-                self.style.ERROR(f"Failed to send listings report: {str(e)}")
+                self.style.ERROR(f"Failed to generate listings report: {str(e)}")
             )
-            logger.error(f"Error sending listings report: {str(e)}", exc_info=True)
+            logger.error(f"Error generating listings report: {str(e)}", exc_info=True)
             raise
