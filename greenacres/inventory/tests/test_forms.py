@@ -275,6 +275,19 @@ class ShadeStructureFormTests(TestCase):
             "form-control",
         )
 
+    def test_shade_structure_form_includes_store_and_contained_fields(self):
+        from inventory.forms import ShadeStructureForm
+
+        form = ShadeStructureForm()
+
+        self.assertIn("store", form.fields)
+        self.assertIn("contained_in_shed", form.fields)
+        self.assertEqual(form.fields["store"].widget.attrs.get("class"), "form-control")
+        self.assertEqual(
+            form.fields["contained_in_shed"].widget.attrs.get("class"),
+            "form-control",
+        )
+
     def test_shade_structure_form_with_customer_code(self):
         """Test that a ShadeStructureForm with customer_code is valid."""
         from inventory.forms import ShadeStructureForm

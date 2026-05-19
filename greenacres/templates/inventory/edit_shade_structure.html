@@ -1,142 +1,195 @@
-{# templates/inventory/edit_shade_structure.html #}
 {% extends "base.html" %}
 
-{% block content %}
-<div class="container mt-4">
-  <h1>Edit Shade Structure - {{ structure.serial }}</h1>
+{% block section1 %}
+<style>
+  .xp-panel {
+    background: #fff;
+    border: 1px solid #cdd5cd;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+    overflow: hidden;
+  }
+  .xp-panel-hdr {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #d8e8d8;
+  }
+  .xp-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .xp-hdr-summary { background: #233823; }
+  .xp-hdr-summary .xp-dot {
+    background: #5cb85c;
+    box-shadow: 0 0 5px #5cb85c80;
+  }
+  .xp-hdr-edit { background: #1a2a3a; }
+  .xp-hdr-edit .xp-dot {
+    background: #5b9bd5;
+    box-shadow: 0 0 5px #5b9bd580;
+  }
+  .xp-hdr-kit { background: #2e2010; }
+  .xp-hdr-kit .xp-dot {
+    background: #c8a87c;
+    box-shadow: 0 0 5px #c8a87c80;
+  }
+  .xp-hdr-actions { background: #2e2200; }
+  .xp-hdr-actions .xp-dot {
+    background: #f0b429;
+    box-shadow: 0 0 5px #f0b42980;
+  }
+  .xp-panel-body { padding: 0.8rem; }
+  .xp-form-grid label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 0.2rem;
+  }
+</style>
 
-  {% if messages %}
-    {% for message in messages %}
-      <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-        {{ message }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+<div class="container my-3">
+  <div class="xp-panel mb-3">
+    <div class="xp-panel-hdr xp-hdr-summary">
+      <span class="xp-dot"></span>
+      Shade Structure Overview
+      <span class="ms-auto">{{ structure.serial|default:"(No Serial)" }}</span>
+    </div>
+    <div class="xp-panel-body">
+      <div class="row row-cols-1 row-cols-md-3 g-2 small">
+        <div><strong>Style:</strong> {{ structure.get_structure_style_display|default:"N/A" }}</div>
+        <div><strong>Shape:</strong> {{ structure.get_shape_display|default:"N/A" }}</div>
+        <div><strong>Size:</strong> {{ structure.width }} x {{ structure.length }}</div>
+        <div><strong>Customer:</strong> {{ structure.customer_code|default:"(Not Provided)" }}</div>
+        <div><strong>Order Date:</strong> {{ structure.order_date|date:"F j, Y"|default:"N/A" }}</div>
+        <div><strong>Load:</strong> {{ structure.load|default:"(Unassigned)" }}</div>
       </div>
-    {% endfor %}
-  {% endif %}
+    </div>
+  </div>
 
-  <form method="post" class="needs-validation" novalidate>
+  <form method="post">
     {% csrf_token %}
-    {{ form.non_field_errors }}
-    
-    <div class="card mb-3">
-      <div class="card-header">
-        <h5 class="mb-0">Serial & Customer</h5>
+    <div class="xp-panel mb-3">
+      <div class="xp-panel-hdr xp-hdr-edit">
+        <span class="xp-dot"></span>
+        Structure Details
       </div>
-      <div class="card-body">
+      <div class="xp-panel-body xp-form-grid">
+        {{ form.non_field_errors }}
         <div class="row">
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.serial.id_for_label }}" class="form-label">Serial Number</label>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.serial.id_for_label }}">Serial Number</label>
             {{ form.serial }}
-            {% if form.serial.help_text %}
-              <div class="form-text">{{ form.serial.help_text }}</div>
-            {% endif %}
             {{ form.serial.errors }}
+            {% if form.serial.help_text %}<div class="form-text">{{ form.serial.help_text }}</div>{% endif %}
           </div>
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.customer_code.id_for_label }}" class="form-label">Customer Code</label>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.customer_code.id_for_label }}">Customer Code</label>
             {{ form.customer_code }}
             {{ form.customer_code.errors }}
           </div>
-        </div>
-        <div class="row">
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.order_date.id_for_label }}" class="form-label">Order Date</label>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.order_date.id_for_label }}">Order Date</label>
             {{ form.order_date }}
             {{ form.order_date.errors }}
           </div>
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.checklist_type.id_for_label }}" class="form-label">Checklist Variant</label>
+        </div>
+        <div class="row">
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.checklist_type.id_for_label }}">Checklist Variant</label>
             {{ form.checklist_type }}
-            {% if form.checklist_type.help_text %}
-              <div class="form-text">{{ form.checklist_type.help_text }}</div>
-            {% endif %}
             {{ form.checklist_type.errors }}
           </div>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.store.id_for_label }}">Store</label>
+            {{ form.store }}
+            {{ form.store.errors }}
+          </div>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.load.id_for_label }}">Truck Load</label>
+            {{ form.load }}
+            {{ form.load.errors }}
+          </div>
         </div>
-      </div>
-    </div>
-
-    <div class="card mb-3">
-      <div class="card-header">
-        <h5 class="mb-0">Structure Details</h5>
-      </div>
-      <div class="card-body">
         <div class="row">
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.structure_style.id_for_label }}" class="form-label">Structure Style</label>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.structure_style.id_for_label }}">Structure Style</label>
             {{ form.structure_style }}
             {{ form.structure_style.errors }}
           </div>
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.shape.id_for_label }}" class="form-label">Shape</label>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.shape.id_for_label }}">Shape</label>
             {{ form.shape }}
             {{ form.shape.errors }}
           </div>
-        </div>
-        <div class="row">
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.width.id_for_label }}" class="form-label">Width</label>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.width.id_for_label }}">Width</label>
             {{ form.width }}
             {{ form.width.errors }}
           </div>
-          <div class="col-md-6 mb-3">
-            <label for="{{ form.length.id_for_label }}" class="form-label">Length</label>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.length.id_for_label }}">Length</label>
             {{ form.length }}
             {{ form.length.errors }}
           </div>
         </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.contained_in_shed.id_for_label }}">Contained In Shed</label>
+            {{ form.contained_in_shed }}
+            {{ form.contained_in_shed.errors }}
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="card mb-3">
-      <div class="card-header">
-        <h5 class="mb-0">Kit Information</h5>
+    <div class="xp-panel mb-3">
+      <div class="xp-panel-hdr xp-hdr-kit">
+        <span class="xp-dot"></span>
+        Kit Information
       </div>
-      <div class="card-body">
+      <div class="xp-panel-body xp-form-grid">
         <div class="mb-3 form-check">
           {{ form.kit }}
-          <label class="form-check-label" for="{{ form.kit.id_for_label }}">
-            Is this a kit?
-          </label>
+          <label class="form-check-label" for="{{ form.kit.id_for_label }}">Is this a kit?</label>
           {{ form.kit.errors }}
         </div>
         <div class="row">
           <div class="col-md-6 mb-3">
-            <label for="{{ form.kit_width.id_for_label }}" class="form-label">Kit Width</label>
+            <label for="{{ form.kit_width.id_for_label }}">Kit Width</label>
             {{ form.kit_width }}
-            {% if form.kit_width.help_text %}
-              <div class="form-text">{{ form.kit_width.help_text }}</div>
-            {% endif %}
             {{ form.kit_width.errors }}
+            {% if form.kit_width.help_text %}<div class="form-text">{{ form.kit_width.help_text }}</div>{% endif %}
           </div>
           <div class="col-md-6 mb-3">
-            <label for="{{ form.kit_length.id_for_label }}" class="form-label">Kit Length</label>
+            <label for="{{ form.kit_length.id_for_label }}">Kit Length</label>
             {{ form.kit_length }}
-            {% if form.kit_length.help_text %}
-              <div class="form-text">{{ form.kit_length.help_text }}</div>
-            {% endif %}
             {{ form.kit_length.errors }}
+            {% if form.kit_length.help_text %}<div class="form-text">{{ form.kit_length.help_text }}</div>{% endif %}
           </div>
         </div>
       </div>
     </div>
 
-    <div class="card mb-3">
-      <div class="card-header">
-        <h5 class="mb-0">Truck Load</h5>
+    <div class="xp-panel mb-3">
+      <div class="xp-panel-hdr xp-hdr-actions">
+        <span class="xp-dot"></span>
+        Edit Actions
       </div>
-      <div class="card-body">
-        <div class="mb-3">
-          <label for="{{ form.load.id_for_label }}" class="form-label">Load</label>
-          {{ form.load }}
-          {{ form.load.errors }}
-        </div>
+      <div class="xp-panel-body d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <a href="{% url 'shade_structures' %}" class="btn btn-secondary">Back to Shade Structures</a>
       </div>
-    </div>
-
-    <div class="d-flex justify-content-between">
-      <a href="{% url 'shade_structures' %}" class="btn btn-secondary">Cancel</a>
-      <button type="submit" class="btn btn-primary">Save Changes</button>
     </div>
   </form>
 </div>
