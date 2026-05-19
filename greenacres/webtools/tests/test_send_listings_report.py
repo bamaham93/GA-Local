@@ -2,7 +2,9 @@
 
 from io import StringIO
 from unittest.mock import Mock, patch
+from urllib.parse import quote_plus
 
+from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
@@ -156,7 +158,7 @@ class BuildListingsReportGmailUrlTest(TestCase):
             inventory_count=0,
             timestamp="March 10, 2026",
         )
-        self.assertIn("marietta-stock-sheds%40greenacres.info", url)
+        self.assertIn(quote_plus(settings.SHED_NOTIFICATION_EMAIL), url)
 
     def test_url_contains_subject(self):
         url = build_listings_report_gmail_url(

@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.core.cache import cache
 from django.core.management.base import BaseCommand
 from webtools.InventoryInterface import (
@@ -14,8 +15,6 @@ from webtools.InventoryInterface import (
 from webtools.models import SerialAlias
 
 logger = logging.getLogger(__name__)
-
-LISTINGS_REPORT_EMAIL = "marietta-stock-sheds@greenacres.info"
 
 
 def _build_listings_report_text(
@@ -63,7 +62,7 @@ def build_listings_report_gmail_url(
         {
             "view": "cm",
             "fs": "1",
-            "to": LISTINGS_REPORT_EMAIL,
+            "to": settings.SHED_NOTIFICATION_EMAIL,
             "su": subject,
             "body": body,
         }

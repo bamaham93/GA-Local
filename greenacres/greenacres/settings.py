@@ -193,6 +193,12 @@ ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default
 
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 
+# Shed sale / listing notification recipient
+SHED_NOTIFICATION_EMAIL = os.environ.get(
+    "SHED_NOTIFICATION_EMAIL",
+    "marietta-stock-sheds@greenacres.info",
+)
+
 # Django REST Framework configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [

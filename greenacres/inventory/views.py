@@ -44,7 +44,7 @@ def _build_sold_gmail_compose_url(shed):
         {
             "view": "cm",
             "fs": "1",
-            "to": "marietta-stock-sheds@greenacres.info",
+            "to": settings.SHED_NOTIFICATION_EMAIL,
             "su": subject,
             "body": build_sold_email_text(context),
         }
