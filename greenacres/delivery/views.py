@@ -270,6 +270,7 @@ def reassign_shed(request, shed_id, deck):
             if shed:
                 shed.planner_assigned_deck = deck
                 shed.load = load
+                shed.pickup_date = load.pickup_date
                 shed.save()
             elif shade_structure:
                 shade_structure.load = load
