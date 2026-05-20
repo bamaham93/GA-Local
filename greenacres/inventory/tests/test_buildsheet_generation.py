@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from inventory.buildsheet_tool import Buildsheet
-from inventory.models import Shed
+from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
 User = get_user_model()
 
@@ -180,6 +180,41 @@ class BuildsheetGenerationTests(TestCase):
             calls_without,
             calls_with,
             "Expected fewer rect calls when window_trim_color is None",
+        )
+
+    def test_buildsheet_options_page_draws_options_on_visible_page(self):
+        """Page 2 should draw assigned options inside the letter-sized canvas."""
+        from unittest.mock import patch
+
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed,
+            option=option,
+            quantity=2,
+            note="Install centered",
+        )
+
+        drawn_strings = []
+
+        def _record_draw_string(self_canvas, x, y, text):
+            drawn_strings.append((x, y, text))
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawString",
+            autospec=True,
+            side_effect=_record_draw_string,
+        ):
+            Buildsheet(self.shed).generate()
+
+        self.assertIn("Shed Options List", [text for _, _, text in drawn_strings])
+        self.assertIn("SORV", [text for _, _, text in drawn_strings])
+        self.assertIn("Ridge Vent", [text for _, _, text in drawn_strings])
+        self.assertTrue(
+            any(
+                text == "Shed Options List" and 0 <= y <= Buildsheet.TARGET_HEIGHT
+                for _, y, text in drawn_strings
+            ),
+            "Expected page 2 header to be drawn inside the visible letter page.",
         )
 
 
