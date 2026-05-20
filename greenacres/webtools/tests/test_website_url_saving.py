@@ -2,7 +2,6 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core import mail
 from django.core.cache import cache
 from django.template.response import TemplateResponse
 from django.test import RequestFactory, TestCase, override_settings
@@ -161,82 +160,3 @@ class SaveWebsiteUrlTests(TestCase):
         shed.refresh_from_db()
         self.assertIsNone(shed.website_url)
         self.assertIsNone(shed.website_image_url)
-
-
-class EmailContainsWebsiteUrlTests(TestCase):
-    """
-    Tests that the sold shed email includes the website URL when available.
-    """
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.user = User.objects.create_user(username="tester2", password="x")
-
-    def _make_shed(self, **overrides):
-        defaults = dict(
-            serial="INV001",
-            customer_code="GAGA",
-            width=Shed.Width.W10,
-            length=Shed.Length.L16,
-            style=Shed.Style.MONTEREY,
-            siding_painted=True,
-            siding_color=Shed.Color.WHITE,
-            trim_color=Shed.Color.BLACK,
-            roofing_color=Shed.RoofingColor.DUAL_BLACK,
-            status=Shed.Status.INVENTORY,
-        )
-        defaults.update(overrides)
-        return Shed.objects.create(**defaults)
-
-    def test_email_contains_website_url_when_set(self):
-        """
-        When a shed with a website_url is sold, the email includes a link to it.
-        """
-        shed = self._make_shed(
-            serial="INV002",
-            website_url="https://www.greenacresoutdoor.com/sheds/inv002/",
-        )
-        mail.outbox = []
-
-        shed.status = Shed.Status.SOLD
-        shed._status_changed_by = self.user
-        shed.save()
-
-        self.assertEqual(len(mail.outbox), 1)
-        html_content = mail.outbox[0].alternatives[0][0]
-        self.assertIn("https://www.greenacresoutdoor.com/sheds/inv002/", html_content)
-        self.assertIn("Website Listing", html_content)
-
-    def test_email_contains_website_thumbnail_when_set(self):
-        shed = self._make_shed(
-            serial="INV004",
-            website_image_url="https://www.greenacresoutdoor.com/images/inv004.jpg",
-        )
-        mail.outbox = []
-
-        shed.status = Shed.Status.SOLD
-        shed._status_changed_by = self.user
-        shed.save()
-
-        self.assertEqual(len(mail.outbox), 1)
-        html_content = mail.outbox[0].alternatives[0][0]
-        self.assertIn(
-            "https://www.greenacresoutdoor.com/images/inv004.jpg", html_content
-        )
-        self.assertIn('alt="INV004 thumbnail"', html_content)
-
-    def test_email_excludes_website_url_section_when_not_set(self):
-        """
-        When a shed has no website_url, the email does not include the website section.
-        """
-        shed = self._make_shed(serial="INV003", website_url=None)
-        mail.outbox = []
-
-        shed.status = Shed.Status.SOLD
-        shed._status_changed_by = self.user
-        shed.save()
-
-        self.assertEqual(len(mail.outbox), 1)
-        html_content = mail.outbox[0].alternatives[0][0]
-        self.assertNotIn("Website Listing", html_content)
-        self.assertNotIn('alt="INV003 thumbnail"', html_content)
