@@ -3,6 +3,9 @@
   <div class="card-header fw-semibold">
     Delivery rates for ZIP: <span class="font-monospace">{{ zip_code }}</span>
   </div>
+  <div class="card-body py-2 small text-muted border-bottom">
+    <strong>How to use this:</strong> Dollar amounts are calculator rates. "Not Available" means no standard delivery rate/service is available from this calculator for that item in this ZIP.
+  </div>
   <div class="table-responsive">
     <table class="table table-sm align-middle mb-0">
       <thead class="table-light">
@@ -37,7 +40,7 @@
               type="button"
               class="btn btn-link btn-sm text-secondary text-decoration-none p-0 ms-1 lh-1"
               data-bs-toggle="tooltip"
-              data-bs-title="No rate is available for this ZIP code in the calculator."
+              data-bs-title="No standard delivery rate is available for this ZIP/item in the calculator. Use EBMS/custom quote workflow when needed."
               aria-label="Why Not Available appears for {{ row.label }}"
             >ⓘ</button>
             {% endif %}

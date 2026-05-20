@@ -28,12 +28,13 @@ class PosDashboardTests(TestCase):
         self.assertContains(response, "ZIP Code Lookup")
         self.assertContains(response, "zip-input")
         self.assertContains(response, "Fixed-Cost Items &amp; Delivery Add-Ons", html=True)
-        self.assertContains(response, "Quote Required")
+        self.assertContains(response, "See EBMS")
         self.assertContains(response, "Standard Site Prep - Gravel")
         self.assertContains(response, 'aria-label="More information about Standard Site Prep - Gravel"')
-        self.assertContains(response, 'aria-label="Why Quote Required appears for Standard Site Prep - Gravel"')
+        self.assertContains(response, 'aria-label="Why See EBMS appears for Standard Site Prep - Gravel"')
+        self.assertContains(response, "Check EBMS for current pricing and complete the sale there.")
         self.assertContains(response, "bootstrap_tooltips.js")
-        self.assertNotContains(response, "See EBMS")
+        self.assertNotContains(response, "Quote Required")
 
 
 class ZipLookupViewTests(TestCase):
@@ -61,8 +62,13 @@ class ZipLookupViewTests(TestCase):
         self.assertContains(response, "Build On Site")
         self.assertContains(response, "Mule Delivery")
         self.assertContains(response, "Not Available")
+        self.assertContains(response, "How to use this:")
         self.assertContains(response, 'aria-label="More information about Mule Delivery"')
         self.assertContains(response, 'aria-label="Why Not Available appears for Mule Delivery"')
+        self.assertContains(
+            response,
+            "No standard delivery rate is available for this ZIP/item in the calculator.",
+        )
 
     def test_lookup_not_found(self):
         response = self.client.get(reverse("pos:zip_lookup"), {"zip": "99999"})
@@ -82,11 +88,11 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         )
         self.client.force_login(self.admin_user)
 
-    def _make_csv(self, rows):
-        header = (
+    def _make_csv(self, rows, header=None):
+        header = header or (
             "ZIP,Furniture - No Setup,Furniture - w/ Setup,6-8 Wide Delivery,"
             "10-12 Wide Delivery,14 Wide Delivery,BOS,Gazebo Delivery,"
-            "Pavillion Delivery,Double Delivery,Playset Delivery with Setup,Mule Delivery"
+            "Pavilion Delivery,Double Delivery,Playset Delivery with Setup,Mule Delivery"
         )
         lines = [header] + [",".join(r) for r in rows]
         return io.BytesIO("\n".join(lines).encode())
@@ -121,3 +127,34 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         response = self.client.post(url, {}, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No file was uploaded")
+
+    def test_csv_import_accepts_legacy_pavillion_header(self):
+        csv_file = self._make_csv(
+            [
+                [
+                    "30008",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "N/A",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "$194.00",
+                    "$97.00",
+                    "N/A",
+                ],
+            ],
+            header=(
+                "ZIP,Furniture - No Setup,Furniture - w/ Setup,6-8 Wide Delivery,"
+                "10-12 Wide Delivery,14 Wide Delivery,BOS,Gazebo Delivery,"
+                "Pavillion Delivery,Double Delivery,Playset Delivery with Setup,Mule Delivery"
+            ),
+        )
+        csv_file.name = "rates.csv"
+        url = reverse("admin:pos_zipdeliveryrate_import_csv")
+        response = self.client.post(url, {"csv_file": csv_file}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        rate = ZipDeliveryRate.objects.get(zip_code="30008")
+        self.assertEqual(str(rate.pavilion), "97.00")

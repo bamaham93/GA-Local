@@ -70,7 +70,7 @@ class ZipDeliveryRate(models.Model):
         ("14 Wide Delivery", "wide_14"),
         ("BOS", "bos"),
         ("Gazebo Delivery", "gazebo"),
-        ("Pavillion Delivery", "pavilion"),
+        ("Pavilion Delivery", "pavilion"),
         ("Double Delivery", "double_delivery"),
         ("Playset Delivery with Setup", "playset_with_setup"),
         ("Mule Delivery", "mule_delivery"),
