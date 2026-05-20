@@ -7,8 +7,9 @@ from delivery.services.load_planner import get_suggestions
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
 from django.db.models import Max
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
@@ -155,8 +156,6 @@ def review_load(request, load_id):
             undecided.append(structure)
 
     # Process assigned extra/partial cargo
-
-
     for extra_item in assigned_extra_items:
         if extra_item.on_deck:
             effective_length = get_item_effective_length(extra_item)
@@ -424,8 +423,96 @@ def load_planning_dashboard(request):
             "loads_with_meta": loads_with_meta,
             "scope": scope,
             "summary": summary,
+            "title": "Load Planning Dashboard",
         },
     )
+
+
+@login_required
+def load_planning_calendar_events(request):
+    allowed_types = {"truck_load", "shed", "shade_structure"}
+    selected_types = [t for t in request.GET.getlist("types") if t in allowed_types]
+    include_all_types = not selected_types
+
+    events = []
+
+    if include_all_types or "truck_load" in selected_types:
+        loads = TruckLoad.objects.filter(pickup_date__isnull=False).order_by(
+            "pickup_date", "year", "load_number"
+        )
+        for load in loads:
+            events.append(
+                {
+                    "id": f"truck-load-{load.id}",
+                    "title": f"Truck Load #{load.load_number}",
+                    "start": load.pickup_date.isoformat(),
+                    "url": reverse("review_load", args=[load.id]),
+                    "backgroundColor": "#2563eb",
+                    "borderColor": "#2563eb",
+                    "extendedProps": {
+                        "eventType": "truck_load",
+                        "load": f"{load.year}-{load.load_number}",
+                    },
+                }
+            )
+
+    if include_all_types or "shed" in selected_types:
+        sheds = (
+            Shed.objects.filter(contained_in_shed__isnull=True)
+            .select_related("load")
+            .order_by("pickup_date", "serial", "id")
+        )
+        for shed in sheds:
+            event_date = shed.pickup_date or (
+                shed.load.pickup_date if shed.load and shed.load.pickup_date else None
+            )
+            if not event_date:
+                continue
+            events.append(
+                {
+                    "id": f"shed-{shed.id}",
+                    "title": f"Shed {shed.serial or shed.id}",
+                    "start": event_date.isoformat(),
+                    "url": reverse("edit_shed", args=[shed.id]),
+                    "backgroundColor": "#16a34a",
+                    "borderColor": "#16a34a",
+                    "extendedProps": {
+                        "eventType": "shed",
+                        "customer_code": shed.customer_code or "",
+                    },
+                }
+            )
+
+    if include_all_types or "shade_structure" in selected_types:
+        structures = (
+            ShadeStructure.objects.filter(contained_in_shed__isnull=True)
+            .select_related("load")
+            .order_by("order_date", "serial", "id")
+        )
+        for structure in structures:
+            event_date = structure.order_date or (
+                structure.load.pickup_date
+                if structure.load and structure.load.pickup_date
+                else None
+            )
+            if not event_date:
+                continue
+            events.append(
+                {
+                    "id": f"shade-structure-{structure.id}",
+                    "title": f"Shade {structure.serial or structure.id}",
+                    "start": event_date.isoformat(),
+                    "url": reverse("edit_shade_structure", args=[structure.id]),
+                    "backgroundColor": "#f97316",
+                    "borderColor": "#f97316",
+                    "extendedProps": {
+                        "eventType": "shade_structure",
+                        "customer_code": structure.customer_code or "",
+                    },
+                }
+            )
+
+    return JsonResponse({"events": events})
 
 
 @login_required
@@ -441,5 +528,5 @@ def create_next_load(request):
     current_year = timezone.now().year
     result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
     next_number = (result["load_number__max"] or 0) + 1
-    load = TruckLoad.objects.create(year=current_year, load_number=next_number)
+    TruckLoad.objects.create(year=current_year, load_number=next_number)
     return redirect("load_planning_dashboard")

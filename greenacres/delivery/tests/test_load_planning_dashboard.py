@@ -21,6 +21,11 @@ class LoadPlanningDashboardAuthTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
 
+    def test_calendar_events_endpoint_requires_login(self):
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+
 
 class LoadPlanningDashboardViewTests(TestCase):
     def setUp(self):
@@ -51,6 +56,11 @@ class LoadPlanningDashboardViewTests(TestCase):
     def test_dashboard_renders_ok(self):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="load-planning-calendar"')
+        self.assertContains(resp, reverse("load_planning_calendar_events"))
+        self.assertContains(resp, "Truck Loads")
+        self.assertContains(resp, "Sheds")
+        self.assertContains(resp, "Shade Structures")
 
     def test_dashboard_shows_all_loads_by_default(self):
         load_with_date = self._load(num=1, pickup=date(2025, 8, 1))
@@ -262,6 +272,53 @@ class LoadPlanningDashboardViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "View Past Alerts")
         self.assertContains(resp, f"past-alerts-modal-{load.id}")
+
+    # ── calendar event feed ──────────────────────────────────────────────────
+
+    def test_calendar_events_endpoint_returns_all_event_types(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        shed = self._shed("SH-CAL", load=load)
+        structure = ShadeStructure.objects.create(
+            serial="SS-CAL",
+            width="12",
+            length="14",
+            structure_style="PAV",
+            shape="RECT",
+            load=load,
+            order_date=date(2025, 8, 2),
+        )
+
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        event_types = {event["extendedProps"]["eventType"] for event in payload["events"]}
+        self.assertEqual(event_types, {"truck_load", "shed", "shade_structure"})
+
+        event_ids = {event["id"] for event in payload["events"]}
+        self.assertIn(f"truck-load-{load.id}", event_ids)
+        self.assertIn(f"shed-{shed.id}", event_ids)
+        self.assertIn(f"shade-structure-{structure.id}", event_ids)
+
+    def test_calendar_events_endpoint_filters_by_type(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("SH-CAL", load=load)
+        ShadeStructure.objects.create(
+            serial="SS-CAL",
+            width="12",
+            length="14",
+            structure_style="PAV",
+            shape="RECT",
+            load=load,
+            order_date=date(2025, 8, 2),
+        )
+
+        resp = self.client.get(reverse("load_planning_calendar_events"), {"types": ["shed"]})
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertTrue(payload["events"])
+        self.assertEqual(
+            {event["extendedProps"]["eventType"] for event in payload["events"]}, {"shed"}
+        )
 
 
 class CreateNextLoadViewTests(TestCase):

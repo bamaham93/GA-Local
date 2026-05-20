@@ -1,8 +1,12 @@
 {% extends 'base.html' %}
+{% load static %}
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.css" rel="stylesheet">
+{% endblock %}
 {% block section1 %}
 <div class="container-fluid py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="fw-bold text-primary">📦 Load Planning Dashboard</h1>
+    <h2 class="fw-bold text-primary mb-0">📦 Load Planning Dashboard</h2>
     <div>
       <a href="{% url 'loads' %}" class="btn btn-outline-secondary btn-sm me-2">Load Schedule</a>
       <form method="post" action="{% url 'create_next_load' %}" class="d-inline me-2">
@@ -10,6 +14,35 @@
         <button type="submit" class="btn btn-success btn-sm">➕ Add Next Load</button>
       </form>
       <a href="{% url 'make_load' %}" class="btn btn-primary btn-sm">+ New Load</a>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <div class="fw-semibold">Calendar View</div>
+          <div class="text-muted small">Weekly, 2-week, and monthly planning for loads and items.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-3">
+          <div class="form-check form-check-inline m-0">
+            <input class="form-check-input js-calendar-event-filter" type="checkbox" id="calendar-filter-loads" value="truck_load" checked>
+            <label class="form-check-label small" for="calendar-filter-loads">Truck Loads</label>
+          </div>
+          <div class="form-check form-check-inline m-0">
+            <input class="form-check-input js-calendar-event-filter" type="checkbox" id="calendar-filter-sheds" value="shed" checked>
+            <label class="form-check-label small" for="calendar-filter-sheds">Sheds</label>
+          </div>
+          <div class="form-check form-check-inline m-0">
+            <input class="form-check-input js-calendar-event-filter" type="checkbox" id="calendar-filter-structures" value="shade_structure" checked>
+            <label class="form-check-label small" for="calendar-filter-structures">Shade Structures</label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div id="load-planning-calendar"
+           data-events-url="{% url 'load_planning_calendar_events' %}"></div>
     </div>
   </div>
 
@@ -328,4 +361,6 @@
   {% endfor %}
 
 </div>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.js"></script>
+<script src="{% static 'js/load_planning_calendar.js' %}"></script>
 {% endblock %}
