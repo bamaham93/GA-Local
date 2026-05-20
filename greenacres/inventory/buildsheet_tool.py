@@ -443,8 +443,7 @@ class Buildsheet:
         Draw page 2: Options list for invoice verification.
         """
         shed = self.shed
-        # Use the same page size as page 1 (2478 x 3228) instead of letter size
-        page_width, page_height = (2478, 3228)
+        page_width, page_height = (self.TARGET_WIDTH, self.TARGET_HEIGHT)
 
         # Header - positioned with proper margin from top
         c.setFont("Helvetica-Bold", 40)
