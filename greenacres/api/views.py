@@ -44,7 +44,7 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
     """
 
     serializer_class = TruckLoadSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
     ordering = ["-year", "-load_number"]
 
     def get_queryset(self):
@@ -91,7 +91,7 @@ class ShedViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = ShedSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["status", "width", "length", "style", "load"]
     search_fields = ["serial", "customer_code"]
     ordering_fields = ["order_date", "pickup_date", "serial"]
@@ -131,7 +131,7 @@ class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = CalendarEvent.objects.all()
     serializer_class = CalendarEventSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["kind", "status", "all_day", "truckload"]
     search_fields = ["title", "notes"]
     ordering_fields = ["start_dt", "created_at"]
@@ -148,11 +148,11 @@ class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = LeadTime.objects.all()
     serializer_class = LeadTimeSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    filterset_fields = ["vendor", "product_line", "leadtime_units"]
-    search_fields = ["vendor", "product_line"]
-    ordering_fields = ["vendor", "product_line"]
-    ordering = ["vendor"]
+    permission_classes = [permissions.IsAuthenticated]
+    filterset_fields = ["manufacturer", "manufacturer__code", "product_line", "leadtime_units"]
+    search_fields = ["manufacturer__name", "manufacturer__code", "product_line"]
+    ordering_fields = ["manufacturer__name", "manufacturer__code", "product_line"]
+    ordering = ["manufacturer__name", "product_line"]
 
 
 class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):
@@ -165,7 +165,7 @@ class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = SerialAlias.objects.all()
     serializer_class = SerialAliasSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
     search_fields = ["photo_serial", "actual_serial"]
     ordering_fields = ["created_at"]
     ordering = ["-created_at"]

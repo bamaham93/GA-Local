@@ -27,6 +27,10 @@ Instructions for AI coding agents working in this repository.
 - Use Django migrations for schema changes.
 - Avoid dependency changes unless explicitly requested.
 - Prefer existing project patterns from nearby files.
+- All application views must require authentication by default. Use
+  `LoginRequiredByDefaultMiddleware` for normal Django views and DRF
+  `IsAuthenticated` permissions for API endpoints; only authentication entry
+  points such as login/password reset and token issuance should be public.
 
 ## Useful Files
 

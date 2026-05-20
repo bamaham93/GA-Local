@@ -188,6 +188,8 @@ class CalendarEventSerializer(serializers.ModelSerializer):
 class LeadTimeSerializer(serializers.ModelSerializer):
     """Serializer for LeadTime model."""
 
+    vendor = serializers.CharField(source="manufacturer.code", read_only=True)
+
     class Meta:
         model = LeadTime
         fields = [

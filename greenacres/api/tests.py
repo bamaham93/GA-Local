@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from django.contrib.auth.models import User
 from django.test import TestCase
 from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
-from leadtime.models import LeadTime
+from leadtime.models import LeadTime, Manufacturer
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -51,6 +51,8 @@ class TruckLoadAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
         # Use a recent date (within last month)
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
@@ -179,6 +181,8 @@ class ShedAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
         # Use a recent date
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
@@ -316,6 +320,8 @@ class CalendarEventAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
         recent_date = date.today() - timedelta(days=30)
         self.truckload = TruckLoad.objects.create(
             year=date.today().year, load_number=1, pickup_date=recent_date
@@ -341,8 +347,14 @@ class LeadTimeAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
+        self.manufacturer, _ = Manufacturer.objects.get_or_create(
+            code="COULAN",
+            defaults={"name": "Coulan", "description": "Coulan"},
+        )
         self.leadtime = LeadTime.objects.create(
-            vendor="COULAN",
+            manufacturer=self.manufacturer,
             product_line="Gable Sheds",
             leadtime_units="wks",
             lead_time="8",
@@ -360,6 +372,8 @@ class SerialAliasAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
         self.alias = SerialAlias.objects.create(
             photo_serial="OLD-123", actual_serial="NEW-456"
         )
@@ -376,6 +390,8 @@ class APIPaginationTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
         # Create 60 truckloads to test pagination (default page size is 50)
         # Use current year to ensure they pass the date filter
         for i in range(60):
@@ -412,6 +428,7 @@ class ShedCreateAPITestCase(TestCase):
             username="testuser", password="testpass123"
         )
         self.token = Token.objects.create(user=self.user)
+        self.client.force_authenticate(user=self.user)
 
         # Create a truckload for testing
         recent_date = date.today() - timedelta(days=30)
@@ -496,6 +513,8 @@ class ShedCreateAPITestCase(TestCase):
 
     def test_create_shed_unauthenticated(self):
         """Test that unauthenticated users cannot create sheds."""
+        self.client.force_authenticate(user=None)
+        self.client.credentials()
         data = {
             "width": "12",
             "length": "20",
@@ -698,6 +717,8 @@ class ShedCreateAPITestCase(TestCase):
 
     def test_delete_shed_unauthenticated(self):
         """Test that unauthenticated users cannot delete sheds."""
+        self.client.force_authenticate(user=None)
+        self.client.credentials()
         shed = Shed.objects.create(
             width="12",
             length="20",
@@ -726,6 +747,8 @@ class ManifestViewTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="pwauser", password="testpass123")
+        self.client.force_login(self.user)
 
     def test_manifest_returns_200(self):
         """GET /manifest.webmanifest should return HTTP 200."""
@@ -763,6 +786,8 @@ class ServiceWorkerViewTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="pwauser", password="testpass123")
+        self.client.force_login(self.user)
 
     def test_sw_returns_200(self):
         """GET /sw.js should return HTTP 200."""
@@ -793,6 +818,11 @@ class ServiceWorkerViewTestCase(TestCase):
 
 class OfflinePageTestCase(TestCase):
     """Tests for the /offline/ fallback page."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="pwauser", password="testpass123")
+        self.client.force_login(self.user)
 
     def test_offline_page_returns_200(self):
         """GET /offline/ should return HTTP 200."""
