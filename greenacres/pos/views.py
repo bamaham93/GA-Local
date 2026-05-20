@@ -4,6 +4,115 @@ from django.shortcuts import render
 from .models import ZipDeliveryRate
 
 
+DELIVERY_RATE_METADATA = {
+    "furniture_no_setup": {
+        "tooltip": "Used for outdoor furniture delivery without on-site setup.",
+    },
+    "furniture_with_setup": {
+        "tooltip": "Includes delivery plus on-site setup for outdoor furniture.",
+    },
+    "wide_6_8": {
+        "tooltip": "Standard delivery pricing for 6' to 8' wide structures.",
+    },
+    "wide_10_12": {
+        "tooltip": "Standard delivery pricing for 10' to 12' wide structures.",
+    },
+    "wide_14": {
+        "tooltip": "Standard delivery pricing for 14' wide structures when access allows.",
+    },
+    "bos": {
+        "label": "Build On Site",
+        "tooltip": "Used when a fully assembled shed cannot be delivered into place.",
+    },
+    "gazebo": {
+        "tooltip": "Delivery pricing for gazebo structures.",
+    },
+    "pavilion": {
+        "tooltip": "Delivery pricing for pavilion structures.",
+    },
+    "double_delivery": {
+        "tooltip": "Used when two delivery trips or combined handling are required.",
+    },
+    "playset_with_setup": {
+        "tooltip": "Includes delivery plus setup for playsets.",
+    },
+    "mule_delivery": {
+        "tooltip": "Used when standard truck or trailer access is limited.",
+    },
+}
+
+FIXED_COST_ITEMS = [
+    {
+        "code": "SOR4",
+        "label": "4x4 Ramp",
+        "tooltip": "Used when a ramp is needed for a 3' shed door.",
+        "value": "Quote Required",
+        "status_class": "warning",
+        "status_tooltip": "This item cannot be finalized from the calculator alone.",
+    },
+    {
+        "code": "SOR5",
+        "label": "4x5 Ramp",
+        "tooltip": "Used when a ramp is needed for a 5' shed door.",
+        "value": "Quote Required",
+        "status_class": "warning",
+        "status_tooltip": "This item cannot be finalized from the calculator alone.",
+    },
+    {
+        "code": "SOR6",
+        "label": "5x5 Ramp",
+        "tooltip": "Used when a ramp is needed for a 6' shed door.",
+        "value": "Quote Required",
+        "status_class": "warning",
+        "status_tooltip": "This item cannot be finalized from the calculator alone.",
+    },
+    {
+        "code": "SOR8",
+        "label": "8' Ramp",
+        "tooltip": "Used when a larger ramp is needed for garage-style access.",
+        "value": "Quote Required",
+        "status_class": "warning",
+        "status_tooltip": "This item cannot be finalized from the calculator alone.",
+    },
+    {
+        "code": "SITEF",
+        "label": "Remove/Replace Fence Post",
+        "tooltip": "Used when one fence post must be removed and replaced for delivery access.",
+        "value": "$97.00",
+        "status_class": "success",
+    },
+    {
+        "code": "GSITESCB08",
+        "label": "Blocks for 6' & 8' wide",
+        "tooltip": "Concrete blocks used to level 6' and 8' wide structures when site conditions require them.",
+        "value": "$97.00",
+        "status_class": "success",
+    },
+    {
+        "code": "GSITESCB10",
+        "label": "Blocks for 10' wide",
+        "tooltip": "Concrete blocks used to level 10' wide structures when site conditions require them.",
+        "value": "$97.00",
+        "status_class": "success",
+    },
+    {
+        "code": "GSITESCB12",
+        "label": "Blocks for 12' wide",
+        "tooltip": "Concrete blocks used to level 12' wide structures. Price scales with shed length.",
+        "value": "$10 x length of shed",
+        "status_class": "success",
+    },
+    {
+        "code": "GSITES100",
+        "label": "Standard Site Prep - Gravel",
+        "tooltip": "Cost may vary by ZIP code, structure size, and site conditions.",
+        "value": "Quote Required",
+        "status_class": "warning",
+        "status_tooltip": "This item cannot be finalized from the calculator alone.",
+    },
+]
+
+
 def dashboard(request):
     return render(request, "pos/dashboard.html", {"title": "POS Dashboard"})
 
@@ -16,7 +125,10 @@ def delivery_calculator(request):
     return render(
         request,
         "pos/delivery_calculator.html",
-        {"title": "Delivery Calculator"},
+        {
+            "title": "Delivery Calculator",
+            "fixed_cost_items": FIXED_COST_ITEMS,
+        },
     )
 
 
@@ -29,7 +141,11 @@ def zip_lookup(request):
     try:
         rate = ZipDeliveryRate.objects.get(zip_code=zip_code)
         rows = [
-            (label, getattr(rate, field))
+            {
+                "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
+                "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
+                "value": getattr(rate, field),
+            }
             for label, field in ZipDeliveryRate.price_fields()
         ]
     except ZipDeliveryRate.DoesNotExist:

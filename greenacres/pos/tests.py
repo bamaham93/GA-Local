@@ -27,6 +27,13 @@ class PosDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "ZIP Code Lookup")
         self.assertContains(response, "zip-input")
+        self.assertContains(response, "Fixed-Cost Items &amp; Delivery Add-Ons", html=True)
+        self.assertContains(response, "Quote Required")
+        self.assertContains(response, "Standard Site Prep - Gravel")
+        self.assertContains(response, 'aria-label="More information about Standard Site Prep - Gravel"')
+        self.assertContains(response, 'aria-label="Why Quote Required appears for Standard Site Prep - Gravel"')
+        self.assertContains(response, "bootstrap_tooltips.js")
+        self.assertNotContains(response, "See EBMS")
 
 
 class ZipLookupViewTests(TestCase):
@@ -51,6 +58,11 @@ class ZipLookupViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "30008")
         self.assertContains(response, "97")
+        self.assertContains(response, "Build On Site")
+        self.assertContains(response, "Mule Delivery")
+        self.assertContains(response, "Not Available")
+        self.assertContains(response, 'aria-label="More information about Mule Delivery"')
+        self.assertContains(response, 'aria-label="Why Not Available appears for Mule Delivery"')
 
     def test_lookup_not_found(self):
         response = self.client.get(reverse("pos:zip_lookup"), {"zip": "99999"})

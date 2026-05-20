@@ -36,66 +36,52 @@
   <!-- Results injected here by HTMX -->
   <div id="zip-results"></div>
 
-  <div id="site-preps">
-    <table>
-      <th>
-        <td>Code</td>
-        <td>Description</td>
-        <td>Price</td>
-      </th>
-      <tr>
-        <td>SOR4</td>
-        <td>Ramp for 3' Door</td>
-        <td>See EBMS</td>
-      </tr>
-      <tr>
-        <td>SOR5</td>
-        <td>Ramp for 5' Door</td>
-        <td>See EBMS</td>
-      </tr>
-      <tr>
-        <td>SOR6</td>
-        <td>Ramp for 6' Door</td>
-        <td>See EBMS</td>
-      </tr>
-      <tr>
-        <td>SOR8</td>
-        <td>Garage Ramp</td>
-        <td>See EBMS</td>
-      </tr>
-      <tr>
-        <td>SITEF</td>
-        <td>Fence Removal - Per Post</td>
-        <td>$97</td>
-      </tr>
-      <tr>
-        <td>GSITESCB08</td>
-        <td></td>
-        <td></td>
-      </tr>
-      <tr>
-        <td>GSITESCB10</td>
-        <td></td>
-        <td></td>
-      </tr>
-      <tr>
-        <td>GSITESCB10</td>
-        <td></td>
-        <td></td>
-      </tr>
-      <tr>
-        <td>GSITESCB12</td>
-        <td></td>
-        <td></td>
-      </tr>
-      <tr>
-        <td>GSITES100</td>
-        <td>Standard Site Prep - Gravel</td>
-        <td></td>
-      </tr>
-    </table>
+  <div class="card shadow-sm mt-4" id="site-preps">
+    <div class="card-header fw-semibold">
+      Fixed-Cost Items &amp; Delivery Add-Ons
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col" class="text-end">Price / Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in fixed_cost_items %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-1">
+                <span>{{ item.label }}</span>
+                <button
+                  type="button"
+                  class="btn btn-link btn-sm text-secondary text-decoration-none p-0 lh-1"
+                  data-bs-toggle="tooltip"
+                  data-bs-title="{{ item.tooltip }}"
+                  aria-label="More information about {{ item.label }}"
+                >ⓘ</button>
+              </div>
+              <div class="small text-muted">{{ item.code }}</div>
+            </td>
+            <td class="text-end">
+              <span class="fw-semibold text-{{ item.status_class }}">{{ item.value }}</span>
+              {% if item.status_tooltip %}
+              <button
+                type="button"
+                class="btn btn-link btn-sm text-secondary text-decoration-none p-0 ms-1 lh-1"
+                data-bs-toggle="tooltip"
+                data-bs-title="{{ item.status_tooltip }}"
+                aria-label="Why {{ item.value }} appears for {{ item.label }}"
+              >ⓘ</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
 </div>
 {% endblock %}
-
