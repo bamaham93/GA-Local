@@ -457,7 +457,11 @@ def load_planning_calendar_events(request):
             )
 
     if include_all_types or "shed" in selected_types:
-        sheds = Shed.objects.filter(contained_in_shed__isnull=True).select_related("load")
+        sheds = (
+            Shed.objects.filter(contained_in_shed__isnull=True)
+            .select_related("load")
+            .order_by("pickup_date", "serial", "id")
+        )
         for shed in sheds:
             event_date = shed.pickup_date or (
                 shed.load.pickup_date if shed.load and shed.load.pickup_date else None
@@ -480,7 +484,11 @@ def load_planning_calendar_events(request):
             )
 
     if include_all_types or "shade_structure" in selected_types:
-        structures = ShadeStructure.objects.filter(contained_in_shed__isnull=True).select_related("load")
+        structures = (
+            ShadeStructure.objects.filter(contained_in_shed__isnull=True)
+            .select_related("load")
+            .order_by("order_date", "serial", "id")
+        )
         for structure in structures:
             event_date = structure.order_date or (
                 structure.load.pickup_date

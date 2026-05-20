@@ -50,7 +50,9 @@ document.addEventListener('DOMContentLoaded', function () {
       })
         .then(function (response) {
           if (!response.ok) {
-            throw new Error('Unable to load calendar events');
+            throw new Error(
+              `Unable to load calendar events (HTTP ${response.status})`
+            );
           }
           return response.json();
         })
