@@ -149,7 +149,12 @@ class LeadTimeViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = LeadTime.objects.all()
     serializer_class = LeadTimeSerializer
     permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ["manufacturer", "manufacturer__code", "product_line", "leadtime_units"]
+    filterset_fields = [
+        "manufacturer",
+        "manufacturer__code",
+        "product_line",
+        "leadtime_units",
+    ]
     search_fields = ["manufacturer__name", "manufacturer__code", "product_line"]
     ordering_fields = ["manufacturer__name", "manufacturer__code", "product_line"]
     ordering = ["manufacturer__name", "product_line"]
