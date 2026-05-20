@@ -59,6 +59,7 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
 
             reader = csv.DictReader(io.StringIO(text))
             field_map = {label: field for label, field in ZipDeliveryRate.CSV_COLUMN_MAP if field}
+            field_map["Pavillion Delivery"] = "pavilion"
 
             created = updated = skipped = 0
             errors = []
