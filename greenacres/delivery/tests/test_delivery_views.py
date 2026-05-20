@@ -252,6 +252,7 @@ class ReassignShedHttpTests(TestCase):
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.planner_assigned_deck, "top")
         self.assertEqual(self.shed.load_id, self.load.id)
+        self.assertEqual(self.shed.pickup_date, self.load.pickup_date)
 
     def test_assign_top_sets_deck_and_load_with_posted_load_id(self):
         url = reverse("reassign_shed", args=[self.shed.id, "top"])
@@ -260,6 +261,22 @@ class ReassignShedHttpTests(TestCase):
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.planner_assigned_deck, "top")
         self.assertEqual(self.shed.load_id, self.load.id)
+        self.assertEqual(self.shed.pickup_date, self.load.pickup_date)
+
+    def test_reassign_to_different_load_updates_pickup_date(self):
+        other_load = TruckLoad.objects.create(
+            year=2025, load_number=100, pickup_date=date(2025, 8, 27)
+        )
+        self.shed.load = self.load
+        self.shed.pickup_date = self.load.pickup_date
+        self.shed.save()
+
+        url = reverse("reassign_shed", args=[self.shed.id, "top"])
+        resp = self.client.post(url, {"load_id": str(other_load.id)})
+        self.assertEqual(resp.status_code, 200)
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.load_id, other_load.id)
+        self.assertEqual(self.shed.pickup_date, other_load.pickup_date)
 
     def test_unassign_clears_deck_and_load(self):
         # prime state
