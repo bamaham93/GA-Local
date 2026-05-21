@@ -1,114 +1,319 @@
 {% extends "base.html" %}
 
+{% block extra_css %}
+<style>
+  .exec-kpi-card {
+    border: 1px solid rgba(75, 139, 59, 0.12);
+  }
+
+  .exec-kpi-value {
+    font-size: 2rem;
+    line-height: 1;
+  }
+
+  .exec-chart-card {
+    height: 100%;
+  }
+
+  .exec-chart-subtitle {
+    color: #6c757d;
+    font-size: 0.95rem;
+  }
+
+  .exec-bar-list {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .exec-bar-row {
+    display: grid;
+    grid-template-columns: minmax(90px, 120px) minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .exec-bar-label {
+    font-weight: 600;
+  }
+
+  .exec-bar-track {
+    background: rgba(30, 30, 30, 0.08);
+    border-radius: 999px;
+    min-height: 1rem;
+    overflow: hidden;
+  }
+
+  .exec-bar-fill {
+    border-radius: 999px;
+    min-height: 1rem;
+  }
+
+  .exec-bar-stack {
+    display: flex;
+    min-height: 1rem;
+    overflow: hidden;
+  }
+
+  .exec-stack-inv {
+    background: var(--bs-primary);
+  }
+
+  .exec-stack-pipeline {
+    background: var(--cc-tan);
+  }
+
+  .exec-bar-total {
+    font-weight: 600;
+    min-width: 2.5rem;
+    text-align: right;
+  }
+
+  .exec-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .exec-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #6c757d;
+    font-size: 0.9rem;
+  }
+
+  .exec-legend-swatch {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 0.25rem;
+    display: inline-block;
+  }
+
+  .exec-months-muted {
+    color: #6c757d;
+  }
+</style>
+{% endblock %}
+
 {% block section1 %}
-<div class="container my-5">
-  <h1 class="mb-1">Executive Report</h1>
+<div class="container my-4 my-lg-5">
   <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
 
-  <!-- Inventory & Pipeline -->
-  <h5 class="mb-2">Inventory &amp; Pipeline</h5>
-  <div class="d-flex flex-wrap gap-4 mb-5 align-items-start">
-
-    <!-- Summary table -->
-    <table class="table table-bordered table-hover w-auto flex-shrink-0">
-      <thead class="table-dark">
-        <tr>
-          <th>In Stock</th>
-          <th>On Order (Pipeline)</th>
-          <th>Inventory + Pipeline</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="text-center fs-5 fw-semibold">{{ inv_count }}</td>
-          <td class="text-center fs-5 fw-semibold">{{ pipeline_count }}</td>
-          <td class="text-center fs-5 fw-bold">{{ total }}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <!-- Width breakdown table -->
-    {% if width_rows %}
-      <table class="table table-bordered table-striped table-hover w-auto flex-shrink-0">
-        <thead class="table-dark">
-          <tr>
-            <th>Width</th>
-            <th>In Stock</th>
-            <th>On Order</th>
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in width_rows %}
-            <tr>
-              <td>{{ row.label }} Wide</td>
-              <td class="text-center">{{ row.inv }}</td>
-              <td class="text-center">{{ row.pipeline }}</td>
-              <td class="text-center fw-semibold">{{ row.total }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot class="table-secondary fw-bold">
-          <tr>
-            <td>Total</td>
-            <td class="text-center">{{ inv_count }}</td>
-            <td class="text-center">{{ pipeline_count }}</td>
-            <td class="text-center">{{ total }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    {% else %}
-      <div class="alert alert-info">No inventory or pipeline sheds at this time.</div>
-    {% endif %}
-
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">In Stock</div>
+          <div class="exec-kpi-value fw-bold text-success mt-2">{{ inv_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">On Order</div>
+          <div class="exec-kpi-value fw-bold mt-2" style="color: var(--cc-tan);">{{ pipeline_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">Inventory + Pipeline</div>
+          <div class="exec-kpi-value fw-bold text-primary mt-2">{{ total }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">Sold Last 30 Days</div>
+          <div class="exec-kpi-value fw-bold text-danger mt-2">{{ sold_last_month_count }}</div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- Sold Last 30 Days -->
-  <h5 class="mb-2">Sold in the Last 30 Days</h5>
-  <div class="d-flex flex-wrap gap-4 mb-5 align-items-start">
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="card exec-chart-card">
+        <div class="card-body">
+          <h5 class="card-title mb-1">Inventory + Pipeline by Width</h5>
+          <p class="exec-chart-subtitle mb-4">Current inventory mix by width across in-stock and incoming sheds.</p>
 
-    <!-- Summary table -->
-    <table class="table table-bordered table-hover w-auto flex-shrink-0">
-      <thead class="table-dark">
-        <tr>
-          <th>Sold Last 30 Days</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="text-center fs-5 fw-bold">{{ sold_last_month_count }}</td>
-        </tr>
-      </tbody>
-    </table>
+          {% if inventory_chart_rows %}
+            <div class="exec-bar-list mb-4">
+              {% for row in inventory_chart_rows %}
+                <div class="exec-bar-row">
+                  <div class="exec-bar-label">{{ row.label }} Wide</div>
+                  <div class="exec-bar-track" aria-hidden="true">
+                    <div class="exec-bar-fill bg-primary" style="width: {{ row.bar_pct|floatformat:2 }}%;"></div>
+                  </div>
+                  <div class="exec-bar-total">{{ row.total }}</div>
+                </div>
+              {% endfor %}
+            </div>
 
-    <!-- Width breakdown table -->
-    {% if sold_last_month_width_rows %}
-      <table class="table table-bordered table-striped table-hover w-auto flex-shrink-0">
-        <thead class="table-dark">
-          <tr>
-            <th>Width</th>
-            <th>Sold</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in sold_last_month_width_rows %}
-            <tr>
-              <td>{{ row.label }} Wide</td>
-              <td class="text-center fw-semibold">{{ row.count }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot class="table-secondary fw-bold">
-          <tr>
-            <td>Total</td>
-            <td class="text-center">{{ sold_last_month_count }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    {% else %}
-      <div class="alert alert-info">No sheds sold in the last 30 days.</div>
-    {% endif %}
+            <table class="table table-bordered table-striped table-hover mb-0">
+              <thead class="table-dark">
+                <tr>
+                  <th>Width</th>
+                  <th>In Stock</th>
+                  <th>On Order</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in width_rows %}
+                  <tr>
+                    <td>{{ row.label }} Wide</td>
+                    <td class="text-center">{{ row.inv }}</td>
+                    <td class="text-center">{{ row.pipeline }}</td>
+                    <td class="text-center fw-semibold">{{ row.total }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+              <tfoot class="table-secondary fw-bold">
+                <tr>
+                  <td>Total</td>
+                  <td class="text-center">{{ inv_count }}</td>
+                  <td class="text-center">{{ pipeline_count }}</td>
+                  <td class="text-center">{{ total }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          {% else %}
+            <div class="alert alert-info mb-0">No inventory or pipeline sheds at this time.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
 
+    <div class="col-lg-6">
+      <div class="card exec-chart-card">
+        <div class="card-body">
+          <h5 class="card-title mb-1">Sold Last 30 Days by Width</h5>
+          <p class="exec-chart-subtitle mb-4">Recent sales movement to show which widths are actively turning.</p>
+
+          {% if sales_chart_rows %}
+            <div class="exec-bar-list mb-4">
+              {% for row in sales_chart_rows %}
+                <div class="exec-bar-row">
+                  <div class="exec-bar-label">{{ row.label }} Wide</div>
+                  <div class="exec-bar-track" aria-hidden="true">
+                    <div class="exec-bar-fill bg-danger" style="width: {{ row.bar_pct|floatformat:2 }}%;"></div>
+                  </div>
+                  <div class="exec-bar-total">{{ row.sold }}</div>
+                </div>
+              {% endfor %}
+            </div>
+
+            {% if sold_last_month_width_rows %}
+              <table class="table table-bordered table-striped table-hover mb-0">
+                <thead class="table-dark">
+                  <tr>
+                    <th>Width</th>
+                    <th>Sold</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in sold_last_month_width_rows %}
+                    <tr>
+                      <td>{{ row.label }} Wide</td>
+                      <td class="text-center fw-semibold">{{ row.count }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot class="table-secondary fw-bold">
+                  <tr>
+                    <td>Total</td>
+                    <td class="text-center">{{ sold_last_month_count }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            {% else %}
+              <div class="alert alert-info mb-0">No sheds sold in the last 30 days.</div>
+            {% endif %}
+          {% else %}
+            <div class="alert alert-info mb-0">No width data available for recent sales.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="card exec-chart-card">
+        <div class="card-body">
+          <h5 class="card-title mb-1">In Stock vs On Order by Width</h5>
+          <p class="exec-chart-subtitle mb-3">Each bar shows how much of the current width mix is on the lot versus still in the pipeline.</p>
+          <div class="exec-legend mb-4">
+            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-inv"></span>In Stock</span>
+            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-pipeline"></span>On Order</span>
+          </div>
+
+          {% if inventory_chart_rows %}
+            <div class="exec-bar-list">
+              {% for row in inventory_chart_rows %}
+                <div class="exec-bar-row">
+                  <div class="exec-bar-label">{{ row.label }} Wide</div>
+                  <div class="exec-bar-track" aria-hidden="true">
+                    <div class="exec-bar-stack" style="width: {{ row.bar_pct|floatformat:2 }}%;">
+                      <div class="exec-stack-inv" style="width: {{ row.inv_pct|floatformat:2 }}%;"></div>
+                      <div class="exec-stack-pipeline" style="width: {{ row.pipeline_pct|floatformat:2 }}%;"></div>
+                    </div>
+                  </div>
+                  <div class="exec-bar-total">{{ row.inv }} / {{ row.pipeline }}</div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="alert alert-info mb-0">No inventory or pipeline sheds at this time.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card exec-chart-card">
+        <div class="card-body">
+          <h5 class="card-title mb-1">Approx. Months of Supply</h5>
+          <p class="exec-chart-subtitle mb-4">Directional coverage based on current inventory plus pipeline divided by sales in the last 30 days.</p>
+
+          {% if months_of_supply_rows %}
+            <table class="table table-bordered table-striped table-hover mb-0">
+              <thead class="table-dark">
+                <tr>
+                  <th>Width</th>
+                  <th>Total</th>
+                  <th>Sold</th>
+                  <th>Months</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in months_of_supply_rows %}
+                  <tr>
+                    <td>{{ row.label }} Wide</td>
+                    <td class="text-center">{{ row.total }}</td>
+                    <td class="text-center">{{ row.sold }}</td>
+                    <td class="text-center fw-semibold">
+                      {% if row.months_of_supply is None %}
+                        <span class="exec-months-muted">—</span>
+                      {% else %}
+                        {{ row.months_of_supply|floatformat:1 }}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="alert alert-info mb-0">No width data available for coverage calculations.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

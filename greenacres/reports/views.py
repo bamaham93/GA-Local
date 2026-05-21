@@ -328,8 +328,14 @@ def executive_report(request):
         except (TypeError, ValueError):
             return 0
 
+    def _calc_months_of_supply(total_units, sold_units):
+        if not sold_units:
+            return None
+        return round(total_units / sold_units, 1)
+
+    current_widths = sorted(set(inv_by_width) | set(pipeline_by_width), key=_width_sort_key)
     all_widths = sorted(
-        set(inv_by_width) | set(pipeline_by_width),
+        set(inv_by_width) | set(pipeline_by_width) | set(sold_by_width),
         key=_width_sort_key,
     )
 
@@ -342,7 +348,7 @@ def executive_report(request):
         for w in sorted(pipeline_by_width, key=_width_sort_key)
     ]
     width_rows = []
-    for w in all_widths:
+    for w in current_widths:
         inv_n = inv_by_width.get(w, 0)
         pipe_n = pipeline_by_width.get(w, 0)
         width_rows.append(
@@ -358,15 +364,59 @@ def executive_report(request):
         {"label": f"{w}'", "count": sold_by_width[w]}
         for w in sorted(sold_by_width, key=_width_sort_key)
     ]
+    max_total = max((row["total"] for row in width_rows), default=0)
+    max_sold = max(sold_by_width.values(), default=0)
+
+    inventory_chart_rows = []
+    for row in width_rows:
+        row_total = row["total"]
+        inventory_chart_rows.append(
+            {
+                **row,
+                "bar_pct": (row_total / max_total * 100) if max_total else 0,
+                "inv_pct": (row["inv"] / row_total * 100) if row_total else 0,
+                "pipeline_pct": (row["pipeline"] / row_total * 100)
+                if row_total
+                else 0,
+            }
+        )
+
+    sales_chart_rows = []
+    months_of_supply_rows = []
+    for w in all_widths:
+        inv_n = inv_by_width.get(w, 0)
+        pipe_n = pipeline_by_width.get(w, 0)
+        total_n = inv_n + pipe_n
+        sold_n = sold_by_width.get(w, 0)
+        months_of_supply = _calc_months_of_supply(total_n, sold_n)
+        row = {
+            "label": f"{w}'",
+            "inv": inv_n,
+            "pipeline": pipe_n,
+            "total": total_n,
+            "sold": sold_n,
+            "months_of_supply": months_of_supply,
+        }
+        sales_chart_rows.append(
+            {
+                **row,
+                "bar_pct": (sold_n / max_sold * 100) if max_sold else 0,
+            }
+        )
+        months_of_supply_rows.append(row)
 
     context = {
+        "title": "Executive Report",
         "inv_count": inv_count,
         "pipeline_count": pipeline_count,
         "total": total,
         "inv_width_rows": inv_width_rows,
         "pipeline_width_rows": pipeline_width_rows,
         "width_rows": width_rows,
+        "inventory_chart_rows": inventory_chart_rows,
         "sold_last_month_count": sold_last_month_count,
         "sold_last_month_width_rows": sold_width_rows,
+        "sales_chart_rows": sales_chart_rows,
+        "months_of_supply_rows": months_of_supply_rows,
     }
     return render(request, "reports/executive_report.html", context)

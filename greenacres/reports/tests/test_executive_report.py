@@ -50,8 +50,10 @@ class ExecutiveReportViewTests(TestCase):
         # Sold sheds with recent ShedStatusLog entry (within 30 days)
         shed_sl1 = _make_shed(serial="SL1", width="10", status="sold")
         shed_sl2 = _make_shed(serial="SL2", width="12", status="sold")
+        shed_sl4 = _make_shed(serial="SL4", width="8", status="sold")
         ShedStatusLog.objects.create(shed=shed_sl1, old_status="inv", new_status="sold")
         ShedStatusLog.objects.create(shed=shed_sl2, old_status="inv", new_status="sold")
+        ShedStatusLog.objects.create(shed=shed_sl4, old_status="inv", new_status="sold")
 
         # Sold shed with old ShedStatusLog entry (>30 days ago) — should NOT count
         old_dt = timezone.now() - datetime.timedelta(days=60)
@@ -120,16 +122,19 @@ class ExecutiveReportViewTests(TestCase):
     def test_template_used(self):
         response = self._get()
         self.assertTemplateUsed(response, "reports/executive_report.html")
+        self.assertEqual(response.context["title"], "Executive Report")
 
     def test_sold_last_month_count(self):
         response = self._get()
-        # SL1 (10-wide) and SL2 (12-wide) have recent status log entries;
+        # SL1 (10-wide), SL2 (12-wide), and SL4 (8-wide) have recent status
+        # log entries;
         # S1 has no status log entry; SL3 has an old status log entry
-        self.assertEqual(response.context["sold_last_month_count"], 2)
+        self.assertEqual(response.context["sold_last_month_count"], 3)
 
     def test_sold_last_month_width_rows(self):
         response = self._get()
         rows = {r["label"]: r["count"] for r in response.context["sold_last_month_width_rows"]}
+        self.assertEqual(rows["8'"], 1)
         self.assertEqual(rows["10'"], 1)
         self.assertEqual(rows["12'"], 1)
         self.assertNotIn("14'", rows)
@@ -138,6 +143,38 @@ class ExecutiveReportViewTests(TestCase):
         response = self._get()
         widths = [r["label"] for r in response.context["sold_last_month_width_rows"]]
         self.assertEqual(widths, sorted(widths, key=lambda w: int(w.rstrip("'"))))
+
+    def test_inventory_chart_rows_include_bar_metrics(self):
+        response = self._get()
+        rows = {r["label"]: r for r in response.context["inventory_chart_rows"]}
+
+        self.assertEqual(rows["10'"]["total"], 3)
+        self.assertEqual(rows["10'"]["inv"], 2)
+        self.assertEqual(rows["10'"]["pipeline"], 1)
+        self.assertAlmostEqual(rows["10'"]["bar_pct"], 100.0)
+        self.assertAlmostEqual(rows["10'"]["inv_pct"], 66.67, places=2)
+        self.assertAlmostEqual(rows["10'"]["pipeline_pct"], 33.33, places=2)
+
+    def test_sales_chart_rows_include_zero_sales_widths(self):
+        response = self._get()
+        rows = {r["label"]: r for r in response.context["sales_chart_rows"]}
+
+        self.assertEqual(rows["8'"]["sold"], 1)
+        self.assertEqual(rows["8'"]["total"], 0)
+        self.assertAlmostEqual(rows["8'"]["bar_pct"], 100.0)
+
+        self.assertEqual(rows["14'"]["sold"], 0)
+        self.assertEqual(rows["14'"]["total"], 1)
+        self.assertEqual(rows["14'"]["bar_pct"], 0)
+
+    def test_months_of_supply_rows_avoid_divide_by_zero(self):
+        response = self._get()
+        rows = {r["label"]: r for r in response.context["months_of_supply_rows"]}
+
+        self.assertEqual(rows["8'"]["months_of_supply"], 0.0)
+        self.assertEqual(rows["10'"]["months_of_supply"], 3.0)
+        self.assertEqual(rows["12'"]["months_of_supply"], 1.0)
+        self.assertIsNone(rows["14'"]["months_of_supply"])
 
     def test_empty_state(self):
         """When there are no sheds at all the page still renders cleanly."""
@@ -150,5 +187,8 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(response.context["inv_width_rows"], [])
         self.assertEqual(response.context["pipeline_width_rows"], [])
         self.assertEqual(response.context["width_rows"], [])
+        self.assertEqual(response.context["inventory_chart_rows"], [])
         self.assertEqual(response.context["sold_last_month_count"], 0)
         self.assertEqual(response.context["sold_last_month_width_rows"], [])
+        self.assertEqual(response.context["sales_chart_rows"], [])
+        self.assertEqual(response.context["months_of_supply_rows"], [])
