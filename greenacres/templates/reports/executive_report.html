@@ -139,7 +139,11 @@
       <div class="card exec-chart-card">
         <div class="card-body">
           <h5 class="card-title mb-1">Inventory + Pipeline by Width</h5>
-          <p class="exec-chart-subtitle mb-4">Current inventory mix by width across in-stock and incoming sheds.</p>
+          <p class="exec-chart-subtitle mb-3">Current inventory mix by width across in-stock and incoming sheds.</p>
+          <div class="exec-legend mb-4">
+            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-inv"></span>In Stock</span>
+            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-pipeline"></span>On Order</span>
+          </div>
 
           {% if inventory_chart_rows %}
             <div class="exec-bar-list mb-4">
@@ -147,9 +151,12 @@
                 <div class="exec-bar-row">
                   <div class="exec-bar-label">{{ row.label }} Wide</div>
                   <div class="exec-bar-track" aria-hidden="true">
-                    <div class="exec-bar-fill bg-primary" style="width: {{ row.bar_pct|floatformat:2 }}%;"></div>
+                    <div class="exec-bar-stack" style="width: {{ row.bar_pct|floatformat:2 }}%;">
+                      <div class="exec-stack-inv" style="width: {{ row.inv_pct|floatformat:2 }}%;"></div>
+                      <div class="exec-stack-pipeline" style="width: {{ row.pipeline_pct|floatformat:2 }}%;"></div>
+                    </div>
                   </div>
-                  <div class="exec-bar-total">{{ row.total }}</div>
+                  <div class="exec-bar-total">{{ row.inv }} / {{ row.pipeline }}</div>
                 </div>
               {% endfor %}
             </div>
@@ -243,39 +250,7 @@
   </div>
 
   <div class="row g-4">
-    <div class="col-lg-7">
-      <div class="card exec-chart-card">
-        <div class="card-body">
-          <h5 class="card-title mb-1">In Stock vs On Order by Width</h5>
-          <p class="exec-chart-subtitle mb-3">Each bar shows how much of the current width mix is on the lot versus still in the pipeline.</p>
-          <div class="exec-legend mb-4">
-            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-inv"></span>In Stock</span>
-            <span class="exec-legend-item"><span class="exec-legend-swatch exec-stack-pipeline"></span>On Order</span>
-          </div>
-
-          {% if inventory_chart_rows %}
-            <div class="exec-bar-list">
-              {% for row in inventory_chart_rows %}
-                <div class="exec-bar-row">
-                  <div class="exec-bar-label">{{ row.label }} Wide</div>
-                  <div class="exec-bar-track" aria-hidden="true">
-                    <div class="exec-bar-stack" style="width: {{ row.bar_pct|floatformat:2 }}%;">
-                      <div class="exec-stack-inv" style="width: {{ row.inv_pct|floatformat:2 }}%;"></div>
-                      <div class="exec-stack-pipeline" style="width: {{ row.pipeline_pct|floatformat:2 }}%;"></div>
-                    </div>
-                  </div>
-                  <div class="exec-bar-total">{{ row.inv }} / {{ row.pipeline }}</div>
-                </div>
-              {% endfor %}
-            </div>
-          {% else %}
-            <div class="alert alert-info mb-0">No inventory or pipeline sheds at this time.</div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <div class="col-lg-5">
+    <div class="col-12">
       <div class="card exec-chart-card">
         <div class="card-body">
           <h5 class="card-title mb-1">Approx. Months of Supply</h5>
