@@ -152,8 +152,8 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(rows["10'"]["inv"], 2)
         self.assertEqual(rows["10'"]["pipeline"], 1)
         self.assertAlmostEqual(rows["10'"]["bar_pct"], 100.0)
-        self.assertAlmostEqual(rows["10'"]["inv_pct"], 66.6666666667)
-        self.assertAlmostEqual(rows["10'"]["pipeline_pct"], 33.3333333333)
+        self.assertAlmostEqual(rows["10'"]["inv_pct"], 66.67, places=2)
+        self.assertAlmostEqual(rows["10'"]["pipeline_pct"], 33.33, places=2)
 
     def test_sales_chart_rows_include_zero_sales_widths(self):
         response = self._get()

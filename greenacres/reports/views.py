@@ -328,6 +328,11 @@ def executive_report(request):
         except (TypeError, ValueError):
             return 0
 
+    def _calc_months_of_supply(total_units, sold_units):
+        if not sold_units:
+            return None
+        return round(total_units / sold_units, 1)
+
     current_widths = sorted(set(inv_by_width) | set(pipeline_by_width), key=_width_sort_key)
     all_widths = sorted(
         set(inv_by_width) | set(pipeline_by_width) | set(sold_by_width),
@@ -360,7 +365,7 @@ def executive_report(request):
         for w in sorted(sold_by_width, key=_width_sort_key)
     ]
     max_total = max((row["total"] for row in width_rows), default=0)
-    max_sold = max((sold_by_width.get(w, 0) for w in all_widths), default=0)
+    max_sold = max(sold_by_width.values(), default=0)
 
     inventory_chart_rows = []
     for row in width_rows:
@@ -383,7 +388,7 @@ def executive_report(request):
         pipe_n = pipeline_by_width.get(w, 0)
         total_n = inv_n + pipe_n
         sold_n = sold_by_width.get(w, 0)
-        months_of_supply = round(total_n / sold_n, 1) if sold_n else None
+        months_of_supply = _calc_months_of_supply(total_n, sold_n)
         row = {
             "label": f"{w}'",
             "inv": inv_n,
