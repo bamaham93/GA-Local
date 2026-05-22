@@ -55,6 +55,23 @@ class ShedOptionSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+class ShedOptionCatalogSerializer(serializers.ModelSerializer):
+    """Serializer for ShedOption catalog list endpoint."""
+
+    class Meta:
+        model = ShedOption
+        fields = [
+            "id",
+            "name",
+            "code",
+            "default_note",
+            "is_locatable",
+            "floorplan_width_ft",
+            "floorplan_depth_ft",
+        ]
+        read_only_fields = ["id"]
+
+
 class ShedOptionAssignmentSerializer(serializers.ModelSerializer):
     """Serializer for assigning options to sheds with quantity and notes."""
 
