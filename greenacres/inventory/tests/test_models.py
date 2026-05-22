@@ -54,6 +54,16 @@ class ShedModelTest(TestCase):
         self.shed.refresh_from_db()
         self.assertTrue(self.shed.lp_smart_siding)
 
+    def test_get_style_display_includes_deluxe_for_ned_all_styles(self):
+        for style_value, style_label in Shed.Style.choices:
+            shed = Shed(style=style_value, NED=True)
+            self.assertEqual(shed.get_style_display(), f"Deluxe {style_label}")
+
+    def test_get_style_display_without_ned_uses_base_style_label(self):
+        for style_value, style_label in Shed.Style.choices:
+            shed = Shed(style=style_value, NED=False)
+            self.assertEqual(shed.get_style_display(), str(style_label))
+
     def test_is_kit_property_false_by_default(self):
         """Test that a shed without kit option is not a kit."""
         self.assertFalse(self.shed.is_kit)

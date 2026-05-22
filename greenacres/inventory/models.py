@@ -605,6 +605,10 @@ class Shed(LifecycleModelMixin, models.Model):
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"
 
+    def get_style_display(self) -> str:
+        style_display = self._get_FIELD_display("style")
+        return f"Deluxe {style_display}" if self.NED else style_display
+
     def display_abbreviation(self) -> str:
         _styles = {
             "M": "M",
