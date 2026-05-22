@@ -7,6 +7,7 @@ from .views import (
     CalendarEventViewSet,
     LeadTimeViewSet,
     SerialAliasViewSet,
+    ShedOptionViewSet,
     ShedViewSet,
     TruckLoadViewSet,
 )
@@ -18,6 +19,7 @@ router.register(r"sheds", ShedViewSet, basename="shed")
 router.register(r"events", CalendarEventViewSet, basename="calendarevent")
 router.register(r"leadtimes", LeadTimeViewSet, basename="leadtime")
 router.register(r"serialaliases", SerialAliasViewSet, basename="serialalias")
+router.register(r"shedoptions", ShedOptionViewSet, basename="shedoption")
 
 # The API URLs are determined automatically by the router
 urlpatterns = [

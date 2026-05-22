@@ -385,6 +385,42 @@ class SerialAliasAPITestCase(TestCase):
         self.assertEqual(response.data["count"], 1)
 
 
+class ShedOptionAPITestCase(TestCase):
+    """Test ShedOption API endpoints."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
+        self.option = ShedOption.objects.create(
+            name="Ridge Vent",
+            code="RV-001",
+            default_note="Install centered",
+            is_locatable=True,
+            floorplan_width_ft="2.50",
+            floorplan_depth_ft="0.50",
+        )
+
+    def test_list_shedoptions(self):
+        """Test listing all shed options."""
+        response = self.client.get("/api/shedoptions/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        result = response.data["results"][0]
+        self.assertEqual(result["name"], "Ridge Vent")
+        self.assertEqual(result["code"], "RV-001")
+        self.assertEqual(result["default_note"], "Install centered")
+        self.assertTrue(result["is_locatable"])
+        self.assertEqual(result["floorplan_width_ft"], "2.50")
+        self.assertEqual(result["floorplan_depth_ft"], "0.50")
+
+    def test_list_shedoptions_requires_authentication(self):
+        """Test that shed options endpoint requires authentication."""
+        unauthenticated_client = APIClient()
+        response = unauthenticated_client.get("/api/shedoptions/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class APIPaginationTestCase(TestCase):
     """Test API pagination."""
 

@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from django.db.models import Q
 from django.utils import timezone
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -20,6 +20,7 @@ from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
     SerialAliasSerializer,
+    ShedOptionCatalogSerializer,
     ShedSerializer,
     TruckLoadSerializer,
 )
@@ -174,3 +175,14 @@ class SerialAliasViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["photo_serial", "actual_serial"]
     ordering_fields = ["created_at"]
     ordering = ["-created_at"]
+
+
+class ShedOptionViewSet(viewsets.ReadOnlyModelViewSet):
+    """API endpoint for viewing ShedOption catalog entries."""
+
+    queryset = ShedOption.objects.all()
+    serializer_class = ShedOptionCatalogSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    search_fields = ["name", "code", "default_note"]
+    ordering_fields = ["name", "code"]
+    ordering = ["name"]
