@@ -12,6 +12,7 @@ from inventory.models import Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.views import APIView
 from rest_framework.response import Response
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
@@ -20,6 +21,7 @@ from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
     SerialAliasSerializer,
+    ShedFieldChoicesResponseSerializer,
     ShedOptionCatalogSerializer,
     ShedSerializer,
     TruckLoadSerializer,
@@ -186,3 +188,41 @@ class ShedOptionViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["name", "code", "default_note"]
     ordering_fields = ["name", "code"]
     ordering = ["name"]
+
+
+class ShedFieldChoicesView(APIView):
+    """API endpoint for viewing allowed choices for Shed basic fields."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    choice_fields = [
+        "width",
+        "length",
+        "style",
+        "status",
+        "siding_color",
+        "trim_color",
+        "shutter_color",
+        "door_color",
+        "roofing_color",
+        "door_location",
+    ]
+
+    def get(self, request):
+        fields = []
+        for field_name in self.choice_fields:
+            model_field = Shed._meta.get_field(field_name)
+            field_choices = getattr(model_field, "choices", ()) or ()
+            fields.append(
+                {
+                    "name": field_name,
+                    "allow_blank": model_field.blank,
+                    "allow_null": model_field.null,
+                    "choices": [
+                        {"value": value, "label": str(label)}
+                        for value, label in field_choices
+                    ],
+                }
+            )
+
+        serializer = ShedFieldChoicesResponseSerializer({"fields": fields})
+        return Response(serializer.data)
