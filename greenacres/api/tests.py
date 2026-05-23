@@ -444,6 +444,10 @@ class ShedFieldChoicesAPITestCase(TestCase):
         status_choices = fields_by_name["status"]["choices"]
         self.assertIn({"value": "12", "label": "12"}, width_choices)
         self.assertIn({"value": "inv", "label": "Inventory"}, status_choices)
+        self.assertFalse(fields_by_name["width"]["allow_blank"])
+        self.assertFalse(fields_by_name["width"]["allow_null"])
+        self.assertTrue(fields_by_name["door_location"]["allow_blank"])
+        self.assertTrue(fields_by_name["door_location"]["allow_null"])
 
     def test_get_shed_field_choices_requires_authentication(self):
         """Test that shed field choices endpoint requires authentication."""

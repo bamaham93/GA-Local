@@ -211,6 +211,7 @@ class ShedFieldChoicesView(APIView):
         fields = []
         for field_name in self.choice_fields:
             model_field = Shed._meta.get_field(field_name)
+            field_choices = getattr(model_field, "choices", ()) or ()
             fields.append(
                 {
                     "name": field_name,
@@ -218,7 +219,7 @@ class ShedFieldChoicesView(APIView):
                     "allow_null": model_field.null,
                     "choices": [
                         {"value": value, "label": str(label)}
-                        for value, label in model_field.choices
+                        for value, label in field_choices
                     ],
                 }
             )
