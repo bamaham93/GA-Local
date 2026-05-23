@@ -105,6 +105,8 @@ def _six_months_ago():
 
 
 class OfflineSyncResponseSerializer(serializers.Serializer):
+    """Schema-only serializer describing the OfflineSyncView response payload."""
+
     generated_at = serializers.DateTimeField()
     sheds = ShedSerializer(many=True)
     truckloads = TruckLoadSerializer(many=True)
