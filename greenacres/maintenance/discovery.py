@@ -47,12 +47,12 @@ def build_service_info(
     instance_name = settings.CROSSCUT_DISCOVERY_SERVICE_NAME.strip() or "CrossCut"
     host = host or settings.CROSSCUT_DISCOVERY_HOST or get_local_ip_address()
     # Validate that the advertised host is a literal IP address.
-    _ = ipaddress.ip_address(host)
+    validated_host = ipaddress.ip_address(host)
     metadata = {key: str(value) for key, value in get_discovery_metadata().items()}
     return ServiceInfo(
         type_=service_type,
         name=f"{instance_name}.{service_type}",
-        addresses=[socket.inet_aton(host)],
+        addresses=[validated_host.packed],
         port=port or settings.CROSSCUT_DISCOVERY_PORT,
         properties=metadata,
     )
