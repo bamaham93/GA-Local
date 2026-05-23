@@ -193,6 +193,20 @@ def _env_bool(name: str, default: bool = False) -> bool:
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
 
+CROSSCUT_DISCOVERY_APP = os.environ.get("CROSSCUT_DISCOVERY_APP", "CrossCut")
+CROSSCUT_DISCOVERY_ENV = os.environ.get("CROSSCUT_DISCOVERY_ENV", "production")
+CROSSCUT_DISCOVERY_SERVICE_NAME = os.environ.get(
+    "CROSSCUT_DISCOVERY_SERVICE_NAME", "CrossCut"
+)
+CROSSCUT_DISCOVERY_SERVICE_TYPE = os.environ.get(
+    "CROSSCUT_DISCOVERY_SERVICE_TYPE", "_crosscut._tcp.local."
+)
+CROSSCUT_DISCOVERY_HOST = os.environ.get("CROSSCUT_DISCOVERY_HOST", "")
+CROSSCUT_DISCOVERY_PORT = int(os.environ.get("CROSSCUT_DISCOVERY_PORT", "8000"))
+CROSSCUT_DISCOVERY_HEALTH_PATH = os.environ.get(
+    "CROSSCUT_DISCOVERY_HEALTH_PATH", "/api/health/"
+)
+
 TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 
 # Shed sale / listing notification recipient
