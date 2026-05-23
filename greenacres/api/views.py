@@ -12,6 +12,7 @@ from inventory.models import Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.views import APIView
 from rest_framework.response import Response
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
@@ -22,6 +23,7 @@ from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
     SerialAliasSerializer,
+    ShedFieldChoicesResponseSerializer,
     ShedOptionCatalogSerializer,
     ShedSerializer,
     TruckLoadSerializer,

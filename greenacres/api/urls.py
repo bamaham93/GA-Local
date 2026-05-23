@@ -8,6 +8,7 @@ from .views import (
     CalendarEventViewSet,
     LeadTimeViewSet,
     SerialAliasViewSet,
+    ShedFieldChoicesView,
     ShedOptionViewSet,
     ShedViewSet,
     TruckLoadViewSet,
@@ -25,6 +26,7 @@ router.register(r"shedoptions", ShedOptionViewSet, basename="shedoption")
 # The API URLs are determined automatically by the router
 urlpatterns = [
     path("", include(router.urls)),
+    path("shed-field-choices/", ShedFieldChoicesView.as_view(), name="shed-field-choices"),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
     path("health/", health_view, name="crosscut-health"),
     path("offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
