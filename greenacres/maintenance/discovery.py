@@ -1,0 +1,57 @@
+import ipaddress
+import socket
+
+from django.conf import settings
+from zeroconf import ServiceInfo
+
+
+def _clean_service_type(service_type: str) -> str:
+    service_type = service_type.strip()
+    if not service_type.endswith("."):
+        service_type = f"{service_type}."
+    return service_type
+
+
+def get_local_ip_address() -> str:
+    """Return the LAN IP address that should be advertised over mDNS."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.connect(("8.8.8.8", 80))
+            address = sock.getsockname()[0]
+        except OSError:
+            address = socket.gethostbyname(socket.gethostname())
+
+    if address.startswith("127."):
+        raise RuntimeError(
+            "Could not determine a non-loopback LAN address. "
+            "Set CROSSCUT_DISCOVERY_HOST or pass --host."
+        )
+    return address
+
+
+def get_discovery_metadata():
+    """Return the advertised metadata for CrossCut discovery."""
+    return {
+        "app": settings.CROSSCUT_DISCOVERY_APP,
+        "env": settings.CROSSCUT_DISCOVERY_ENV,
+        "version": str(getattr(settings, "BUILD_NUMBER", "000000")),
+        "health_path": settings.CROSSCUT_DISCOVERY_HEALTH_PATH,
+    }
+
+
+def build_service_info(
+    host: str | None = None, port: int | None = None
+) -> ServiceInfo:
+    """Create the Zeroconf ServiceInfo payload for CrossCut."""
+    service_type = _clean_service_type(settings.CROSSCUT_DISCOVERY_SERVICE_TYPE)
+    instance_name = settings.CROSSCUT_DISCOVERY_SERVICE_NAME.strip() or "CrossCut"
+    host = host or settings.CROSSCUT_DISCOVERY_HOST or get_local_ip_address()
+    ipaddress.ip_address(host)
+    metadata = {key: str(value) for key, value in get_discovery_metadata().items()}
+    return ServiceInfo(
+        type_=service_type,
+        name=f"{instance_name}.{service_type}",
+        addresses=[socket.inet_aton(host)],
+        port=port or settings.CROSSCUT_DISCOVERY_PORT,
+        properties=metadata,
+    )

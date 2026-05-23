@@ -7,7 +7,7 @@ These tests verify API endpoints, authentication, permissions, and data serializ
 from datetime import date, timedelta
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 from leadtime.models import LeadTime, Manufacturer
 from rest_framework import status
@@ -850,6 +850,33 @@ class ServiceWorkerViewTestCase(TestCase):
         """SW source must reference /offline/ as the fallback page."""
         response = self.client.get("/sw.js")
         self.assertIn(b"/offline/", response.content)
+
+
+class CrossCutHealthViewTestCase(TestCase):
+    """Tests for the public /api/health/ discovery endpoint."""
+
+    def test_health_returns_200_without_authentication(self):
+        response = self.client.get("/api/health/")
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(
+        BUILD_NUMBER="264001",
+        CROSSCUT_DISCOVERY_ENV="production",
+        CROSSCUT_DISCOVERY_SERVICE_NAME="CrossCut",
+        CROSSCUT_DISCOVERY_SERVICE_TYPE="_crosscut._tcp.local.",
+        CROSSCUT_DISCOVERY_HEALTH_PATH="/api/health/",
+    )
+    def test_health_returns_discovery_metadata(self):
+        response = self.client.get("/api/health/")
+        self.assertEqual(response.json()["status"], "ok")
+        self.assertEqual(response.json()["app"], "CrossCut")
+        self.assertEqual(response.json()["env"], "production")
+        self.assertEqual(response.json()["version"], "264001")
+        self.assertEqual(response.json()["service"]["name"], "CrossCut")
+        self.assertEqual(
+            response.json()["service"]["type"], "_crosscut._tcp.local."
+        )
+        self.assertEqual(response.json()["service"]["health_path"], "/api/health/")
 
 
 class OfflinePageTestCase(TestCase):

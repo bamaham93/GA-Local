@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
 
+from .discovery_views import health_view
 from .pwa_views import OfflineSyncView
 from .views import (
     CalendarEventViewSet,
@@ -25,5 +26,6 @@ router.register(r"shedoptions", ShedOptionViewSet, basename="shedoption")
 urlpatterns = [
     path("", include(router.urls)),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
+    path("health/", health_view, name="crosscut-health"),
     path("offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
 ]
