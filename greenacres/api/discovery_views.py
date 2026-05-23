@@ -3,12 +3,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 
-
-def _clean_service_type(service_type: str) -> str:
-    service_type = service_type.strip()
-    if not service_type.endswith("."):
-        service_type = f"{service_type}."
-    return service_type
+from maintenance.discovery import _clean_service_type
 
 
 @login_not_required

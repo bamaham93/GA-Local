@@ -51,7 +51,12 @@ def get_discovery_metadata():
 def build_service_info(
     host: str | None = None, port: int | None = None
 ) -> ServiceInfo:
-    """Create the Zeroconf ServiceInfo payload for CrossCut."""
+    """Create the Zeroconf ServiceInfo payload for CrossCut.
+
+    Host selection priority is: explicit ``host`` argument, then
+    ``CROSSCUT_DISCOVERY_HOST``, then auto-detected LAN IPv4. The selected host
+    must be a literal IPv4 address.
+    """
     service_type = _clean_service_type(settings.CROSSCUT_DISCOVERY_SERVICE_TYPE)
     instance_name = settings.CROSSCUT_DISCOVERY_SERVICE_NAME.strip() or "CrossCut"
     host = host or settings.CROSSCUT_DISCOVERY_HOST or get_local_ip_address()
