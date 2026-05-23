@@ -86,6 +86,28 @@ class ShedOptionAssignmentSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+class ShedChoiceSerializer(serializers.Serializer):
+    """Serializer for a single allowed choice value."""
+
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class ShedFieldChoicesSerializer(serializers.Serializer):
+    """Serializer for allowed choices of a Shed field."""
+
+    name = serializers.CharField()
+    allow_blank = serializers.BooleanField()
+    allow_null = serializers.BooleanField()
+    choices = ShedChoiceSerializer(many=True)
+
+
+class ShedFieldChoicesResponseSerializer(serializers.Serializer):
+    """Serializer for Shed field choices metadata response."""
+
+    fields = ShedFieldChoicesSerializer(many=True)
+
+
 class ShedSerializer(serializers.ModelSerializer):
     """Serializer for Shed model with nested options support."""
 

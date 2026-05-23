@@ -421,6 +421,37 @@ class ShedOptionAPITestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
+class ShedFieldChoicesAPITestCase(TestCase):
+    """Test Shed field choices metadata endpoint."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="apiuser", password="testpass123")
+        self.client.force_authenticate(user=self.user)
+
+    def test_get_shed_field_choices(self):
+        """Test retrieval of allowed choices for shed fields."""
+        response = self.client.get("/api/shed-field-choices/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("fields", response.data)
+
+        fields_by_name = {field["name"]: field for field in response.data["fields"]}
+        self.assertIn("width", fields_by_name)
+        self.assertIn("status", fields_by_name)
+        self.assertIn("door_location", fields_by_name)
+
+        width_choices = fields_by_name["width"]["choices"]
+        status_choices = fields_by_name["status"]["choices"]
+        self.assertIn({"value": "12", "label": "12"}, width_choices)
+        self.assertIn({"value": "inv", "label": "Inventory"}, status_choices)
+
+    def test_get_shed_field_choices_requires_authentication(self):
+        """Test that shed field choices endpoint requires authentication."""
+        unauthenticated_client = APIClient()
+        response = unauthenticated_client.get("/api/shed-field-choices/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class APIPaginationTestCase(TestCase):
     """Test API pagination."""
 
