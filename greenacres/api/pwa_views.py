@@ -19,11 +19,14 @@ from django.templatetags.static import static
 from django.utils import timezone
 from inventory.models import Shed, TruckLoad
 from leadtime.models import LeadTime
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
+
+from drf_spectacular.utils import extend_schema
 
 from .serializers import (
     CalendarEventSerializer,
@@ -101,6 +104,15 @@ def _six_months_ago():
     return timezone.now().date() - timedelta(days=180)
 
 
+class OfflineSyncResponseSerializer(serializers.Serializer):
+    generated_at = serializers.DateTimeField()
+    sheds = ShedSerializer(many=True)
+    truckloads = TruckLoadSerializer(many=True)
+    leadtimes = LeadTimeSerializer(many=True)
+    events = CalendarEventSerializer(many=True)
+    serial_aliases = SerialAliasSerializer(many=True)
+
+
 class OfflineSyncView(APIView):
     """
     Aggregated read-only snapshot for seeding the client-side offline cache.
@@ -118,6 +130,15 @@ class OfflineSyncView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Get offline sync snapshot",
+        description=(
+            "Returns an aggregated payload used by the PWA for offline cache "
+            "priming. Includes sheds, truck loads, lead times, calendar events, "
+            "and serial alias mappings."
+        ),
+        responses={200: OfflineSyncResponseSerializer},
+    )
     def get(self, request):
         six_months_ago = _six_months_ago()
 

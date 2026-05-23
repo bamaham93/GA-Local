@@ -16,6 +16,11 @@ Including another URLconf
 """
 
 from api.pwa_views import manifest_view, service_worker_view
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
 from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import TemplateView
@@ -32,6 +37,13 @@ urlpatterns = [
         name="offline",
     ),
     path("admin/", admin.site.urls),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="swagger-ui",
+    ),
+    path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
     path("api/", include("api.urls")),
     path("reports/", include("reports.urls")),
     path("leadtime/", include("leadtime.urls")),

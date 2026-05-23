@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
+    "drf_spectacular",
     "django_filters",
     "django_celery_beat",
 ]
@@ -221,6 +222,7 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
@@ -235,6 +237,16 @@ REST_FRAMEWORK = {
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ],
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "CrossCut API",
+    "DESCRIPTION": (
+        "API documentation for CrossCut inventory, buildsheets, delivery planning, "
+        "invoice ingestion, and related internal tools."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 # Logging config

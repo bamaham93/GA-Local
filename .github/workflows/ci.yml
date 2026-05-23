@@ -53,6 +53,10 @@ jobs:
         run: |
           python greenacres/manage.py migrate --noinput
 
+      - name: Validate OpenAPI schema
+        run: |
+          python greenacres/manage.py spectacular --file schema.yml --validate
+
       - name: Run Django tests
         run: |
           python greenacres/manage.py test
