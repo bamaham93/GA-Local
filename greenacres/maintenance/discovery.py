@@ -46,8 +46,10 @@ def build_service_info(
     service_type = _clean_service_type(settings.CROSSCUT_DISCOVERY_SERVICE_TYPE)
     instance_name = settings.CROSSCUT_DISCOVERY_SERVICE_NAME.strip() or "CrossCut"
     host = host or settings.CROSSCUT_DISCOVERY_HOST or get_local_ip_address()
-    # Validate that the advertised host is a literal IP address.
+    # Validate that the advertised host is a literal IPv4 address.
     validated_host = ipaddress.ip_address(host)
+    if validated_host.version != 4:
+        raise ValueError("Discovery host must be an IPv4 address.")
     metadata = {key: str(value) for key, value in get_discovery_metadata().items()}
     return ServiceInfo(
         type_=service_type,
