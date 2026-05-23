@@ -878,6 +878,15 @@ class CrossCutHealthViewTestCase(TestCase):
         )
         self.assertEqual(response.json()["service"]["health_path"], "/api/health/")
 
+    @override_settings(CROSSCUT_DISCOVERY_SERVICE_TYPE="_crosscut._tcp.local")
+    def test_health_normalizes_service_type(self):
+        response = self.client.get("/api/health/")
+        self.assertEqual(response.json()["service"]["type"], "_crosscut._tcp.local.")
+
+    def test_health_rejects_post(self):
+        response = self.client.post("/api/health/")
+        self.assertEqual(response.status_code, 405)
+
 
 class OfflinePageTestCase(TestCase):
     """Tests for the /offline/ fallback page."""

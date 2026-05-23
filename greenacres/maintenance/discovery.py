@@ -20,6 +20,15 @@ def get_local_ip_address() -> str:
             address = sock.getsockname()[0]
         except OSError:
             address = socket.gethostbyname(socket.gethostname())
+            if address.startswith("127."):
+                try:
+                    _, _, addresses = socket.gethostbyname_ex(socket.gethostname())
+                except OSError:
+                    addresses = []
+                address = next(
+                    (candidate for candidate in addresses if not candidate.startswith("127.")),
+                    address,
+                )
 
     if address.startswith("127."):
         raise RuntimeError(

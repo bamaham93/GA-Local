@@ -4,7 +4,11 @@ from unittest.mock import Mock, patch
 import pytest
 from django.core.management import call_command
 
-from maintenance.discovery import build_service_info, get_discovery_metadata
+from maintenance.discovery import (
+    build_service_info,
+    get_discovery_metadata,
+    get_local_ip_address,
+)
 
 
 @pytest.mark.django_db
@@ -52,6 +56,20 @@ def test_build_service_info_rejects_invalid_host(settings):
 
     with pytest.raises(ValueError):
         build_service_info(host="not-an-ip-address")
+
+
+@patch("maintenance.discovery.socket.gethostbyname_ex")
+@patch("maintenance.discovery.socket.gethostbyname")
+@patch("maintenance.discovery.socket.socket")
+def test_get_local_ip_address_falls_back_to_non_loopback_hostname_address(
+    mock_socket_cls, mock_gethostbyname, mock_gethostbyname_ex
+):
+    mock_sock = mock_socket_cls.return_value.__enter__.return_value
+    mock_sock.connect.side_effect = OSError
+    mock_gethostbyname.return_value = "127.0.1.1"
+    mock_gethostbyname_ex.return_value = ("host", [], ["127.0.1.1", "192.168.1.25"])
+
+    assert get_local_ip_address() == "192.168.1.25"
 
 
 @pytest.mark.django_db
