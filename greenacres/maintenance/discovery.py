@@ -4,8 +4,10 @@ import socket
 from django.conf import settings
 from zeroconf import ServiceInfo
 
+DEFAULT_BUILD_VERSION = "000000"
 
-def _clean_service_type(service_type: str) -> str:
+
+def clean_service_type(service_type: str) -> str:
     service_type = service_type.strip()
     if not service_type.endswith("."):
         service_type = f"{service_type}."
@@ -43,7 +45,7 @@ def get_discovery_metadata():
     return {
         "app": settings.CROSSCUT_DISCOVERY_APP,
         "env": settings.CROSSCUT_DISCOVERY_ENV,
-        "version": str(getattr(settings, "BUILD_NUMBER", "000000")),
+        "version": str(getattr(settings, "BUILD_NUMBER", DEFAULT_BUILD_VERSION)),
         "health_path": settings.CROSSCUT_DISCOVERY_HEALTH_PATH,
     }
 
@@ -57,18 +59,17 @@ def build_service_info(
     ``CROSSCUT_DISCOVERY_HOST``, then auto-detected LAN IPv4. The selected host
     must be a literal IPv4 address.
     """
-    service_type = _clean_service_type(settings.CROSSCUT_DISCOVERY_SERVICE_TYPE)
+    service_type = clean_service_type(settings.CROSSCUT_DISCOVERY_SERVICE_TYPE)
     instance_name = settings.CROSSCUT_DISCOVERY_SERVICE_NAME.strip() or "CrossCut"
     host = host or settings.CROSSCUT_DISCOVERY_HOST or get_local_ip_address()
     # Validate that the advertised host is a literal IPv4 address.
     validated_host = ipaddress.ip_address(host)
     if validated_host.version != 4:
         raise ValueError("Discovery host must be an IPv4 address.")
-    metadata = {key: str(value) for key, value in get_discovery_metadata().items()}
     return ServiceInfo(
         type_=service_type,
         name=f"{instance_name}.{service_type}",
         addresses=[validated_host.packed],
         port=port or settings.CROSSCUT_DISCOVERY_PORT,
-        properties=metadata,
+        properties=get_discovery_metadata(),
     )
