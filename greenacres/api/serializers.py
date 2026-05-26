@@ -258,7 +258,7 @@ class SerialAliasSerializer(serializers.ModelSerializer):
 class OfflineSyncResponseSerializer(serializers.Serializer):
     """Serializer for the aggregated offline sync endpoint payload."""
 
-    generated_at = serializers.CharField()
+    generated_at = serializers.DateTimeField()
     sheds = ShedSerializer(many=True)
     truckloads = TruckLoadSerializer(many=True)
     leadtimes = LeadTimeSerializer(many=True)

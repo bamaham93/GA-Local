@@ -924,21 +924,31 @@ class CrossCutHealthViewTestCase(TestCase):
 class OpenAPIDocsTestCase(TestCase):
     """Tests for OpenAPI schema and UI documentation endpoints."""
 
-    def test_schema_endpoint_available_without_auth(self):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="docsuser")
+        self.client.force_authenticate(user=self.user)
+
+    def test_schema_endpoint_available_with_auth(self):
         response = self.client.get("/api/schema/?format=json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("openapi", response.json())
         self.assertIn("/api/sheds/", response.json().get("paths", {}))
 
-    def test_swagger_ui_endpoint_available_without_auth(self):
+    def test_swagger_ui_endpoint_available_with_auth(self):
         response = self.client.get("/api/docs/swagger/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertContains(response, "swagger-ui", status_code=200)
 
-    def test_redoc_ui_endpoint_available_without_auth(self):
+    def test_redoc_ui_endpoint_available_with_auth(self):
         response = self.client.get("/api/docs/redoc/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertContains(response, "redoc", status_code=200)
+
+    def test_schema_endpoint_requires_authentication(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get("/api/schema/?format=json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class LANHostnameConfigTestCase(TestCase):
@@ -1035,6 +1045,12 @@ class OfflineSyncViewTestCase(TestCase):
             "serial_aliases",
         ):
             self.assertIn(key, response.data, f"Missing key in sync response: {key}")
+
+    def test_sync_generated_at_is_iso_timestamp_string(self):
+        """generated_at should be serialized as an ISO timestamp string."""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+        response = self.client.get("/api/offline/sync/")
+        self.assertIsInstance(response.data["generated_at"], str)
 
     def test_sync_response_is_not_paginated(self):
         """The sync response must not be wrapped in a paginated envelope."""
