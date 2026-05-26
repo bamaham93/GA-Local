@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
+    "drf_spectacular",
     "django_filters",
     "django_celery_beat",
 ]
@@ -248,6 +249,13 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Green Acres API",
+    "DESCRIPTION": "Auto-generated OpenAPI schema for GA-Local DRF endpoints.",
+    "VERSION": "1.0.0",
 }
 
 # Logging config
