@@ -17,6 +17,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework.permissions import IsAuthenticated
@@ -28,6 +29,7 @@ from webtools.models import SerialAlias
 from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
+    OfflineSyncResponseSerializer,
     SerialAliasSerializer,
     ShedSerializer,
     TruckLoadSerializer,
@@ -118,6 +120,7 @@ class OfflineSyncView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=OfflineSyncResponseSerializer)
     def get(self, request):
         six_months_ago = _six_months_ago()
 

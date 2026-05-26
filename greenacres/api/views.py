@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.db.models import Q
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
@@ -207,6 +208,7 @@ class ShedFieldChoicesView(APIView):
         "door_location",
     ]
 
+    @extend_schema(responses=ShedFieldChoicesResponseSerializer)
     def get(self, request):
         fields = []
         for field_name in self.choice_fields:
