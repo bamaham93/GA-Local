@@ -49,6 +49,8 @@ ALLOWED_HOSTS = [
 # .local hostname.  These are optional convenience origins; IP-based access
 # continues to work without them.
 CSRF_TRUSTED_ORIGINS = [
+    "http://crosscut.local:8000",
+    "http://crosscut:8000",
     "http://crosscut.local",
     "http://crosscut",
 ]
