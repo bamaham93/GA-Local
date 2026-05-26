@@ -18,6 +18,8 @@ from rest_framework.response import Response
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
 
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+
 from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
@@ -72,6 +74,11 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
             | Q(pickup_date__gt=timezone.now().date())  # Future dates
         )
 
+    @extend_schema(
+        summary="List sheds in a truck load",
+        description="Returns all shed records assigned to the selected truck load.",
+        responses={200: ShedSerializer(many=True)},
+    )
     @action(detail=True, methods=["get"])
     def sheds(self, request, pk=None):
         """Get all sheds associated with this truck load."""
@@ -228,3 +235,29 @@ class ShedFieldChoicesView(APIView):
 
         serializer = ShedFieldChoicesResponseSerializer({"fields": fields})
         return Response(serializer.data)
+
+
+INCLUDE_OLD_PARAMETER = OpenApiParameter(
+    name="include_old",
+    type=bool,
+    location=OpenApiParameter.QUERY,
+    description=(
+        "Set to true to include all historical records. "
+        "By default, endpoints return a rolling six-month window."
+    ),
+    required=False,
+)
+
+TruckLoadViewSet = extend_schema_view(
+    list=extend_schema(
+        summary="List truck loads",
+        parameters=[INCLUDE_OLD_PARAMETER],
+    ),
+)(TruckLoadViewSet)
+
+ShedViewSet = extend_schema_view(
+    list=extend_schema(
+        summary="List sheds",
+        parameters=[INCLUDE_OLD_PARAMETER],
+    ),
+)(ShedViewSet)
