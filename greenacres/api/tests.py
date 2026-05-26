@@ -938,13 +938,13 @@ class LANHostnameConfigTestCase(TestCase):
         from django.conf import settings
 
         trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
-        self.assertIn("http://crosscut.local", trusted)
+        self.assertIn("http://crosscut.local:8000", trusted)
 
     def test_csrf_trusted_origins_includes_crosscut_bare(self):
         from django.conf import settings
 
         trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
-        self.assertIn("http://crosscut", trusted)
+        self.assertIn("http://crosscut:8000", trusted)
 
     @override_settings(ALLOWED_HOSTS=["crosscut", "crosscut.local"])
     def test_health_endpoint_responds_via_crosscut_local_host_header(self):
