@@ -949,9 +949,7 @@ class CrossCutHealthViewTestCase(TestCase):
         self.assertEqual(response.json()["env"], "production")
         self.assertEqual(response.json()["version"], "264001")
         self.assertEqual(response.json()["service"]["name"], "CrossCut")
-        self.assertEqual(
-            response.json()["service"]["type"], "_crosscut._tcp.local."
-        )
+        self.assertEqual(response.json()["service"]["type"], "_crosscut._tcp.local.")
         self.assertEqual(response.json()["service"]["health_path"], "/api/health/")
 
     @override_settings(CROSSCUT_DISCOVERY_SERVICE_TYPE="_crosscut._tcp.local")
@@ -962,6 +960,44 @@ class CrossCutHealthViewTestCase(TestCase):
     def test_health_rejects_post(self):
         response = self.client.post("/api/health/")
         self.assertEqual(response.status_code, 405)
+
+
+class LANHostnameConfigTestCase(TestCase):
+    """Tests that settings permit access via crosscut / crosscut.local hostnames."""
+
+    def test_crosscut_local_in_allowed_hosts(self):
+        from django.conf import settings
+
+        self.assertIn("crosscut.local", settings.ALLOWED_HOSTS)
+
+    def test_crosscut_bare_in_allowed_hosts(self):
+        from django.conf import settings
+
+        self.assertIn("crosscut", settings.ALLOWED_HOSTS)
+
+    def test_csrf_trusted_origins_includes_crosscut_local(self):
+        from django.conf import settings
+
+        trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
+        self.assertIn("http://crosscut.local:8000", trusted)
+
+    def test_csrf_trusted_origins_includes_crosscut_bare(self):
+        from django.conf import settings
+
+        trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
+        self.assertIn("http://crosscut:8000", trusted)
+
+    @override_settings(ALLOWED_HOSTS=["crosscut", "crosscut.local"])
+    def test_health_endpoint_responds_via_crosscut_local_host_header(self):
+        """Health endpoint should be reachable when Host header is crosscut.local."""
+        response = self.client.get("/api/health/", HTTP_HOST="crosscut.local")
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(ALLOWED_HOSTS=["crosscut", "crosscut.local"])
+    def test_health_endpoint_responds_via_crosscut_bare_host_header(self):
+        """Health endpoint should be reachable when Host header is crosscut."""
+        response = self.client.get("/api/health/", HTTP_HOST="crosscut")
+        self.assertEqual(response.status_code, 200)
 
 
 class OfflinePageTestCase(TestCase):
@@ -982,8 +1018,7 @@ class OfflinePageTestCase(TestCase):
         response = self.client.get("/offline/")
         # The page has either a reload button or a link back to /
         self.assertTrue(
-            b"reload" in response.content.lower()
-            or b'href="/"' in response.content
+            b"reload" in response.content.lower() or b'href="/"' in response.content
         )
 
 
