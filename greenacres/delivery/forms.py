@@ -1,14 +1,18 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from inventory.models import TruckLoad
 
 US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
 
+# Earliest year allowed when creating a load; adjust as the business needs historical data
+_MIN_LOAD_YEAR = 2020
+
 
 class TruckLoadCreateForm(forms.ModelForm):
     year = forms.IntegerField(
-        min_value=2020,
+        min_value=_MIN_LOAD_YEAR,
         widget=forms.NumberInput(attrs={"class": "form-control", "id": "id_year"}),
     )
     load_number = forms.IntegerField(

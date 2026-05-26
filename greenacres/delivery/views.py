@@ -30,13 +30,13 @@ def index(request):
 
 @login_required
 def make_load(request):
-    current_year = timezone.now().year
     if request.method == "POST":
         form = TruckLoadCreateForm(request.POST)
         if form.is_valid():
             load = form.save()
             return redirect("review_load", load_id=load.id)
     else:
+        current_year = timezone.now().year
         result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
         next_number = (result["load_number__max"] or 0) + 1
         form = TruckLoadCreateForm(initial={"year": current_year, "load_number": next_number})
@@ -52,7 +52,7 @@ def make_load(request):
 def next_load_number(request):
     """Return the next sequential load number for a given year as JSON."""
     try:
-        year = int(request.GET.get("year", timezone.now().year))
+        year = int(request.GET.get("year") or timezone.now().year)
     except (TypeError, ValueError):
         return JsonResponse({"error": "Invalid year"}, status=400)
     result = TruckLoad.objects.filter(year=year).aggregate(Max("load_number"))

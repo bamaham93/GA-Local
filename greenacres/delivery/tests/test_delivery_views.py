@@ -756,3 +756,13 @@ class NextLoadNumberViewTests(TestCase):
         resp = self.client.get(reverse("next_load_number"))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["next_number"], 1)
+
+    def test_empty_year_param_falls_back_to_current_year(self):
+        """?year= (empty string) should not raise an error."""
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.filter(year=year).delete()
+        resp = self.client.get(reverse("next_load_number") + "?year=")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["next_number"], 1)
