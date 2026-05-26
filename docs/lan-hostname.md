@@ -1,7 +1,7 @@
 # LAN Hostname Access (`crosscut.local`)
 
 CrossCut can optionally be reached by its local hostname — for example
-`http://crosscut.local` — instead of using a raw IP address such as
+`http://crosscut.local:8000` — instead of using a raw IP address such as
 `http://192.168.1.25:8000`.
 
 This is a **convenience feature only**. IP-based access remains the primary
