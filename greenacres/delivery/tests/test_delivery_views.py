@@ -604,3 +604,165 @@ class UpdateLoadDatesViewTests(TestCase):
             {"pickup_date": "2025-08-01"},
         )
         self.assertEqual(resp.status_code, 404)
+
+
+class MakeLoadViewTests(TestCase):
+    """Tests for the /delivery/make_load form page."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="loader", password="pw")
+        self.client.force_login(self.user)
+
+    def test_requires_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("make_load"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+
+    def test_get_renders_form(self):
+        resp = self.client.get(reverse("make_load"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Create New Load")
+        self.assertIn("form", resp.context)
+
+    def test_get_prefills_current_year_and_next_number(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.create(year=year, load_number=3)
+        resp = self.client.get(reverse("make_load"))
+        self.assertEqual(resp.status_code, 200)
+        form = resp.context["form"]
+        self.assertEqual(form.initial["year"], year)
+        self.assertEqual(form.initial["load_number"], 4)
+
+    def test_get_starts_at_1_when_no_loads(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.filter(year=year).delete()
+        resp = self.client.get(reverse("make_load"))
+        self.assertEqual(resp.context["form"].initial["load_number"], 1)
+
+    def test_post_creates_load_and_redirects_to_review(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        resp = self.client.post(
+            reverse("make_load"),
+            {"year": year, "load_number": 1},
+        )
+        load = TruckLoad.objects.get(year=year, load_number=1)
+        self.assertRedirects(resp, reverse("review_load", args=[load.id]))
+
+    def test_post_with_dates_saves_them(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        self.client.post(
+            reverse("make_load"),
+            {
+                "year": year,
+                "load_number": 1,
+                "pickup_date": "2026-06-01",
+                "received_date": "2026-06-03",
+            },
+        )
+        load = TruckLoad.objects.get(year=year, load_number=1)
+        from datetime import date
+        self.assertEqual(load.pickup_date, date(2026, 6, 1))
+        self.assertEqual(load.received_date, date(2026, 6, 3))
+
+    def test_post_duplicate_load_shows_error(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.create(year=year, load_number=1)
+        resp = self.client.post(
+            reverse("make_load"),
+            {"year": year, "load_number": 1},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.context["form"].is_valid())
+
+    def test_post_received_before_pickup_shows_error(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        resp = self.client.post(
+            reverse("make_load"),
+            {
+                "year": year,
+                "load_number": 5,
+                "pickup_date": "2026-06-05",
+                "received_date": "2026-06-01",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.context["form"].is_valid())
+        self.assertEqual(TruckLoad.objects.filter(year=year, load_number=5).count(), 0)
+
+    def test_post_notes_saved(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        self.client.post(
+            reverse("make_load"),
+            {"year": year, "load_number": 1, "notes": "Special load"},
+        )
+        load = TruckLoad.objects.get(year=year, load_number=1)
+        self.assertEqual(load.notes, "Special load")
+
+
+class NextLoadNumberViewTests(TestCase):
+    """Tests for the /delivery/loads/next-number/ JSON endpoint."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner2", password="pw")
+        self.client.force_login(self.user)
+
+    def test_requires_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("next_load_number") + "?year=2026")
+        self.assertEqual(resp.status_code, 302)
+
+    def test_returns_1_when_no_loads(self):
+        TruckLoad.objects.filter(year=2099).delete()
+        resp = self.client.get(reverse("next_load_number") + "?year=2099")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["next_number"], 1)
+
+    def test_returns_next_sequential_number(self):
+        TruckLoad.objects.create(year=2088, load_number=1)
+        TruckLoad.objects.create(year=2088, load_number=2)
+        resp = self.client.get(reverse("next_load_number") + "?year=2088")
+        self.assertEqual(resp.json()["next_number"], 3)
+
+    def test_year_rollover_new_year_starts_at_1(self):
+        """New year with no loads should return 1 regardless of previous year loads."""
+        TruckLoad.objects.create(year=2077, load_number=58)
+        resp = self.client.get(reverse("next_load_number") + "?year=2078")
+        self.assertEqual(resp.json()["next_number"], 1)
+
+    def test_invalid_year_returns_400(self):
+        resp = self.client.get(reverse("next_load_number") + "?year=abc")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_defaults_to_current_year_when_no_param(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.filter(year=year).delete()
+        resp = self.client.get(reverse("next_load_number"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["next_number"], 1)
+
+    def test_empty_year_param_falls_back_to_current_year(self):
+        """?year= (empty string) should not raise an error."""
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.filter(year=year).delete()
+        resp = self.client.get(reverse("next_load_number") + "?year=")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["next_number"], 1)

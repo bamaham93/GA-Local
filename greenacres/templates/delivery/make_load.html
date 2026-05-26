@@ -1,20 +1,87 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block section1 %}
+<div class="container py-4" style="max-width: 600px;">
+  <div class="d-flex align-items-center mb-4 gap-3">
+    <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Dashboard</a>
+    <h2 class="fw-bold mb-0">Create New Load</h2>
+  </div>
 
-<h1>Make Load</h1>
+  {% if form.non_field_errors %}
+  <div class="alert alert-danger">
+    {% for error in form.non_field_errors %}
+      <div>{{ error }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-    <div>
-        <h2>Hello! Load this truck!</h2>
-        <p>Go to inventory/make_load to find this page.</p>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form method="post"
+            id="make-load-form"
+            data-next-number-url="{% url 'next_load_number' %}">
+        {% csrf_token %}
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label for="{{ form.year.id_for_label }}" class="form-label fw-semibold">Year</label>
+            {{ form.year }}
+            {% if form.year.errors %}
+              <div class="text-danger small mt-1">{{ form.year.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-sm-6">
+            <label for="{{ form.load_number.id_for_label }}" class="form-label fw-semibold">
+              Load Number
+              <span class="text-muted fw-normal small">(auto-calculated)</span>
+            </label>
+            {{ form.load_number }}
+            {% if form.load_number.errors %}
+              <div class="text-danger small mt-1">{{ form.load_number.errors }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label for="{{ form.pickup_date.id_for_label }}" class="form-label fw-semibold">
+              Pickup Date <span class="text-muted fw-normal small">(optional)</span>
+            </label>
+            {{ form.pickup_date }}
+            {% if form.pickup_date.errors %}
+              <div class="text-danger small mt-1">{{ form.pickup_date.errors }}</div>
+            {% endif %}
+          </div>
+          <div class="col-sm-6">
+            <label for="{{ form.received_date.id_for_label }}" class="form-label fw-semibold">
+              Received Date <span class="text-muted fw-normal small">(optional)</span>
+            </label>
+            {{ form.received_date }}
+            {% if form.received_date.errors %}
+              <div class="text-danger small mt-1">{{ form.received_date.errors }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label for="{{ form.notes.id_for_label }}" class="form-label fw-semibold">
+            Notes <span class="text-muted fw-normal small">(optional)</span>
+          </label>
+          {{ form.notes }}
+          {% if form.notes.errors %}
+            <div class="text-danger small mt-1">{{ form.notes.errors }}</div>
+          {% endif %}
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Create Load</button>
+          <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </form>
     </div>
-
+  </div>
+</div>
+<script src="{% static 'js/make_load.js' %}"></script>
 {% endblock %}
 
-{% block section2 %}
-    <div>
-        <h2>
-            This is another section
-        </h2>
-    </div>
-{% endblock %}

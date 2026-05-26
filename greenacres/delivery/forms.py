@@ -1,9 +1,64 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from inventory.models import TruckLoad
 
 US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
+
+# Earliest year allowed when creating a load; adjust as the business needs historical data
+_MIN_LOAD_YEAR = 2020
+
+
+class TruckLoadCreateForm(forms.ModelForm):
+    year = forms.IntegerField(
+        min_value=_MIN_LOAD_YEAR,
+        widget=forms.NumberInput(attrs={"class": "form-control", "id": "id_year"}),
+    )
+    load_number = forms.IntegerField(
+        min_value=1,
+        widget=forms.NumberInput(attrs={"class": "form-control", "id": "id_load_number"}),
+    )
+    pickup_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%Y-%m-%d",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+    received_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%Y-%m-%d",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+
+    class Meta:
+        model = TruckLoad
+        fields = ["year", "load_number", "pickup_date", "received_date", "notes"]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        pickup = cleaned_data.get("pickup_date")
+        received = cleaned_data.get("received_date")
+        if received and pickup and received < pickup:
+            raise ValidationError("Received date cannot be before pickup date.")
+        year = cleaned_data.get("year")
+        load_number = cleaned_data.get("load_number")
+        if year and load_number:
+            if TruckLoad.objects.filter(year=year, load_number=load_number).exists():
+                raise ValidationError(
+                    f"Load {year}-{load_number} already exists. "
+                    "Please choose a different load number."
+                )
+        return cleaned_data
 
 
 class TruckLoadDatesForm(forms.ModelForm):
