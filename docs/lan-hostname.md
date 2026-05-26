@@ -91,11 +91,11 @@ CrossCut also advertises itself via DNS-SD / Zeroconf so that client apps can
 discover it automatically without knowing the IP address in advance. See the
 `advertise_crosscut` management command:
 
-```bash
-PYTHONPATH=greenacres python greenacres/manage.py advertise_crosscut \
+~~~bash
+python -m greenacres.manage advertise_crosscut \
   --host 192.168.1.25 \
   --port 8000
-```
+~~~
 
 And the public health endpoint (unauthenticated):
 
