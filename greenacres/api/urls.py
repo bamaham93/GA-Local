@@ -1,4 +1,5 @@
 from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
 
@@ -26,6 +27,17 @@ router.register(r"shedoptions", ShedOptionViewSet, basename="shedoption")
 # The API URLs are determined automatically by the router
 urlpatterns = [
     path("", include(router.urls)),
+    path("schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path(
+        "docs/swagger/",
+        SpectacularSwaggerView.as_view(url_name="api-schema"),
+        name="api-docs-swagger",
+    ),
+    path(
+        "docs/redoc/",
+        SpectacularRedocView.as_view(url_name="api-schema"),
+        name="api-docs-redoc",
+    ),
     path("shed-field-choices/", ShedFieldChoicesView.as_view(), name="shed-field-choices"),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
     path("health/", health_view, name="crosscut-health"),

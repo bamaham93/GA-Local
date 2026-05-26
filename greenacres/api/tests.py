@@ -921,6 +921,26 @@ class CrossCutHealthViewTestCase(TestCase):
         self.assertEqual(response.status_code, 405)
 
 
+class OpenAPIDocsTestCase(TestCase):
+    """Tests for OpenAPI schema and UI documentation endpoints."""
+
+    def test_schema_endpoint_available_without_auth(self):
+        response = self.client.get("/api/schema/?format=json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("openapi", response.json())
+        self.assertIn("/api/sheds/", response.json().get("paths", {}))
+
+    def test_swagger_ui_endpoint_available_without_auth(self):
+        response = self.client.get("/api/docs/swagger/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertContains(response, "swagger-ui", status_code=200)
+
+    def test_redoc_ui_endpoint_available_without_auth(self):
+        response = self.client.get("/api/docs/redoc/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertContains(response, "redoc", status_code=200)
+
+
 class LANHostnameConfigTestCase(TestCase):
     """Tests that settings permit access via crosscut / crosscut.local hostnames."""
 

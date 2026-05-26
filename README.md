@@ -69,6 +69,12 @@ Common endpoints:
 - `/api/leadtimes/`
 - `/api/serial-aliases/`
 
+Auto-generated API docs:
+
+- OpenAPI schema: `/api/schema/`
+- Swagger UI: `/api/docs/swagger/`
+- ReDoc: `/api/docs/redoc/`
+
 Example token flow:
 
 ```bash
