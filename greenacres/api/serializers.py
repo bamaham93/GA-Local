@@ -41,7 +41,7 @@ class TruckLoadSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "shed_count"]
 
-    def get_shed_count(self, obj):
+    def get_shed_count(self, obj) -> int:
         """Get the count of sheds in this truckload."""
         return obj.shed_set.count()
 
@@ -253,3 +253,14 @@ class SerialAliasSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "created_at"]
+
+
+class OfflineSyncResponseSerializer(serializers.Serializer):
+    """Serializer for the aggregated offline sync endpoint payload."""
+
+    generated_at = serializers.DateTimeField()
+    sheds = ShedSerializer(many=True)
+    truckloads = TruckLoadSerializer(many=True)
+    leadtimes = LeadTimeSerializer(many=True)
+    events = CalendarEventSerializer(many=True)
+    serial_aliases = SerialAliasSerializer(many=True)

@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.db.models import Q
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
@@ -215,6 +216,49 @@ TruckLoadViewSet = extend_schema_view(
     ),
 )(TruckLoadViewSet)
 
+<<<<<<< HEAD
+=======
+    @extend_schema(responses=ShedFieldChoicesResponseSerializer)
+    def get(self, request):
+        fields = []
+        for field_name in self.choice_fields:
+            model_field = Shed._meta.get_field(field_name)
+            field_choices = getattr(model_field, "choices", ()) or ()
+            fields.append(
+                {
+                    "name": field_name,
+                    "allow_blank": model_field.blank,
+                    "allow_null": model_field.null,
+                    "choices": [
+                        {"value": value, "label": str(label)}
+                        for value, label in field_choices
+                    ],
+                }
+            )
+
+        serializer = ShedFieldChoicesResponseSerializer({"fields": fields})
+        return Response(serializer.data)
+
+
+INCLUDE_OLD_PARAMETER = OpenApiParameter(
+    name="include_old",
+    type=bool,
+    location=OpenApiParameter.QUERY,
+    description=(
+        "Set to true to include all historical records. "
+        "By default, endpoints return a rolling six-month window."
+    ),
+    required=False,
+)
+
+TruckLoadViewSet = extend_schema_view(
+    list=extend_schema(
+        summary="List truck loads",
+        parameters=[INCLUDE_OLD_PARAMETER],
+    ),
+)(TruckLoadViewSet)
+
+>>>>>>> origin/main
 ShedViewSet = extend_schema_view(
     list=extend_schema(
         summary="List sheds",

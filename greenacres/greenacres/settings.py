@@ -250,6 +250,13 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Green Acres API",
+    "DESCRIPTION": "Auto-generated OpenAPI schema for GA-Local DRF endpoints.",
+    "VERSION": "1.0.0",
 }
 
 SPECTACULAR_SETTINGS = {

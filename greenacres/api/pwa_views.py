@@ -17,6 +17,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import serializers
@@ -26,11 +27,10 @@ from rest_framework.views import APIView
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
 
-from drf_spectacular.utils import extend_schema
-
 from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
+    OfflineSyncResponseSerializer,
     SerialAliasSerializer,
     ShedSerializer,
     TruckLoadSerializer,
