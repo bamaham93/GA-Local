@@ -51,23 +51,25 @@ class APIDocumentationTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.user = User.objects.create_user(username="apidocs")
+        self.client.force_authenticate(user=self.user)
 
     def test_openapi_schema_endpoint_available(self):
-        response = self.client.get("/api/schema/")
+        response = self.client.get("/api/schema/?format=json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["openapi"], "3.0.3")
         self.assertIn("/api/sheds/", response.data["paths"])
         self.assertIn("/api/offline/sync/", response.data["paths"])
 
     def test_schema_documents_include_old_query_parameter(self):
-        response = self.client.get("/api/schema/")
+        response = self.client.get("/api/schema/?format=json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         parameters = response.data["paths"]["/api/sheds/"]["get"]["parameters"]
         parameter_names = {parameter["name"] for parameter in parameters}
         self.assertIn("include_old", parameter_names)
 
     def test_schema_includes_security_definitions(self):
-        response = self.client.get("/api/schema/")
+        response = self.client.get("/api/schema/?format=json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         security_schemes = response.data["components"]["securitySchemes"]
         self.assertTrue(security_schemes)
@@ -77,12 +79,12 @@ class APIDocumentationTestCase(TestCase):
         )
 
     def test_swagger_ui_endpoint_available(self):
-        response = self.client.get("/api/docs/")
+        response = self.client.get("/api/docs/swagger/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertContains(response, "SwaggerUIBundle")
+        self.assertContains(response, "swagger-ui")
 
     def test_redoc_endpoint_available(self):
-        response = self.client.get("/api/redoc/")
+        response = self.client.get("/api/docs/redoc/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertContains(response, "redoc")
 

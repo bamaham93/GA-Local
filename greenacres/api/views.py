@@ -198,26 +198,23 @@ class ShedOptionViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["name"]
 
 
-INCLUDE_OLD_PARAMETER = OpenApiParameter(
-    name="include_old",
-    type=bool,
-    location=OpenApiParameter.QUERY,
-    description=(
-        "Set to true to include all historical records. "
-        "By default, endpoints return a rolling six-month window."
-    ),
-    required=False,
-)
+class ShedFieldChoicesView(APIView):
+    """API endpoint for viewing allowed choices for Shed basic fields."""
 
-TruckLoadViewSet = extend_schema_view(
-    list=extend_schema(
-        summary="List truck loads",
-        parameters=[INCLUDE_OLD_PARAMETER],
-    ),
-)(TruckLoadViewSet)
+    permission_classes = [permissions.IsAuthenticated]
+    choice_fields = [
+        "width",
+        "length",
+        "style",
+        "status",
+        "siding_color",
+        "trim_color",
+        "shutter_color",
+        "door_color",
+        "roofing_color",
+        "door_location",
+    ]
 
-<<<<<<< HEAD
-=======
     @extend_schema(responses=ShedFieldChoicesResponseSerializer)
     def get(self, request):
         fields = []
@@ -258,7 +255,6 @@ TruckLoadViewSet = extend_schema_view(
     ),
 )(TruckLoadViewSet)
 
->>>>>>> origin/main
 ShedViewSet = extend_schema_view(
     list=extend_schema(
         summary="List sheds",
