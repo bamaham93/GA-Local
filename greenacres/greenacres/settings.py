@@ -254,12 +254,6 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Green Acres API",
-    "DESCRIPTION": "Auto-generated OpenAPI schema for GA-Local DRF endpoints.",
-    "VERSION": "1.0.0",
-}
-
-SPECTACULAR_SETTINGS = {
     "TITLE": "CrossCut API",
     "DESCRIPTION": (
         "API documentation for CrossCut inventory, buildsheets, delivery planning, "
