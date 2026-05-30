@@ -1691,10 +1691,11 @@ def buildsheet_layout_editor(request, pk):
         if layout.background_pdf
         else None
     )
+    default_bg_url = reverse("buildsheet_layout_default_background")
     if layout.background_image:
         bg_url = layout.background_image.url
     else:
-        bg_url = None  # JS will fall back to the static default
+        bg_url = None  # JS will fall back to the bundled default background view.
 
     return render(
         request,
@@ -1707,10 +1708,24 @@ def buildsheet_layout_editor(request, pk):
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
             "bg_url": bg_url,
+            "default_bg_url": default_bg_url,
             "pdf_url": pdf_url,
             "dev_mode": request.GET.get("dev") == "1",
         },
     )
+
+
+@login_required
+def buildsheet_layout_default_background(request):
+    """Serve the bundled buildsheet image for editor previews."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    image_path = settings.BASE_DIR / "static" / "inventory" / "buildsheet.jpg"
+    if not image_path.exists():
+        raise Http404("Default buildsheet background image is missing.")
+    return FileResponse(image_path.open("rb"), content_type="image/jpeg")
 
 
 @login_required

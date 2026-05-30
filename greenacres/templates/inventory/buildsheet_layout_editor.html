@@ -47,7 +47,7 @@
                     {% else %}
                         <img id="buildsheet-bg"
                              src="{{ bg_url|default:'' }}"
-                             data-default-src="{% static 'inventory/buildsheet.jpg' %}"
+                             data-default-src="{{ default_bg_url }}"
                              alt="Buildsheet background"
                              style="display:block; width:100%; height:100%; object-fit:fill; user-select:none; pointer-events:none;"
                              draggable="false">

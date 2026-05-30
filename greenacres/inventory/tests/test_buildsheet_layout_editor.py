@@ -503,6 +503,10 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertIn('id="buildsheet-preview-layer"', content)
         self.assertIn('id="layout-overlay"', content)
         self.assertIn("inventory/interact.min.js", content)
+        self.assertIn(
+            reverse("buildsheet_layout_default_background"),
+            content,
+        )
         self.assertNotIn("cdn.jsdelivr.net/npm/interactjs", content)
         self.assertNotIn("l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8", content)
         self.assertIn("serverData", content)
@@ -546,6 +550,12 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertEqual(resp["X-Frame-Options"], "SAMEORIGIN")
         self.assertEqual(resp["Content-Type"], "application/pdf")
         self.assertIn("inline", resp["Content-Disposition"])
+
+    def test_default_background_endpoint_serves_image(self):
+        resp = self.client.get(reverse("buildsheet_layout_default_background"))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/jpeg")
 
     # ------------------------------------------------------------------
     # Admin edit page includes link to visual editor
