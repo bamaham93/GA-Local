@@ -499,6 +499,8 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode()
+        self.assertIn('id="buildsheet-preview-layer"', content)
+        self.assertIn('id="layout-overlay"', content)
         self.assertIn("serverData", content)
         self.assertIn('"type"', content)
         self.assertIn("MyCircle", content)
@@ -516,6 +518,7 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode()
         self.assertIn('id="buildsheet-pdf-bg"', content)
+        self.assertIn("<iframe", content)
         self.assertIn("template.pdf", content)
 
     # ------------------------------------------------------------------
