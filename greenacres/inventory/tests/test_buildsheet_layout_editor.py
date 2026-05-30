@@ -9,13 +9,26 @@ Covers:
 - Audit trail: audit log entries are created on create / save / delete
 """
 import json
+import shutil
+import tempfile
+from io import BytesIO
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from reportlab.pdfgen import canvas
 
 from inventory.buildsheet_tool import Buildsheet
 from inventory.models import BuildsheetLayout, BuildsheetLayoutAuditLog
+
+
+def _pdf_bytes(label="PDF TEMPLATE"):
+    buffer = BytesIO()
+    c = canvas.Canvas(buffer, pagesize=(612, 792))
+    c.drawString(72, 720, label)
+    c.save()
+    return buffer.getvalue()
 
 
 class BuildsheetLayoutModelTests(TestCase):
@@ -133,6 +146,10 @@ class BuildsheetLayoutCreateViewTests(TestCase):
     def setUp(self):
         self.staff = User.objects.create_user(username="staff", password="pass", is_staff=True)
         self.client.force_login(self.staff)
+        self.media_root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.media_root, ignore_errors=True)
 
     def test_create_redirects_to_editor(self):
         resp = self.client.post(
@@ -175,6 +192,49 @@ class BuildsheetLayoutCreateViewTests(TestCase):
         )
         layout = BuildsheetLayout.objects.get(name="Default Layout")
         self.assertTrue(layout.is_default)
+
+    def test_create_accepts_pdf_template_upload(self):
+        with override_settings(MEDIA_ROOT=self.media_root):
+            resp = self.client.post(
+                reverse("buildsheet_layout_create"),
+                {
+                    "name": "PDF Layout",
+                    "background_pdf": SimpleUploadedFile(
+                        "template.pdf",
+                        _pdf_bytes(),
+                        content_type="application/pdf",
+                    ),
+                },
+            )
+
+        layout = BuildsheetLayout.objects.get(name="PDF Layout")
+        self.assertRedirects(
+            resp,
+            reverse("buildsheet_layout_editor", kwargs={"pk": layout.pk}),
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(layout.background_pdf.name.endswith(".pdf"))
+
+    def test_create_rejects_non_pdf_template_upload(self):
+        with override_settings(MEDIA_ROOT=self.media_root):
+            resp = self.client.post(
+                reverse("buildsheet_layout_create"),
+                {
+                    "name": "Bad Upload",
+                    "background_pdf": SimpleUploadedFile(
+                        "template.txt",
+                        b"not a pdf",
+                        content_type="text/plain",
+                    ),
+                },
+            )
+
+        self.assertRedirects(
+            resp,
+            reverse("buildsheet_layout_list"),
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(BuildsheetLayout.objects.filter(name="Bad Upload").exists())
 
 
 class BuildsheetLayoutEditorViewTests(TestCase):
@@ -444,6 +504,19 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertIn("MyCircle", content)
         self.assertIn("MyBox", content)
         self.assertIn("MyText", content)
+
+    def test_editor_embeds_pdf_template_when_present(self):
+        self.layout.background_pdf.name = "buildsheet_backgrounds/template.pdf"
+        self.layout.save(update_fields=["background_pdf"])
+
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode()
+        self.assertIn('id="buildsheet-pdf-bg"', content)
+        self.assertIn("template.pdf", content)
 
     # ------------------------------------------------------------------
     # Admin edit page includes link to visual editor

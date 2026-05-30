@@ -232,7 +232,7 @@ class BuildsheetLayoutAuditLogInline(admin.TabularInline):
 
 @admin.register(BuildsheetLayout)
 class BuildsheetLayoutAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_default", "created_by", "created_at", "updated_at", "open_editor_link")
+    list_display = ("name", "is_default", "template_source", "created_by", "created_at", "updated_at", "open_editor_link")
     list_filter = ("is_default",)
     search_fields = ("name", "description")
     readonly_fields = ("created_at", "updated_at", "open_editor_link")
@@ -240,6 +240,7 @@ class BuildsheetLayoutAdmin(admin.ModelAdmin):
         "name",
         "description",
         "is_default",
+        "background_pdf",
         "background_image",
         "open_editor_link",
         "created_at",
@@ -259,6 +260,15 @@ class BuildsheetLayoutAdmin(admin.ModelAdmin):
         return "—"
 
     open_editor_link.short_description = "Visual Editor"
+
+    def template_source(self, obj):
+        if obj.background_pdf:
+            return "PDF"
+        if obj.background_image:
+            return "Image"
+        return "Default"
+
+    template_source.short_description = "Template"
 
 
 @admin.register(BuildsheetLayoutAuditLog)

@@ -1632,6 +1632,10 @@ def buildsheet_layout_create(request):
     name = request.POST.get("name", "").strip() or "New Layout"
     description = request.POST.get("description", "").strip()
     is_default = request.POST.get("is_default") == "on"
+    background_pdf = request.FILES.get("background_pdf")
+    if background_pdf and not background_pdf.name.lower().endswith(".pdf"):
+        messages.error(request, "Buildsheet template upload must be a PDF file.")
+        return redirect("buildsheet_layout_list")
 
     layout_data = _default_layout_data()
 
@@ -1639,6 +1643,7 @@ def buildsheet_layout_create(request):
         name=name,
         description=description,
         is_default=is_default,
+        background_pdf=background_pdf,
         layout_data=layout_data,
         created_by=request.user,
     )
@@ -1678,7 +1683,8 @@ def buildsheet_layout_editor(request, pk):
     if not elements:
         elements = _default_layout_data()
 
-    # Build background image URL for the editor canvas
+    # Build background URL for the editor canvas.
+    pdf_url = layout.background_pdf.url if layout.background_pdf else None
     if layout.background_image:
         bg_url = layout.background_image.url
     else:
@@ -1695,6 +1701,7 @@ def buildsheet_layout_editor(request, pk):
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
             "bg_url": bg_url,
+            "pdf_url": pdf_url,
             "dev_mode": request.GET.get("dev") == "1",
         },
     )
