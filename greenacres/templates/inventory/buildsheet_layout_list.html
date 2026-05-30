@@ -14,18 +14,22 @@
 <div class="card mb-4">
     <div class="card-header fw-semibold">Create New Layout</div>
     <div class="card-body">
-        <form method="post" action="{% url 'buildsheet_layout_create' %}">
+        <form method="post" action="{% url 'buildsheet_layout_create' %}" enctype="multipart/form-data">
             {% csrf_token %}
             <div class="row g-3 align-items-end">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label for="layout-name" class="form-label">Name</label>
                     <input type="text" id="layout-name" name="name" class="form-control"
                            placeholder="e.g. Standard T1-11 Layout" maxlength="100" required>
                 </div>
-                <div class="col-md-5">
+                <div class="col-md-3">
                     <label for="layout-desc" class="form-label">Description <span class="text-muted">(optional)</span></label>
                     <input type="text" id="layout-desc" name="description" class="form-control"
                            placeholder="Brief description of this layout">
+                </div>
+                <div class="col-md-3">
+                    <label for="layout-pdf" class="form-label">PDF template <span class="text-muted">(optional)</span></label>
+                    <input type="file" id="layout-pdf" name="background_pdf" class="form-control" accept="application/pdf,.pdf">
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
                     <div class="form-check mb-2">

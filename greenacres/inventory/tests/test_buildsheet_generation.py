@@ -3,15 +3,29 @@
 Tests for buildsheet PDF generation, ensuring the image file path is resolved correctly.
 """
 import os
+import shutil
+import tempfile
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.base import ContentFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from pypdf import PdfReader
+from reportlab.pdfgen import canvas
 
 from inventory.buildsheet_tool import Buildsheet
 from inventory.models import Shed, ShedOption, ShedOptionAssignment
 
 User = get_user_model()
+
+
+def _pdf_bytes(label="UPLOADED TEMPLATE"):
+    buffer = BytesIO()
+    c = canvas.Canvas(buffer, pagesize=(612, 792))
+    c.drawString(72, 720, label)
+    c.save()
+    return buffer.getvalue()
 
 
 class BuildsheetGenerationTests(TestCase):
@@ -384,3 +398,37 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         response = self.client.get(reverse("filled_form", args=[self.shed.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
+
+    def test_uploaded_pdf_template_is_used_as_first_page_background(self):
+        from inventory.models import BuildsheetLayout
+
+        media_root = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(media_root, ignore_errors=True))
+
+        with override_settings(MEDIA_ROOT=media_root):
+            layout = BuildsheetLayout.objects.create(
+                name="Uploaded PDF",
+                layout_data={
+                    "MyLabel": {
+                        "type": "text",
+                        "x": 500,
+                        "y": 1000,
+                        "w": 200,
+                        "h": 40,
+                        "text": "OVERLAY TEXT",
+                    },
+                },
+            )
+            layout.background_pdf.save(
+                "template.pdf",
+                ContentFile(_pdf_bytes("UPLOADED TEMPLATE")),
+                save=True,
+            )
+
+            pdf_buffer = Buildsheet(self.shed, layout=layout).generate()
+
+        reader = PdfReader(pdf_buffer)
+        self.assertGreaterEqual(len(reader.pages), 2)
+        first_page_text = reader.pages[0].extract_text()
+        self.assertIn("UPLOADED TEMPLATE", first_page_text)
+        self.assertIn("OVERLAY TEXT", first_page_text)

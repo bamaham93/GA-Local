@@ -24,6 +24,7 @@ from datetime import datetime
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
@@ -1216,6 +1217,16 @@ class BuildsheetLayout(models.Model):
         help_text=(
             "Optional custom background image for this layout. "
             "Leave blank to use the default buildsheet image."
+        ),
+    )
+    background_pdf = models.FileField(
+        upload_to="buildsheet_backgrounds/",
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(["pdf"])],
+        help_text=(
+            "Optional PDF buildsheet template. When set, generated buildsheets "
+            "use the first page as the background."
         ),
     )
     created_by = models.ForeignKey(

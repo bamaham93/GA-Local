@@ -4,6 +4,7 @@ from io import BytesIO
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
+from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import black, red, white
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
@@ -239,10 +240,14 @@ class Buildsheet:
         self.shed = shed
         self.buffer = BytesIO()
         self._layout = layout  # optional BuildsheetLayout instance
+        self.background_pdf_path = None
 
         # If the layout provides a custom background image, use it; otherwise
         # fall back to the bundled default.
-        if layout and layout.background_image:
+        if layout and getattr(layout, "background_pdf", None):
+            self.background_pdf_path = layout.background_pdf.path
+            self.img = None
+        elif layout and layout.background_image:
             self.img = ImageReader(layout.background_image.path)
         else:
             self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
@@ -548,7 +553,8 @@ class Buildsheet:
         self.shed = shed
 
         c = canvas.Canvas(self.buffer, pagesize=(self.TARGET_WIDTH, self.TARGET_HEIGHT))
-        c.drawImage(self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT)
+        if self.img is not None:
+            c.drawImage(self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT)
 
         # Debug where we're trying to circle
         # self.debug_dot(c, 240, 2000, label="NED")
@@ -791,7 +797,51 @@ class Buildsheet:
 
         c.save()
         self.buffer.seek(0)
+        if self.background_pdf_path:
+            return self._merge_pdf_background()
         return self.buffer
+
+    def _merge_pdf_background(self):
+        """
+        Use the uploaded PDF's first page as the generated buildsheet background,
+        then merge this instance's ReportLab overlay on top. The final output is
+        normalized to the same letter-sized page used by the legacy generator.
+        """
+        try:
+            background_reader = PdfReader(self.background_pdf_path)
+            overlay_reader = PdfReader(self.buffer)
+            writer = PdfWriter()
+
+            background_page = background_reader.pages[0]
+            overlay_page = overlay_reader.pages[0]
+            output_page = PageObject.create_blank_page(
+                width=self.TARGET_WIDTH,
+                height=self.TARGET_HEIGHT,
+            )
+
+            bg_width = float(background_page.mediabox.width) or self.TARGET_WIDTH
+            bg_height = float(background_page.mediabox.height) or self.TARGET_HEIGHT
+            transform = Transformation().scale(
+                self.TARGET_WIDTH / bg_width,
+                self.TARGET_HEIGHT / bg_height,
+            )
+            output_page.merge_transformed_page(background_page, transform)
+            output_page.merge_page(overlay_page)
+            writer.add_page(output_page)
+
+            for page in overlay_reader.pages[1:]:
+                writer.add_page(page)
+
+            merged = BytesIO()
+            writer.write(merged)
+            merged.seek(0)
+            return merged
+        except Exception:
+            logger.exception(
+                "[Buildsheet] Failed to merge uploaded PDF background; returning overlay only."
+            )
+            self.buffer.seek(0)
+            return self.buffer
 
     def debug_dot(self, c, x, y, color=red, label=""):
         """
