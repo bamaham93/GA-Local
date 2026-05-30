@@ -1,4 +1,5 @@
 name: Deploy Crosscut (prod)
+run-name: "${{ github.event_name == 'workflow_run' && format('Deploy Crosscut prod for CI #{0}', github.event.workflow_run.run_number) || format('Deploy Crosscut prod manual #{0}', github.run_number) }}"
 
 # NOTE: This workflow runs AUTOMATICALLY without manual approval when CI passes on main.
 # It can also be triggered manually when needed via workflow_dispatch.
@@ -38,9 +39,18 @@ concurrency:
 
 jobs:
   deploy:
+    name: Deploy Crosscut prod
     runs-on: [self-hosted, crosscut, prod]
     if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     steps:
+      - name: Log upstream CI run
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          echo "Deploying after successful CI run #${{ github.event.workflow_run.run_number }}"
+          echo "CI run: ${{ github.event.workflow_run.html_url }}"
+          echo "Branch: ${{ github.event.workflow_run.head_branch }}"
+          echo "Commit: ${{ github.event.workflow_run.head_sha }}"
+
       - name: Log deployment info
         if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
@@ -48,32 +58,65 @@ jobs:
           echo "Reason: ${{ inputs.reason }}"
           echo "Skip CI check: ${{ inputs.skip_ci_check }}"
 
-      - name: Verify CI succeeded (skip for successful workflow_run or if skip_ci_check is true)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
-        uses: actions/github-script@v6
+      - name: Determine target SHA and verify CI
+        id: target
+        uses: actions/github-script@v7
         with:
           script: |
-            // If this run was triggered by workflow_run (i.e., CI finished), allow only successful CI runs
-            if (context.event_name === 'workflow_run') {
-              if (context.payload.workflow_run && context.payload.workflow_run.conclusion === 'success') {
-                return 'CI succeeded via workflow_run';
+            let targetSha;
+            let ciRunUrl = '';
+            const skipCiCheck = context.eventName === 'workflow_dispatch' && ${{ inputs.skip_ci_check || false }};
+
+            if (context.eventName === 'workflow_run') {
+              const upstream = context.payload.workflow_run;
+              targetSha = upstream.head_sha;
+              ciRunUrl = upstream.html_url;
+
+              if (upstream.conclusion !== 'success') {
+                core.setFailed('Upstream CI workflow_run did not complete successfully');
+                return;
               }
-              core.setFailed('Upstream CI workflow_run did not complete successfully');
+
+              core.setOutput('sha', targetSha);
+              core.setOutput('ci_run_url', ciRunUrl);
               return;
             }
 
-            // For push or manual dispatch, ensure there is a recent successful CI run for the branch
-            const branch = (context.ref || (context.payload && context.payload.ref) || 'refs/heads/main').replace('refs/heads/', '');
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const workflowName = 'CI';
-            const runs = await github.rest.actions.listWorkflowRunsForRepo({ owner, repo, workflow_id: workflowName, per_page: 50 });
-            const successful = runs.data.workflow_runs.find(r => r.head_branch === branch && r.conclusion === 'success');
-            if (!successful) core.setFailed(`No recent successful CI run found for branch: ${branch}`);
+            targetSha = context.sha;
+
+            if (!targetSha) {
+              core.setFailed('Unable to determine target SHA');
+              return;
+            }
+
+            core.setOutput('sha', targetSha);
+            core.setOutput('ci_run_url', ciRunUrl);
+
+            if (skipCiCheck) {
+              core.warning(`Skipping CI verification for emergency manual deployment of ${targetSha}`);
+              return;
+            }
+
+            const runs = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'ci.yml',
+              head_sha: targetSha,
+              status: 'completed',
+              per_page: 10
+            });
+            const match = runs.data.workflow_runs.find(r => r.conclusion === 'success');
+            if (!match) {
+              core.setFailed(`No successful CI run found for commit ${targetSha}`);
+              return;
+            }
+
+            core.setOutput('ci_run_url', match.html_url);
 
       - name: Checkout repository into deploy directory
         uses: actions/checkout@v4
         with:
+          ref: ${{ steps.target.outputs.sha }}
           # Clone into the server's expected application directory so deploy.sh can operate there
           path: deploy_directory
           persist-credentials: true
@@ -89,37 +132,8 @@ jobs:
           chmod +x deploy_directory/deploy.sh || true
           /bin/bash deploy_directory/deploy.sh
 
-      - name: Determine target SHA and verify CI
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
-        id: sha
-        uses: actions/github-script@v6
-        with:
-          script: |
-            // determine target SHA
-            let targetSha;
-            if (context.event_name === 'workflow_run' && context.payload.workflow_run) {
-              targetSha = context.payload.workflow_run.head_sha;
-            } else if (context.payload && context.payload.after) {
-              targetSha = context.payload.after;        // push event
-            } else if (process.env.GITHUB_SHA) {
-              targetSha = process.env.GITHUB_SHA;      // fallback
-            }
-
-            if (!targetSha) {
-              core.setFailed('Unable to determine target SHA');
-              return;
-            }
-
-            core.setOutput('sha', targetSha);
-
-            // require exact matching successful CI run
-            const runs = await github.rest.actions.listWorkflowRunsForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 'CI',
-              per_page: 100
-            });
-            const match = runs.data.workflow_runs.find(
-              r => r.head_sha === targetSha && r.conclusion === 'success'
-            );
-            if (!match) core.setFailed(`No successful CI run found for commit ${targetSha}`);
+      - name: Summarize deployment link
+        run: |
+          echo "### Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: ${{ steps.target.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CI run: ${{ steps.target.outputs.ci_run_url }}" >> "$GITHUB_STEP_SUMMARY"
