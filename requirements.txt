@@ -44,7 +44,7 @@ matplotlib==3.10.8
 mccabe==0.7.0
 mypy_extensions==1.1.0
 nodeenv==1.10.0
-numpy==2.4.0
+numpy==2.2.6
 packaging==24.2
 pathspec==0.12.1
 pdfminer.six==20250506
