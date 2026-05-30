@@ -257,9 +257,7 @@
 </div>
 
 <!-- Interact.js (drag + resize library) -->
-<script src="https://cdn.jsdelivr.net/npm/interactjs@1.10.27/dist/interact.min.js"
-        integrity="sha256-l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8="
-        crossorigin="anonymous"></script>
+<script src="{% static 'inventory/interact.min.js' %}"></script>
 
 <script>
 (function () {
@@ -608,6 +606,10 @@
     // Interact.js: drag + resize
     // -----------------------------------------------------------------------
     function attachInteract() {
+        if (typeof interact !== "function") {
+            showStatus("Drag-and-resize library failed to load. Refresh the page and try again.", "danger");
+            return;
+        }
         interact(".layout-element").unset();
 
         interact(".layout-element")

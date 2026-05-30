@@ -12,6 +12,7 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
 from .buildsheet_tool import Buildsheet
@@ -1683,8 +1684,13 @@ def buildsheet_layout_editor(request, pk):
     if not elements:
         elements = _default_layout_data()
 
-    # Build background URL for the editor canvas.
-    pdf_url = layout.background_pdf.url if layout.background_pdf else None
+    # Build background URL for the editor canvas. Serve PDFs through a view that
+    # permits same-origin framing; the global X-Frame-Options setting is DENY.
+    pdf_url = (
+        reverse("buildsheet_layout_pdf_preview", kwargs={"pk": layout.pk})
+        if layout.background_pdf
+        else None
+    )
     if layout.background_image:
         bg_url = layout.background_image.url
     else:
@@ -1705,6 +1711,26 @@ def buildsheet_layout_editor(request, pk):
             "dev_mode": request.GET.get("dev") == "1",
         },
     )
+
+
+@login_required
+@xframe_options_sameorigin
+def buildsheet_layout_pdf_preview(request, pk):
+    """Serve the layout PDF template for same-origin editor preview frames."""
+    if not request.user.is_staff:
+        messages.error(request, "You don't have permission to access this page.")
+        return redirect("home")
+
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+    if not layout.background_pdf:
+        raise Http404("No PDF template is configured for this layout.")
+
+    response = FileResponse(
+        layout.background_pdf.open("rb"),
+        content_type="application/pdf",
+    )
+    response["Content-Disposition"] = f'inline; filename="{layout.background_pdf.name.rsplit("/", 1)[-1]}"'
+    return response
 
 
 @login_required
