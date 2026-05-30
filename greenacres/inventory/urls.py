@@ -112,6 +112,11 @@ urlpatterns = [
         name="buildsheet_layout_editor",
     ),
     path(
+        "buildsheet/layouts/<int:pk>/pdf-preview/",
+        views.buildsheet_layout_pdf_preview,
+        name="buildsheet_layout_pdf_preview",
+    ),
+    path(
         "buildsheet/layouts/<int:pk>/save/",
         views.buildsheet_layout_save,
         name="buildsheet_layout_save",

@@ -14,6 +14,7 @@ import tempfile
 from io import BytesIO
 
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -501,6 +502,9 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         content = resp.content.decode()
         self.assertIn('id="buildsheet-preview-layer"', content)
         self.assertIn('id="layout-overlay"', content)
+        self.assertIn("inventory/interact.min.js", content)
+        self.assertNotIn("cdn.jsdelivr.net/npm/interactjs", content)
+        self.assertNotIn("l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8", content)
         self.assertIn("serverData", content)
         self.assertIn('"type"', content)
         self.assertIn("MyCircle", content)
@@ -519,7 +523,29 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         content = resp.content.decode()
         self.assertIn('id="buildsheet-pdf-bg"', content)
         self.assertIn("<iframe", content)
-        self.assertIn("template.pdf", content)
+        self.assertIn(
+            reverse("buildsheet_layout_pdf_preview", kwargs={"pk": self.layout.pk}),
+            content,
+        )
+
+    def test_pdf_preview_endpoint_allows_same_origin_frame(self):
+        media_root = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(media_root, ignore_errors=True))
+
+        with override_settings(MEDIA_ROOT=media_root):
+            self.layout.background_pdf.save(
+                "template.pdf",
+                ContentFile(_pdf_bytes()),
+                save=True,
+            )
+            resp = self.client.get(
+                reverse("buildsheet_layout_pdf_preview", kwargs={"pk": self.layout.pk})
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(resp["Content-Type"], "application/pdf")
+        self.assertIn("inline", resp["Content-Disposition"])
 
     # ------------------------------------------------------------------
     # Admin edit page includes link to visual editor
