@@ -421,6 +421,10 @@ class BuildsheetLayoutElementTypesTests(TestCase):
             self.assertIn("w", elem)
             self.assertIn("h", elem)
             self.assertIn("text", elem)
+        self.assertIn("attr_serial", data)
+        self.assertIn("attr_pickup_date", data)
+        self.assertIn("attr_color_column_doors", data)
+        self.assertIn("attr_color_row_Whi", data)
 
     # ------------------------------------------------------------------
     # _normalise_element handles legacy list format

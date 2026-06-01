@@ -183,6 +183,21 @@ class Buildsheet:
     # Debug visualization constants
     DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
 
+    # Layout-editor anchors for shed metadata text/boxes rendered directly in
+    # generate().  These are represented as normal layout elements so users can
+    # reposition them in the visual editor.
+    SHED_ATTRIBUTE_LAYOUT_ELEMENTS = {
+        "attr_load_number": {"type": "circle", "x": 1420, "y": 3025, "w": 240, "h": 75, "text": ""},
+        "attr_order_date": {"type": "circle", "x": 1900, "y": 3025, "w": 240, "h": 75, "text": ""},
+        "attr_pickup_date": {"type": "circle", "x": 1175, "y": 2930, "w": 240, "h": 75, "text": ""},
+        "attr_serial": {"type": "circle", "x": 1825, "y": 2925, "w": 360, "h": 100, "text": ""},
+        "attr_customer_code": {"type": "circle", "x": 1175, "y": 2760, "w": 300, "h": 90, "text": ""},
+        "attr_size": {"type": "circle", "x": 1175, "y": 2680, "w": 300, "h": 90, "text": ""},
+        "attr_reviewer_1": {"type": "circle", "x": 1700, "y": 2840, "w": 180, "h": 70, "text": ""},
+        "attr_reviewer_2": {"type": "circle", "x": 2175, "y": 2840, "w": 180, "h": 70, "text": ""},
+        "attr_serial_whiteout": {"type": "circle", "x": 1802, "y": 2922, "w": 500, "h": 75, "text": ""},
+    }
+
     option_coords_painted = {
         "MBarn": (230, 2650, 225, 65),
         "CC": (205, 2590, 200, 65),
@@ -236,6 +251,43 @@ class Buildsheet:
         # "Extra Wall Raise": (x, y, width, height),  # Coordinates TBD
     }
 
+    @classmethod
+    def default_layout_elements(cls) -> dict:
+        """
+        Return all default layout elements exposed in the visual editor.
+
+        Includes:
+        - option bubbles from option_coords_painted
+        - shed-attribute anchors (serial/date/reviewer fields, etc.)
+        - color grid anchors for columns/items and color rows
+        """
+        result = {}
+
+        for name, coords in cls.option_coords_painted.items():
+            if coords:  # skip empty-tuple stubs
+                result[name] = cls._normalise_element(coords)
+
+        for name, elem in cls.SHED_ATTRIBUTE_LAYOUT_ELEMENTS.items():
+            result[name] = cls._normalise_element(elem)
+
+        for item, x in item_x_values.items():
+            result[f"attr_color_column_{item}"] = cls._normalise_element(
+                {"type": "circle", "x": x, "y": 2455, "w": 120, "h": 70, "text": ""}
+            )
+        for color, y in color_y_values.items():
+            result[f"attr_color_row_{color}"] = cls._normalise_element(
+                {
+                    "type": "circle",
+                    "x": item_x_values["siding"],
+                    "y": y,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                }
+            )
+
+        return result
+
     def __init__(self, shed: Shed, layout=None):
         self.shed = shed
         self.buffer = BytesIO()
@@ -264,16 +316,55 @@ class Buildsheet:
         # If a layout is provided, merge its positions on top of the class defaults.
         # Elements in the layout override the defaults; new elements are added.
         if layout and layout.layout_data:
-            merged = {}
-            for name, coords in self.option_coords_painted.items():
-                if coords:  # skip empty-tuple stubs
-                    merged[name] = self._normalise_element(coords)
+            merged = self.default_layout_elements()
             for name, elem in layout.layout_data.items():
                 if elem:
                     merged[name] = self._normalise_element(elem)
             self._effective_elements = merged
         else:
             self._effective_elements = None  # use class attribute directly
+
+    def _resolve_anchor_xy(self, key: str, fallback_x: int, fallback_y: int):
+        if self._effective_elements is not None:
+            elem = self._effective_elements.get(key)
+            if isinstance(elem, dict):
+                return elem.get("x", fallback_x), elem.get("y", fallback_y)
+        return fallback_x, fallback_y
+
+    def _resolve_anchor_xywh(
+        self,
+        key: str,
+        fallback_x: int,
+        fallback_y: int,
+        fallback_w: int,
+        fallback_h: int,
+    ):
+        if self._effective_elements is not None:
+            elem = self._effective_elements.get(key)
+            if isinstance(elem, dict):
+                return (
+                    elem.get("x", fallback_x),
+                    elem.get("y", fallback_y),
+                    elem.get("w", fallback_w),
+                    elem.get("h", fallback_h),
+                )
+        return fallback_x, fallback_y, fallback_w, fallback_h
+
+    def get_color_coords(self, color: str, item: str):
+        """
+        Resolve color-grid coordinates, honoring layout-editor overrides.
+        """
+        if self._effective_elements is not None:
+            col_key = f"attr_color_column_{item}"
+            row_key = f"attr_color_row_{color}"
+            col_x, _ = self._resolve_anchor_xy(col_key, item_x_values[item], 2455)
+            _, row_y = self._resolve_anchor_xy(
+                row_key,
+                item_x_values["siding"],
+                color_y_values[color],
+            )
+            return col_x, row_y
+        return draw_color(color, item)
 
     def translate_coords(self, x, y, width=None, height=None):
         """
@@ -705,57 +796,68 @@ class Buildsheet:
         c.setFont("Helvetica", 50 * self.scale_x)
 
         if shed.load:
-            x, y = self.translate_coords(1420, 3025)
+            attr_x, attr_y = self._resolve_anchor_xy("attr_load_number", 1420, 3025)
+            x, y = self.translate_coords(attr_x, attr_y)
             c.drawString(x, y, f"{shed.load.load_number}")
 
         if shed.order_date:
-            x, y = self.translate_coords(1900, 3025)
+            attr_x, attr_y = self._resolve_anchor_xy("attr_order_date", 1900, 3025)
+            x, y = self.translate_coords(attr_x, attr_y)
             c.drawString(x, y, shed.order_date.strftime("%m/%d/%Y"))
 
         c.setFillColor(white)
-        x, y, w, h = self.translate_coords(1802, 2922, 500, 75)
+        ax, ay, aw, ah = self._resolve_anchor_xywh(
+            "attr_serial_whiteout", 1802, 2922, 500, 75
+        )
+        x, y, w, h = self.translate_coords(ax, ay, aw, ah)
         c.rect(x, y, w, h, 0, 1)
         c.setFillColor(black)
 
         if shed.pickup_date:
-            x, y = self.translate_coords(1175, 2930)
+            attr_x, attr_y = self._resolve_anchor_xy("attr_pickup_date", 1175, 2930)
+            x, y = self.translate_coords(attr_x, attr_y)
             c.drawString(x, y, shed.pickup_date.strftime("%m/%d/%Y"))
 
         c.setFont("Helvetica-Bold", 75 * self.scale_x)
-        x, y = self.translate_coords(1825, 2925)
+        attr_x, attr_y = self._resolve_anchor_xy("attr_serial", 1825, 2925)
+        x, y = self.translate_coords(attr_x, attr_y)
         c.drawString(x, y, shed.serial)
-        x, y = self.translate_coords(1175, 2760)
+        attr_x, attr_y = self._resolve_anchor_xy("attr_customer_code", 1175, 2760)
+        x, y = self.translate_coords(attr_x, attr_y)
         c.drawString(x, y, shed.customer_code or "")
-        x, y = self.translate_coords(1175, 2680)
+        attr_x, attr_y = self._resolve_anchor_xy("attr_size", 1175, 2680)
+        x, y = self.translate_coords(attr_x, attr_y)
         c.drawString(x, y, f"{shed.width}x{shed.length}")
         c.setFont("Helvetica", 50 * self.scale_x)
 
         if shed.reviewer_1_initials:
-            x, y = self.translate_coords(1700, 2840)
+            attr_x, attr_y = self._resolve_anchor_xy("attr_reviewer_1", 1700, 2840)
+            x, y = self.translate_coords(attr_x, attr_y)
             c.drawString(x, y, f"{shed.reviewer_1_initials}")
         if shed.reviewer_2_initials:
-            x, y = self.translate_coords(2175, 2840)
+            attr_x, attr_y = self._resolve_anchor_xy("attr_reviewer_2", 2175, 2840)
+            x, y = self.translate_coords(attr_x, attr_y)
             c.drawString(x, y, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
         if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = draw_color(shed.siding_color, "siding")
+            orig_x, orig_y = self.get_color_coords(shed.siding_color, "siding")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
         if shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = draw_color(shed.trim_color, "trim")
+            orig_x, orig_y = self.get_color_coords(shed.trim_color, "trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
         if shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = draw_color(shed.shutter_color, "shutters")
+            orig_x, orig_y = self.get_color_coords(shed.shutter_color, "shutters")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
         if shed.door_color and shed.door_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = draw_color(shed.door_color, "doors")
+            orig_x, orig_y = self.get_color_coords(shed.door_color, "doors")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
         if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = draw_color(shed.window_trim_color, "window_trim")
+            orig_x, orig_y = self.get_color_coords(shed.window_trim_color, "window_trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
 

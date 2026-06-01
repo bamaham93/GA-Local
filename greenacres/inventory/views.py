@@ -1589,12 +1589,7 @@ def _default_layout_data():
 
     Legacy tuple elements in ``option_coords_painted`` are normalised automatically.
     """
-    result = {}
-    for name, coords in Buildsheet.option_coords_painted.items():
-        if not coords:
-            continue
-        result[name] = Buildsheet._normalise_element(coords)
-    return result
+    return Buildsheet.default_layout_elements()
 
 
 def _normalise_layout_data(raw: dict) -> dict:
