@@ -13,7 +13,7 @@
         {% endif %}
     </div>
     <div class="d-flex gap-2">
-        <button id="btn-save" class="btn btn-success" disabled>
+        <button id="btn-save" class="btn btn-success">
             Save Layout
         </button>
         <button id="btn-reset" class="btn btn-outline-secondary">
@@ -371,7 +371,7 @@
     // Dirty-state helpers
     // -----------------------------------------------------------------------
     function setDirty()  { isDirty = true; btnSave.disabled = false; }
-    function clearDirty(){ isDirty = false; btnSave.disabled = true; }
+    function clearDirty(){ isDirty = false; }
 
     function showStatus(msg, type) {
         saveStatus.className = `alert alert-${type} small py-2 mb-3`;
@@ -696,13 +696,12 @@
                 showStatus(data.message || "Saved.", "success");
             } else {
                 showStatus(data.error || "Save failed.", "danger");
-                btnSave.disabled = false;
             }
         } catch (err) {
             showStatus("Network error: " + err.message, "danger");
-            btnSave.disabled = false;
         }
         btnSave.textContent = "Save Layout";
+        btnSave.disabled = false;
     });
 
     // -----------------------------------------------------------------------

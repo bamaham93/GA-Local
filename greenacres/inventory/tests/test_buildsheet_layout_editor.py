@@ -264,6 +264,17 @@ class BuildsheetLayoutEditorViewTests(TestCase):
         self.assertIn(b"serverData", resp.content)
         self.assertIn(b"NED", resp.content)
 
+    def test_editor_save_button_is_enabled_by_default(self):
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="btn-save" class="btn btn-success"')
+        self.assertNotContains(
+            resp,
+            'id="btn-save" class="btn btn-success" disabled',
+        )
+
 
     def test_editor_dev_mode_flag_enabled_by_query_param(self):
         resp = self.client.get(
