@@ -1,0 +1,1974 @@
+openapi: 3.0.3
+info:
+  title: CrossCut API
+  version: 1.0.0
+  description: API documentation for CrossCut inventory, buildsheets, delivery planning,
+    invoice ingestion, and related internal tools.
+paths:
+  /api/auth/token/:
+    post:
+      operationId: auth_token_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AuthToken'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AuthToken'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthToken'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthToken'
+          description: ''
+  /api/events/:
+    get:
+      operationId: events_list
+      description: |-
+        API endpoint for viewing Calendar Events.
+
+        Provides list and detail views for scheduled events.
+        Read-only access for external applications.
+      parameters:
+      - in: query
+        name: all_day
+        schema:
+          type: boolean
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - LOAD_ARRIVAL
+          - LOAD_PICKUP
+          - OTHER
+        description: |-
+          * `LOAD_PICKUP` - Load Pickup
+          * `LOAD_ARRIVAL` - Load Arrival
+          * `OTHER` - Other
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - CANCELED
+          - CONFIRMED
+          - DONE
+          - TENTATIVE
+        description: |-
+          * `TENTATIVE` - Tentative
+          * `CONFIRMED` - Confirmed
+          * `DONE` - Done
+          * `CANCELED` - Canceled
+      - in: query
+        name: truckload
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCalendarEventList'
+          description: ''
+  /api/events/{id}/:
+    get:
+      operationId: events_retrieve
+      description: |-
+        API endpoint for viewing Calendar Events.
+
+        Provides list and detail views for scheduled events.
+        Read-only access for external applications.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this calendar event.
+        required: true
+      tags:
+      - events
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarEvent'
+          description: ''
+  /api/leadtimes/:
+    get:
+      operationId: leadtimes_list
+      description: |-
+        API endpoint for viewing Lead Time data.
+
+        Provides list and detail views for vendor lead times.
+        Read-only access for external applications.
+      parameters:
+      - in: query
+        name: leadtime_units
+        schema:
+          type: string
+          enum:
+          - days
+          - months
+          - wks
+        description: |-
+          * `days` - Days
+          * `wks` - Weeks
+          * `months` - Months
+      - in: query
+        name: manufacturer
+        schema:
+          type: integer
+      - in: query
+        name: manufacturer__code
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: product_line
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - leadtimes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLeadTimeList'
+          description: ''
+  /api/leadtimes/{id}/:
+    get:
+      operationId: leadtimes_retrieve
+      description: |-
+        API endpoint for viewing Lead Time data.
+
+        Provides list and detail views for vendor lead times.
+        Read-only access for external applications.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this lead time.
+        required: true
+      tags:
+      - leadtimes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadTime'
+          description: ''
+  /api/offline/sync/:
+    get:
+      operationId: offline_sync_retrieve
+      description: Returns an aggregated payload used by the PWA for offline cache
+        priming. Includes sheds, truck loads, lead times, calendar events, and serial
+        alias mappings.
+      summary: Get offline sync snapshot
+      tags:
+      - offline
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineSyncResponse'
+          description: ''
+  /api/serialaliases/:
+    get:
+      operationId: serialaliases_list
+      description: |-
+        API endpoint for viewing Serial Alias data.
+
+        Maps photo-embedded serial numbers to actual serial numbers.
+        Read-only access for external applications.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - serialaliases
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSerialAliasList'
+          description: ''
+  /api/serialaliases/{id}/:
+    get:
+      operationId: serialaliases_retrieve
+      description: |-
+        API endpoint for viewing Serial Alias data.
+
+        Maps photo-embedded serial numbers to actual serial numbers.
+        Read-only access for external applications.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Serial Alias.
+        required: true
+      tags:
+      - serialaliases
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SerialAlias'
+          description: ''
+  /api/shed-field-choices/:
+    get:
+      operationId: shed_field_choices_retrieve
+      description: API endpoint for viewing allowed choices for Shed basic fields.
+      tags:
+      - shed-field-choices
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShedFieldChoicesResponse'
+          description: ''
+  /api/shedoptions/:
+    get:
+      operationId: shedoptions_list
+      description: API endpoint for viewing ShedOption catalog entries.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - shedoptions
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShedOptionCatalogList'
+          description: ''
+  /api/shedoptions/{id}/:
+    get:
+      operationId: shedoptions_retrieve
+      description: API endpoint for viewing ShedOption catalog entries.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shed option.
+        required: true
+      tags:
+      - shedoptions
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShedOptionCatalog'
+          description: ''
+  /api/sheds/:
+    get:
+      operationId: sheds_list
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      summary: List sheds
+      parameters:
+      - in: query
+        name: include_old
+        schema:
+          type: boolean
+        description: Set to true to include all historical records. By default, endpoints
+          return a rolling six-month window.
+      - in: query
+        name: length
+        schema:
+          type: string
+          enum:
+          - '10'
+          - '12'
+          - '14'
+          - '16'
+          - '18'
+          - '20'
+          - '24'
+          - '28'
+          - '30'
+          - '32'
+          - '34'
+          - '36'
+          - '6'
+          - '8'
+        description: |-
+          * `6` - 6
+          * `8` - 8
+          * `10` - 10
+          * `12` - 12
+          * `14` - 14
+          * `16` - 16
+          * `18` - 18
+          * `20` - 20
+          * `24` - 24
+          * `28` - 28
+          * `30` - 30
+          * `32` - 32
+          * `34` - 34
+          * `36` - 36
+      - in: query
+        name: load
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - inv
+          - ordd
+          - sold
+          - toord
+          - wl
+        description: |-
+          * `wl` - Wish List
+          * `toord` - To Order
+          * `ordd` - Ordered
+          * `inv` - Inventory
+          * `sold` - Sold
+      - in: query
+        name: style
+        schema:
+          type: string
+          enum:
+          - AFram
+          - AGar
+          - CC
+          - CGar
+          - Class
+          - ClassGar
+          - DBGar
+          - DBarn
+          - DWGar
+          - M
+          - MBarn
+          - Prov
+          - Quak
+          - stu
+        description: |-
+          * `M` - Monterey
+          * `CC` - Cape Cod
+          * `AFram` - A-Frame
+          * `Class` - Classic
+          * `Prov` - Provincial
+          * `Quak` - Quaker
+          * `DBarn` - Dutch Barn
+          * `MBarn` - Mini Barn
+          * `AGar` - A-Frame Garage
+          * `CGar` - Cape Cod Garage
+          * `DBGar` - Dutch Barn Garage
+          * `DWGar` - Double-Wide Garage
+          * `ClassGar` - Classic Garage
+          * `stu` - Studio
+      - in: query
+        name: width
+        schema:
+          type: string
+          enum:
+          - '10'
+          - '12'
+          - '14'
+          - '20'
+          - '24'
+          - '6'
+          - '8'
+        description: |-
+          * `6` - 6
+          * `8` - 8
+          * `10` - 10
+          * `12` - 12
+          * `14` - 14
+          * `20` - 20
+          * `24` - 24
+      tags:
+      - sheds
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShedList'
+          description: ''
+    post:
+      operationId: sheds_create
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      tags:
+      - sheds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Shed'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Shed'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Shed'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shed'
+          description: ''
+  /api/sheds/{id}/:
+    get:
+      operationId: sheds_retrieve
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shed.
+        required: true
+      tags:
+      - sheds
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shed'
+          description: ''
+    put:
+      operationId: sheds_update
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shed.
+        required: true
+      tags:
+      - sheds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Shed'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Shed'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Shed'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shed'
+          description: ''
+    patch:
+      operationId: sheds_partial_update
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shed.
+        required: true
+      tags:
+      - sheds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedShed'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedShed'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedShed'
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shed'
+          description: ''
+    delete:
+      operationId: sheds_destroy
+      description: |-
+        API endpoint for viewing and creating Shed data.
+
+        Provides list, detail, create, update, and delete views for sheds.
+        Read-only access for unauthenticated users, write access for authenticated users.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shed.
+        required: true
+      tags:
+      - sheds
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/truckloads/:
+    get:
+      operationId: truckloads_list
+      description: |-
+        API endpoint for viewing TruckLoad data.
+
+        Provides list and detail views for truck loads.
+        Read-only access for external applications.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      summary: List truck loads
+      parameters:
+      - in: query
+        name: include_old
+        schema:
+          type: boolean
+        description: Set to true to include all historical records. By default, endpoints
+          return a rolling six-month window.
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - truckloads
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTruckLoadList'
+          description: ''
+  /api/truckloads/{id}/:
+    get:
+      operationId: truckloads_retrieve
+      description: |-
+        API endpoint for viewing TruckLoad data.
+
+        Provides list and detail views for truck loads.
+        Read-only access for external applications.
+        Only returns data from the last 6 months or future data by default.
+
+        Query Parameters:
+            include_old (bool): Set to 'true' to include all historical data.
+                               Default is false (6-month filter applied).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this truck load.
+        required: true
+      tags:
+      - truckloads
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TruckLoad'
+          description: ''
+  /api/truckloads/{id}/sheds/:
+    get:
+      operationId: truckloads_sheds_list
+      description: Returns all shed records assigned to the selected truck load.
+      summary: List sheds in a truck load
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this truck load.
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - truckloads
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShedList'
+          description: ''
+components:
+  schemas:
+    AuthToken:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+        token:
+          type: string
+          readOnly: true
+      required:
+      - password
+      - token
+      - username
+    BlankEnum:
+      enum:
+      - ''
+    CalendarEvent:
+      type: object
+      description: Serializer for CalendarEvent model.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          description: Optional display title. If blank, derived from linked object.
+          maxLength: 200
+        display_title:
+          type: string
+          description: What the calendar should show as the event label.
+          readOnly: true
+        start_dt:
+          type: string
+          format: date-time
+          description: Start datetime (stored as datetime, rendered date-only initially).
+        end_dt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Optional end datetime for future timed events.
+        all_day:
+          type: boolean
+          description: Treat this as an all-day event (date-focused UX).
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          default: OTHER
+        status:
+          $ref: '#/components/schemas/CalendarEventStatusEnum'
+        truckload:
+          allOf:
+          - $ref: '#/components/schemas/TruckLoad'
+          readOnly: true
+        notes:
+          type: string
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        updated_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - display_title
+      - id
+      - start_dt
+      - truckload
+      - updated_at
+      - updated_by
+    CalendarEventStatusEnum:
+      enum:
+      - TENTATIVE
+      - CONFIRMED
+      - DONE
+      - CANCELED
+      type: string
+      description: |-
+        * `TENTATIVE` - Tentative
+        * `CONFIRMED` - Confirmed
+        * `DONE` - Done
+        * `CANCELED` - Canceled
+    DoorColorEnum:
+      enum:
+      - IrOre
+      - BuSla
+      - BRed
+      - Blue
+      - Brown
+      - Avoc
+      - BSkin
+      - TGree
+      - Clay
+      - LGray
+      - SStne
+      - DGray
+      - NWhi
+      - Black
+      - Whi
+      - beig
+      - Khaki
+      - aivory
+      - pwheat
+      - clinen
+      - slate
+      - hgray
+      - sblue
+      - sgreen
+      - custom
+      type: string
+      description: |-
+        * `IrOre` - Iron Ore
+        * `BuSla` -  Burnished Slate
+        * `BRed` - Barn Red
+        * `Blue` - Blue
+        * `Brown` - Brown
+        * `Avoc` - Avocado
+        * `BSkin` - Buckskin
+        * `TGree` - Turf Green
+        * `Clay` - Clay
+        * `LGray` - Light Gray
+        * `SStne` - Sandstone
+        * `DGray` - Dawn Gray
+        * `NWhi` - Navajo White
+        * `Black` - Black
+        * `Whi` - White
+        * `beig` - Beige
+        * `Khaki` - Khaki
+        * `aivory` - Antique Ivory
+        * `pwheat` - Prairie Wheat
+        * `clinen` - Classic Linen
+        * `slate` - Slate
+        * `hgray` - Heritage Gray
+        * `sblue` - Slate Blue
+        * `sgreen` - Sage Green
+        * `custom` - Custom
+    DoorLocationEnum:
+      enum:
+      - gable
+      - side
+      - both
+      type: string
+      description: |-
+        * `gable` - Gable
+        * `side` - Side
+        * `both` - Both
+    KindEnum:
+      enum:
+      - LOAD_PICKUP
+      - LOAD_ARRIVAL
+      - OTHER
+      type: string
+      description: |-
+        * `LOAD_PICKUP` - Load Pickup
+        * `LOAD_ARRIVAL` - Load Arrival
+        * `OTHER` - Other
+    LeadTime:
+      type: object
+      description: Serializer for LeadTime model.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vendor:
+          type: string
+          readOnly: true
+        product_line:
+          type: string
+          maxLength: 50
+        leadtime_units:
+          $ref: '#/components/schemas/LeadtimeUnitsEnum'
+        lead_time:
+          type: string
+          maxLength: 15
+      required:
+      - id
+      - lead_time
+      - leadtime_units
+      - product_line
+      - vendor
+    LeadtimeUnitsEnum:
+      enum:
+      - days
+      - wks
+      - months
+      type: string
+      description: |-
+        * `days` - Days
+        * `wks` - Weeks
+        * `months` - Months
+    LengthEnum:
+      enum:
+      - '6'
+      - '8'
+      - '10'
+      - '12'
+      - '14'
+      - '16'
+      - '18'
+      - '20'
+      - '24'
+      - '28'
+      - '30'
+      - '32'
+      - '34'
+      - '36'
+      type: string
+      description: |-
+        * `6` - 6
+        * `8` - 8
+        * `10` - 10
+        * `12` - 12
+        * `14` - 14
+        * `16` - 16
+        * `18` - 18
+        * `20` - 20
+        * `24` - 24
+        * `28` - 28
+        * `30` - 30
+        * `32` - 32
+        * `34` - 34
+        * `36` - 36
+    NullEnum:
+      enum:
+      - null
+    OfflineSyncResponse:
+      type: object
+      description: Schema-only serializer describing the OfflineSyncView response
+        payload.
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        sheds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shed'
+        truckloads:
+          type: array
+          items:
+            $ref: '#/components/schemas/TruckLoad'
+        leadtimes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeadTime'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEvent'
+        serial_aliases:
+          type: array
+          items:
+            $ref: '#/components/schemas/SerialAlias'
+      required:
+      - events
+      - generated_at
+      - leadtimes
+      - serial_aliases
+      - sheds
+      - truckloads
+    PaginatedCalendarEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEvent'
+    PaginatedLeadTimeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeadTime'
+    PaginatedSerialAliasList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SerialAlias'
+    PaginatedShedList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shed'
+    PaginatedShedOptionCatalogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShedOptionCatalog'
+    PaginatedTruckLoadList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TruckLoad'
+    PatchedShed:
+      type: object
+      description: Serializer for Shed model with nested options support.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        serial:
+          type: string
+          maxLength: 10
+        customer_code:
+          type: string
+          nullable: true
+          maxLength: 10
+        width:
+          $ref: '#/components/schemas/WidthEnum'
+        length:
+          $ref: '#/components/schemas/LengthEnum'
+        style:
+          $ref: '#/components/schemas/StyleEnum'
+        NED:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/ShedStatusEnum'
+        siding_painted:
+          type: boolean
+        lp_smart_siding:
+          type: boolean
+        siding_color:
+          $ref: '#/components/schemas/SidingColorEnum'
+        trim_color:
+          $ref: '#/components/schemas/TrimColorEnum'
+        shutter_color:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ShutterColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        door_color:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DoorColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        roofing_color:
+          $ref: '#/components/schemas/RoofingColorEnum'
+        door_location:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DoorLocationEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        load:
+          allOf:
+          - $ref: '#/components/schemas/TruckLoad'
+          readOnly: true
+        load_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        order_date:
+          type: string
+          format: date
+          nullable: true
+        pickup_date:
+          type: string
+          format: date
+          nullable: true
+        planner_assigned_deck:
+          nullable: true
+          description: |-
+            Manual override for load planning
+
+            * `top` - Top
+            * `lower` - Lower
+          oneOf:
+          - $ref: '#/components/schemas/PlannerAssignedDeckEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShedOptionAssignment'
+    PlannerAssignedDeckEnum:
+      enum:
+      - top
+      - lower
+      type: string
+      description: |-
+        * `top` - Top
+        * `lower` - Lower
+    RoofingColorEnum:
+      enum:
+      - DBla
+      - DBro
+      - CGray
+      - DGray
+      - Gree
+      - WWood
+      - Cedar
+      - dwood
+      - mbla
+      - mbro
+      - msblu
+      - mgblu
+      - mdblu
+      - mbeig
+      - mgalv
+      - mgalvu
+      - mgal
+      - mbwhi
+      - mtan
+      - mbowhi
+      - msred
+      - mcred
+      - mbred
+      - mls
+      - mpg
+      - mfg
+      - meg
+      - mag
+      - mpgre
+      - mchar
+      - magray
+      - mgold
+      - mcp
+      - mcla
+      - mburg
+      - mbrow
+      - custom
+      type: string
+      description: |-
+        * `DBla` - Dual Black
+        * `DBro` - Dual Brown
+        * `CGray` - Charcoal Gray
+        * `DGray` - Dual Gray
+        * `Gree` - Green
+        * `WWood` - Weather Wood
+        * `Cedar` - Cedar
+        * `dwood` - Drift Wood
+        * `mbla` - Metal - Black
+        * `mbro` - Metal - Bronze
+        * `msblu` - Metal - Slate Blue
+        * `mgblu` - Metal - Gallery Blue
+        * `mdblu` - Metal - Dark Blue
+        * `mbeig` - Metal - Beige
+        * `mgalv` - Metal - Double-Dipped Galvanized
+        * `mgalvu` - Metal - Galvalume
+        * `mgal` - Metal - G-90 Galvanized
+        * `mbwhi` - Metal - Bright White
+        * `mtan` - Metal - Tan
+        * `mbowhi` - Metal - Bone White
+        * `msred` - Metal - Scarlet Red
+        * `mcred` - Metal - Colonial Red
+        * `mbred` - Metal - Barn Red
+        * `mls` - Metal - Light Stone
+        * `mpg` - Metal - Patina Green
+        * `mfg` - Metal - Forest Green
+        * `meg` - Metal - Evergreen
+        * `mag` - Metal - Avocado Green
+        * `mpgre` - Metal - Pewter Gray
+        * `mchar` - Metal - Charcoal
+        * `magray` - Metal - Ash Gray
+        * `mgold` - Metal - Gold
+        * `mcp` - Metal - Copper Penny
+        * `mcla` - Metal - Clay
+        * `mburg` - Metal - Burgundy
+        * `mbrow` - Metal - Brown
+        * `custom` - Custom
+    SerialAlias:
+      type: object
+      description: Serializer for SerialAlias model.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        photo_serial:
+          type: string
+          description: Serial as seen in the reused photo (old serial).
+          maxLength: 20
+        actual_serial:
+          type: string
+          description: Current/true shed serial for this listing.
+          maxLength: 20
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - actual_serial
+      - created_at
+      - id
+      - photo_serial
+    Shed:
+      type: object
+      description: Serializer for Shed model with nested options support.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        serial:
+          type: string
+          maxLength: 10
+        customer_code:
+          type: string
+          nullable: true
+          maxLength: 10
+        width:
+          $ref: '#/components/schemas/WidthEnum'
+        length:
+          $ref: '#/components/schemas/LengthEnum'
+        style:
+          $ref: '#/components/schemas/StyleEnum'
+        NED:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/ShedStatusEnum'
+        siding_painted:
+          type: boolean
+        lp_smart_siding:
+          type: boolean
+        siding_color:
+          $ref: '#/components/schemas/SidingColorEnum'
+        trim_color:
+          $ref: '#/components/schemas/TrimColorEnum'
+        shutter_color:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ShutterColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        door_color:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DoorColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        roofing_color:
+          $ref: '#/components/schemas/RoofingColorEnum'
+        door_location:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DoorLocationEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        load:
+          allOf:
+          - $ref: '#/components/schemas/TruckLoad'
+          readOnly: true
+        load_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        order_date:
+          type: string
+          format: date
+          nullable: true
+        pickup_date:
+          type: string
+          format: date
+          nullable: true
+        planner_assigned_deck:
+          nullable: true
+          description: |-
+            Manual override for load planning
+
+            * `top` - Top
+            * `lower` - Lower
+          oneOf:
+          - $ref: '#/components/schemas/PlannerAssignedDeckEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShedOptionAssignment'
+      required:
+      - id
+      - length
+      - load
+      - roofing_color
+      - siding_color
+      - status
+      - style
+      - trim_color
+      - width
+    ShedChoice:
+      type: object
+      description: Serializer for a single allowed choice value.
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+      required:
+      - label
+      - value
+    ShedFieldChoices:
+      type: object
+      description: Serializer for allowed choices of a Shed field.
+      properties:
+        name:
+          type: string
+        allow_blank:
+          type: boolean
+        allow_null:
+          type: boolean
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShedChoice'
+      required:
+      - allow_blank
+      - allow_null
+      - choices
+      - name
+    ShedFieldChoicesResponse:
+      type: object
+      description: Serializer for Shed field choices metadata response.
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShedFieldChoices'
+      required:
+      - fields
+    ShedOption:
+      type: object
+      description: Serializer for ShedOption model.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: Display name (e.g., 'Ridge Vent').
+          maxLength: 120
+        code:
+          type: string
+          nullable: true
+          description: (Optional) EBMS or internal code. Stub for now.
+          maxLength: 64
+      required:
+      - id
+      - name
+    ShedOptionAssignment:
+      type: object
+      description: Serializer for assigning options to sheds with quantity and notes.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        option:
+          allOf:
+          - $ref: '#/components/schemas/ShedOption'
+          readOnly: true
+        option_id:
+          type: integer
+          writeOnly: true
+        quantity:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        note:
+          type: string
+          maxLength: 200
+      required:
+      - id
+      - option
+      - option_id
+    ShedOptionCatalog:
+      type: object
+      description: Serializer for ShedOption catalog list endpoint.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: Display name (e.g., 'Ridge Vent').
+          maxLength: 120
+        code:
+          type: string
+          nullable: true
+          description: (Optional) EBMS or internal code. Stub for now.
+          maxLength: 64
+        default_note:
+          type: string
+          description: Optional default note that pre-fills when this option is selected
+            on a shed.
+          maxLength: 200
+        is_locatable:
+          type: boolean
+          description: When checked, every shed that includes this option must have
+            it placed on the floorplan editor. Unplaced locatable options generate
+            a non-blocking warning notification.
+        floorplan_width_ft:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+          description: Feature width along the wall, in feet (used on the floorplan
+            editor).
+        floorplan_depth_ft:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+          description: Feature depth away from the wall, in feet (used on the floorplan
+            editor).
+      required:
+      - id
+      - name
+    ShedStatusEnum:
+      enum:
+      - wl
+      - toord
+      - ordd
+      - inv
+      - sold
+      type: string
+      description: |-
+        * `wl` - Wish List
+        * `toord` - To Order
+        * `ordd` - Ordered
+        * `inv` - Inventory
+        * `sold` - Sold
+    ShutterColorEnum:
+      enum:
+      - IrOre
+      - BuSla
+      - BRed
+      - Blue
+      - Brown
+      - Avoc
+      - BSkin
+      - TGree
+      - Clay
+      - LGray
+      - SStne
+      - DGray
+      - NWhi
+      - Black
+      - Whi
+      - beig
+      - Khaki
+      - aivory
+      - pwheat
+      - clinen
+      - slate
+      - hgray
+      - sblue
+      - sgreen
+      - custom
+      type: string
+      description: |-
+        * `IrOre` - Iron Ore
+        * `BuSla` -  Burnished Slate
+        * `BRed` - Barn Red
+        * `Blue` - Blue
+        * `Brown` - Brown
+        * `Avoc` - Avocado
+        * `BSkin` - Buckskin
+        * `TGree` - Turf Green
+        * `Clay` - Clay
+        * `LGray` - Light Gray
+        * `SStne` - Sandstone
+        * `DGray` - Dawn Gray
+        * `NWhi` - Navajo White
+        * `Black` - Black
+        * `Whi` - White
+        * `beig` - Beige
+        * `Khaki` - Khaki
+        * `aivory` - Antique Ivory
+        * `pwheat` - Prairie Wheat
+        * `clinen` - Classic Linen
+        * `slate` - Slate
+        * `hgray` - Heritage Gray
+        * `sblue` - Slate Blue
+        * `sgreen` - Sage Green
+        * `custom` - Custom
+    SidingColorEnum:
+      enum:
+      - IrOre
+      - BuSla
+      - BRed
+      - Blue
+      - Brown
+      - Avoc
+      - BSkin
+      - TGree
+      - Clay
+      - LGray
+      - SStne
+      - DGray
+      - NWhi
+      - Black
+      - Whi
+      - beig
+      - Khaki
+      - aivory
+      - pwheat
+      - clinen
+      - slate
+      - hgray
+      - sblue
+      - sgreen
+      - custom
+      type: string
+      description: |-
+        * `IrOre` - Iron Ore
+        * `BuSla` -  Burnished Slate
+        * `BRed` - Barn Red
+        * `Blue` - Blue
+        * `Brown` - Brown
+        * `Avoc` - Avocado
+        * `BSkin` - Buckskin
+        * `TGree` - Turf Green
+        * `Clay` - Clay
+        * `LGray` - Light Gray
+        * `SStne` - Sandstone
+        * `DGray` - Dawn Gray
+        * `NWhi` - Navajo White
+        * `Black` - Black
+        * `Whi` - White
+        * `beig` - Beige
+        * `Khaki` - Khaki
+        * `aivory` - Antique Ivory
+        * `pwheat` - Prairie Wheat
+        * `clinen` - Classic Linen
+        * `slate` - Slate
+        * `hgray` - Heritage Gray
+        * `sblue` - Slate Blue
+        * `sgreen` - Sage Green
+        * `custom` - Custom
+    StyleEnum:
+      enum:
+      - M
+      - CC
+      - AFram
+      - Class
+      - Prov
+      - Quak
+      - DBarn
+      - MBarn
+      - AGar
+      - CGar
+      - DBGar
+      - DWGar
+      - ClassGar
+      - stu
+      type: string
+      description: |-
+        * `M` - Monterey
+        * `CC` - Cape Cod
+        * `AFram` - A-Frame
+        * `Class` - Classic
+        * `Prov` - Provincial
+        * `Quak` - Quaker
+        * `DBarn` - Dutch Barn
+        * `MBarn` - Mini Barn
+        * `AGar` - A-Frame Garage
+        * `CGar` - Cape Cod Garage
+        * `DBGar` - Dutch Barn Garage
+        * `DWGar` - Double-Wide Garage
+        * `ClassGar` - Classic Garage
+        * `stu` - Studio
+    TrimColorEnum:
+      enum:
+      - IrOre
+      - BuSla
+      - BRed
+      - Blue
+      - Brown
+      - Avoc
+      - BSkin
+      - TGree
+      - Clay
+      - LGray
+      - SStne
+      - DGray
+      - NWhi
+      - Black
+      - Whi
+      - beig
+      - Khaki
+      - aivory
+      - pwheat
+      - clinen
+      - slate
+      - hgray
+      - sblue
+      - sgreen
+      - custom
+      type: string
+      description: |-
+        * `IrOre` - Iron Ore
+        * `BuSla` -  Burnished Slate
+        * `BRed` - Barn Red
+        * `Blue` - Blue
+        * `Brown` - Brown
+        * `Avoc` - Avocado
+        * `BSkin` - Buckskin
+        * `TGree` - Turf Green
+        * `Clay` - Clay
+        * `LGray` - Light Gray
+        * `SStne` - Sandstone
+        * `DGray` - Dawn Gray
+        * `NWhi` - Navajo White
+        * `Black` - Black
+        * `Whi` - White
+        * `beig` - Beige
+        * `Khaki` - Khaki
+        * `aivory` - Antique Ivory
+        * `pwheat` - Prairie Wheat
+        * `clinen` - Classic Linen
+        * `slate` - Slate
+        * `hgray` - Heritage Gray
+        * `sblue` - Slate Blue
+        * `sgreen` - Sage Green
+        * `custom` - Custom
+    TruckLoad:
+      type: object
+      description: Serializer for TruckLoad model.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        load_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        pickup_date:
+          type: string
+          format: date
+          nullable: true
+        received_date:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        shed_count:
+          type: integer
+          description: Get the count of sheds in this truckload.
+          readOnly: true
+      required:
+      - id
+      - load_number
+      - shed_count
+      - year
+    User:
+      type: object
+      description: Serializer for User model (minimal fields for security).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+      required:
+      - id
+      - username
+    WidthEnum:
+      enum:
+      - '6'
+      - '8'
+      - '10'
+      - '12'
+      - '14'
+      - '20'
+      - '24'
+      type: string
+      description: |-
+        * `6` - 6
+        * `8` - 8
+        * `10` - 10
+        * `12` - 12
+        * `14` - 14
+        * `20` - 20
+        * `24` - 24
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+    tokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Token-based authentication with required prefix "Token"
