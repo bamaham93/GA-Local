@@ -336,7 +336,7 @@
         const py = event.clientY - rect.top;
         const ox = toOrigX(px);
         const oy = toOrigY(py);
-        lastClickedCoord = { x: ox, y: oy, w: 150, h: 75, type: "circle", text: "" };
+        lastClickedCoord = { type: "circle", anchor: "center", x: ox, y: oy, w: 150, h: 75, text: "" };
         updateCoordReadout(ox, oy);
         if (copyCoordsBtn) copyCoordsBtn.disabled = false;
     });
@@ -365,6 +365,29 @@
         return axis === "w"
             ? (od / ORIG_W) * overlay.offsetWidth
             : (od / ORIG_H) * overlay.offsetHeight;
+    }
+    function markerRect(elem) {
+        const ox = elem.x, oy = elem.y, ow = elem.w, oh = elem.h;
+        const pxX = scaleX(ox);
+        const pxY = scaleY(oy);
+        const pxW = scaleDim(ow, "w");
+        const pxH = scaleDim(oh, "h");
+        if ((elem.anchor || "center") === "bottom_left") {
+            return { left: pxX, top: pxY - pxH, width: pxW, height: pxH };
+        }
+        return { left: pxX - pxW / 2, top: pxY - pxH / 2, width: pxW, height: pxH };
+    }
+    function coordsFromMarkerRect(rect) {
+        if ((rect.anchor || "center") === "bottom_left") {
+            return {
+                x: Math.max(0, toOrigX(rect.left)),
+                y: Math.max(0, toOrigY(rect.top + rect.height)),
+            };
+        }
+        return {
+            x: Math.max(0, toOrigX(rect.left + rect.width / 2)),
+            y: Math.max(0, toOrigY(rect.top + rect.height / 2)),
+        };
     }
 
     // -----------------------------------------------------------------------
@@ -484,7 +507,7 @@
         const y    = parseInt(document.getElementById("new-elem-y").value, 10) || 1500;
         const w    = parseInt(document.getElementById("new-elem-w").value, 10) || 150;
         const h    = parseInt(document.getElementById("new-elem-h").value, 10) || 75;
-        currentData[name] = { type, x, y, w, h, text };
+        currentData[name] = { type, anchor: "center", x, y, w, h, text };
         document.getElementById("new-elem-name").value = "";
         refreshCanvas();
         setDirty();
@@ -527,25 +550,21 @@
     // Render markers onto canvas
     // -----------------------------------------------------------------------
     function renderMarker(name, elem) {
-        const ox = elem.x, oy = elem.y, ow = elem.w, oh = elem.h;
-        const pxX = scaleX(ox);
-        const pxY = scaleY(oy);          // this is the *bottom* y in CSS (flipped)
-        const pxW = scaleDim(ow, "w");
-        const pxH = scaleDim(oh, "h");
+        const rect = markerRect(elem);
 
         const s = styleFor(elem.type || "circle");
         const marker = document.createElement("div");
         marker.className = "layout-element";
         marker.dataset.name = name;
 
-        // The anchor (ox, oy) is the bottom-left origin (ReportLab convention).
-        // pxY is already the flipped CSS y for the bottom edge, so top = pxY - pxH.
+        // Match the PDF renderer: option bubbles use a center anchor, while
+        // fields and color boxes use their bottom-left ReportLab origin.
         marker.style.cssText = `
             position:absolute;
-            left:${pxX - pxW/2}px;
-            top:${pxY  - pxH}px;
-            width:${pxW}px;
-            height:${pxH}px;
+            left:${rect.left}px;
+            top:${rect.top}px;
+            width:${rect.width}px;
+            height:${rect.height}px;
             border:2px solid ${s.stroke};
             background:${s.fill};
             border-radius:${elem.type === "circle" ? "50%" : "3px"};
@@ -629,13 +648,18 @@
                         const name = t.dataset.name;
                         const rect  = t.getBoundingClientRect();
                         const cRect = overlay.getBoundingClientRect();
-                        const newPxX = rect.left - cRect.left + rect.width  / 2;
-                        const newPxY = rect.top  - cRect.top  + rect.height;
+                        const markerRect = {
+                            anchor: currentData[name].anchor,
+                            left: rect.left - cRect.left,
+                            top: rect.top - cRect.top,
+                            width: rect.width,
+                            height: rect.height,
+                        };
+                        const nextCoords = coordsFromMarkerRect(markerRect);
                         const old = currentData[name];
                         currentData[name] = {
                             ...old,
-                            x: Math.max(0, toOrigX(newPxX)),
-                            y: Math.max(0, toOrigY(newPxY)),
+                            ...nextCoords,
                         };
                         t.style.transform = "";
                         t.setAttribute("data-dx", 0);
@@ -655,7 +679,21 @@
                         const newW = Math.max(10, Math.round((event.rect.width  / overlay.offsetWidth)  * ORIG_W));
                         const newH = Math.max(10, Math.round((event.rect.height / overlay.offsetHeight) * ORIG_H));
                         const old = currentData[name];
-                        currentData[name] = { ...old, w: newW, h: newH };
+                        const cRect = overlay.getBoundingClientRect();
+                        const rect = t.getBoundingClientRect();
+                        const markerRect = {
+                            anchor: old.anchor,
+                            left: rect.left - cRect.left,
+                            top: rect.top - cRect.top,
+                            width: rect.width,
+                            height: rect.height,
+                        };
+                        currentData[name] = {
+                            ...old,
+                            ...coordsFromMarkerRect(markerRect),
+                            w: newW,
+                            h: newH,
+                        };
                         refreshCanvas();
                         setDirty();
                         if (selectedName === name) openProps(name);

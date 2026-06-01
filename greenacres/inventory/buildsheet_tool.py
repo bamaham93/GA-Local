@@ -187,15 +187,15 @@ class Buildsheet:
     # generate().  These are represented as normal layout elements so users can
     # reposition them in the visual editor.
     SHED_ATTRIBUTE_LAYOUT_ELEMENTS = {
-        "attr_load_number": {"type": "circle", "x": 1420, "y": 3025, "w": 240, "h": 75, "text": ""},
-        "attr_order_date": {"type": "circle", "x": 1900, "y": 3025, "w": 240, "h": 75, "text": ""},
-        "attr_pickup_date": {"type": "circle", "x": 1175, "y": 2930, "w": 240, "h": 75, "text": ""},
-        "attr_serial": {"type": "circle", "x": 1825, "y": 2925, "w": 360, "h": 100, "text": ""},
-        "attr_customer_code": {"type": "circle", "x": 1175, "y": 2760, "w": 300, "h": 90, "text": ""},
-        "attr_size": {"type": "circle", "x": 1175, "y": 2680, "w": 300, "h": 90, "text": ""},
-        "attr_reviewer_1": {"type": "circle", "x": 1700, "y": 2840, "w": 180, "h": 70, "text": ""},
-        "attr_reviewer_2": {"type": "circle", "x": 2175, "y": 2840, "w": 180, "h": 70, "text": ""},
-        "attr_serial_whiteout": {"type": "circle", "x": 1802, "y": 2922, "w": 500, "h": 75, "text": ""},
+        "attr_load_number": {"type": "box", "anchor": "bottom_left", "x": 1420, "y": 3025, "w": 240, "h": 75, "text": ""},
+        "attr_order_date": {"type": "box", "anchor": "bottom_left", "x": 1900, "y": 3025, "w": 240, "h": 75, "text": ""},
+        "attr_pickup_date": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2930, "w": 240, "h": 75, "text": ""},
+        "attr_serial": {"type": "box", "anchor": "bottom_left", "x": 1825, "y": 2925, "w": 360, "h": 100, "text": ""},
+        "attr_customer_code": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2760, "w": 300, "h": 90, "text": ""},
+        "attr_size": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2680, "w": 300, "h": 90, "text": ""},
+        "attr_reviewer_1": {"type": "box", "anchor": "bottom_left", "x": 1700, "y": 2840, "w": 180, "h": 70, "text": ""},
+        "attr_reviewer_2": {"type": "box", "anchor": "bottom_left", "x": 2175, "y": 2840, "w": 180, "h": 70, "text": ""},
+        "attr_serial_whiteout": {"type": "box", "anchor": "bottom_left", "x": 1802, "y": 2922, "w": 500, "h": 75, "text": ""},
     }
 
     option_coords_painted = {
@@ -275,12 +275,13 @@ class Buildsheet:
 
         for item, x in item_x_values.items():
             result[f"attr_color_column_{item}"] = cls._normalise_element(
-                {"type": "circle", "x": x, "y": 2455, "w": 120, "h": 70, "text": ""}
+                {"type": "box", "anchor": "bottom_left", "x": x, "y": 2455, "w": 120, "h": 70, "text": ""}
             )
         for color, y in color_y_values.items():
             result[f"attr_color_row_{color}"] = cls._normalise_element(
                 {
-                    "type": "circle",
+                    "type": "box",
+                    "anchor": "bottom_left",
                     "x": item_x_values["siding"],
                     "y": y,
                     "w": 120,
@@ -323,7 +324,7 @@ class Buildsheet:
             if layout.layout_data:
                 for name, elem in layout.layout_data.items():
                     if elem:
-                        merged[name] = self._normalise_element(elem)
+                        merged[name] = self._normalise_named_element(name, elem)
             self._effective_elements = merged
         else:
             self._effective_elements = None  # use class attribute directly
@@ -411,17 +412,18 @@ class Buildsheet:
     def _normalise_element(cls, raw) -> dict:
         """
         Accept either the legacy list format ``[x, y, w, h]`` or the new dict
-        format ``{type, x, y, w, h, text}`` and always return the dict form.
+        format ``{type, anchor, x, y, w, h, text}`` and always return the dict form.
         """
         if isinstance(raw, (list, tuple)):
             coords = list(raw)
             x, y = coords[0], coords[1]
             w = coords[2] if len(coords) > 2 else cls.DEFAULT_ELEMENT_WIDTH
             h = coords[3] if len(coords) > 3 else cls.DEFAULT_ELEMENT_HEIGHT
-            return {"type": "circle", "x": x, "y": y, "w": w, "h": h, "text": ""}
+            return {"type": "circle", "anchor": "center", "x": x, "y": y, "w": w, "h": h, "text": ""}
         if isinstance(raw, dict):
             return {
                 "type": raw.get("type", "circle"),
+                "anchor": raw.get("anchor", "center"),
                 "x": raw.get("x", 0),
                 "y": raw.get("y", 0),
                 "w": raw.get("w", cls.DEFAULT_ELEMENT_WIDTH),
@@ -429,9 +431,19 @@ class Buildsheet:
                 "text": raw.get("text", ""),
             }
         return {
-            "type": "circle", "x": 0, "y": 0,
+            "type": "circle", "anchor": "center", "x": 0, "y": 0,
             "w": cls.DEFAULT_ELEMENT_WIDTH, "h": cls.DEFAULT_ELEMENT_HEIGHT, "text": "",
         }
+
+    @classmethod
+    def _normalise_named_element(cls, name: str, raw) -> dict:
+        elem = cls._normalise_element(raw)
+        if name.startswith("attr_"):
+            if elem.get("type") == "circle":
+                elem["type"] = "box"
+            if not (isinstance(raw, dict) and raw.get("anchor")):
+                elem["anchor"] = "bottom_left"
+        return elem
 
     def draw_element(self, c, elem: dict) -> None:
         """
@@ -447,6 +459,7 @@ class Buildsheet:
         w = elem.get("w", 150)
         h = elem.get("h", 75)
         elem_type = elem.get("type", "circle")
+        anchor = elem.get("anchor", "center")
         text = elem.get("text", "")
 
         scaled_x, scaled_y, scaled_w, scaled_h = self.translate_coords(x, y, w, h)
@@ -455,8 +468,12 @@ class Buildsheet:
         c.setLineWidth(10 * self.scale_x)
 
         if elem_type == "box":
-            x1 = scaled_x - scaled_w / 2
-            y1 = scaled_y - scaled_h / 2
+            if anchor == "bottom_left":
+                x1 = scaled_x
+                y1 = scaled_y
+            else:
+                x1 = scaled_x - scaled_w / 2
+                y1 = scaled_y - scaled_h / 2
             c.rect(x1, y1, scaled_w, scaled_h)
         elif elem_type == "text":
             # Font size: scale with element height, clamp to a readable range.
@@ -465,13 +482,22 @@ class Buildsheet:
             font_size = max(6, min(int(scaled_h * 0.7), 24))
             c.setFont("Helvetica-Bold", font_size)
             c.setFillColor(black)
-            c.drawCentredString(scaled_x, scaled_y - font_size / 2, text or "")
+            if anchor == "bottom_left":
+                c.drawString(scaled_x, scaled_y, text or "")
+            else:
+                c.drawCentredString(scaled_x, scaled_y - font_size / 2, text or "")
         else:
             # Default: circle / ellipse
-            x1 = scaled_x - scaled_w / 2
-            y1 = scaled_y - scaled_h / 2
-            x2 = scaled_x + scaled_w / 2
-            y2 = scaled_y + scaled_h / 2
+            if anchor == "bottom_left":
+                x1 = scaled_x
+                y1 = scaled_y
+                x2 = scaled_x + scaled_w
+                y2 = scaled_y + scaled_h
+            else:
+                x1 = scaled_x - scaled_w / 2
+                y1 = scaled_y - scaled_h / 2
+                x2 = scaled_x + scaled_w / 2
+                y2 = scaled_y + scaled_h / 2
             c.ellipse(x1, y1, x2, y2)
 
     def circle_option(self, c, item):
