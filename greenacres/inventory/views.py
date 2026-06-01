@@ -388,6 +388,17 @@ def wishlist(request):
         form = ShedForm()
         formset = ShedOptionFormSet(instance=Shed())
 
+    audit_not_ordered_sheds = (
+        Shed.objects.filter(status__in=[Shed.Status.WISH_LIST, Shed.Status.TO_ORDER])
+        .order_by("status", "serial")
+        .prefetch_related("options")
+    )
+    audit_not_loaded_sheds = (
+        Shed.objects.filter(status=Shed.Status.ORDERED, load__isnull=True)
+        .order_by("serial")
+        .prefetch_related("options")
+    )
+
     context = {
         "title": "Wish List Page",
         "form": form,
@@ -403,6 +414,12 @@ def wishlist(request):
         .filter(status="ordd")
         .prefetch_related("options"),
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
+        "audit_not_ordered_sheds": audit_not_ordered_sheds,
+        "audit_not_ordered_count": audit_not_ordered_sheds.count(),
+        "audit_not_loaded_sheds": audit_not_loaded_sheds,
+        "audit_not_loaded_count": audit_not_loaded_sheds.count(),
+        "load_audit_total": audit_not_ordered_sheds.count()
+        + audit_not_loaded_sheds.count(),
     }
     return render(request, "inventory/wishlist.html", context=context)
 

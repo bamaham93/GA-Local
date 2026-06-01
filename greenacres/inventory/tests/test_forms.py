@@ -25,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import NoReverseMatch, reverse
 from inventory.forms import ShedForm, ShedOptionFormSet
-from inventory.models import Shed, ShedOption, ShedOptionAssignment
+from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 
 
 def _find_add_url() -> Optional[str]:
@@ -106,6 +106,90 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIn("wishlist_count", resp.context)
         self.assertIn("sheds_to_order", resp.context)
         self.assertIn("to_order_count", resp.context)
+        self.assertIn("audit_not_ordered_sheds", resp.context)
+        self.assertIn("audit_not_loaded_sheds", resp.context)
+        self.assertIn("audit_not_ordered_count", resp.context)
+        self.assertIn("audit_not_loaded_count", resp.context)
+        self.assertIn("load_audit_total", resp.context)
+
+    def test_wishlist_load_audit_context_filters_expected_sheds(self):
+        wl_shed = Shed.objects.create(
+            serial="AUD-WL",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.WISH_LIST,
+        )
+        to_order_shed = Shed.objects.create(
+            serial="AUD-TO",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.TO_ORDER,
+        )
+        ordered_not_loaded = Shed.objects.create(
+            serial="AUD-ORD-NL",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+        load = TruckLoad.objects.create(year=2026, load_number=1)
+        ordered_loaded = Shed.objects.create(
+            serial="AUD-ORD-LD",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        Shed.objects.create(
+            serial="AUD-INV",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.INVENTORY,
+        )
+
+        resp = self.client.get(self.add_url)
+        self.assertEqual(resp.status_code, 200)
+
+        audit_not_ordered_ids = {
+            shed.id for shed in resp.context["audit_not_ordered_sheds"]
+        }
+        self.assertIn(wl_shed.id, audit_not_ordered_ids)
+        self.assertIn(to_order_shed.id, audit_not_ordered_ids)
+        self.assertNotIn(ordered_not_loaded.id, audit_not_ordered_ids)
+        self.assertNotIn(ordered_loaded.id, audit_not_ordered_ids)
+
+        audit_not_loaded_ids = {shed.id for shed in resp.context["audit_not_loaded_sheds"]}
+        self.assertIn(ordered_not_loaded.id, audit_not_loaded_ids)
+        self.assertNotIn(ordered_loaded.id, audit_not_loaded_ids)
+        self.assertNotIn(wl_shed.id, audit_not_loaded_ids)
+
+        self.assertEqual(resp.context["audit_not_ordered_count"], 2)
+        self.assertEqual(resp.context["audit_not_loaded_count"], 1)
+        self.assertEqual(resp.context["load_audit_total"], 3)
 
     def test_post_valid_creates_shed_and_redirects(self):
         initial = Shed.objects.count()
