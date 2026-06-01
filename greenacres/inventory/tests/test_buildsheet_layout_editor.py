@@ -173,6 +173,7 @@ class BuildsheetLayoutCreateViewTests(TestCase):
         # New format: element descriptor dict with type, x, y, w, h
         self.assertIsInstance(ned, dict)
         self.assertEqual(ned["type"], "circle")
+        self.assertEqual(ned["anchor"], "center")
         self.assertEqual(ned["x"], 240)
         self.assertEqual(ned["y"], 2000)
         self.assertEqual(ned["w"], 400)
@@ -427,6 +428,7 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         for name, elem in data.items():
             self.assertIsInstance(elem, dict, msg=f"Element {name!r} is not a dict")
             self.assertIn("type", elem)
+            self.assertIn("anchor", elem)
             self.assertIn("x", elem)
             self.assertIn("y", elem)
             self.assertIn("w", elem)
@@ -436,6 +438,9 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertIn("attr_pickup_date", data)
         self.assertIn("attr_color_column_doors", data)
         self.assertIn("attr_color_row_Whi", data)
+        self.assertEqual(data["NED"]["anchor"], "center")
+        self.assertEqual(data["attr_serial"]["anchor"], "bottom_left")
+        self.assertEqual(data["attr_color_column_doors"]["anchor"], "bottom_left")
 
     # ------------------------------------------------------------------
     # _normalise_element handles legacy list format
@@ -443,6 +448,7 @@ class BuildsheetLayoutElementTypesTests(TestCase):
     def test_normalise_element_from_list(self):
         result = Buildsheet._normalise_element([240, 2000, 400, 125])
         self.assertEqual(result["type"], "circle")
+        self.assertEqual(result["anchor"], "center")
         self.assertEqual(result["x"], 240)
         self.assertEqual(result["y"], 2000)
         self.assertEqual(result["w"], 400)
@@ -453,13 +459,23 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         raw = {"type": "box", "x": 10, "y": 20, "w": 30, "h": 40, "text": "Hi"}
         result = Buildsheet._normalise_element(raw)
         self.assertEqual(result["type"], "box")
+        self.assertEqual(result["anchor"], "center")
         self.assertEqual(result["text"], "Hi")
 
     def test_normalise_element_defaults_missing_fields(self):
         result = Buildsheet._normalise_element({"x": 5, "y": 6})
         self.assertEqual(result["type"], "circle")
+        self.assertEqual(result["anchor"], "center")
         self.assertEqual(result["w"], 150)
         self.assertEqual(result["h"], 75)
+
+    def test_normalise_named_element_infers_field_anchor(self):
+        result = Buildsheet._normalise_named_element(
+            "attr_serial",
+            {"type": "box", "x": 10, "y": 20, "w": 30, "h": 40, "text": ""},
+        )
+        self.assertEqual(result["type"], "box")
+        self.assertEqual(result["anchor"], "bottom_left")
 
     # ------------------------------------------------------------------
     # Save normalises legacy list data

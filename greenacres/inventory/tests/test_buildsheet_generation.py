@@ -305,6 +305,37 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         self.assertIn("attr_pickup_date", bs._effective_elements)
         self.assertIn("attr_color_column_doors", bs._effective_elements)
         self.assertIn("attr_color_row_Whi", bs._effective_elements)
+        self.assertEqual(bs._effective_elements["NED"]["anchor"], "center")
+        self.assertEqual(bs._effective_elements["attr_serial"]["anchor"], "bottom_left")
+        self.assertEqual(
+            bs._effective_elements["attr_color_column_doors"]["anchor"],
+            "bottom_left",
+        )
+
+    def test_draw_element_honors_anchor_geometry(self):
+        from unittest.mock import Mock
+
+        bs = Buildsheet(self.shed)
+        canvas = Mock()
+
+        bs.draw_element(
+            canvas,
+            {"type": "circle", "anchor": "center", "x": 100, "y": 200, "w": 40, "h": 20, "text": ""},
+        )
+        scaled_x, scaled_y, scaled_w, scaled_h = bs.translate_coords(100, 200, 40, 20)
+        canvas.ellipse.assert_called_once_with(
+            scaled_x - scaled_w / 2,
+            scaled_y - scaled_h / 2,
+            scaled_x + scaled_w / 2,
+            scaled_y + scaled_h / 2,
+        )
+
+        canvas.reset_mock()
+        bs.draw_element(
+            canvas,
+            {"type": "box", "anchor": "bottom_left", "x": 100, "y": 200, "w": 40, "h": 20, "text": ""},
+        )
+        canvas.rect.assert_called_once_with(scaled_x, scaled_y, scaled_w, scaled_h)
 
     def test_layout_overrides_color_grid_axis_coordinates(self):
         from inventory.models import BuildsheetLayout

@@ -1602,7 +1602,8 @@ def shade_structures(request):
 def _default_layout_data():
     """
     Return a copy of the built-in element coordinates as a JSON-serialisable dict
-    using the new element-descriptor format: {name: {type, x, y, w, h, text}}.
+    using the new element-descriptor format:
+    {name: {type, anchor, x, y, w, h, text}}.
 
     Legacy tuple elements in ``option_coords_painted`` are normalised automatically.
     """
@@ -1615,7 +1616,9 @@ def _normalise_layout_data(raw: dict) -> dict:
     Accepts both the legacy list format and the current dict format.
     """
     return {
-        name: Buildsheet._normalise_element(elem) for name, elem in raw.items() if elem
+        name: Buildsheet._normalise_named_element(name, elem)
+        for name, elem in raw.items()
+        if elem
     }
 
 
