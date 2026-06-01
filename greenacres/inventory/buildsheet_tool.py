@@ -292,10 +292,13 @@ class Buildsheet:
 
         return result
 
-    def __init__(self, shed: Shed, layout=None):
+    def __init__(self, shed: Shed, layout=None, show_layout_bounds: bool = False):
         self.shed = shed
         self.buffer = BytesIO()
         self._layout = layout  # optional BuildsheetLayout instance
+        # Show helper bounds (attribute boxes / color boxes) when requested.
+        # Normal buildsheet generation keeps these hidden so only content renders.
+        self.show_layout_bounds = show_layout_bounds
         self.background_pdf_path = None
 
         # If the layout provides a custom background image, use it; otherwise
@@ -468,6 +471,8 @@ class Buildsheet:
         c.setLineWidth(10 * self.scale_x)
 
         if elem_type == "box":
+            if not self.show_layout_bounds:
+                return
             if anchor == "bottom_left":
                 x1 = scaled_x
                 y1 = scaled_y
@@ -531,7 +536,10 @@ class Buildsheet:
             return
         for _name, elem in self._effective_elements.items():
             # elem is already a normalised dict (built in __init__)
-            if isinstance(elem, dict) and elem.get("type") in ("box", "text"):
+            if not isinstance(elem, dict):
+                continue
+            elem_type = elem.get("type")
+            if elem_type == "text" or (elem_type == "box" and self.show_layout_bounds):
                 self.draw_element(c, elem)
 
     def circle_options_from_related(self, c):
@@ -878,23 +886,23 @@ class Buildsheet:
             c.drawString(x, y, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
-        if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
+        if self.show_layout_bounds and shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.siding_color, "siding")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
+        if self.show_layout_bounds and shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.trim_color, "trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
+        if self.show_layout_bounds and shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.shutter_color, "shutters")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.door_color and shed.door_color != Shed.Color.CUSTOM:
+        if self.show_layout_bounds and shed.door_color and shed.door_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.door_color, "doors")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
+        if self.show_layout_bounds and shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.window_trim_color, "window_trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
