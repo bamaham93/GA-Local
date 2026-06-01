@@ -260,6 +260,9 @@ class Buildsheet:
         - option bubbles from option_coords_painted
         - shed-attribute anchors (serial/date/reviewer fields, etc.)
         - color grid anchors for columns/items and color rows
+
+        Returns a dict in the layout editor schema:
+        ``{name: {"type", "x", "y", "w", "h", "text"}}``.
         """
         result = {}
 
@@ -315,11 +318,12 @@ class Buildsheet:
         # Build the effective element-position map:
         # If a layout is provided, merge its positions on top of the class defaults.
         # Elements in the layout override the defaults; new elements are added.
-        if layout and layout.layout_data:
+        if layout:
             merged = self.default_layout_elements()
-            for name, elem in layout.layout_data.items():
-                if elem:
-                    merged[name] = self._normalise_element(elem)
+            if layout.layout_data:
+                for name, elem in layout.layout_data.items():
+                    if elem:
+                        merged[name] = self._normalise_element(elem)
             self._effective_elements = merged
         else:
             self._effective_elements = None  # use class attribute directly
@@ -353,6 +357,14 @@ class Buildsheet:
     def get_color_coords(self, color: str, item: str):
         """
         Resolve color-grid coordinates, honoring layout-editor overrides.
+
+        Args:
+            color: Shed color enum value key (for example ``"Whi"``).
+            item: Color column key (one of ``siding``, ``trim``, ``shutters``,
+                ``doors``, or ``window_trim``).
+
+        Returns:
+            Tuple ``(x, y)`` in original buildsheet coordinate space.
         """
         if self._effective_elements is not None:
             col_key = f"attr_color_column_{item}"
