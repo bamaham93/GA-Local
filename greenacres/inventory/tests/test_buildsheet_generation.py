@@ -295,6 +295,47 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         # Class defaults should also still be present
         self.assertIn("NED", bs._effective_elements)
 
+    def test_layout_includes_shed_attribute_anchor_defaults(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(name="Anchor Defaults", layout_data={})
+        bs = Buildsheet(self.shed, layout=layout)
+
+        self.assertIn("attr_serial", bs._effective_elements)
+        self.assertIn("attr_pickup_date", bs._effective_elements)
+        self.assertIn("attr_color_column_doors", bs._effective_elements)
+        self.assertIn("attr_color_row_Whi", bs._effective_elements)
+
+    def test_layout_overrides_color_grid_axis_coordinates(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Color Axis Override",
+            layout_data={
+                "attr_color_column_siding": {
+                    "type": "circle",
+                    "x": 4321,
+                    "y": 2455,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+                "attr_color_row_Whi": {
+                    "type": "circle",
+                    "x": 877,
+                    "y": 1234,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+            },
+        )
+
+        bs = Buildsheet(self.shed, layout=layout)
+        x, y = bs.get_color_coords("Whi", "siding")
+        self.assertEqual(x, 4321)
+        self.assertEqual(y, 1234)
+
     # ------------------------------------------------------------------
     # Static elements (box/text) are drawn when layout is active
     # ------------------------------------------------------------------
