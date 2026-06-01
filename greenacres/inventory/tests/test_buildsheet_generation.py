@@ -158,7 +158,7 @@ class BuildsheetGenerationTests(TestCase):
         original_draw_color = bt.draw_color
 
         with patch("inventory.buildsheet_tool.draw_color", wraps=original_draw_color) as mock_draw_color:
-            buildsheet = Buildsheet(self.shed)
+            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
             buildsheet.generate()
 
         # Ensure draw_color was invoked specifically for the window trim color/column.
@@ -175,7 +175,7 @@ class BuildsheetGenerationTests(TestCase):
         with patch(
             "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
         ) as mock_null_rect:
-            buildsheet = Buildsheet(self.shed)
+            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
             buildsheet.generate()
         calls_without = mock_null_rect.call_count
 
@@ -186,7 +186,7 @@ class BuildsheetGenerationTests(TestCase):
         with patch(
             "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
         ) as mock_set_rect:
-            buildsheet = Buildsheet(self.shed)
+            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
             buildsheet.generate()
         calls_with = mock_set_rect.call_count
 
@@ -200,17 +200,17 @@ class BuildsheetGenerationTests(TestCase):
         """Color selection boxes should not render unless bounds are explicitly enabled."""
         from unittest.mock import patch
 
-        with patch.object(
-            Buildsheet,
-            "get_color_coords",
+        with patch(
+            "inventory.buildsheet_tool.Buildsheet.get_color_coords",
+            autospec=True,
             wraps=Buildsheet.get_color_coords,
         ) as mock_get_color_coords:
             Buildsheet(self.shed).generate()
         self.assertEqual(mock_get_color_coords.call_count, 0)
 
-        with patch.object(
-            Buildsheet,
-            "get_color_coords",
+        with patch(
+            "inventory.buildsheet_tool.Buildsheet.get_color_coords",
+            autospec=True,
             wraps=Buildsheet.get_color_coords,
         ) as mock_get_color_coords:
             Buildsheet(self.shed, show_layout_bounds=True).generate()
@@ -295,7 +295,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         self.assertEqual(ned["y"], 888)
 
     def test_buildsheet_without_layout_uses_class_defaults(self):
-        bs = Buildsheet(self.shed)
+        bs = Buildsheet(self.shed, show_layout_bounds=True)
         # No layout → _effective_elements is None → class attribute used
         self.assertIsNone(bs._effective_elements)
 
@@ -335,7 +335,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
     def test_draw_element_honors_anchor_geometry(self):
         from unittest.mock import Mock
 
-        bs = Buildsheet(self.shed)
+        bs = Buildsheet(self.shed, show_layout_bounds=True)
         canvas = Mock()
 
         bs.draw_element(
@@ -444,6 +444,8 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         self.assertNotIn("SomeCircle", centred_calls)
 
     def test_static_box_elements_only_render_when_bounds_enabled(self):
+        from unittest.mock import patch
+
         from inventory.models import BuildsheetLayout
 
         layout = BuildsheetLayout.objects.create(
