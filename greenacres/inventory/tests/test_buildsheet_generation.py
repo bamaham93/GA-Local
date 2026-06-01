@@ -158,7 +158,7 @@ class BuildsheetGenerationTests(TestCase):
         original_draw_color = bt.draw_color
 
         with patch("inventory.buildsheet_tool.draw_color", wraps=original_draw_color) as mock_draw_color:
-            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
+            buildsheet = Buildsheet(self.shed)
             buildsheet.generate()
 
         # Ensure draw_color was invoked specifically for the window trim color/column.
@@ -175,7 +175,7 @@ class BuildsheetGenerationTests(TestCase):
         with patch(
             "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
         ) as mock_null_rect:
-            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
+            buildsheet = Buildsheet(self.shed)
             buildsheet.generate()
         calls_without = mock_null_rect.call_count
 
@@ -186,7 +186,7 @@ class BuildsheetGenerationTests(TestCase):
         with patch(
             "reportlab.pdfgen.canvas.Canvas.rect", autospec=True
         ) as mock_set_rect:
-            buildsheet = Buildsheet(self.shed, show_layout_bounds=True)
+            buildsheet = Buildsheet(self.shed)
             buildsheet.generate()
         calls_with = mock_set_rect.call_count
 
@@ -196,8 +196,8 @@ class BuildsheetGenerationTests(TestCase):
             "Expected fewer rect calls when window_trim_color is None",
         )
 
-    def test_buildsheet_hides_color_boxes_by_default(self):
-        """Color selection boxes should not render unless bounds are explicitly enabled."""
+    def test_buildsheet_draws_color_boxes_for_selected_colors(self):
+        """Color selection boxes render whenever a non-Custom color is selected."""
         from unittest.mock import patch
 
         with patch(
@@ -206,14 +206,8 @@ class BuildsheetGenerationTests(TestCase):
             wraps=Buildsheet.get_color_coords,
         ) as mock_get_color_coords:
             Buildsheet(self.shed).generate()
-        self.assertEqual(mock_get_color_coords.call_count, 0)
-
-        with patch(
-            "inventory.buildsheet_tool.Buildsheet.get_color_coords",
-            autospec=True,
-            wraps=Buildsheet.get_color_coords,
-        ) as mock_get_color_coords:
-            Buildsheet(self.shed, show_layout_bounds=True).generate()
+        # setUp assigns siding_color="Whi" and trim_color="Black"; both should
+        # trigger get_color_coords regardless of show_layout_bounds.
         self.assertGreater(mock_get_color_coords.call_count, 0)
 
     def test_buildsheet_options_page_draws_options_on_visible_page(self):

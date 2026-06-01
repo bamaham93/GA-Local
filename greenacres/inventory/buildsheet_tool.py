@@ -448,7 +448,7 @@ class Buildsheet:
                 elem["anchor"] = "bottom_left"
         return elem
 
-    def draw_element(self, c, elem: dict) -> None:
+    def draw_element(self, c, elem: dict, force: bool = False) -> None:
         """
         Draw a single element on the canvas using its typed descriptor.
 
@@ -456,6 +456,12 @@ class Buildsheet:
           - ``circle``: ellipse outline (the original behaviour)
           - ``box``:    rectangle outline
           - ``text``:   string drawn at the element's anchor point
+
+        Args:
+            force: When True, draw box elements even if ``show_layout_bounds``
+                is False.  Pass ``force=True`` from ``circle_option`` so that
+                an option whose stored type happens to be ``"box"`` is always
+                rendered when the option is selected.
         """
         x = elem.get("x", 0)
         y = elem.get("y", 0)
@@ -471,7 +477,7 @@ class Buildsheet:
         c.setLineWidth(10 * self.scale_x)
 
         if elem_type == "box":
-            if not self.show_layout_bounds:
+            if not self.show_layout_bounds and not force:
                 return
             if anchor == "bottom_left":
                 x1 = scaled_x
@@ -513,15 +519,18 @@ class Buildsheet:
             if not data:
                 logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
                 return
-            # Values in _effective_elements are already normalised dicts
-            self.draw_element(c, data)
+            # Values in _effective_elements are already normalised dicts.
+            # force=True ensures the option is always rendered even if its stored
+            # type is "box" (which would otherwise be hidden when show_layout_bounds
+            # is False).
+            self.draw_element(c, data, force=True)
         else:
             data = self.option_coords_painted.get(item)
             if not data:
                 logger.warning(f"[Buildsheet] Missing coordinates for: {item}")
                 return
             elem = self._normalise_element(data)
-            self.draw_element(c, elem)
+            self.draw_element(c, elem, force=True)
 
     def draw_static_layout_elements(self, c) -> None:
         """
@@ -886,23 +895,23 @@ class Buildsheet:
             c.drawString(x, y, f"{shed.reviewer_2_initials}")
 
         # --- Color Selections ---
-        if self.show_layout_bounds and shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
+        if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.siding_color, "siding")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if self.show_layout_bounds and shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
+        if shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.trim_color, "trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if self.show_layout_bounds and shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
+        if shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.shutter_color, "shutters")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if self.show_layout_bounds and shed.door_color and shed.door_color != Shed.Color.CUSTOM:
+        if shed.door_color and shed.door_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.door_color, "doors")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
-        if self.show_layout_bounds and shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
+        if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
             orig_x, orig_y = self.get_color_coords(shed.window_trim_color, "window_trim")
             x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
             c.rect(x, y, w, h, 0, 1)
