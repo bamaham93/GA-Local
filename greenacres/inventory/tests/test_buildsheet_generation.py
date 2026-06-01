@@ -201,14 +201,14 @@ class BuildsheetGenerationTests(TestCase):
         from unittest.mock import patch
 
         with patch(
-            "inventory.buildsheet_tool.Buildsheet.get_color_coords",
+            "inventory.buildsheet_tool.Buildsheet.get_color_box_element",
             autospec=True,
-            wraps=Buildsheet.get_color_coords,
-        ) as mock_get_color_coords:
+            wraps=Buildsheet.get_color_box_element,
+        ) as mock_get_color_box_element:
             Buildsheet(self.shed).generate()
         # setUp assigns siding_color="Whi" and trim_color="Black"; both should
-        # trigger get_color_coords regardless of show_layout_bounds.
-        self.assertGreater(mock_get_color_coords.call_count, 0)
+        # trigger color box resolution regardless of show_layout_bounds.
+        self.assertGreater(mock_get_color_box_element.call_count, 0)
 
     def test_buildsheet_options_page_draws_options_on_visible_page(self):
         """Page 2 should draw assigned options inside the letter-sized canvas."""
@@ -380,6 +380,132 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         x, y = bs.get_color_coords("Whi", "siding")
         self.assertEqual(x, 4321)
         self.assertEqual(y, 1234)
+
+    def test_color_box_uses_column_and_row_intersection_geometry(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Color Cell Geometry",
+            layout_data={
+                "attr_color_column_trim": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 1001,
+                    "y": 9999,
+                    "w": 130,
+                    "h": 999,
+                    "text": "",
+                },
+                "attr_color_row_Black": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 9999,
+                    "y": 2315,
+                    "w": 999,
+                    "h": 80,
+                    "text": "",
+                },
+            },
+        )
+
+        elem = Buildsheet(self.shed, layout=layout).get_color_box_element("Black", "trim")
+
+        self.assertEqual(elem["x"], 1001)
+        self.assertEqual(elem["y"], 2315)
+        self.assertEqual(elem["w"], 130)
+        self.assertEqual(elem["h"], 80)
+
+    def test_debug_color_bounds_use_derived_cells_not_axis_boxes(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Debug Color Bounds",
+            layout_data={
+                "attr_color_column_trim": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 1001,
+                    "y": 2455,
+                    "w": 130,
+                    "h": 70,
+                    "text": "",
+                },
+                "attr_color_row_Black": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 877,
+                    "y": 2315,
+                    "w": 120,
+                    "h": 80,
+                    "text": "",
+                },
+            },
+        )
+        bs = Buildsheet(self.shed, layout=layout, show_layout_bounds=True)
+        drawn_rects = []
+
+        def _record_rect(self_canvas, x, y, w, h, *args):
+            drawn_rects.append((x, y, w, h))
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.rect",
+            autospec=True,
+            side_effect=_record_rect,
+        ):
+            c = canvas.Canvas(BytesIO(), pagesize=(bs.TARGET_WIDTH, bs.TARGET_HEIGHT))
+            bs.draw_static_layout_elements(c)
+
+        expected = bs.translate_coords(1001, 2315, 130, 80)
+        self.assertIn(expected, drawn_rects)
+
+    def test_selected_color_and_debug_bound_share_rect_geometry(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Selected Color Geometry",
+            layout_data={
+                "attr_color_column_trim": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 1001,
+                    "y": 2455,
+                    "w": 130,
+                    "h": 70,
+                    "text": "",
+                },
+                "attr_color_row_Black": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 877,
+                    "y": 2315,
+                    "w": 120,
+                    "h": 80,
+                    "text": "",
+                },
+            },
+        )
+        bs = Buildsheet(self.shed, layout=layout, show_layout_bounds=True)
+        drawn_rects = []
+
+        def _record_rect(self_canvas, x, y, w, h, *args):
+            drawn_rects.append((x, y, w, h, args))
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.rect",
+            autospec=True,
+            side_effect=_record_rect,
+        ):
+            c = canvas.Canvas(BytesIO(), pagesize=(bs.TARGET_WIDTH, bs.TARGET_HEIGHT))
+            bs.draw_color_selection(c, "Black", "trim")
+            bs.draw_color_layout_bounds(c)
+
+        selected_rect = bs.translate_coords(1001, 2315, 130, 80)
+        self.assertIn((*selected_rect, (0, 1)), drawn_rects)
+        self.assertIn((*selected_rect, ()), drawn_rects)
 
     # ------------------------------------------------------------------
     # Static elements (box/text) are drawn when layout is active
