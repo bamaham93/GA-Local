@@ -1,0 +1,84 @@
+<div class="modal fade" id="loadAuditModal" tabindex="-1" aria-labelledby="loadAuditModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="loadAuditModalLabel">Load Audit</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">
+          Review sheds still waiting on ordering and/or TruckLoad assignment.
+        </p>
+
+        {% if load_audit_total == 0 %}
+          <div class="alert alert-success mb-0">No sheds currently need ordering or TruckLoad assignment.</div>
+        {% else %}
+          <h6 class="mb-2">Not Ordered Yet (Wish List + To Order): {{ audit_not_ordered_count }}</h6>
+          {% if audit_not_ordered_sheds %}
+            <div class="table-responsive mb-4">
+              <table class="table table-sm table-striped align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Serial</th>
+                    <th>Status</th>
+                    <th>Size</th>
+                    <th>Style</th>
+                    <th>Customer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for shed in audit_not_ordered_sheds %}
+                    <tr>
+                      <td>{{ shed.serial|default:"—" }}</td>
+                      <td>{{ shed.get_status_display }}</td>
+                      <td>{{ shed.width }}x{{ shed.length }}</td>
+                      <td>{{ shed.get_style_display }}</td>
+                      <td>{{ shed.customer_code|default:"—" }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="text-muted">None.</p>
+          {% endif %}
+
+          <h6 class="mb-2">Ordered but Not Assigned to a TruckLoad: {{ audit_not_loaded_count }}</h6>
+          {% if audit_not_loaded_sheds %}
+            <div class="table-responsive">
+              <table class="table table-sm table-striped align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Serial</th>
+                    <th>Order Date</th>
+                    <th>Pickup Date</th>
+                    <th>Size</th>
+                    <th>Style</th>
+                    <th>Customer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for shed in audit_not_loaded_sheds %}
+                    <tr>
+                      <td>{{ shed.serial|default:"—" }}</td>
+                      <td>{{ shed.order_date|date:"M j, Y"|default:"—" }}</td>
+                      <td>{{ shed.pickup_date|date:"M j, Y"|default:"—" }}</td>
+                      <td>{{ shed.width }}x{{ shed.length }}</td>
+                      <td>{{ shed.get_style_display }}</td>
+                      <td>{{ shed.customer_code|default:"—" }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="text-muted mb-0">None.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>

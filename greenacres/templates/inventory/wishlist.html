@@ -2,6 +2,12 @@
 
 {% block section1 %}
 <div class="m-4">
+<div class="d-flex justify-content-end mb-3">
+    <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#loadAuditModal">
+        Load Audit
+        <span class="badge bg-danger ms-1">{{ load_audit_total }}</span>
+    </button>
+</div>
 <h2>Ordered Sheds</h2>
 <h3> Count: {{ ordered_count }}</h3>
 {% include 'inventory/ordered_sheds.html' %}
@@ -16,6 +22,7 @@
 {% include 'inventory/wishlist_table.html' %}
 
 {% include 'inventory/shed_form.html' %}
+{% include 'inventory/load_audit_modal.html' %}
 
 </div>
 {% endblock %}
