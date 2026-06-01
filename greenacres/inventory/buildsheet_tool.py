@@ -179,6 +179,8 @@ class Buildsheet:
     # size in option_coords_painted.
     DEFAULT_ELEMENT_WIDTH = 150
     DEFAULT_ELEMENT_HEIGHT = 75
+    COLOR_BOX_WIDTH = 120
+    COLOR_BOX_HEIGHT = 70
 
     # Debug visualization constants
     DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
@@ -275,7 +277,15 @@ class Buildsheet:
 
         for item, x in item_x_values.items():
             result[f"attr_color_column_{item}"] = cls._normalise_element(
-                {"type": "box", "anchor": "bottom_left", "x": x, "y": 2455, "w": 120, "h": 70, "text": ""}
+                {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": x,
+                    "y": 2455,
+                    "w": cls.COLOR_BOX_WIDTH,
+                    "h": cls.COLOR_BOX_HEIGHT,
+                    "text": "",
+                }
             )
         for color, y in color_y_values.items():
             result[f"attr_color_row_{color}"] = cls._normalise_element(
@@ -284,8 +294,8 @@ class Buildsheet:
                     "anchor": "bottom_left",
                     "x": item_x_values["siding"],
                     "y": y,
-                    "w": 120,
-                    "h": 70,
+                    "w": cls.COLOR_BOX_WIDTH,
+                    "h": cls.COLOR_BOX_HEIGHT,
                     "text": "",
                 }
             )
@@ -371,16 +381,51 @@ class Buildsheet:
             Tuple ``(x, y)`` in original buildsheet coordinate space.
         """
         if self._effective_elements is not None:
-            col_key = f"attr_color_column_{item}"
-            row_key = f"attr_color_row_{color}"
-            col_x, _ = self._resolve_anchor_xy(col_key, item_x_values[item], 2455)
-            _, row_y = self._resolve_anchor_xy(
-                row_key,
-                item_x_values["siding"],
-                color_y_values[color],
-            )
-            return col_x, row_y
+            elem = self.get_color_box_element(color, item)
+            return elem["x"], elem["y"]
         return draw_color(color, item)
+
+    def get_color_box_element(self, color: str, item: str) -> dict:
+        """
+        Return the actual box drawn for a part/color selection.
+
+        The editor stores color layout controls as independent part columns and
+        color rows.  The PDF mark is the intersection: x/width from the part
+        column and y/height from the color row.
+        """
+        cell_key = f"attr_color_cell_{item}_{color}"
+        if self._effective_elements is not None:
+            explicit = self._effective_elements.get(cell_key)
+            if isinstance(explicit, dict):
+                return explicit
+
+            col = self._effective_elements.get(f"attr_color_column_{item}", {})
+            row = self._effective_elements.get(f"attr_color_row_{color}", {})
+            if not isinstance(col, dict):
+                col = {}
+            if not isinstance(row, dict):
+                row = {}
+            elem = {
+                "type": "box",
+                "anchor": "bottom_left",
+                "x": col.get("x", item_x_values[item]),
+                "y": row.get("y", color_y_values[color]),
+                "w": col.get("w", self.COLOR_BOX_WIDTH),
+                "h": row.get("h", self.COLOR_BOX_HEIGHT),
+                "text": "",
+            }
+            return elem
+
+        x, y = draw_color(color, item)
+        return {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": x,
+            "y": y,
+            "w": self.COLOR_BOX_WIDTH,
+            "h": self.COLOR_BOX_HEIGHT,
+            "text": "",
+        }
 
     def translate_coords(self, x, y, width=None, height=None):
         """
@@ -479,12 +524,7 @@ class Buildsheet:
         if elem_type == "box":
             if not self.show_layout_bounds and not force:
                 return
-            if anchor == "bottom_left":
-                x1 = scaled_x
-                y1 = scaled_y
-            else:
-                x1 = scaled_x - scaled_w / 2
-                y1 = scaled_y - scaled_h / 2
+            x1, y1, scaled_w, scaled_h = self.element_rect_bounds(elem)
             c.rect(x1, y1, scaled_w, scaled_h)
         elif elem_type == "text":
             # Font size: scale with element height, clamp to a readable range.
@@ -510,6 +550,18 @@ class Buildsheet:
                 x2 = scaled_x + scaled_w / 2
                 y2 = scaled_y + scaled_h / 2
             c.ellipse(x1, y1, x2, y2)
+
+    def element_rect_bounds(self, elem: dict) -> tuple[float, float, float, float]:
+        """Return ReportLab rectangle bounds for a layout element."""
+        x = elem.get("x", 0)
+        y = elem.get("y", 0)
+        w = elem.get("w", self.DEFAULT_ELEMENT_WIDTH)
+        h = elem.get("h", self.DEFAULT_ELEMENT_HEIGHT)
+        anchor = elem.get("anchor", "center")
+        scaled_x, scaled_y, scaled_w, scaled_h = self.translate_coords(x, y, w, h)
+        if anchor == "bottom_left":
+            return scaled_x, scaled_y, scaled_w, scaled_h
+        return scaled_x - scaled_w / 2, scaled_y - scaled_h / 2, scaled_w, scaled_h
 
     def circle_option(self, c, item):
         # Prefer the per-instance merged map (set when a BuildsheetLayout is active),
@@ -543,13 +595,28 @@ class Buildsheet:
         """
         if not self._effective_elements:
             return
-        for _name, elem in self._effective_elements.items():
+        if self.show_layout_bounds:
+            self.draw_color_layout_bounds(c)
+        for name, elem in self._effective_elements.items():
+            if name.startswith("attr_color_column_") or name.startswith("attr_color_row_"):
+                continue
             # elem is already a normalised dict (built in __init__)
             if not isinstance(elem, dict):
                 continue
             elem_type = elem.get("type")
             if elem_type == "text" or (elem_type == "box" and self.show_layout_bounds):
                 self.draw_element(c, elem)
+
+    def draw_color_layout_bounds(self, c) -> None:
+        """Draw the same color cells that selected shed colors use."""
+        for item in item_x_values:
+            for color in color_y_values:
+                self.draw_element(c, self.get_color_box_element(color, item), force=True)
+
+    def draw_color_selection(self, c, color: str, item: str) -> None:
+        x, y, w, h = self.element_rect_bounds(self.get_color_box_element(color, item))
+        c.setFillColor(black)
+        c.rect(x, y, w, h, 0, 1)
 
     def circle_options_from_related(self, c):
         """
@@ -896,25 +963,15 @@ class Buildsheet:
 
         # --- Color Selections ---
         if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = self.get_color_coords(shed.siding_color, "siding")
-            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
-            c.rect(x, y, w, h, 0, 1)
+            self.draw_color_selection(c, shed.siding_color, "siding")
         if shed.trim_color and shed.trim_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = self.get_color_coords(shed.trim_color, "trim")
-            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
-            c.rect(x, y, w, h, 0, 1)
+            self.draw_color_selection(c, shed.trim_color, "trim")
         if shed.shutter_color and shed.shutter_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = self.get_color_coords(shed.shutter_color, "shutters")
-            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
-            c.rect(x, y, w, h, 0, 1)
+            self.draw_color_selection(c, shed.shutter_color, "shutters")
         if shed.door_color and shed.door_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = self.get_color_coords(shed.door_color, "doors")
-            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
-            c.rect(x, y, w, h, 0, 1)
+            self.draw_color_selection(c, shed.door_color, "doors")
         if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
-            orig_x, orig_y = self.get_color_coords(shed.window_trim_color, "window_trim")
-            x, y, w, h = self.translate_coords(orig_x, orig_y, 120, 70)
-            c.rect(x, y, w, h, 0, 1)
+            self.draw_color_selection(c, shed.window_trim_color, "window_trim")
 
         # --- Option Circles ---
         if shed.NED:
