@@ -196,6 +196,26 @@ class BuildsheetGenerationTests(TestCase):
             "Expected fewer rect calls when window_trim_color is None",
         )
 
+    def test_buildsheet_hides_color_boxes_by_default(self):
+        """Color selection boxes should not render unless bounds are explicitly enabled."""
+        from unittest.mock import patch
+
+        with patch.object(
+            Buildsheet,
+            "get_color_coords",
+            wraps=Buildsheet.get_color_coords,
+        ) as mock_get_color_coords:
+            Buildsheet(self.shed).generate()
+        self.assertEqual(mock_get_color_coords.call_count, 0)
+
+        with patch.object(
+            Buildsheet,
+            "get_color_coords",
+            wraps=Buildsheet.get_color_coords,
+        ) as mock_get_color_coords:
+            Buildsheet(self.shed, show_layout_bounds=True).generate()
+        self.assertGreater(mock_get_color_coords.call_count, 0)
+
     def test_buildsheet_options_page_draws_options_on_visible_page(self):
         """Page 2 should draw assigned options inside the letter-sized canvas."""
         from unittest.mock import patch
@@ -423,6 +443,41 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         # Circle element should not have produced a drawCentredString call
         self.assertNotIn("SomeCircle", centred_calls)
 
+    def test_static_box_elements_only_render_when_bounds_enabled(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Static Box Toggle",
+            layout_data={
+                "BoxOnly": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 150,
+                    "h": 80,
+                    "text": "",
+                },
+            },
+            is_default=False,
+        )
+
+        bs_hidden = Buildsheet(self.shed, layout=layout, show_layout_bounds=False)
+        c_hidden = canvas.Canvas(
+            bs_hidden.buffer, pagesize=(bs_hidden.TARGET_WIDTH, bs_hidden.TARGET_HEIGHT)
+        )
+        with patch.object(c_hidden, "rect", wraps=c_hidden.rect) as hidden_rect:
+            bs_hidden.draw_static_layout_elements(c_hidden)
+        self.assertEqual(hidden_rect.call_count, 0)
+
+        bs_shown = Buildsheet(self.shed, layout=layout, show_layout_bounds=True)
+        c_shown = canvas.Canvas(
+            bs_shown.buffer, pagesize=(bs_shown.TARGET_WIDTH, bs_shown.TARGET_HEIGHT)
+        )
+        with patch.object(c_shown, "rect", wraps=c_shown.rect) as shown_rect:
+            bs_shown.draw_static_layout_elements(c_shown)
+        self.assertGreater(shown_rect.call_count, 0)
+
     # ------------------------------------------------------------------
     # filled_form view uses default layout when one is marked is_default
     # ------------------------------------------------------------------
@@ -442,9 +497,14 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         constructed_layouts = []
         real_init = Buildsheet.__init__
 
-        def capturing_init(self_bs, shed, layout=None):
+        def capturing_init(self_bs, shed, layout=None, show_layout_bounds=False):
             constructed_layouts.append(layout)
-            real_init(self_bs, shed, layout=layout)
+            real_init(
+                self_bs,
+                shed,
+                layout=layout,
+                show_layout_bounds=show_layout_bounds,
+            )
 
         User.objects.create_user(username="testuser3", password="testpass")
         self.client.login(username="testuser3", password="testpass")
