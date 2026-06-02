@@ -494,7 +494,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         expected = bs.translate_coords(1001, 2315, 130, 80)
         self.assertIn(expected, drawn_rects)
 
-    def test_selected_color_fill_is_inset_inside_debug_bound(self):
+    def test_selected_color_fill_matches_debug_bound(self):
         from unittest.mock import patch
 
         from inventory.models import BuildsheetLayout
@@ -538,20 +538,10 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             bs.draw_color_layout_bounds(c)
 
         debug_rect = bs.translate_coords(1001, 2315, 130, 80)
-        inset_w, inset_h = bs.translate_dims(
-            Buildsheet.COLOR_BOX_FILL_INSET,
-            Buildsheet.COLOR_BOX_FILL_INSET,
-        )
-        fill_rect = (
-            debug_rect[0] + inset_w,
-            debug_rect[1] + inset_h,
-            debug_rect[2] - (2 * inset_w),
-            debug_rect[3] - (2 * inset_h),
-        )
-        self.assertIn((*fill_rect, (0, 1)), drawn_rects)
+        self.assertIn((*debug_rect, (0, 1)), drawn_rects)
         self.assertIn((*debug_rect, ()), drawn_rects)
 
-    def test_selected_top_color_fill_is_inset_inside_column_bound(self):
+    def test_selected_top_color_fill_matches_column_bound(self):
         from unittest.mock import patch
 
         from inventory.models import BuildsheetLayout
@@ -596,17 +586,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
 
         debug_rect = bs.translate_coords(1245, 2445, 120, 70)
         old_row_rect = bs.translate_coords(1245, 2455, 120, 70)
-        inset_w, inset_h = bs.translate_dims(
-            Buildsheet.COLOR_BOX_FILL_INSET,
-            Buildsheet.COLOR_BOX_FILL_INSET,
-        )
-        fill_rect = (
-            debug_rect[0] + inset_w,
-            debug_rect[1] + inset_h,
-            debug_rect[2] - (2 * inset_w),
-            debug_rect[3] - (2 * inset_h),
-        )
-        self.assertIn((*fill_rect, (0, 1)), drawn_rects)
+        self.assertIn((*debug_rect, (0, 1)), drawn_rects)
         self.assertIn((*debug_rect, ()), drawn_rects)
         self.assertNotIn((*old_row_rect, (0, 1)), drawn_rects)
 
