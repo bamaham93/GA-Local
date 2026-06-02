@@ -1720,6 +1720,8 @@ def buildsheet_layout_editor(request, pk):
             "audit_logs": audit_logs,
             "original_width": Buildsheet.ORIGINAL_WIDTH,
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
+            "target_width": Buildsheet.TARGET_WIDTH,
+            "target_height": Buildsheet.TARGET_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
             "bg_url": bg_url,
             "pdf_url": pdf_url,

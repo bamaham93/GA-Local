@@ -265,6 +265,17 @@ class BuildsheetLayoutEditorViewTests(TestCase):
         self.assertIn(b"serverData", resp.content)
         self.assertIn(b"NED", resp.content)
 
+    def test_editor_canvas_uses_final_pdf_aspect_ratio(self):
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "aspect-ratio: 612 / 792")
+        self.assertContains(resp, 'data-orig-width="2478"')
+        self.assertContains(resp, 'data-orig-height="3228"')
+        self.assertContains(resp, 'data-target-width="612"')
+        self.assertContains(resp, 'data-target-height="792"')
+
     def test_editor_save_button_is_enabled_by_default(self):
         resp = self.client.get(
             reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
