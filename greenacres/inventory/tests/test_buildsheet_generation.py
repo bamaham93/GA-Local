@@ -494,7 +494,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         expected = bs.translate_coords(1001, 2315, 130, 80)
         self.assertIn(expected, drawn_rects)
 
-    def test_selected_color_and_debug_bound_share_rect_geometry(self):
+    def test_selected_color_fill_is_inset_inside_debug_bound(self):
         from unittest.mock import patch
 
         from inventory.models import BuildsheetLayout
@@ -537,11 +537,21 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             bs.draw_color_selection(c, "Black", "trim")
             bs.draw_color_layout_bounds(c)
 
-        selected_rect = bs.translate_coords(1001, 2315, 130, 80)
-        self.assertIn((*selected_rect, (0, 1)), drawn_rects)
-        self.assertIn((*selected_rect, ()), drawn_rects)
+        debug_rect = bs.translate_coords(1001, 2315, 130, 80)
+        inset_w, inset_h = bs.translate_dims(
+            Buildsheet.COLOR_BOX_FILL_INSET,
+            Buildsheet.COLOR_BOX_FILL_INSET,
+        )
+        fill_rect = (
+            debug_rect[0] + inset_w,
+            debug_rect[1] + inset_h,
+            debug_rect[2] - (2 * inset_w),
+            debug_rect[3] - (2 * inset_h),
+        )
+        self.assertIn((*fill_rect, (0, 1)), drawn_rects)
+        self.assertIn((*debug_rect, ()), drawn_rects)
 
-    def test_selected_top_color_and_debug_bound_share_column_rect(self):
+    def test_selected_top_color_fill_is_inset_inside_column_bound(self):
         from unittest.mock import patch
 
         from inventory.models import BuildsheetLayout
@@ -584,10 +594,20 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             bs.draw_color_selection(c, "Avoc", "doors")
             bs.draw_color_layout_bounds(c)
 
-        selected_rect = bs.translate_coords(1245, 2445, 120, 70)
+        debug_rect = bs.translate_coords(1245, 2445, 120, 70)
         old_row_rect = bs.translate_coords(1245, 2455, 120, 70)
-        self.assertIn((*selected_rect, (0, 1)), drawn_rects)
-        self.assertIn((*selected_rect, ()), drawn_rects)
+        inset_w, inset_h = bs.translate_dims(
+            Buildsheet.COLOR_BOX_FILL_INSET,
+            Buildsheet.COLOR_BOX_FILL_INSET,
+        )
+        fill_rect = (
+            debug_rect[0] + inset_w,
+            debug_rect[1] + inset_h,
+            debug_rect[2] - (2 * inset_w),
+            debug_rect[3] - (2 * inset_h),
+        )
+        self.assertIn((*fill_rect, (0, 1)), drawn_rects)
+        self.assertIn((*debug_rect, ()), drawn_rects)
         self.assertNotIn((*old_row_rect, (0, 1)), drawn_rects)
 
     # ------------------------------------------------------------------
