@@ -181,6 +181,7 @@ class Buildsheet:
     DEFAULT_ELEMENT_HEIGHT = 75
     COLOR_BOX_WIDTH = 120
     COLOR_BOX_HEIGHT = 70
+    COLOR_BOX_FILL_INSET = 10
 
     # Debug visualization constants
     DEBUG_DOT_RADIUS = 6  # Radius for debug dots in original scale
@@ -627,8 +628,22 @@ class Buildsheet:
 
     def draw_color_selection(self, c, color: str, item: str) -> None:
         x, y, w, h = self.element_rect_bounds(self.get_color_box_element(color, item))
+        inset_w, inset_h = self.translate_dims(
+            self.COLOR_BOX_FILL_INSET,
+            self.COLOR_BOX_FILL_INSET,
+        )
         c.setFillColor(black)
-        c.rect(x, y, w, h, 0, 1)
+        c.rect(
+            x + inset_w,
+            y + inset_h,
+            max(0, w - (2 * inset_w)),
+            max(0, h - (2 * inset_h)),
+            0,
+            1,
+        )
+
+    def translate_dims(self, width, height):
+        return width * self.scale_x, height * self.scale_y
 
     def circle_options_from_related(self, c):
         """
