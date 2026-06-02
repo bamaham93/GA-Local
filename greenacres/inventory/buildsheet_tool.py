@@ -390,8 +390,9 @@ class Buildsheet:
         Return the actual box drawn for a part/color selection.
 
         The editor stores color layout controls as independent part columns and
-        color rows.  The PDF mark is the intersection: x/width from the part
-        column and y/height from the color row.
+        color rows.  The top color row is represented by the column boxes
+        themselves; lower rows are intersections: x/width from the part column
+        and y/height from the color row.
         """
         cell_key = f"attr_color_cell_{item}_{color}"
         if self._effective_elements is not None:
@@ -405,6 +406,17 @@ class Buildsheet:
                 col = {}
             if not isinstance(row, dict):
                 row = {}
+            first_color = next(iter(color_y_values))
+            if color == first_color:
+                return {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": col.get("x", item_x_values[item]),
+                    "y": col.get("y", color_y_values[color]),
+                    "w": col.get("w", self.COLOR_BOX_WIDTH),
+                    "h": col.get("h", self.COLOR_BOX_HEIGHT),
+                    "text": "",
+                }
             elem = {
                 "type": "box",
                 "anchor": "bottom_left",

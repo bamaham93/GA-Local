@@ -415,6 +415,40 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         self.assertEqual(elem["w"], 130)
         self.assertEqual(elem["h"], 80)
 
+    def test_top_color_row_uses_column_box_geometry(self):
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Top Color Row Geometry",
+            layout_data={
+                "attr_color_column_doors": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 1245,
+                    "y": 2445,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+                "attr_color_row_Avoc": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 880,
+                    "y": 2455,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+            },
+        )
+
+        elem = Buildsheet(self.shed, layout=layout).get_color_box_element("Avoc", "doors")
+
+        self.assertEqual(elem["x"], 1245)
+        self.assertEqual(elem["y"], 2445)
+        self.assertEqual(elem["w"], 120)
+        self.assertEqual(elem["h"], 70)
+
     def test_debug_color_bounds_use_derived_cells_not_axis_boxes(self):
         from unittest.mock import patch
 
@@ -506,6 +540,55 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         selected_rect = bs.translate_coords(1001, 2315, 130, 80)
         self.assertIn((*selected_rect, (0, 1)), drawn_rects)
         self.assertIn((*selected_rect, ()), drawn_rects)
+
+    def test_selected_top_color_and_debug_bound_share_column_rect(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Selected Top Color Geometry",
+            layout_data={
+                "attr_color_column_doors": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 1245,
+                    "y": 2445,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+                "attr_color_row_Avoc": {
+                    "type": "box",
+                    "anchor": "bottom_left",
+                    "x": 880,
+                    "y": 2455,
+                    "w": 120,
+                    "h": 70,
+                    "text": "",
+                },
+            },
+        )
+        bs = Buildsheet(self.shed, layout=layout, show_layout_bounds=True)
+        drawn_rects = []
+
+        def _record_rect(self_canvas, x, y, w, h, *args):
+            drawn_rects.append((x, y, w, h, args))
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.rect",
+            autospec=True,
+            side_effect=_record_rect,
+        ):
+            c = canvas.Canvas(BytesIO(), pagesize=(bs.TARGET_WIDTH, bs.TARGET_HEIGHT))
+            bs.draw_color_selection(c, "Avoc", "doors")
+            bs.draw_color_layout_bounds(c)
+
+        selected_rect = bs.translate_coords(1245, 2445, 120, 70)
+        old_row_rect = bs.translate_coords(1245, 2455, 120, 70)
+        self.assertIn((*selected_rect, (0, 1)), drawn_rects)
+        self.assertIn((*selected_rect, ()), drawn_rects)
+        self.assertNotIn((*old_row_rect, (0, 1)), drawn_rects)
 
     # ------------------------------------------------------------------
     # Static elements (box/text) are drawn when layout is active
