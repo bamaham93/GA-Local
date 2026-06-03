@@ -5,7 +5,7 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
                      ExtraLoadItem, ShadeStructure, Shed, ShedOption,
-                     ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
+                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
 
 
@@ -55,6 +55,14 @@ class ShedAdmin(admin.ModelAdmin):
     autocomplete_fields = ["contained_in_shed"]
     search_fields = ["serial", "customer_code"]
     list_filter = ["store", "status", "style"]
+
+
+@admin.register(ShedHeightProfile)
+class ShedHeightProfileAdmin(admin.ModelAdmin):
+    list_display = ("style", "base_height_ft")
+    list_filter = ("style",)
+    search_fields = ("style",)
+    ordering = ("style",)
 
 
 @admin.register(ShadeStructure)

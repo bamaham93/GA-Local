@@ -124,7 +124,11 @@ def review_load(request, load_id):
     assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related("contained_in_sheds")
     assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related("contained_in_sheds", "shed")
 
-    unassigned_sheds = Shed.objects.filter(status="ordd", load__isnull=True, contained_in_shed__isnull=True)
+    unassigned_sheds = Shed.objects.filter(
+        status="ordd",
+        load__isnull=True,
+        contained_in_shed__isnull=True,
+    ).prefetch_related("options", "option_links__option")
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
     unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
     unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
