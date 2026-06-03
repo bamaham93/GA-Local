@@ -65,8 +65,11 @@ def _decimal_inches_height_to_feet(value):
     - 10.03 => 10 ft 3 in
     """
     amount = Decimal(value)
-    whole_feet = int(amount)
-    inch_component = int((amount - Decimal(whole_feet)) * Decimal("100"))
+    amount_text = format(amount, "f")
+    whole_text, _, fractional_text = amount_text.partition(".")
+    whole_feet = int(whole_text)
+    inch_component = int((fractional_text + "00")[:2])
+    # Preserve values entered as tenths for inches (e.g. 13.60 for 13'6", 10.30 for 10'3").
     if inch_component > 11 and inch_component % 10 == 0 and (inch_component // 10) <= 11:
         inch_component = inch_component // 10
     return Decimal(whole_feet) + (Decimal(inch_component) / Decimal(12))
