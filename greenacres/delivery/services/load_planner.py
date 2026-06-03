@@ -48,10 +48,10 @@ def _wall_raise_inches_from_text(value):
 
 
 def _build_base_height_map():
-    """Load all configured shed base heights keyed by shed style code."""
+    """Load base heights keyed by (style, width), with optional style defaults."""
     return {
-        profile.style: profile.base_height_ft
-        for profile in ShedHeightProfile.objects.all().only("style", "base_height_ft")
+        (profile.style, profile.width): profile.base_height_ft
+        for profile in ShedHeightProfile.objects.all().only("style", "width", "base_height_ft")
     }
 
 
@@ -87,7 +87,12 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
         margin = STANDARD_MARGIN + (NED_MARGIN if shed.NED else Decimal(0))
         effective_length = length + margin
 
-        height = Decimal(base_heights.get(shed.style, DEFAULT_BASE_HEIGHT))
+        height = Decimal(
+            base_heights.get(
+                (shed.style, shed.width),
+                base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT),
+            )
+        )
 
         assignments = list(_get_option_assignments(shed))
 
