@@ -90,7 +90,7 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
 
         self.assertNotIn(shed, suggestions)
 
-    def test_decimal_inches_height_format_is_used_for_max_height_check(self):
+    def test_13ft_6in_base_height_with_cupola_hits_max_height_boundary(self):
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,
