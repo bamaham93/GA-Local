@@ -87,12 +87,10 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
         margin = STANDARD_MARGIN + (NED_MARGIN if shed.NED else Decimal(0))
         effective_length = length + margin
 
-        height = Decimal(
-            base_heights.get(
-                (shed.style, shed.width),
-                base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT),
-            )
-        )
+        base_height = base_heights.get((shed.style, shed.width))
+        if base_height is None:
+            base_height = base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT)
+        height = Decimal(base_height)
 
         assignments = list(_get_option_assignments(shed))
 
