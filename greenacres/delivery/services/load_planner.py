@@ -55,6 +55,31 @@ def _build_base_height_map():
     }
 
 
+def _decimal_inches_height_to_feet(value):
+    """
+    Convert ft.in style decimal-inch values to decimal feet.
+
+    Examples:
+    - 10.11 => 10.9166... ft
+    - 10.60 => 10.5 ft
+    - 10.03 => 10.25 ft
+    """
+    amount = Decimal(value)
+    amount_text = format(amount, "f")
+    whole_text, _, fractional_text = amount_text.partition(".")
+    whole_feet = int(whole_text)
+    inch_component = int((fractional_text + "00")[:2])
+    inch_component = _normalize_tenths_style_inches(inch_component)
+    return Decimal(whole_feet) + (Decimal(inch_component) / Decimal(12))
+
+
+def _normalize_tenths_style_inches(inch_component):
+    # Preserve values entered as tenths for inches (e.g. 13.60 for 13'6", 10.30 for 10'3").
+    if inch_component > 11 and inch_component % 10 == 0 and (inch_component // 10) <= 11:
+        return inch_component // 10
+    return inch_component
+
+
 def _get_wall_raise_inches_from_assignments(shed, assignments):
     """Resolve wall-raise inches from shed notes and applied option assignments."""
     wall_raise_inches = _wall_raise_inches_from_text(shed.notes)
@@ -90,7 +115,7 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
         base_height = base_heights.get((shed.style, shed.width))
         if base_height is None:
             base_height = base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT)
-        height = Decimal(base_height)
+        height = _decimal_inches_height_to_feet(base_height)
 
         assignments = list(_get_option_assignments(shed))
 
