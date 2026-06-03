@@ -707,15 +707,23 @@ class Shed(LifecycleModelMixin, models.Model):
 
 class ShedHeightProfile(models.Model):
     """
-    Configurable per-style base height used by load-planning validation.
+    Configurable base height used by load-planning validation.
+    Optional width-specific records can override a style default.
     """
 
     style = models.CharField(
         max_length=10,
         choices=Shed.Style.choices,
-        unique=True,
         db_index=True,
         help_text="Shed style this base-height profile applies to.",
+    )
+    width = models.CharField(
+        max_length=5,
+        choices=Shed.Width.choices,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text="Optional shed width override for this style.",
     )
     base_height_ft = models.DecimalField(
         max_digits=5,
@@ -724,12 +732,24 @@ class ShedHeightProfile(models.Model):
     )
 
     class Meta:
-        ordering = ["style"]
+        ordering = ["style", "width"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["style", "width"],
+                name="uniq_shed_height_profile_style_width",
+            ),
+            models.UniqueConstraint(
+                fields=["style"],
+                condition=Q(width__isnull=True),
+                name="uniq_shed_height_profile_style_default",
+            ),
+        ]
         verbose_name = "Shed Height Profile"
         verbose_name_plural = "Shed Height Profiles"
 
     def __str__(self) -> str:
-        return f"{self.get_style_display()} ({self.base_height_ft} ft)"
+        width_label = f", {self.width}' wide" if self.width else ", default width"
+        return f"{self.get_style_display()}{width_label} ({self.base_height_ft} ft)"
 
 
 class ShadeStructure(models.Model):

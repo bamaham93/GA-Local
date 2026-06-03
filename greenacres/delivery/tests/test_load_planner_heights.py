@@ -6,10 +6,10 @@ from inventory.models import Shed, ShedHeightProfile, ShedOption
 
 
 class LoadPlannerHeightSuggestionsTests(TestCase):
-    def _create_shed(self, serial: str) -> Shed:
+    def _create_shed(self, serial: str, *, width: str = "10") -> Shed:
         return Shed.objects.create(
             serial=serial,
-            width="10",
+            width=width,
             length="8",
             style="M",
             siding_painted=True,
@@ -44,6 +44,43 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         wall_raise = ShedOption.objects.create(name="Wall Raise", code="SORW")
         shed = self._create_shed("HEIGHT-002")
         shed.option_links.create(option=wall_raise, quantity=1, note="")
+
+        suggestions = get_suggestions(
+            Shed.objects.filter(pk=shed.pk).prefetch_related("options", "option_links__option"),
+            Decimal("0"),
+            Decimal("0"),
+        )
+
+        self.assertNotIn(shed, suggestions)
+
+    def test_width_specific_height_profile_is_used_over_style_default(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("10.00")},
+        )
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width="8",
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        shed = self._create_shed("HEIGHT-003", width="8")
+
+        suggestions = get_suggestions(
+            Shed.objects.filter(pk=shed.pk).prefetch_related("options", "option_links__option"),
+            Decimal("0"),
+            Decimal("0"),
+        )
+
+        self.assertNotIn(shed, suggestions)
+
+    def test_style_default_height_profile_used_when_width_profile_missing(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        shed = self._create_shed("HEIGHT-004", width="12")
 
         suggestions = get_suggestions(
             Shed.objects.filter(pk=shed.pk).prefetch_related("options", "option_links__option"),

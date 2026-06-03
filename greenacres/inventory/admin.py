@@ -59,10 +59,10 @@ class ShedAdmin(admin.ModelAdmin):
 
 @admin.register(ShedHeightProfile)
 class ShedHeightProfileAdmin(admin.ModelAdmin):
-    list_display = ("style", "base_height_ft")
-    list_filter = ("style",)
-    search_fields = ("style",)
-    ordering = ("style",)
+    list_display = ("style", "width", "base_height_ft")
+    list_filter = ("style", "width")
+    search_fields = ("style", "width")
+    ordering = ("style", "width")
 
 
 @admin.register(ShadeStructure)
