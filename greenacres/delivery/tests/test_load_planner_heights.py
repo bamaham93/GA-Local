@@ -89,3 +89,21 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         )
 
         self.assertNotIn(shed, suggestions)
+
+    def test_decimal_inches_height_format_is_used_for_max_height_check(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("13.60")},
+        )
+        cupola = ShedOption.objects.create(name="Cupola", code="CUP")
+        shed = self._create_shed("HEIGHT-005", width="12")
+        shed.option_links.create(option=cupola, quantity=1, note="")
+
+        suggestions = get_suggestions(
+            Shed.objects.filter(pk=shed.pk).prefetch_related("options", "option_links__option"),
+            Decimal("0"),
+            Decimal("0"),
+        )
+
+        self.assertIn(shed, suggestions)
