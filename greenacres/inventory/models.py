@@ -705,6 +705,33 @@ class Shed(LifecycleModelMixin, models.Model):
             ).update(received_date=timezone.now().date())
 
 
+class ShedHeightProfile(models.Model):
+    """
+    Configurable per-style base height used by load-planning validation.
+    """
+
+    style = models.CharField(
+        max_length=10,
+        choices=Shed.Style.choices,
+        unique=True,
+        db_index=True,
+        help_text="Shed style this base-height profile applies to.",
+    )
+    base_height_ft = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text="Base shed height in feet (before selected options).",
+    )
+
+    class Meta:
+        ordering = ["style"]
+        verbose_name = "Shed Height Profile"
+        verbose_name_plural = "Shed Height Profiles"
+
+    def __str__(self) -> str:
+        return f"{self.get_style_display()} ({self.base_height_ft} ft)"
+
+
 class ShadeStructure(models.Model):
     """
     Shade structures are similar to sheds but with fewer attributes.
