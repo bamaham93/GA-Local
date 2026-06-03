@@ -427,7 +427,7 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPAFNED1012")
+        self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPNEDAF1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
     def test_review_load_top_deck_overhang_warning_state(self):

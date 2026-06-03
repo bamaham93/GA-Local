@@ -140,6 +140,18 @@ class ShedModelTest(TestCase):
         self.assertEqual(item.width, "")
         self.assertEqual(item.length, "")
 
+    def test_planning_code_places_ned_before_style(self):
+        self.shed.style = "CC"
+        self.shed.NED = True
+
+        self.assertEqual(self.shed.planning_code(), "SPNEDCC1016")
+
+    def test_planning_code_without_ned_keeps_style_after_paint_flag(self):
+        self.shed.style = "CC"
+        self.shed.NED = False
+
+        self.assertEqual(self.shed.planning_code(), "SPCC1016")
+
 
 class ShadeStructureCustomerCodeNormalizationTests(TestCase):
     def test_customer_code_normalized_uppercase_on_save(self):
