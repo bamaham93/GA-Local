@@ -728,7 +728,7 @@ class ShedHeightProfile(models.Model):
     base_height_ft = models.DecimalField(
         max_digits=5,
         decimal_places=2,
-        help_text="Base shed height in ft.in format (decimal inches) before selected options.",
+        help_text="Base shed height in feet (before selected options).",
     )
 
     class Meta:
@@ -749,7 +749,7 @@ class ShedHeightProfile(models.Model):
 
     def __str__(self) -> str:
         width_label = f", {self.width}' wide" if self.width else ", default width"
-        return f"{self.get_style_display()}{width_label} ({self.base_height_ft} ft.in)"
+        return f"{self.get_style_display()}{width_label} ({self.base_height_ft} ft)"
 
 
 class ShadeStructure(models.Model):
