@@ -11,17 +11,20 @@ MAX_HEIGHT = Decimal("14.0")
 DEFAULT_BASE_HEIGHT = Decimal("10.0")
 RIDGE_VENT_HEIGHT_ADD = Decimal("0.25")
 CUPOLA_HEIGHT_ADD = Decimal("0.5")
+DEFAULT_WALL_RAISE_INCHES = 12
 _WALL_RAISE_PATTERN = re.compile(r'(\d{1,2})\s*(?:["]|in\.?)\s*wall\s*raise', re.IGNORECASE)
 
 
 def _get_option_assignments(shed):
+    """Return shed option assignments, using prefetched data when available."""
     prefetched = getattr(shed, "_prefetched_objects_cache", None)
     if prefetched is not None and "option_links" in prefetched:
         return prefetched["option_links"]
     return shed.option_links.select_related("option").all()
 
 
-def _contains_token(*values, token):
+def _contains_token(token, *values):
+    """Case-insensitive token check across one or more text values."""
     normalized_token = (token or "").lower()
     if not normalized_token:
         return False
@@ -32,6 +35,7 @@ def _contains_token(*values, token):
 
 
 def _wall_raise_inches_from_text(value):
+    """Parse wall-raise inches from text like `12" wall raise` or `12 in wall raise`."""
     if not value:
         return None
     match = _WALL_RAISE_PATTERN.search(value)
@@ -44,10 +48,30 @@ def _wall_raise_inches_from_text(value):
 
 
 def _build_base_height_map():
+    """Load all configured shed base heights keyed by shed style code."""
     return {
         profile.style: profile.base_height_ft
         for profile in ShedHeightProfile.objects.all().only("style", "base_height_ft")
     }
+
+
+def _get_wall_raise_inches_from_assignments(shed, assignments):
+    """Resolve wall-raise inches from shed notes and applied option assignments."""
+    wall_raise_inches = _wall_raise_inches_from_text(shed.notes)
+    for assignment in assignments:
+        option = getattr(assignment, "option", None)
+        parsed = _wall_raise_inches_from_text(getattr(assignment, "note", ""))
+        if parsed is not None:
+            wall_raise_inches = max(wall_raise_inches or 0, parsed)
+            continue
+        if _contains_token(
+            "wall raise",
+            getattr(option, "name", ""),
+            getattr(option, "code", ""),
+            getattr(assignment, "note", ""),
+        ):
+            wall_raise_inches = max(wall_raise_inches or 0, DEFAULT_WALL_RAISE_INCHES)
+    return wall_raise_inches
 
 
 def get_suggestions(unassigned_sheds, top_used, lower_used):
@@ -67,46 +91,37 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
 
         assignments = list(_get_option_assignments(shed))
 
-        if _contains_token(shed.notes, token="ridge vent"):
+        if _contains_token("ridge vent", shed.notes):
             height += RIDGE_VENT_HEIGHT_ADD
-        if _contains_token(shed.notes, token="cupola"):
+        if _contains_token("cupola", shed.notes):
             height += CUPOLA_HEIGHT_ADD
 
+        has_ridge_vent_option = False
+        has_cupola_option = False
         for assignment in assignments:
             option = getattr(assignment, "option", None)
             if _contains_token(
+                "ridge vent",
                 getattr(option, "name", ""),
                 getattr(option, "code", ""),
                 getattr(assignment, "note", ""),
-                token="ridge vent",
             ):
-                height += RIDGE_VENT_HEIGHT_ADD
-                break
-        for assignment in assignments:
-            option = getattr(assignment, "option", None)
+                has_ridge_vent_option = True
             if _contains_token(
+                "cupola",
                 getattr(option, "name", ""),
                 getattr(option, "code", ""),
                 getattr(assignment, "note", ""),
-                token="cupola",
             ):
-                height += CUPOLA_HEIGHT_ADD
+                has_cupola_option = True
+            if has_ridge_vent_option and has_cupola_option:
                 break
+        if has_ridge_vent_option:
+            height += RIDGE_VENT_HEIGHT_ADD
+        if has_cupola_option:
+            height += CUPOLA_HEIGHT_ADD
 
-        wall_raise_inches = _wall_raise_inches_from_text(shed.notes)
-        for assignment in assignments:
-            option = getattr(assignment, "option", None)
-            parsed = _wall_raise_inches_from_text(getattr(assignment, "note", ""))
-            if parsed is not None:
-                wall_raise_inches = max(wall_raise_inches or 0, parsed)
-                continue
-            if _contains_token(
-                getattr(option, "name", ""),
-                getattr(option, "code", ""),
-                getattr(assignment, "note", ""),
-                token="wall raise",
-            ):
-                wall_raise_inches = max(wall_raise_inches or 0, 12)
+        wall_raise_inches = _get_wall_raise_inches_from_assignments(shed, assignments)
         if wall_raise_inches:
             height += Decimal(wall_raise_inches) / Decimal(12)
 
