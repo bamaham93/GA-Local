@@ -1,1 +1,225 @@
-# Create your models here.
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+
+class LoadRule(models.Model):
+    class RuleType(models.TextChoices):
+        MAX_LOAD_LENGTH = "max_load_length", "Maximum total load length"
+        DECK_CAPACITY = "deck_capacity", "Deck capacity"
+        HEIGHT_CONSTRAINT = "height_constraint", "Height constraint"
+
+    class Severity(models.TextChoices):
+        HARD_FAIL = "hard_fail", "Hard fail"
+        WARNING = "warning", "Warning"
+        INFO = "info", "Info"
+
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+    rule_type = models.CharField(max_length=50, choices=RuleType.choices)
+    severity = models.CharField(
+        max_length=20, choices=Severity.choices, default=Severity.WARNING
+    )
+    enabled = models.BooleanField(default=True)
+    config = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class LoadRecommendationScoringProfile(models.Model):
+    name = models.CharField(max_length=100)
+    is_default = models.BooleanField(default=False)
+    enabled = models.BooleanField(default=True)
+    show_rejected_candidates = models.BooleanField(
+        default=False,
+        help_text=(
+            "Show a Not Recommended section for sheds blocked by hard validation "
+            "failures."
+        ),
+    )
+
+    customer_shed_weight = models.IntegerField(
+        default=1000,
+        help_text="How strongly CrossCut should prefer sheds tied to customer orders.",
+    )
+    gaga_to_order_weight = models.IntegerField(
+        default=300,
+        help_text="How strongly CrossCut should prefer Green Acres to-order sheds.",
+    )
+    wishlist_weight = models.IntegerField(
+        default=100,
+        help_text="Reserved for future wishlist fill recommendations.",
+    )
+    space_utilization_weight = models.IntegerField(
+        default=10,
+        help_text="How strongly CrossCut should prefer sheds that use remaining space.",
+    )
+    order_age_weight = models.IntegerField(
+        default=1,
+        help_text="Points per day since the shed was ordered.",
+    )
+    clean_deck_fit_weight = models.IntegerField(
+        default=100,
+        help_text="Bonus when the shed fits a deck without warning-level exceptions.",
+    )
+    warning_penalty = models.IntegerField(
+        default=-200,
+        help_text="Penalty applied for each warning returned by load validation.",
+    )
+    hard_failure_penalty = models.IntegerField(
+        default=-999999,
+        help_text="Score used for hard-failing candidates; they are not recommended.",
+    )
+    top_deck_exception_penalty = models.IntegerField(
+        default=-150,
+        help_text="Penalty for candidates that require top-deck overhang or jackstands.",
+    )
+    awkward_leftover_space_penalty = models.IntegerField(
+        default=-100,
+        help_text="Penalty when a candidate leaves a small, hard-to-use space gap.",
+    )
+    missing_data_penalty = models.IntegerField(
+        default=-250,
+        help_text="Penalty when critical planning data is missing.",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_default"],
+                condition=Q(is_default=True),
+                name="uniq_default_load_recommendation_profile",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_default:
+            (
+                LoadRecommendationScoringProfile.objects.exclude(pk=self.pk)
+                .filter(is_default=True)
+                .update(is_default=False)
+            )
+
+    @classmethod
+    def get_default(cls) -> "LoadRecommendationScoringProfile":
+        profile = cls.objects.filter(enabled=True, is_default=True).first()
+        if profile:
+            return profile
+        profile = cls.objects.filter(enabled=True).first()
+        if profile:
+            return profile
+        return cls.objects.create(name="Balanced Default", is_default=True)
+
+    def scoring_snapshot(self) -> dict:
+        return {
+            "name": self.name,
+            "customer_shed_weight": self.customer_shed_weight,
+            "gaga_to_order_weight": self.gaga_to_order_weight,
+            "wishlist_weight": self.wishlist_weight,
+            "space_utilization_weight": self.space_utilization_weight,
+            "order_age_weight": self.order_age_weight,
+            "clean_deck_fit_weight": self.clean_deck_fit_weight,
+            "warning_penalty": self.warning_penalty,
+            "hard_failure_penalty": self.hard_failure_penalty,
+            "top_deck_exception_penalty": self.top_deck_exception_penalty,
+            "awkward_leftover_space_penalty": self.awkward_leftover_space_penalty,
+            "missing_data_penalty": self.missing_data_penalty,
+            "show_rejected_candidates": self.show_rejected_candidates,
+        }
+
+    def reset_to_defaults(self) -> None:
+        defaults = LoadRecommendationScoringProfile()
+        for field in (
+            "customer_shed_weight",
+            "gaga_to_order_weight",
+            "wishlist_weight",
+            "space_utilization_weight",
+            "order_age_weight",
+            "clean_deck_fit_weight",
+            "warning_penalty",
+            "hard_failure_penalty",
+            "top_deck_exception_penalty",
+            "awkward_leftover_space_penalty",
+            "missing_data_penalty",
+        ):
+            setattr(self, field, getattr(defaults, field))
+
+
+class LoadRecommendationBatch(models.Model):
+    load = models.ForeignKey(
+        "inventory.TruckLoad",
+        on_delete=models.CASCADE,
+        related_name="recommendation_batches",
+    )
+    scoring_profile = models.ForeignKey(
+        LoadRecommendationScoringProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    scoring_snapshot = models.JSONField(default=dict, blank=True)
+    generated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    generated_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-generated_at"]
+
+    def __str__(self) -> str:
+        return f"Recommendations for {self.load} at {self.generated_at:%Y-%m-%d %H:%M}"
+
+
+class LoadRecommendationItem(models.Model):
+    class Deck(models.TextChoices):
+        TOP = "top", "Top"
+        LOWER = "lower", "Lower"
+        NONE = "", "None"
+
+    batch = models.ForeignKey(
+        LoadRecommendationBatch, on_delete=models.CASCADE, related_name="items"
+    )
+    shed = models.ForeignKey(
+        "inventory.Shed",
+        on_delete=models.CASCADE,
+        related_name="load_recommendation_items",
+    )
+    recommended = models.BooleanField(default=True)
+    score = models.IntegerField(default=0)
+    suggested_deck = models.CharField(
+        max_length=10, choices=Deck.choices, blank=True, default=""
+    )
+    severity = models.CharField(max_length=20, blank=True, default="")
+    messages = models.JSONField(default=list, blank=True)
+    validation_snapshot = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-recommended", "-score", "shed__serial"]
+        indexes = [
+            models.Index(fields=["recommended", "score"]),
+            models.Index(fields=["suggested_deck"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.shed} recommendation for {self.batch.load}"

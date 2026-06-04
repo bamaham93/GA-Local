@@ -9,6 +9,7 @@ from delivery.validators import (
     MaxLoadLengthRule,
     LoadValidationContext,
     LoadValidator,
+    ConfiguredLoadRule,
 )
 
 
@@ -189,10 +190,10 @@ class LoadValidatorTest(TestCase):
         self.load = TruckLoad.objects.create(year=2026, load_number=1)
     
     def test_validator_with_default_rules(self):
-        """Test validator uses default rules."""
+        """Test validator uses seeded configurable rules by default."""
         validator = LoadValidator()
-        self.assertEqual(len(validator.rules), 1)
-        self.assertIsInstance(validator.rules[0], MaxLoadLengthRule)
+        self.assertEqual(len(validator.rules), 4)
+        self.assertTrue(all(isinstance(rule, ConfiguredLoadRule) for rule in validator.rules))
     
     def test_validator_with_custom_rules(self):
         """Test validator with custom rules."""

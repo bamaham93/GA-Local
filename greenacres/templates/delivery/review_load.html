@@ -313,19 +313,62 @@
 
   <div class="row mb-3">
     <div class="col">
-      <h4 class="text-success">Suggested Sheds</h4>
+      <h4 class="text-success">Recommended Sheds</h4>
       <ul class="list-group" id="suggested">
-        {% for shed in suggested_sheds %}
-        <li class="list-group-item list-group-item-success d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        {% for recommendation in recommended_sheds %}
+        {% with shed=recommendation.shed %}
+        <li class="list-group-item {% if recommendation.severity == 'warning' %}list-group-item-warning{% else %}list-group-item-success{% endif %} d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
+          <span class="flex-grow-1">
+            <strong>{{ shed.serial }}</strong>
+            {% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %}
+            — {{ shed.planning_code }} ({{ shed.length }} ft)
+            <span class="badge bg-secondary ms-1">{{ shed.get_status_display }}</span>
+            <span class="badge bg-primary ms-1">{{ recommendation.get_suggested_deck_display }} deck</span>
+            <span class="badge bg-dark ms-1">Score {{ recommendation.score }}</span>
+            <br>
+            <small>
+              {% for message in recommendation.messages %}
+                {{ message }}{% if not forloop.last %}<br>{% endif %}
+              {% endfor %}
+            </small>
+          </span>
         </li>
+        {% endwith %}
         {% empty %}
-        <li class="list-group-item text-muted">No suggestions</li>
+        <li class="list-group-item text-muted">No recommended sheds</li>
         {% endfor %}
       </ul>
     </div>
   </div>
+
+  {% if not_recommended_sheds %}
+  <div class="row mb-3">
+    <div class="col">
+      <h4 class="text-danger">Not Recommended</h4>
+      <ul class="list-group" id="not-recommended">
+        {% for recommendation in not_recommended_sheds %}
+        {% with shed=recommendation.shed %}
+        <li class="list-group-item list-group-item-danger d-flex align-items-center">
+          <span class="flex-grow-1">
+            <strong>{{ shed.serial }}</strong>
+            {% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %}
+            — {{ shed.planning_code }} ({{ shed.length }} ft)
+            <span class="badge bg-dark ms-1">Score {{ recommendation.score }}</span>
+            <br>
+            <small>
+              {% for message in recommendation.messages %}
+                {{ message }}{% if not forloop.last %}<br>{% endif %}
+              {% endfor %}
+            </small>
+          </span>
+        </li>
+        {% endwith %}
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
 
   <div class="row">
     <div class="col-md-6">

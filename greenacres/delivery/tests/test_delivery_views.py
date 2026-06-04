@@ -516,7 +516,7 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_no_modal_trigger_when_no_warnings(self):
         """When there are no validation warnings, no modal trigger button should appear."""
-        self._create_shed("FINE-001", length="10", load=self.load, deck="top")
+        self._create_shed("FINE-001", length="8", load=self.load, deck="top")
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "View Load Alerts")
