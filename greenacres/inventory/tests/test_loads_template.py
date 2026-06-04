@@ -6,7 +6,14 @@ from django.test import TestCase
 from django.urls import reverse
 
 from inventory.calendar_utils import following_monday
-from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, TruckLoad
+from inventory.models import (
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    TruckLoad,
+)
 
 User = get_user_model()
 
@@ -66,6 +73,72 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, load_summary)
         self.assertContains(response, "Elk Calendar Load Header")
 
+    def test_load_cards_start_with_collapsed_details_and_summary(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=13, pickup_date=date(2025, 9, 2)
+        )
+        Shed.objects.create(
+            serial="LS25002",
+            width="10",
+            length="14",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="ABC124",
+            pickup_date=date(2025, 9, 2),
+            load=load,
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, "Show or hide details")
+        self.assertContains(
+            response, f'data-bs-target="#load-details-{load.id}"', html=False
+        )
+        self.assertContains(
+            response, f'<div class="collapse" id="load-details-{load.id}">', html=False
+        )
+        self.assertContains(response, "1 items")
+        self.assertContains(response, "10 wide · 14 ft")
+
+    def test_load_summary_shows_incomplete_checklist_tasks(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=18, pickup_date=date(2025, 9, 8)
+        )
+        Shed.objects.create(
+            serial="LS25018",
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="CHK001",
+            pickup_date=date(2025, 9, 8),
+            load=load,
+        )
+
+        template = ChecklistTemplate.objects.create(
+            name="Mini Shed Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key="M",
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Inspect walls", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Verify trim", sort_order=2
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, "2 incomplete checklist tasks")
+
     def test_calendar_buttons_use_correct_titles(self):
         """Test that Elk and Marietta calendar buttons use the correct event titles."""
         load = TruckLoad.objects.create(
@@ -108,21 +181,23 @@ class LoadScheduleTemplateTests(TestCase):
 
         # Decode the response content to check URLs contain the correct titles
         content = response.content.decode("utf-8")
-        
+
         # Check that the Elk calendar URL contains the Elk title
         # Google Calendar uses "text=" parameter for the title
         # The URLs are HTML-encoded in the response, so we check for the URL-encoded title
         elk_title_encoded = quote_plus(elk_title)
         self.assertIn(f"text={elk_title_encoded}", content)
-        
+
         # Check that the Marietta calendar URL contains the Marietta title
         marietta_title_encoded = quote_plus(marietta_title)
         self.assertIn(f"text={marietta_title_encoded}", content)
 
-
     def test_calendar_details_include_containment_and_load_notes(self):
         container_load = TruckLoad.objects.create(
-            year=2025, load_number=99, pickup_date=date(2025, 10, 1), notes="Deliver before noon"
+            year=2025,
+            load_number=99,
+            pickup_date=date(2025, 10, 1),
+            notes="Deliver before noon",
         )
         container = Shed.objects.create(
             serial="LSC0001",
@@ -188,7 +263,6 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertIn(f"text={quote_plus(elk_title)}", content)
         self.assertIn(f"text={quote_plus(marietta_title)}", content)
 
-
     def test_load_cards_and_copy_modal_include_other_load_items(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=14, pickup_date=date(2025, 9, 3)
@@ -234,8 +308,10 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, "on deck")
         self.assertContains(response, "FURN900~6x10~OTHER~Patio Furniture")
         self.assertContains(response, "Other~FURN900~6x10~Patio Furniture~JMM")
-        self.assertContains(response, f"data-copy-target=\"elk-{load.id}-extra-item-1\"")
-        self.assertContains(response, f"data-copy-target=\"marietta-{load.id}-extra-item-1\"")
+        self.assertContains(response, f'data-copy-target="elk-{load.id}-extra-item-1"')
+        self.assertContains(
+            response, f'data-copy-target="marietta-{load.id}-extra-item-1"'
+        )
         self.assertContains(response, "Part~LS25010-Wall Section~8x12~LS25010~JMM")
 
     def test_on_deck_extra_item_length_counts_when_width_missing(self):
@@ -273,9 +349,7 @@ class CalendarDateOffsetTests(TestCase):
         expected_cal_date = following_monday(pickup)
         self.assertEqual(expected_cal_date, date(2025, 9, 8))
 
-        load = TruckLoad.objects.create(
-            year=2025, load_number=30, pickup_date=pickup
-        )
+        load = TruckLoad.objects.create(year=2025, load_number=30, pickup_date=pickup)
         Shed.objects.create(
             serial="CAL001",
             width="10",
@@ -296,7 +370,8 @@ class CalendarDateOffsetTests(TestCase):
         # Calendar URL must include the following Monday, not the pickup date
         self.assertIn(self._calendar_date_str(expected_cal_date), content)
         self.assertNotIn(
-            f"dates={self._calendar_date_str(pickup)}", content,
+            f"dates={self._calendar_date_str(pickup)}",
+            content,
             "Calendar URL should not use the raw pickup date",
         )
 
@@ -309,12 +384,8 @@ class CalendarDateOffsetTests(TestCase):
         expected_monday = following_monday(pickup_a)
         self.assertEqual(expected_monday, date(2025, 9, 8))
 
-        load1 = TruckLoad.objects.create(
-            year=2025, load_number=1, pickup_date=pickup_a
-        )
-        load2 = TruckLoad.objects.create(
-            year=2025, load_number=2, pickup_date=pickup_b
-        )
+        load1 = TruckLoad.objects.create(year=2025, load_number=1, pickup_date=pickup_a)
+        load2 = TruckLoad.objects.create(year=2025, load_number=2, pickup_date=pickup_b)
         for load, serial in ((load1, "WK2501"), (load2, "WK2502")):
             Shed.objects.create(
                 serial=serial,
@@ -333,8 +404,10 @@ class CalendarDateOffsetTests(TestCase):
         response = self.client.get(reverse("loads"))
         content = response.content.decode("utf-8")
 
-        monday_str = self._calendar_date_str(expected_monday)          # 20250908
-        tuesday_str = self._calendar_date_str(expected_monday + date.resolution)  # 20250909
+        monday_str = self._calendar_date_str(expected_monday)  # 20250908
+        tuesday_str = self._calendar_date_str(
+            expected_monday + date.resolution
+        )  # 20250909
 
         self.assertIn(monday_str, content, "First load should use Monday")
         self.assertIn(tuesday_str, content, "Second load should use Tuesday")
@@ -405,5 +478,3 @@ class CalendarDateOffsetTests(TestCase):
 
         self.assertIn("20250908", content, "Load 1 calendar should be Sep 8")
         self.assertIn("20250915", content, "Load 2 calendar should be Sep 15")
-
-
