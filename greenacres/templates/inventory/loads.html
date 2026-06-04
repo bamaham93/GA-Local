@@ -29,7 +29,11 @@
                   </span>
                 {% endif %}
                 <span class="badge {% if load.summary_incomplete_checklist_tasks %}text-bg-warning{% else %}text-bg-success{% endif %}">
-                  {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
+                  {% if load.summary_incomplete_checklist_tasks %}
+                    ⚠ {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
+                  {% else %}
+                    ✓ All checklist tasks complete
+                  {% endif %}
                 </span>
               </div>
             </div>
@@ -42,7 +46,7 @@
                 aria-expanded="false"
                 aria-controls="load-details-{{ load.id }}"
               >
-                Show details
+                Show or hide details
               </button>
               <div class="collapse" id="load-details-{{ load.id }}">
               {% if load.elk_calendar_header %}

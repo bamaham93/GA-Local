@@ -94,7 +94,7 @@ class LoadScheduleTemplateTests(TestCase):
 
         response = self.client.get(reverse("loads"))
 
-        self.assertContains(response, "Show details")
+        self.assertContains(response, "Show or hide details")
         self.assertContains(
             response, f'data-bs-target="#load-details-{load.id}"', html=False
         )
