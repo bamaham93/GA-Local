@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
 from delivery.services.load_lifecycle import validate_assignment
-from delivery.services.load_planner import get_suggestions
+from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
 from django.db.models import Max
@@ -221,8 +221,14 @@ def review_load(request, load_id):
     lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
 
-    # Get suggestions (only for sheds for now, as get_suggestions is shed-specific)
-    suggested_sheds = get_suggestions(unassigned_sheds, top_used, effective_lower_used)
+    recommendation_batch = generate_load_recommendations(load, user=request.user)
+    recommendation_items = recommendation_batch.items.select_related("shed")
+    recommended_sheds = recommendation_items.filter(recommended=True)
+    not_recommended_sheds = (
+        recommendation_items.filter(recommended=False)
+        if recommendation_batch.scoring_snapshot.get("show_rejected_candidates")
+        else []
+    )
 
     total_used = top_used + lower_used
     total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
@@ -248,7 +254,9 @@ def review_load(request, load_id):
             "total_used": total_used,
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
-            "suggested_sheds": suggested_sheds,
+            "recommendation_batch": recommendation_batch,
+            "recommended_sheds": recommended_sheds,
+            "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
