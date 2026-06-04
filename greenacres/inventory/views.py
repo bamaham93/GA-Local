@@ -494,15 +494,23 @@ def loads(request):
         except (TypeError, ValueError):
             return None
 
+    def _incomplete_checklist_count(obj):
+        payload = _get_checklist_payload(obj)
+        return sum(1 for item in payload["items"] if not item["is_completed"])
+
     for load in truck_loads:
         widest_width = 0
         total_length = 0
+        incomplete_checklist_tasks = 0
+        total_items = 0
 
         # _calendar_date is set above for any load with a pickup_date.
         cal_date = getattr(load, "_calendar_date", None)
 
         # Process sheds
         for shed in load.shed_set.all():
+            total_items += 1
+            incomplete_checklist_tasks += _incomplete_checklist_count(shed)
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
@@ -577,6 +585,8 @@ def loads(request):
 
         # Process shade structures
         for structure in load.shade_structures.all():
+            total_items += 1
+            incomplete_checklist_tasks += _incomplete_checklist_count(structure)
             # Generate Google Calendar URLs for shade structures
             structure_date = structure.order_date or load.pickup_date
             if structure_date:
@@ -665,6 +675,8 @@ def loads(request):
             total_length += length
 
         for extra_item in load.extra_load_items.all():
+            total_items += 1
+            incomplete_checklist_tasks += _incomplete_checklist_count(extra_item)
             item_date = load.pickup_date
             if item_date:
                 item_details = [f"Item: {extra_item.name}"]
@@ -716,6 +728,7 @@ def loads(request):
                 total_length += length
 
         for shed_part in load.shed_shipment_parts.all():
+            total_items += 1
             if not shed_part.on_deck:
                 continue
             try:
@@ -731,6 +744,10 @@ def loads(request):
             load.elk_calendar_header = f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
         else:
             load.elk_calendar_header = None
+        load.summary_widest_width = widest_width
+        load.summary_total_feet = total_length
+        load.summary_item_count = total_items
+        load.summary_incomplete_checklist_tasks = incomplete_checklist_tasks
 
         # Generate Google Calendar URL for the load
         if cal_date and load.elk_calendar_header:
@@ -1746,7 +1763,9 @@ def buildsheet_layout_pdf_preview(request, pk):
         layout.background_pdf.open("rb"),
         content_type="application/pdf",
     )
-    response["Content-Disposition"] = f'inline; filename="{layout.background_pdf.name.rsplit("/", 1)[-1]}"'
+    response["Content-Disposition"] = (
+        f'inline; filename="{layout.background_pdf.name.rsplit("/", 1)[-1]}"'
+    )
     return response
 
 

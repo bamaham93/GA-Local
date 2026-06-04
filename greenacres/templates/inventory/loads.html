@@ -21,8 +21,30 @@
               <div class="small mt-1">
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </div>
+              <div class="small mt-2 d-flex flex-wrap gap-2">
+                <span class="badge text-bg-light">{{ load.summary_item_count }} items</span>
+                {% if load.summary_total_feet %}
+                  <span class="badge text-bg-light">
+                    {% if load.summary_widest_width %}{{ load.summary_widest_width }} wide · {% endif %}{{ load.summary_total_feet }} ft
+                  </span>
+                {% endif %}
+                <span class="badge {% if load.summary_incomplete_checklist_tasks %}text-bg-warning{% else %}text-bg-success{% endif %}">
+                  {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
+                </span>
+              </div>
             </div>
             <div class="card-body">
+              <button
+                class="btn btn-outline-primary btn-sm w-100 mb-3"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#load-details-{{ load.id }}"
+                aria-expanded="false"
+                aria-controls="load-details-{{ load.id }}"
+              >
+                Show details
+              </button>
+              <div class="collapse" id="load-details-{{ load.id }}">
               {% if load.elk_calendar_header %}
                 <label class="form-label small text-muted">Elk Calendar Load Header</label>
                 <div class="input-group mb-3">
@@ -288,6 +310,7 @@
                 {% if load.notes %}
                   <div>{{ load.notes }}</div>
                 {% endif %}
+              </div>
               </div>
             </div>
           </div>
