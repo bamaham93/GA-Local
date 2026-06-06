@@ -37,291 +37,310 @@
                 </span>
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body d-flex gap-2 flex-wrap">
               <button
-                class="btn btn-outline-primary btn-sm w-100 mb-3"
+                class="btn btn-outline-primary btn-sm"
                 type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#load-details-{{ load.id }}"
-                aria-expanded="false"
-                aria-controls="load-details-{{ load.id }}"
+                data-bs-toggle="modal"
+                data-bs-target="#load-detail-modal-{{ load.id }}"
               >
-                Show or hide details
+                📋 View Details
               </button>
-              <div class="collapse" id="load-details-{{ load.id }}">
-              {% if load.elk_calendar_header %}
-                <label class="form-label small text-muted">Elk Calendar Load Header</label>
-                <div class="input-group mb-3">
-                  <textarea
-                    id="elk-load-{{ load.id }}"
-                    class="form-control form-control-sm font-monospace"
-                    readonly
-                    rows="2"
-                  >{{ load.elk_calendar_header }}</textarea>
-                  <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-load-{{ load.id }}" type="button">
-                    Copy
-                  </button>
-                  {% if load.google_calendar_url %}
-                  <a href="{{ load.google_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add to Google Calendar">
-                    📅 Calendar
-                  </a>
-                  {% endif %}
-                </div>
-              {% endif %}
-              {% if load.received_date %}
-                <div class="small text-muted mb-3">
-                  ✅ Received: {{ load.received_date|date:"F j, Y" }}
-                </div>
-              {% else %}
-                <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-soft-info btn-sm w-100">
-                    ✅ Receive Load
-                  </button>
-                </form>
-              {% endif %}
-              {% if load.shed_set.all or load.shade_structures.all or load.extra_load_items.all or load.shed_shipment_parts.all %}
-                <div class="d-flex flex-column gap-3">
-                  {% for shed in load.shed_set.all %}
-                    <div class="card border shadow-sm">
-                      <div class="card-header fw-semibold shed-card-header">
-                        <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>
-                        <span class="badge bg-primary">Shed</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="small text-muted mb-2">
-                          👤 Customer: {{ shed.customer_code|default:"N/A" }}
-                          {% if shed.pickup_date %}
-                            <span class="ms-2">📅 Pickup: {{ shed.pickup_date|date:"F j, Y" }}</span>
-                          {% endif %}
-                        </div>
-                        <div class="mb-3">
-                          <label class="form-label small text-muted">Elk Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="elk-{{ load.id }}-shed-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if shed.elk_calendar_url %}
-                            <a href="{{ shed.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div>
-                          <label class="form-label small text-muted">Marietta Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="marietta-{{ load.id }}-shed-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if shed.marietta_calendar_url %}
-                            <a href="{{ shed.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div class="mt-3"
-                             hx-get="{% url 'checklist_panel_fragment' 'shed' shed.id %}"
-                             hx-trigger="load"
-                             hx-swap="outerHTML">
-                          <div class="small fw-semibold">Checklist</div>
-                          <span class="small text-muted">Loading checklist…</span>
-                        </div>
-                      </div>
-                    </div>
-                  {% endfor %}
-                  {% for structure in load.shade_structures.all %}
-                    <div class="card border shadow-sm">
-                      <div class="card-header fw-semibold shed-card-header">
-                        <a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>
-                        <span class="badge bg-info">Shade Structure</span>
-                        {% if structure.kit %}
-                          <span class="badge bg-warning">Kit</span>
-                        {% endif %}
-                      </div>
-                      <div class="card-body">
-                        <div class="small text-muted mb-2">
-                          👤 Customer: {{ structure.customer_code|default:"N/A" }}
-                          {% if structure.order_date %}
-                            <span class="ms-2">📅 Order: {{ structure.order_date|date:"F j, Y" }}</span>
-                          {% endif %}
-                        </div>
-                        <div class="mb-3">
-                          <label class="form-label small text-muted">Elk Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="elk-{{ load.id }}-structure-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >{{ structure.serial }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~{{ structure.customer_code|default:"N/A" }}~f/d {% if structure.order_date %}{{ structure.order_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if structure.elk_calendar_url %}
-                            <a href="{{ structure.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div>
-                          <label class="form-label small text-muted">Marietta Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="marietta-{{ load.id }}-structure-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >Shade~{{ structure.customer_code|default:"N/A" }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~JMM</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if structure.marietta_calendar_url %}
-                            <a href="{{ structure.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div class="mt-3"
-                             hx-get="{% url 'checklist_panel_fragment' 'shade_structure' structure.id %}"
-                             hx-trigger="load"
-                             hx-swap="outerHTML">
-                          <div class="small fw-semibold">Checklist</div>
-                          <span class="small text-muted">Loading checklist…</span>
-                        </div>
-                      </div>
-                    </div>
-{% endfor %}
-                  {% for item in load.extra_load_items.all %}
-                    <div class="card border shadow-sm">
-                      <div class="card-header fw-semibold shed-card-header">
-                        {{ item.serial|default:item.name }}
-                        <span class="badge bg-secondary">Other Load</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="mb-3">
-                          <label class="form-label small text-muted">Elk Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="elk-{{ load.id }}-extra-item-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if item.elk_calendar_url %}
-                            <a href="{{ item.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div>
-                          <label class="form-label small text-muted">Marietta Calendar</label>
-                          <div class="input-group">
-                            <textarea
-                              id="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}"
-                              class="form-control form-control-sm font-monospace"
-                              readonly
-                              rows="2"
-                              style="white-space: pre-wrap;"
-                            >Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM</textarea>
-                            <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
-                              Copy
-                            </button>
-                            {% if item.marietta_calendar_url %}
-                            <a href="{{ item.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
-                              📅 Calendar
-                            </a>
-                            {% endif %}
-                          </div>
-                        </div>
-                        <div class="mt-3"
-                             hx-get="{% url 'checklist_panel_fragment' 'extra_load_item' item.id %}"
-                             hx-trigger="load"
-                             hx-swap="outerHTML">
-                          <div class="small fw-semibold">Checklist</div>
-                          <span class="small text-muted">Loading checklist…</span>
-                        </div>
-                        <div class="small text-muted mt-2">{{ item.name }}</div>
-                        <div class="fw-semibold">{{ item.width }}x{{ item.length }}</div>
-                        {% if item.contained_in_sheds.all %}
-                          <div class="small text-muted mt-1">
-                            Contained in:
-                            {% for container in item.contained_in_sheds.all %}
-                              {{ container.serial }}{% if not forloop.last %}, {% endif %}
-                            {% endfor %}
-                          </div>
-                        {% else %}
-                          <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
-                        {% endif %}
-                        {% if item.notes %}
-                          <div class="small mt-2">{{ item.notes }}</div>
-                        {% endif %}
-                      </div>
-                    </div>
-                  {% endfor %}
-                  {% for part in load.shed_shipment_parts.all %}
-                    <div class="card border shadow-sm">
-                      <div class="card-header fw-semibold shed-card-header">
-                        {{ part.serial }}
-                        <span class="badge bg-dark">Shed Part</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="small text-muted">Part of {{ part.shed.serial }}</div>
-                        <div class="fw-semibold">{{ part.width }}x{{ part.length }}</div>
-                        {% if part.contained_in_sheds.all %}
-                          <div class="small text-muted mt-1">
-                            Contained in:
-                            {% for container in part.contained_in_sheds.all %}
-                              {{ container.serial }}{% if not forloop.last %}, {% endif %}
-                            {% endfor %}
-                          </div>
-                        {% else %}
-                          <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
-                        {% endif %}
-                      </div>
-                    </div>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <p class="text-muted small">No items assigned to this load yet.</p>
-              {% endif %}
-              <div class="small mt-3">
-                <strong>Notes:</strong>
-                {% if load.notes %}
-                  <div>{{ load.notes }}</div>
-                {% endif %}
-              </div>
-              </div>
+              <a href="{% url 'review_load' load.id %}" class="btn btn-outline-secondary btn-sm">
+                🗂 Plan Load
+              </a>
             </div>
           </div>
         </div>
       {% endfor %}
     </div>
   </div>
+
+  <!-- Per-load detail modals -->
+  {% for load in truck_loads %}
+  <div class="modal fade" id="load-detail-modal-{{ load.id }}" tabindex="-1" aria-labelledby="load-detail-modal-label-{{ load.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header load-card-header">
+          <h5 class="modal-title" id="load-detail-modal-label-{{ load.id }}">{{ load.year }} Load {{ load.load_number }}</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          {% if load.elk_calendar_header %}
+            <label class="form-label small text-muted">Elk Calendar Load Header</label>
+            <div class="input-group mb-3">
+              <textarea
+                id="elk-load-{{ load.id }}"
+                class="form-control form-control-sm font-monospace"
+                readonly
+                rows="2"
+              >{{ load.elk_calendar_header }}</textarea>
+              <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-load-{{ load.id }}" type="button">
+                Copy
+              </button>
+              {% if load.google_calendar_url %}
+              <a href="{{ load.google_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add to Google Calendar">
+                📅 Calendar
+              </a>
+              {% endif %}
+            </div>
+          {% endif %}
+          {% if load.received_date %}
+            <div class="small text-muted mb-3">
+              ✅ Received: {{ load.received_date|date:"F j, Y" }}
+            </div>
+          {% else %}
+            <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-soft-info btn-sm w-100">
+                ✅ Receive Load
+              </button>
+            </form>
+          {% endif %}
+          {% if load.shed_set.all or load.shade_structures.all or load.extra_load_items.all or load.shed_shipment_parts.all %}
+            <div class="d-flex flex-column gap-3">
+              {% for shed in load.shed_set.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>
+                    <span class="badge bg-primary">Shed</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted mb-2">
+                      👤 Customer: {{ shed.customer_code|default:"N/A" }}
+                      {% if shed.pickup_date %}
+                        <span class="ms-2">📅 Pickup: {{ shed.pickup_date|date:"F j, Y" }}</span>
+                      {% endif %}
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-shed-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if shed.elk_calendar_url %}
+                        <a href="{{ shed.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-shed-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if shed.marietta_calendar_url %}
+                        <a href="{{ shed.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'shed' shed.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+              {% for structure in load.shade_structures.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    <a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>
+                    <span class="badge bg-info">Shade Structure</span>
+                    {% if structure.kit %}
+                      <span class="badge bg-warning">Kit</span>
+                    {% endif %}
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted mb-2">
+                      👤 Customer: {{ structure.customer_code|default:"N/A" }}
+                      {% if structure.order_date %}
+                        <span class="ms-2">📅 Order: {{ structure.order_date|date:"F j, Y" }}</span>
+                      {% endif %}
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-structure-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ structure.serial }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~{{ structure.customer_code|default:"N/A" }}~f/d {% if structure.order_date %}{{ structure.order_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if structure.elk_calendar_url %}
+                        <a href="{{ structure.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-structure-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Shade~{{ structure.customer_code|default:"N/A" }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if structure.marietta_calendar_url %}
+                        <a href="{{ structure.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'shade_structure' structure.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+              {% for item in load.extra_load_items.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    {{ item.serial|default:item.name }}
+                    <span class="badge bg-secondary">Other Load</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if item.elk_calendar_url %}
+                        <a href="{{ item.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if item.marietta_calendar_url %}
+                        <a href="{{ item.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'extra_load_item' item.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                    <div class="small text-muted mt-2">{{ item.name }}</div>
+                    <div class="fw-semibold">{{ item.width }}x{{ item.length }}</div>
+                    {% if item.contained_in_sheds.all %}
+                      <div class="small text-muted mt-1">
+                        Contained in:
+                        {% for container in item.contained_in_sheds.all %}
+                          {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                    {% endif %}
+                    {% if item.notes %}
+                      <div class="small mt-2">{{ item.notes }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+              {% for part in load.shed_shipment_parts.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    {{ part.serial }}
+                    <span class="badge bg-dark">Shed Part</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted">Part of {{ part.shed.serial }}</div>
+                    <div class="fw-semibold">{{ part.width }}x{{ part.length }}</div>
+                    {% if part.contained_in_sheds.all %}
+                      <div class="small text-muted mt-1">
+                        Contained in:
+                        {% for container in part.contained_in_sheds.all %}
+                          {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-muted small">No items assigned to this load yet.</p>
+          {% endif %}
+          {% if load.notes %}
+            <div class="small mt-3">
+              <strong>Notes:</strong>
+              <div>{{ load.notes }}</div>
+            </div>
+          {% endif %}
+        </div>
+        <div class="modal-footer">
+          <a href="{% url 'review_load' load.id %}" class="btn btn-primary btn-sm">🗂 Plan Load</a>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
 
   <!-- Ready to Load -->
   <div class="mb-5">

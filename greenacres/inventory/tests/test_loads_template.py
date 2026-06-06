@@ -73,7 +73,7 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, load_summary)
         self.assertContains(response, "Elk Calendar Load Header")
 
-    def test_load_cards_start_with_collapsed_details_and_summary(self):
+    def test_load_cards_have_modal_trigger_and_summary(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=13, pickup_date=date(2025, 9, 2)
         )
@@ -94,12 +94,16 @@ class LoadScheduleTemplateTests(TestCase):
 
         response = self.client.get(reverse("loads"))
 
-        self.assertContains(response, "Show or hide details")
+        self.assertContains(response, "View Details")
         self.assertContains(
-            response, f'data-bs-target="#load-details-{load.id}"', html=False
+            response,
+            f'data-bs-target="#load-detail-modal-{load.id}"',
+            html=False,
         )
         self.assertContains(
-            response, f'<div class="collapse" id="load-details-{load.id}">', html=False
+            response,
+            f'id="load-detail-modal-{load.id}"',
+            html=False,
         )
         self.assertContains(response, "1 items")
         self.assertContains(response, "10 wide · 14 ft")
