@@ -224,6 +224,9 @@ def review_load(request, load_id):
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
     recommended_sheds = recommendation_items.filter(recommended=True)
+    suggested_sheds = Shed.objects.filter(
+        id__in=recommended_sheds.values_list("shed_id", flat=True)
+    )
     not_recommended_sheds = (
         recommendation_items.filter(recommended=False)
         if recommendation_batch.scoring_snapshot.get("show_rejected_candidates")
@@ -256,6 +259,7 @@ def review_load(request, load_id):
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
             "recommended_sheds": recommended_sheds,
+            "suggested_sheds": suggested_sheds,
             "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,
