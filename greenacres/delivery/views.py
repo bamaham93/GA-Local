@@ -256,6 +256,7 @@ def review_load(request, load_id):
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
             "recommended_sheds": recommended_sheds,
+            "suggested_sheds": recommended_sheds,
             "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
             "unassigned_shade_structures": unassigned_shade_structures,
