@@ -5,6 +5,16 @@ APP_DIR="/home/bamaham93/Documents/GA-Local"
 PROJECT_DIR="$APP_DIR/greenacres"
 VENV_BIN="$APP_DIR/venv/bin"
 BRANCH="main"
+NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
+
+if [ ! -x "$NGINX_BIN" ]; then
+  NGINX_BIN="$(command -v nginx || true)"
+fi
+
+if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
+  echo "NGINX executable not found"
+  exit 1
+fi
 
 echo "=== Deploy start: $(date -Iseconds) ==="
 
@@ -42,7 +52,7 @@ sudo systemctl restart crosscut
 sudo systemctl is-active --quiet crosscut
 
 echo "Test and reload NGINX"
-if ! sudo nginx -t; then
+if ! sudo "$NGINX_BIN" -t; then
   echo "NGINX config test failed"
   exit 1
 fi
