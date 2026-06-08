@@ -132,6 +132,7 @@ chmod o+x "$PROJECT_DIR"
 `deploy.sh` now:
 
 - collects static files
+- installs NGINX automatically when missing, then enables/starts the service
 - installs/refreshes the NGINX site symlink
 - restarts the `crosscut` Gunicorn service
 - runs `sudo nginx -t`

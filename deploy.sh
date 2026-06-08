@@ -7,20 +7,58 @@ VENV_BIN="$APP_DIR/venv/bin"
 BRANCH="main"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 
-if [ ! -x "$NGINX_BIN" ]; then
+resolve_nginx_bin() {
+  if [ -x "$NGINX_BIN" ]; then
+    return
+  fi
+
   if ! NGINX_BIN="$(command -v nginx 2>/dev/null)"; then
     NGINX_BIN=""
   fi
-fi
+}
 
-if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
-  echo "NGINX executable not found. Checked /usr/sbin/nginx and PATH. Set NGINX_BIN to specify its location."
+install_nginx() {
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update
+    sudo apt-get install -y nginx
+    return
+  fi
+
+  if command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y nginx
+    return
+  fi
+
+  if command -v yum >/dev/null 2>&1; then
+    sudo yum install -y nginx
+    return
+  fi
+
+  echo "NGINX executable not found and no supported package manager (apt-get/dnf/yum) is available."
   exit 1
-fi
+}
+
+ensure_nginx_ready() {
+  resolve_nginx_bin
+
+  if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
+    echo "NGINX executable not found. Installing nginx..."
+    install_nginx
+    resolve_nginx_bin
+  fi
+
+  if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
+    echo "NGINX install did not provide an executable. Checked /usr/sbin/nginx and PATH."
+    exit 1
+  fi
+
+  sudo systemctl enable --now nginx
+}
 
 echo "=== Deploy start: $(date -Iseconds) ==="
 
 cd "$APP_DIR"
+ensure_nginx_ready
 
 # Ensure scripts stay runnable even if git flips perms / CRLF
 sed -i 's/\r$//' "$APP_DIR/deploy.sh" "$APP_DIR/run_prod.sh" 2>/dev/null || true
