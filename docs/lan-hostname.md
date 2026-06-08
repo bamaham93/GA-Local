@@ -93,6 +93,7 @@ config automatically during deployment; the commands below are mainly for the
 first-time bootstrap on the Raspberry Pi:
 
 ```bash
+sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
 sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | \
   sudo tee /etc/nginx/sites-available/crosscut >/dev/null
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
