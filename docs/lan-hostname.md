@@ -1,7 +1,7 @@
 # LAN Hostname Access (`crosscut.local`)
 
-CrossCut can optionally be reached by its local hostname — for example
-`http://crosscut.local:8000` — instead of using a raw IP address such as
+CrossCut can be reached on the LAN by hostname — for example
+`http://crosscut.local` — instead of using a raw IP address such as
 `http://192.168.1.25:8000`.
 
 This is a **convenience feature only**. IP-based access remains the primary
@@ -9,23 +9,49 @@ fallback and is always available.
 
 ---
 
-## How it works
+## Architecture
+
+```text
+LAN browser
+  ↓
+http://crosscut.local
+  ↓
+Avahi / mDNS resolves crosscut.local to the Raspberry Pi
+  ↓
+NGINX listens on port 80
+  ↓
+NGINX proxies to Gunicorn on 127.0.0.1:8000
+  ↓
+Django / greenacres.wsgi
+```
 
 Most modern operating systems support **mDNS (Multicast DNS)**, which lets
 devices advertise and discover names ending in `.local` without requiring any
-router or DNS configuration.
-
-When the CrossCut server's hostname is set to `crosscut`, mDNS automatically
-makes it reachable at `http://crosscut.local` on the same LAN segment —
-provided the client device's OS supports mDNS (macOS and most Linux
-distributions do out of the box; Windows requires the mDNS component of
-Bonjour or a compatible service).
+router or DNS configuration. With the Raspberry Pi hostname set to `crosscut`,
+Avahi advertises `crosscut.local` and NGINX becomes the LAN-facing front door
+for CrossCut.
 
 ---
 
 ## Server-side setup
 
-### 1. Set the server hostname
+The commands below assume the current production Raspberry Pi paths:
+
+```bash
+APP_DIR="/home/bamaham93/Documents/GA-Local"
+PROJECT_DIR="$APP_DIR/greenacres"
+```
+
+### 1. Install and enable NGINX + Avahi
+
+```bash
+sudo apt update
+sudo apt install -y nginx avahi-daemon
+sudo systemctl enable --now nginx
+sudo systemctl enable --now avahi-daemon
+```
+
+### 2. Set the server hostname
 
 On the Raspberry Pi (or other host running CrossCut), set the system hostname
 to `crosscut`:
@@ -41,10 +67,75 @@ immediately:
 sudo systemctl restart avahi-daemon
 ```
 
-### 2. Django configuration (already done)
+Reboot after changing the hostname:
 
-`ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` in `settings.py` already include
-`crosscut` and `crosscut.local`, so no further Django changes are needed.
+```bash
+sudo reboot
+```
+
+### 3. Django configuration (already done)
+
+`ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` in `settings.py` include
+`crosscut.local`, `greenacres.local`, `raspberrypi.local`, `localhost`, and
+`127.0.0.1` so Django accepts requests proxied through NGINX as well as local
+health checks.
+
+### 4. Gunicorn listens only on localhost
+
+`$APP_DIR/run_prod.sh` now binds Gunicorn to
+`127.0.0.1:8000` so it is no longer exposed directly to the LAN.
+
+### 5. Install the NGINX site config
+
+The repository now includes a production-ready site config at
+`deploy/nginx/crosscut.conf`. `deploy.sh` now installs and refreshes this
+config automatically during deployment; the commands below are mainly for the
+first-time bootstrap on the Raspberry Pi:
+
+```bash
+sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | \
+  sudo tee /etc/nginx/sites-available/crosscut >/dev/null
+sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 6. Confirm the CrossCut systemd service
+
+Check the current service definition:
+
+```bash
+sudo systemctl cat crosscut
+```
+
+It should run:
+
+```ini
+ExecStart=/home/bamaham93/Documents/GA-Local/run_prod.sh
+```
+
+### 7. File permission check for NGINX static/media access
+
+Because NGINX runs as `www-data`, ensure it can traverse the project path:
+
+```bash
+chmod o+x /home/bamaham93
+chmod o+x /home/bamaham93/Documents
+chmod o+x "$APP_DIR"
+chmod o+x "$PROJECT_DIR"
+```
+
+### 8. Deployment flow
+
+`deploy.sh` now:
+
+- collects static files
+- installs/refreshes the NGINX site symlink
+- restarts the `crosscut` Gunicorn service
+- runs `sudo nginx -t`
+- reloads NGINX
+- shows `crosscut` and `nginx` service status
 
 ---
 
@@ -59,7 +150,8 @@ sudo systemctl restart avahi-daemon
 | Windows 10/11 | ✅ Built-in mDNS component (enabled by default) |
 
 If `crosscut.local` does not resolve on a particular client, fall back to the
-server IP address (e.g. `http://192.168.1.25:8000`).
+server IP address (for example `http://192.168.1.25` if NGINX is installed, or
+`http://192.168.1.25:8000` when reaching Gunicorn directly during setup).
 
 ---
 

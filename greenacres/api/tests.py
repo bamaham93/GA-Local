@@ -1007,6 +1007,16 @@ class LANHostnameConfigTestCase(TestCase):
 
         self.assertIn("crosscut", settings.ALLOWED_HOSTS)
 
+    def test_greenacres_local_in_allowed_hosts(self):
+        from django.conf import settings
+
+        self.assertIn("greenacres.local", settings.ALLOWED_HOSTS)
+
+    def test_raspberrypi_local_in_allowed_hosts(self):
+        from django.conf import settings
+
+        self.assertIn("raspberrypi.local", settings.ALLOWED_HOSTS)
+
     def test_csrf_trusted_origins_includes_crosscut_local(self):
         from django.conf import settings
 
@@ -1018,6 +1028,13 @@ class LANHostnameConfigTestCase(TestCase):
 
         trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
         self.assertIn("http://crosscut:8000", trusted)
+
+    def test_csrf_trusted_origins_include_nginx_hostnames(self):
+        from django.conf import settings
+
+        trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
+        self.assertIn("http://greenacres.local", trusted)
+        self.assertIn("http://raspberrypi.local", trusted)
 
     @override_settings(ALLOWED_HOSTS=["crosscut", "crosscut.local"])
     def test_health_endpoint_responds_via_crosscut_local_host_header(self):
