@@ -91,8 +91,8 @@ The repository now includes a production-ready site config at
 `deploy/nginx/crosscut.conf`. Install it on the Raspberry Pi with:
 
 ```bash
-sudo install -D -m 644 "$APP_DIR/deploy/nginx/crosscut.conf" \
-  /etc/nginx/sites-available/crosscut
+sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | \
+  sudo tee /etc/nginx/sites-available/crosscut >/dev/null
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t

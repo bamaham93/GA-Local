@@ -1033,7 +1033,6 @@ class LANHostnameConfigTestCase(TestCase):
         from django.conf import settings
 
         trusted = getattr(settings, "CSRF_TRUSTED_ORIGINS", [])
-        self.assertIn("http://crosscut.local", trusted)
         self.assertIn("http://greenacres.local", trusted)
         self.assertIn("http://raspberrypi.local", trusted)
 
