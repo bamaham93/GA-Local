@@ -35,6 +35,13 @@ for CrossCut.
 
 ## Server-side setup
 
+The commands below assume the current production Raspberry Pi paths:
+
+```bash
+APP_DIR="/home/bamaham93/Documents/GA-Local"
+PROJECT_DIR="$APP_DIR/greenacres"
+```
+
 ### 1. Install and enable NGINX + Avahi
 
 ```bash
@@ -75,7 +82,7 @@ health checks.
 
 ### 4. Gunicorn listens only on localhost
 
-`/home/bamaham93/Documents/GA-Local/run_prod.sh` now binds Gunicorn to
+`$APP_DIR/run_prod.sh` now binds Gunicorn to
 `127.0.0.1:8000` so it is no longer exposed directly to the LAN.
 
 ### 5. Install the NGINX site config
@@ -84,7 +91,7 @@ The repository now includes a production-ready site config at
 `deploy/nginx/crosscut.conf`. Install it on the Raspberry Pi with:
 
 ```bash
-sudo install -D -m 644 /home/bamaham93/Documents/GA-Local/deploy/nginx/crosscut.conf \
+sudo install -D -m 644 "$APP_DIR/deploy/nginx/crosscut.conf" \
   /etc/nginx/sites-available/crosscut
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
@@ -113,8 +120,8 @@ Because NGINX runs as `www-data`, ensure it can traverse the project path:
 ```bash
 chmod o+x /home/bamaham93
 chmod o+x /home/bamaham93/Documents
-chmod o+x /home/bamaham93/Documents/GA-Local
-chmod o+x /home/bamaham93/Documents/GA-Local/greenacres
+chmod o+x "$APP_DIR"
+chmod o+x "$PROJECT_DIR"
 ```
 
 ### 8. Deployment flow
