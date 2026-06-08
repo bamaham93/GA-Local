@@ -8,7 +8,6 @@ BRANCH="main"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 
 if [ ! -x "$NGINX_BIN" ]; then
-  NGINX_BIN=""
   NGINX_BIN="$(command -v nginx || true)"
 fi
 
