@@ -6,6 +6,6 @@ PROJECT_DIR="$APP_DIR/greenacres"
 VENV_BIN="$APP_DIR/venv/bin"
 
 exec "$VENV_BIN/gunicorn" --chdir "$PROJECT_DIR" greenacres.wsgi:application \
-  --bind 0.0.0.0:8000 \
+  --bind 127.0.0.1:8000 \
   --workers 2 \
   --timeout 60

@@ -31,11 +31,21 @@ cd "$PROJECT_DIR"
 echo "Collect static"
 "$VENV_BIN/python" manage.py collectstatic --noinput
 
+echo "Install/update NGINX site"
+sudo install -D -m 644 "$APP_DIR/deploy/nginx/crosscut.conf" /etc/nginx/sites-available/crosscut
+sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
+sudo rm -f /etc/nginx/sites-enabled/default
+
 echo "Restart crosscut (Gunicorn)"
 sudo systemctl restart crosscut
 sudo systemctl is-active --quiet crosscut
 
+echo "Test and reload NGINX"
+sudo nginx -t
+sudo systemctl reload nginx
+
 echo "Status"
 sudo systemctl status crosscut --no-pager -l
+sudo systemctl status nginx --no-pager -l
 
 echo "=== Deploy complete: $(date -Iseconds) ==="

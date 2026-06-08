@@ -43,6 +43,8 @@ ALLOWED_HOSTS = [
     # mDNS / .local hostname access (convenience option; IP-based fallback remains primary)
     "crosscut",
     "crosscut.local",
+    "greenacres.local",
+    "raspberrypi.local",
 ]
 
 # Allow CSRF-protected form submissions when the server is reached via its
@@ -53,6 +55,8 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut:8000",
     "http://crosscut.local",
     "http://crosscut",
+    "http://greenacres.local",
+    "http://raspberrypi.local",
 ]
 
 
