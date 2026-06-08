@@ -21,38 +21,48 @@ install_nginx() {
   if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update
     sudo apt-get install -y nginx
-    return
+    return $?
   fi
 
   if command -v dnf >/dev/null 2>&1; then
     sudo dnf install -y nginx
-    return
+    return $?
   fi
 
   if command -v yum >/dev/null 2>&1; then
     sudo yum install -y nginx
-    return
+    return $?
   fi
 
-  echo "NGINX executable not found and no supported package manager (apt-get/dnf/yum) is available."
-  exit 1
+  return 1
 }
 
 ensure_nginx_ready() {
   resolve_nginx_bin
 
   if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
-    echo "NGINX executable not found. Installing nginx..."
-    install_nginx
+    echo "nginx executable not found. Installing nginx..."
+    if ! install_nginx; then
+      echo "Failed to install nginx: no supported package manager (apt-get/dnf/yum) available or installation failed."
+      exit 1
+    fi
     resolve_nginx_bin
   fi
 
   if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
-    echo "NGINX install did not provide an executable. Checked /usr/sbin/nginx and PATH."
+    echo "nginx still not found after installation attempt. Verify /usr/sbin/nginx exists or nginx is in PATH."
     exit 1
   fi
 
-  sudo systemctl enable --now nginx
+  if ! command -v systemctl >/dev/null 2>&1; then
+    echo "systemctl is required to start nginx, but it is not available on this system."
+    exit 1
+  fi
+
+  if ! sudo systemctl enable --now nginx; then
+    echo "Failed to enable/start nginx via systemctl. Verify systemd and the nginx service are available."
+    exit 1
+  fi
 }
 
 echo "=== Deploy start: $(date -Iseconds) ==="
