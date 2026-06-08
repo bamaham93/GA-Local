@@ -88,7 +88,9 @@ health checks.
 ### 5. Install the NGINX site config
 
 The repository now includes a production-ready site config at
-`deploy/nginx/crosscut.conf`. Install it on the Raspberry Pi with:
+`deploy/nginx/crosscut.conf`. `deploy.sh` now installs and refreshes this
+config automatically during deployment; the commands below are mainly for the
+first-time bootstrap on the Raspberry Pi:
 
 ```bash
 sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | \

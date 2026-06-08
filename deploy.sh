@@ -41,7 +41,10 @@ sudo systemctl restart crosscut
 sudo systemctl is-active --quiet crosscut
 
 echo "Test and reload NGINX"
-sudo nginx -t
+if ! sudo nginx -t; then
+  echo "NGINX config test failed"
+  exit 1
+fi
 sudo systemctl reload nginx
 
 echo "Status"
