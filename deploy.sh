@@ -8,11 +8,12 @@ BRANCH="main"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 
 if [ ! -x "$NGINX_BIN" ]; then
+  NGINX_BIN=""
   NGINX_BIN="$(command -v nginx || true)"
 fi
 
 if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
-  echo "NGINX executable not found"
+  echo "NGINX executable not found. Checked /usr/sbin/nginx and PATH. Set NGINX_BIN to specify its location."
   exit 1
 fi
 
