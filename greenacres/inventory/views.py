@@ -1567,7 +1567,11 @@ def add_extra_load_item(request):
     default_store = get_default_store(request.user)
     initial = {}
 
-    load_id = request.POST.get("load") or request.GET.get("load")
+    load_id = (
+        request.POST.get("load")
+        if request.method == "POST"
+        else request.GET.get("load")
+    )
     if load_id:
         try:
             initial["load"] = int(load_id)
@@ -1596,8 +1600,8 @@ def add_extra_load_item(request):
         "inventory/add_extra_load_item.html",
         {
             "cancel_url": (
-                reverse("review_load", args=[initial["load"]])
-                if "load" in initial
+                reverse("review_load", args=[initial.get("load")])
+                if initial.get("load")
                 else reverse("loads")
             ),
             "form": form,
