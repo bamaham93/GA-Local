@@ -465,6 +465,20 @@ class Shed(LifecycleModelMixin, models.Model):
         help_text="The store this shed belongs to.",
     )
 
+    current_lot_zone = models.ForeignKey(
+        "lot.LotZone",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sheds",
+        help_text="The lot zone where this shed is currently located.",
+    )
+    current_lot_position = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Optional free-text position within the lot zone (e.g. row/slot).",
+    )
+
     class Meta:
         indexes = [
             # Composite index for common ordering pattern (status, then serial)
