@@ -34,7 +34,7 @@ class AddExtraLoadItemViewTests(TestCase):
     def test_get_prefills_default_store_and_selected_load(self):
         response = self.client.get(
             reverse("add_extra_load_item"),
-            {"load": self.load.id, "next": reverse("review_load", args=[self.load.id])},
+            {"load": self.load.id},
         )
 
         self.assertEqual(response.status_code, 200)

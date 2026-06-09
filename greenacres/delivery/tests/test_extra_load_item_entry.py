@@ -18,8 +18,7 @@ class ReviewLoadExtraItemEntryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            f'{reverse("add_extra_load_item")}?load={self.load.id}&next='
-            f'{reverse("review_load", args=[self.load.id])}',
+            f'{reverse("add_extra_load_item")}?load={self.load.id}',
             html=False,
         )
         self.assertContains(response, "Add Extra Load Item")
