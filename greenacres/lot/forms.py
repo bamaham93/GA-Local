@@ -36,6 +36,12 @@ class LotMoveTaskForm(forms.ModelForm):
         self.fields["to_zone"].queryset = LotZone.objects.filter(is_active=True)
         self.fields["assigned_to"].required = False
 
+    def clean_priority(self):
+        priority = self.cleaned_data.get("priority")
+        if priority is not None and not (1 <= priority <= 5):
+            raise forms.ValidationError("Priority must be between 1 and 5.")
+        return priority
+
     def clean(self):
         cleaned = super().clean()
         from_zone = cleaned.get("from_zone")

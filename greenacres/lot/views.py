@@ -2,6 +2,7 @@ import urllib.parse
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -13,7 +14,7 @@ from .models import LotMoveTask
 
 @login_required
 def move_request_list(request):
-    """List open, assigned, and in-progress lot move requests."""
+    """List open, assigned, in-progress, and needs-review lot move requests."""
     tasks = (
         LotMoveTask.objects.filter(
             status__in=[
@@ -78,6 +79,8 @@ def move_request_create(request):
         if form.is_valid():
             task = form.save(commit=False)
             task.requested_by = request.user
+            if task.assigned_to:
+                task.status = LotMoveTask.Status.ASSIGNED
             task.save()
             messages.success(
                 request,
@@ -130,22 +133,24 @@ def move_request_detail(request, pk):
                 task.started_at = timezone.now()
                 if not task.assigned_to:
                     task.assigned_to = request.user
+                task.save()
 
             elif action == "complete":
                 task.status = LotMoveTask.Status.COMPLETED
                 task.completed_at = timezone.now()
                 task.completed_by = request.user
-                # Update the shed's current lot zone
                 shed.current_lot_zone = task.to_zone
-                shed.save(update_fields=["current_lot_zone"])
+                with transaction.atomic():
+                    shed.save(update_fields=["current_lot_zone"])
+                    task.save()
 
             elif action == "block":
                 task.status = LotMoveTask.Status.BLOCKED
+                task.save()
 
             elif action == "cancel":
                 task.status = LotMoveTask.Status.CANCELLED
-
-            task.save()
+                task.save()
             messages.success(
                 request,
                 f"Move request marked as {task.get_status_display()}.",
