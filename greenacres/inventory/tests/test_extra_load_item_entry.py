@@ -1,10 +1,9 @@
 from datetime import date
 
+from accounts.models import UserProfile
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-
-from accounts.models import UserProfile
 from inventory.forms import ExtraLoadItemForm
 from inventory.models import ChecklistVariant, ExtraLoadItem, TruckLoad
 from stores.models import Store
@@ -18,7 +17,9 @@ class ExtraLoadItemFormTests(TestCase):
 
         self.assertIn("name", form.fields)
         self.assertIn("contained_in_sheds", form.fields)
-        self.assertEqual(form.fields["checklist_type"].initial, ChecklistVariant.ORDERED_SHED)
+        self.assertEqual(
+            form.fields["checklist_type"].initial, ChecklistVariant.ORDERED_SHED
+        )
         self.assertEqual(form.fields["name"].widget.attrs.get("class"), "form-control")
 
 
@@ -26,7 +27,7 @@ class AddExtraLoadItemViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="extraitemuser")
         self.client.force_login(self.user)
-        self.store = Store.objects.create(name="Marietta", code="marietta")
+        self.store, _ = Store.objects.get_or_create(name="Marietta", code="marietta")
         UserProfile.objects.create(user=self.user, default_store=self.store)
         self.load = TruckLoad.objects.create(year=2025, load_number=12)
 

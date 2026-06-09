@@ -2,7 +2,10 @@
 from django import forms
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
-from .config_checker import build_configuration_context, get_default_configuration_checker
+from .config_checker import (
+    build_configuration_context,
+    get_default_configuration_checker,
+)
 from .models import (
     ChecklistVariant,
     ExtraLoadItem,
@@ -99,7 +102,13 @@ class ShedForm(ModelForm):
 
         # Validate color selections against siding type
         siding_painted = cleaned_data.get("siding_painted", True)
-        color_field_names = ["siding_color", "trim_color", "window_trim_color", "shutter_color", "door_color"]
+        color_field_names = [
+            "siding_color",
+            "trim_color",
+            "window_trim_color",
+            "shutter_color",
+            "door_color",
+        ]
         if siding_painted:
             for field in color_field_names:
                 value = cleaned_data.get(field)
@@ -398,9 +407,9 @@ class ExtraLoadItemForm(ModelForm):
         self.fields["load"].queryset = self.fields["load"].queryset.order_by(
             "-year", "-load_number"
         )
-        self.fields["contained_in_sheds"].queryset = (
-            self.fields["contained_in_sheds"].queryset.order_by("serial")
-        )
+        self.fields["contained_in_sheds"].queryset = self.fields[
+            "contained_in_sheds"
+        ].queryset.order_by("serial")
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
