@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+<div class="container mt-4">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if next %}
+      <input type="hidden" name="next" value="{{ next }}">
+    {% endif %}
+    {{ form.non_field_errors }}
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Item Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.name.id_for_label }}" class="form-label">Name</label>
+            {{ form.name }}
+            {{ form.name.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.serial.id_for_label }}" class="form-label">Serial Number</label>
+            {{ form.serial }}
+            {{ form.serial.errors }}
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.category.id_for_label }}" class="form-label">Category</label>
+            {{ form.category }}
+            {{ form.category.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.checklist_type.id_for_label }}" class="form-label">Checklist Variant</label>
+            {{ form.checklist_type }}
+            {{ form.checklist_type.errors }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">Shipping Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.width.id_for_label }}" class="form-label">Width</label>
+            {{ form.width }}
+            {{ form.width.errors }}
+          </div>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.length.id_for_label }}" class="form-label">Length</label>
+            {{ form.length }}
+            {{ form.length.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.load.id_for_label }}" class="form-label">Load</label>
+            {{ form.load }}
+            {{ form.load.errors }}
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.store.id_for_label }}" class="form-label">Store</label>
+            {{ form.store }}
+            {{ form.store.errors }}
+          </div>
+          <div class="col-md-6 mb-3">
+            <label for="{{ form.contained_in_sheds.id_for_label }}" class="form-label">Contained In Sheds</label>
+            {{ form.contained_in_sheds }}
+            <div class="form-text">Leave blank if the item rides on deck.</div>
+            {{ form.contained_in_sheds.errors }}
+          </div>
+        </div>
+        <div class="mb-3">
+          <label for="{{ form.notes.id_for_label }}" class="form-label">Notes</label>
+          {{ form.notes }}
+          {{ form.notes.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between">
+      <a href="{{ cancel_url }}" class="btn btn-secondary">Cancel</a>
+      <button type="submit" class="btn btn-primary">Save Extra Load Item</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
