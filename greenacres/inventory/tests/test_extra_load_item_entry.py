@@ -42,6 +42,15 @@ class AddExtraLoadItemViewTests(TestCase):
         self.assertEqual(response.context["form"].initial["load"], self.load.id)
         self.assertContains(response, "Save Extra Load Item")
 
+    def test_get_without_default_store_keeps_store_unset(self):
+        self.user.userprofile.default_store = None
+        self.user.userprofile.save(update_fields=["default_store"])
+
+        response = self.client.get(reverse("add_extra_load_item"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("store", response.context["form"].initial)
+
     def test_post_creates_extra_load_item_and_redirects_to_review_load(self):
         response = self.client.post(
             reverse("add_extra_load_item"),
@@ -63,6 +72,24 @@ class AddExtraLoadItemViewTests(TestCase):
         self.assertEqual(item.name, "Patio Chairs")
         self.assertEqual(item.store, self.store)
         self.assertEqual(item.load, self.load)
+
+    def test_post_without_load_redirects_to_loads_page(self):
+        response = self.client.post(
+            reverse("add_extra_load_item"),
+            data={
+                "name": "Loose Hardware",
+                "category": ExtraLoadItem.Category.MISC,
+                "checklist_type": ChecklistVariant.ORDERED_SHED,
+                "serial": "",
+                "width": "",
+                "length": "",
+                "store": self.store.id,
+                "notes": "",
+            },
+        )
+
+        self.assertRedirects(response, reverse("loads"))
+        self.assertEqual(ExtraLoadItem.objects.filter(name="Loose Hardware").count(), 1)
 
     def test_loads_page_includes_add_extra_load_item_link(self):
         self.load.pickup_date = date(2025, 8, 1)
