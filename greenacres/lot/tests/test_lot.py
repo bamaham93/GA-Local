@@ -36,8 +36,8 @@ class LotZoneModelTest(TestCase):
     def test_ordering(self):
         z2 = LotZone.objects.create(name="Test Beta Zone", sort_order=200)
         z1 = LotZone.objects.create(name="Test Alpha Zone", sort_order=100)
-        # Both new zones should have higher sort_order than seed data (max=120)
-        # so they sort after seed zones; z1 sorts before z2 by sort_order
+        # z1 (sort_order=100) has a lower sort_order than z2 (sort_order=200),
+        # so z1 should appear before z2 in the ordered list
         all_zones = list(LotZone.objects.all())
         idx1 = all_zones.index(z1)
         idx2 = all_zones.index(z2)
@@ -241,3 +241,77 @@ class LotMoveRequestViewsTest(TestCase):
         resp = self.client.get(reverse("lot:shed_move_history", args=[self.shed.pk]))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, self.shed.serial)
+
+    # ---- Create with assigned_to sets ASSIGNED status ----
+
+    def test_create_with_assigned_to_sets_assigned_status(self):
+        resp = self.client.post(
+            reverse("lot:move_request_create"),
+            {
+                "shed": self.shed.pk,
+                "from_zone": self.from_zone.pk,
+                "to_zone": self.to_zone.pk,
+                "priority": 2,
+                "reason": "",
+                "notes": "",
+                "assigned_to": self.user.pk,
+            },
+        )
+        self.assertEqual(LotMoveTask.objects.count(), 1)
+        task = LotMoveTask.objects.first()
+        self.assertEqual(task.status, LotMoveTask.Status.ASSIGNED)
+        self.assertRedirects(resp, reverse("lot:move_request_detail", args=[task.pk]))
+
+    def test_create_without_assigned_to_stays_open(self):
+        self.client.post(
+            reverse("lot:move_request_create"),
+            {
+                "shed": self.shed.pk,
+                "from_zone": self.from_zone.pk,
+                "to_zone": self.to_zone.pk,
+                "priority": 3,
+                "reason": "",
+                "notes": "",
+            },
+        )
+        task = LotMoveTask.objects.first()
+        self.assertEqual(task.status, LotMoveTask.Status.OPEN)
+
+
+class LotMoveTaskFormTest(TestCase):
+    def setUp(self):
+        self.from_zone = make_zone("Test Zone Form From", 10)
+        self.to_zone = make_zone("Test Zone Form To", 40)
+        self.shed = make_shed(serial="LS264002")
+
+    def test_priority_out_of_range_invalid(self):
+        from lot.forms import LotMoveTaskForm
+
+        form = LotMoveTaskForm(
+            data={
+                "shed": self.shed.pk,
+                "from_zone": self.from_zone.pk,
+                "to_zone": self.to_zone.pk,
+                "priority": 6,
+                "reason": "",
+                "notes": "",
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("priority", form.errors)
+
+    def test_priority_in_range_valid(self):
+        from lot.forms import LotMoveTaskForm
+
+        for p in range(1, 6):
+            form = LotMoveTaskForm(
+                data={
+                    "shed": self.shed.pk,
+                    "from_zone": self.from_zone.pk,
+                    "to_zone": self.to_zone.pk,
+                    "priority": p,
+                    "reason": "",
+                    "notes": "",
+                }
+            )
+            self.assertTrue(form.is_valid(), f"priority={p} should be valid")
