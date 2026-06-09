@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="text-primary mb-0">Open Move Requests</h2>
+    <div>
+      <a href="{% url 'lot:move_request_create' %}" class="btn btn-primary me-2">+ New Request</a>
+      <a href="{% url 'lot:move_request_history' %}" class="btn btn-outline-secondary">View History</a>
+    </div>
+  </div>
+
+  {% if tasks %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>Priority</th>
+            <th>Shed</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Status</th>
+            <th>Assigned To</th>
+            <th>Requested</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+          <tr>
+            <td>{{ task.pk }}</td>
+            <td>
+              <span class="badge {% if task.priority == 1 %}bg-danger{% elif task.priority == 2 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                P{{ task.priority }}
+              </span>
+            </td>
+            <td>
+              <strong>{{ task.shed.serial }}</strong>
+              <div class="text-muted small">{{ task.shed.width }}x{{ task.shed.length }} {{ task.shed.get_style_display }}</div>
+            </td>
+            <td>{{ task.from_zone }}</td>
+            <td>{{ task.to_zone }}</td>
+            <td>
+              <span class="badge
+                {% if task.status == 'open' %}bg-secondary
+                {% elif task.status == 'assigned' %}bg-info text-dark
+                {% elif task.status == 'in_progress' %}bg-primary
+                {% elif task.status == 'needs_review' %}bg-warning text-dark
+                {% else %}bg-light text-dark{% endif %}">
+                {{ task.get_status_display }}
+              </span>
+            </td>
+            <td>{{ task.assigned_to|default:"—" }}</td>
+            <td class="text-muted small">{{ task.requested_at|date:"m/d/Y" }}</td>
+            <td>
+              <a href="{% url 'lot:move_request_detail' task.pk %}" class="btn btn-sm btn-outline-primary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-success">
+      <strong>All clear!</strong> No open move requests at this time.
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

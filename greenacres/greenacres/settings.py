@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
     "pos",
+    "lot",  # Lot move requests
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

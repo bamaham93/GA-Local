@@ -60,4 +60,5 @@ urlpatterns = [
     path("notifications/", include("notifications.urls")),
     path("pos/", include("pos.urls")),
     path("management/", include("stores.urls")),
+    path("lot/", include("lot.urls")),
 ]

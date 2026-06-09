@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="text-primary mb-0">Create Move Request</h2>
+    <a href="{% url 'lot:move_request_list' %}" class="btn btn-outline-secondary">← Back</a>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-7">
+      <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger">
+            {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+          </div>
+        {% endif %}
+
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">Shed</div>
+          <div class="card-body">
+            <div class="mb-3">
+              <label class="form-label" for="{{ form.shed.id_for_label }}">{{ form.shed.label }}</label>
+              {{ form.shed }}
+              {{ form.shed.errors }}
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">Movement</div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.from_zone.id_for_label }}">Current Zone</label>
+                {{ form.from_zone }}
+                {{ form.from_zone.errors }}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.to_zone.id_for_label }}">Destination Zone <span class="text-danger">*</span></label>
+                {{ form.to_zone }}
+                {{ form.to_zone.errors }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">Details</div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label" for="{{ form.priority.id_for_label }}">Priority</label>
+                {{ form.priority }}
+                <div class="form-text">1 = highest, 5 = lowest</div>
+                {{ form.priority.errors }}
+              </div>
+              <div class="col-md-8">
+                <label class="form-label" for="{{ form.assigned_to.id_for_label }}">Assign To (optional)</label>
+                {{ form.assigned_to }}
+                {{ form.assigned_to.errors }}
+              </div>
+            </div>
+            <div class="mb-3 mt-3">
+              <label class="form-label" for="{{ form.reason.id_for_label }}">Reason</label>
+              {{ form.reason }}
+              {{ form.reason.errors }}
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+              {{ form.notes }}
+              {{ form.notes.errors }}
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Create Move Request</button>
+        <a href="{% url 'lot:move_request_list' %}" class="btn btn-outline-secondary ms-2">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
