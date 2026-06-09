@@ -14,10 +14,17 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
+from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet
 from .calendar_utils import build_google_calendar_event_link, following_monday
-from .forms import ShadeStructureForm, ShedForm, ShedOptionFormSet, ShedSoldForm
+from .forms import (
+    ExtraLoadItemForm,
+    ShadeStructureForm,
+    ShedForm,
+    ShedOptionFormSet,
+    ShedSoldForm,
+)
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -1551,6 +1558,54 @@ def add_shade_structure(request):
         {
             "form": form,
             "title": "Add Shade Structure",
+        },
+    )
+
+
+@login_required
+def add_extra_load_item(request):
+    default_store = get_default_store(request.user)
+    initial = {}
+
+    load_id = (
+        request.POST.get("load")
+        if request.method == "POST"
+        else request.GET.get("load")
+    )
+    if load_id:
+        try:
+            initial["load"] = int(load_id)
+        except (TypeError, ValueError):
+            pass
+
+    if default_store is not None:
+        initial["store"] = default_store
+
+    if request.method == "POST":
+        form = ExtraLoadItemForm(request.POST)
+        if form.is_valid():
+            item = form.save()
+            messages.success(
+                request,
+                f"You have successfully created extra load item {item.serial or item.name}!",
+            )
+            if item.load_id:
+                return redirect("review_load", load_id=item.load_id)
+            return redirect("loads")
+    else:
+        form = ExtraLoadItemForm(initial=initial)
+
+    return render(
+        request,
+        "inventory/add_extra_load_item.html",
+        {
+            "cancel_url": (
+                reverse("review_load", args=[initial.get("load")])
+                if initial.get("load")
+                else reverse("loads")
+            ),
+            "form": form,
+            "title": "Add Extra Load Item",
         },
     )
 
