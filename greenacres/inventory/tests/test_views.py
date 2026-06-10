@@ -280,6 +280,7 @@ class SellShedViewTests(TestCase):
         self.assertIn("- Siding: White", query["body"][0])
         self.assertIn("- Trim: Black", query["body"][0])
         self.assertIn("- Roof: Dual Black", query["body"][0])
+        self.assertIn("Website Listing: Not on website", query["body"][0])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)

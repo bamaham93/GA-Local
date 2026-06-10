@@ -78,6 +78,8 @@ def build_sold_email_text(context: dict[str, object]) -> str:
     website_url = context.get("website_url")
     if website_url:
         lines.append(f"Website Listing: {website_url}")
+    else:
+        lines.append("Website Listing: Not on website")
     website_image_url = context.get("website_image_url")
     if website_image_url:
         lines.append(f"Thumbnail: {website_image_url}")
