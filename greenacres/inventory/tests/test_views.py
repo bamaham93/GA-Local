@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 
 User = get_user_model()
 
@@ -391,6 +391,96 @@ class SellShedViewTests(TestCase):
         # Shed should remain in inventory.
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, "inv")
+
+
+class CopyShedToOrderViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="testuser", password="testpass")
+        self.client.force_login(self.user)
+        self.shed = Shed.objects.create(
+            serial="LS264001",
+            customer_code="GAGA",
+            width="12",
+            length="20",
+            style="M",
+            siding_painted=True,
+            lp_smart_siding=False,
+            siding_color="Whi",
+            trim_color="Black",
+            window_trim_color="Whi",
+            shutter_color="Black",
+            door_color="BRed",
+            roofing_color="DBla",
+            door_location="gable",
+            status=Shed.Status.INVENTORY,
+            notes="Stock shed note",
+            website_url="https://example.com/shed",
+            website_image_url="https://example.com/shed.jpg",
+        )
+        self.option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed,
+            option=self.option,
+            quantity=2,
+            note="Centered",
+        )
+
+    def test_copy_shed_to_order_creates_new_shed_with_options(self):
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": "  cust9  "},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        new_shed = Shed.objects.exclude(pk=self.shed.pk).get()
+        self.assertEqual(resp["Location"], reverse("edit_shed", args=[new_shed.pk]))
+        self.assertEqual(new_shed.serial, "LS264002")
+        self.assertEqual(new_shed.customer_code, "CUST9")
+        self.assertEqual(new_shed.status, Shed.Status.TO_ORDER)
+        self.assertEqual(new_shed.width, self.shed.width)
+        self.assertEqual(new_shed.length, self.shed.length)
+        self.assertEqual(new_shed.style, self.shed.style)
+        self.assertEqual(new_shed.siding_color, self.shed.siding_color)
+        self.assertEqual(new_shed.trim_color, self.shed.trim_color)
+        self.assertEqual(new_shed.roofing_color, self.shed.roofing_color)
+        self.assertEqual(new_shed.notes, self.shed.notes)
+        self.assertIsNone(new_shed.website_url)
+        self.assertIsNone(new_shed.website_image_url)
+        self.assertIsNone(new_shed.load)
+        self.assertIsNotNone(new_shed.order_date)
+
+        assignment = new_shed.option_links.get()
+        self.assertEqual(assignment.option, self.option)
+        self.assertEqual(assignment.quantity, 2)
+        self.assertEqual(assignment.note, "Centered")
+
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.status, Shed.Status.INVENTORY)
+        self.assertEqual(self.shed.customer_code, "GAGA")
+
+    def test_copy_shed_to_order_requires_customer_code(self):
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": ""},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Shed.objects.count(), 1)
+
+    def test_copy_shed_to_order_requires_post(self):
+        resp = self.client.get(reverse("copy_shed_to_order", args=[self.shed.pk]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_copy_shed_to_order_requires_login(self):
+        self.client.logout()
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": "CUST9"},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+        self.assertEqual(Shed.objects.count(), 1)
 
 
 class DeleteShedViewTests(TestCase):
