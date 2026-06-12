@@ -58,6 +58,7 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'id="load-planning-calendar"')
         self.assertContains(resp, reverse("load_planning_calendar_events"))
+        self.assertContains(resp, 'id="calendar-date-mode"')
         self.assertContains(resp, "Truck Loads")
         self.assertContains(resp, "Sheds")
         self.assertContains(resp, "Shade Structures")
@@ -154,6 +155,18 @@ class LoadPlanningDashboardViewTests(TestCase):
         self._shed("SH-001", load=load)
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "SH-001")
+        self.assertContains(resp, "load-item-row")
+        self.assertContains(resp, "load-palette-0")
+
+    def test_estimated_delivery_date_uses_received_or_pickup_estimate(self):
+        received = self._load(
+            num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 4)
+        )
+        estimated = self._load(num=2, pickup=date(2025, 8, 10))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta_by_id = {meta["load"].id: meta for meta in resp.context["loads_with_meta"]}
+        self.assertEqual(meta_by_id[received.id]["estimated_delivery_date"], date(2025, 8, 4))
+        self.assertEqual(meta_by_id[estimated.id]["estimated_delivery_date"], date(2025, 8, 11))
 
     def test_assigned_shade_structure_appears(self):
         load = self._load(num=1, pickup=date(2025, 8, 1))
@@ -319,6 +332,53 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(
             {event["extendedProps"]["eventType"] for event in payload["events"]}, {"shed"}
         )
+
+    def test_calendar_events_endpoint_can_use_delivery_dates(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        load_event = next(
+            event for event in payload["events"] if event["id"] == f"truck-load-{load.id}"
+        )
+        self.assertEqual(load_event["start"], "2025-08-05")
+
+    def test_calendar_delivery_mode_estimates_unreceived_loads(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        load_event = next(
+            event for event in payload["events"] if event["id"] == f"truck-load-{load.id}"
+        )
+        self.assertEqual(load_event["start"], "2025-08-04")
+
+    def test_calendar_delivery_mode_offsets_loads_in_same_week(self):
+        loads = [
+            self._load(num=1, pickup=date(2025, 9, 1)),
+            self._load(num=2, pickup=date(2025, 9, 3)),
+            self._load(num=3, pickup=date(2025, 9, 5)),
+        ]
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        starts_by_id = {event["id"]: event["start"] for event in payload["events"]}
+
+        self.assertEqual(starts_by_id[f"truck-load-{loads[0].id}"], "2025-09-08")
+        self.assertEqual(starts_by_id[f"truck-load-{loads[1].id}"], "2025-09-09")
+        self.assertEqual(starts_by_id[f"truck-load-{loads[2].id}"], "2025-09-10")
 
 
 class CreateNextLoadViewTests(TestCase):

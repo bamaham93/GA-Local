@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet
-from .calendar_utils import build_google_calendar_event_link, following_monday
+from .calendar_utils import assign_load_calendar_dates, build_google_calendar_event_link
 from .forms import (
     ExtraLoadItemForm,
     ShadeStructureForm,
@@ -479,21 +479,7 @@ def loads(request):
     # Evaluate the queryset once so we can iterate it twice.
     truck_loads = list(qs)
 
-    # Group loads by their following-Monday, sorted by (year, load_number) ascending
-    # within each group so we can assign a stable 0-based position.
-    from collections import defaultdict
-    from datetime import timedelta as _td
-
-    _week_groups: dict = defaultdict(list)
-    for _load in truck_loads:
-        if _load.pickup_date:
-            _key = following_monday(_load.pickup_date)
-            _week_groups[_key].append(_load)
-
-    for _monday, _group in _week_groups.items():
-        _group.sort(key=lambda load: (load.year, load.load_number))
-        for _pos, _load in enumerate(_group):
-            _load._calendar_date = _monday + _td(days=_pos)
+    assign_load_calendar_dates(truck_loads)
 
     def _parse_dimension(value):
         try:
