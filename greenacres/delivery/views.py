@@ -23,6 +23,16 @@ TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 STANDARD_MARGIN = Decimal("0.5")
 NED_MARGIN = Decimal("0.25")
 LOAD_PALETTE_COUNT = 8
+LOAD_CALENDAR_PALETTE = [
+    {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
+    {"dark": "#1e3a8a", "light": "#dbeafe", "border": "#93c5fd", "text": "#172554"},
+    {"dark": "#7c2d12", "light": "#ffedd5", "border": "#fdba74", "text": "#431407"},
+    {"dark": "#581c87", "light": "#f3e8ff", "border": "#d8b4fe", "text": "#3b0764"},
+    {"dark": "#0f766e", "light": "#ccfbf1", "border": "#5eead4", "text": "#042f2e"},
+    {"dark": "#991b1b", "light": "#fee2e2", "border": "#fca5a5", "text": "#450a0a"},
+    {"dark": "#374151", "light": "#f3f4f6", "border": "#d1d5db", "text": "#111827"},
+    {"dark": "#854d0e", "light": "#fef3c7", "border": "#fcd34d", "text": "#422006"},
+]
 
 
 def index(request):
@@ -497,6 +507,11 @@ def load_planning_calendar_events(request):
         )
     )
     calendar_dates_by_load_id = assign_load_calendar_dates(loads_for_calendar)
+    palette_by_load_id = {
+        load.id: LOAD_CALENDAR_PALETTE[index % len(LOAD_CALENDAR_PALETTE)]
+        for index, load in enumerate(loads_for_calendar)
+    }
+    default_load_palette = LOAD_CALENDAR_PALETTE[0]
 
     def delivery_date_for_load(load):
         if load.received_date:
@@ -508,6 +523,11 @@ def load_planning_calendar_events(request):
             return delivery_date_for_load(load)
         return load.pickup_date
 
+    def palette_for_load(load):
+        if not load:
+            return default_load_palette
+        return palette_by_load_id.get(load.id, default_load_palette)
+
     events = []
 
     if include_all_types or "truck_load" in selected_types:
@@ -516,14 +536,16 @@ def load_planning_calendar_events(request):
             event_date = planning_date_for_load(load)
             if not event_date:
                 continue
+            palette = palette_for_load(load)
             events.append(
                 {
                     "id": f"truck-load-{load.id}",
                     "title": f"Truck Load #{load.load_number}",
                     "start": event_date.isoformat(),
                     "url": reverse("review_load", args=[load.id]),
-                    "backgroundColor": "#2563eb",
-                    "borderColor": "#2563eb",
+                    "backgroundColor": palette["dark"],
+                    "borderColor": palette["dark"],
+                    "textColor": "#ffffff",
                     "extendedProps": {
                         "eventType": "truck_load",
                         "load": f"{load.year}-{load.load_number}",
@@ -547,16 +569,23 @@ def load_planning_calendar_events(request):
                 )
             if not event_date:
                 continue
+            palette = palette_for_load(shed.load)
             events.append(
                 {
                     "id": f"shed-{shed.id}",
                     "title": f"Shed {shed.serial or shed.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shed", args=[shed.id]),
-                    "backgroundColor": "#16a34a",
-                    "borderColor": "#16a34a",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shed",
+                        "load": (
+                            f"{shed.load.year}-{shed.load.load_number}"
+                            if shed.load
+                            else ""
+                        ),
                         "customer_code": shed.customer_code or "",
                     },
                 }
@@ -580,16 +609,23 @@ def load_planning_calendar_events(request):
                 )
             if not event_date:
                 continue
+            palette = palette_for_load(structure.load)
             events.append(
                 {
                     "id": f"shade-structure-{structure.id}",
                     "title": f"Shade {structure.serial or structure.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shade_structure", args=[structure.id]),
-                    "backgroundColor": "#f97316",
-                    "borderColor": "#f97316",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shade_structure",
+                        "load": (
+                            f"{structure.load.year}-{structure.load.load_number}"
+                            if structure.load
+                            else ""
+                        ),
                         "customer_code": structure.customer_code or "",
                     },
                 }
