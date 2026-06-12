@@ -333,6 +333,29 @@ class LoadPlanningDashboardViewTests(TestCase):
             {event["extendedProps"]["eventType"] for event in payload["events"]}, {"shed"}
         )
 
+    def test_calendar_events_color_code_items_by_load(self):
+        load1 = self._load(num=1, pickup=date(2025, 8, 1))
+        load2 = self._load(num=2, pickup=date(2025, 8, 1))
+        shed1 = self._shed("SH-COLOR-1", load=load1)
+        shed2 = self._shed("SH-COLOR-2", load=load2)
+
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 200)
+        events_by_id = {event["id"]: event for event in resp.json()["events"]}
+
+        load1_event = events_by_id[f"truck-load-{load1.id}"]
+        load2_event = events_by_id[f"truck-load-{load2.id}"]
+        shed1_event = events_by_id[f"shed-{shed1.id}"]
+        shed2_event = events_by_id[f"shed-{shed2.id}"]
+
+        self.assertEqual(load1_event["backgroundColor"], "#14532d")
+        self.assertEqual(shed1_event["backgroundColor"], "#dcfce7")
+        self.assertEqual(shed1_event["borderColor"], "#86efac")
+        self.assertEqual(shed1_event["extendedProps"]["load"], "2025-1")
+        self.assertEqual(load2_event["backgroundColor"], "#1e3a8a")
+        self.assertEqual(shed2_event["backgroundColor"], "#dbeafe")
+        self.assertEqual(shed2_event["extendedProps"]["load"], "2025-2")
+
     def test_calendar_events_endpoint_can_use_delivery_dates(self):
         load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))
 
