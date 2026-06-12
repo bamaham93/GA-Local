@@ -39,7 +39,9 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
 
     Marks the load received (respecting the DB constraint that
     received_date >= pickup_date), then applies receive_shed() to every
-    ORDERED shed on the load.
+    ORDERED or TO_ORDER shed on the load.  TO_ORDER sheds are included
+    because they can be assigned to a load before being formally moved to
+    ORDERED status, and should still be received when the load arrives.
 
     Returns (received_count, received_date_str) for use in flash messages.
     """
@@ -52,9 +54,12 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
     load.received_date = received_date
     load.save(update_fields=["received_date"])
 
-    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
+    pending_sheds = Shed.objects.filter(
+        load=load,
+        status__in=[Shed.Status.ORDERED, Shed.Status.TO_ORDER],
+    )
     received_count = 0
-    for shed in ordered_sheds:
+    for shed in pending_sheds:
         receive_shed(shed, user)
         received_count += 1
 
