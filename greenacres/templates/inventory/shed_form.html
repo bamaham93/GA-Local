@@ -65,6 +65,30 @@
     background: #5cb85c;
     box-shadow: 0 0 5px #5cb85c80;
   }
+  #addShedModal .as-customer-code-field {
+    background: #fff8e6;
+    border: 2px solid #d97706;
+    border-radius: 6px;
+    padding: 0.75rem;
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12);
+  }
+  #addShedModal .as-customer-code-field .as-label {
+    color: #7c2d12;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+  }
+  #addShedModal .as-customer-code-field input {
+    border-color: #d97706;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    min-height: 3rem;
+    text-transform: uppercase;
+  }
+  #addShedModal .as-customer-code-field input:focus {
+    border-color: #b45309;
+    box-shadow: 0 0 0 0.25rem rgba(217, 119, 6, 0.25);
+  }
 </style>
 
 <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#addShedModal">
@@ -104,9 +128,11 @@
                   {{ form.serial.errors }}
                 </div>
                 <div class="col-md-6">
+                  <div class="as-customer-code-field">
                   <label class="as-label" for="{{ form.customer_code.id_for_label }}">{{ form.customer_code.label }}</label>
                   {{ form.customer_code }}
                   {{ form.customer_code.errors }}
+                  </div>
                 </div>
               </div>
               <div class="row g-2 mt-1">

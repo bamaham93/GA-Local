@@ -2,6 +2,58 @@
 {% load static %}
 {% block extra_css %}
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.css" rel="stylesheet">
+<style>
+  .load-palette-0 { --load-dark: #14532d; --load-light: #dcfce7; --load-border: #86efac; }
+  .load-palette-1 { --load-dark: #1e3a8a; --load-light: #dbeafe; --load-border: #93c5fd; }
+  .load-palette-2 { --load-dark: #7c2d12; --load-light: #ffedd5; --load-border: #fdba74; }
+  .load-palette-3 { --load-dark: #581c87; --load-light: #f3e8ff; --load-border: #d8b4fe; }
+  .load-palette-4 { --load-dark: #0f766e; --load-light: #ccfbf1; --load-border: #5eead4; }
+  .load-palette-5 { --load-dark: #991b1b; --load-light: #fee2e2; --load-border: #fca5a5; }
+  .load-palette-6 { --load-dark: #374151; --load-light: #f3f4f6; --load-border: #d1d5db; }
+  .load-palette-7 { --load-dark: #854d0e; --load-light: #fef3c7; --load-border: #fcd34d; }
+  .load-card {
+    border-left: 6px solid var(--load-dark);
+    overflow: hidden;
+  }
+  .load-card .load-card-header {
+    background: var(--load-dark);
+    color: #fff;
+  }
+  .load-card .load-card-header a,
+  .load-card .load-card-header .text-muted,
+  .load-card .load-card-header .text-danger,
+  .load-card .load-card-header .text-success {
+    color: #fff !important;
+  }
+  .load-card .load-card-header .btn-outline-primary,
+  .load-card .load-card-header .btn-outline-secondary,
+  .load-card .load-card-header .btn-outline-success {
+    background: #fff;
+    border-color: rgba(255, 255, 255, 0.8);
+  }
+  .load-item-row {
+    background: var(--load-light);
+    border-left: 5px solid var(--load-border);
+  }
+  .load-item-row + .load-item-row {
+    border-top: 1px solid var(--load-border);
+  }
+  .date-mode-switch .form-check-input {
+    width: 3.25rem;
+    height: 1.55rem;
+    cursor: pointer;
+  }
+  .date-mode-switch .mode-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .date-mode-delivery [data-date-mode="pickup"],
+  body:not(.date-mode-delivery) [data-date-mode="delivery"] {
+    display: none;
+  }
+</style>
 {% endblock %}
 {% block section1 %}
 <div class="container-fluid py-4">
@@ -24,7 +76,15 @@
           <div class="fw-semibold">Calendar View</div>
           <div class="text-muted small">Weekly, 2-week, and monthly planning for loads and items.</div>
         </div>
-        <div class="d-flex flex-wrap gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="date-mode-switch d-flex align-items-center gap-2 pe-2 border-end">
+            <span class="mode-label text-primary">Pickup</span>
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" id="calendar-date-mode">
+              <label class="visually-hidden" for="calendar-date-mode">Switch calendar date mode</label>
+            </div>
+            <span class="mode-label text-success">Estimated Delivery</span>
+          </div>
           <div class="form-check form-check-inline m-0">
             <input class="form-check-input js-calendar-event-filter" type="checkbox" id="calendar-filter-loads" value="truck_load" checked>
             <label class="form-check-label small" for="calendar-filter-loads">Truck Loads</label>
@@ -114,8 +174,8 @@
   <!-- Load cards -->
   {% for meta in loads_with_meta %}
   {% with load=meta.load %}
-  <div class="card mb-4 {% if meta.max_warning_level == 'danger' %}border-danger{% elif meta.max_warning_level == 'warning' %}border-warning{% else %}border-0{% endif %} shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+  <div class="card load-card {{ meta.palette_class }} mb-4 {% if meta.max_warning_level == 'danger' %}border-danger{% elif meta.max_warning_level == 'warning' %}border-warning{% else %}border-0{% endif %} shadow-sm">
+    <div class="card-header load-card-header d-flex justify-content-between align-items-start flex-wrap gap-2">
       <div>
         <h5 class="mb-0">
           <a href="{% url 'review_load' load.id %}" class="text-decoration-none fw-bold">
@@ -215,13 +275,13 @@
                 <th>Customer</th>
                 <th>Dimensions</th>
                 <th>Deck</th>
-                <th>Status</th>
+                <th><span data-date-mode="pickup">Pickup Date</span><span data-date-mode="delivery">Estimated Delivery</span></th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {% for shed in meta.sheds %}
-              <tr>
+              <tr class="load-item-row">
                 <td>
                   <a href="{% url 'edit_shed' shed.id %}" class="fw-semibold">{{ shed.serial }}</a>
                 </td>
@@ -240,6 +300,7 @@
                   {% endif %}
                 </td>
                 <td>
+                  <span data-date-mode="pickup">
                   {% if shed.pickup_date %}
                     <span class="text-success small">📅 {{ shed.pickup_date|date:"M j, Y" }}</span>
                   {% elif load.pickup_date %}
@@ -247,6 +308,16 @@
                   {% else %}
                     <span class="text-danger small">No date</span>
                   {% endif %}
+                  </span>
+                  <span data-date-mode="delivery">
+                  {% if load.received_date %}
+                    <span class="text-success small">Delivery: {{ load.received_date|date:"M j, Y" }}</span>
+                  {% elif meta.estimated_delivery_date %}
+                    <span class="text-muted small">Est. {{ meta.estimated_delivery_date|date:"M j, Y" }}</span>
+                  {% else %}
+                    <span class="text-danger small">No estimate</span>
+                  {% endif %}
+                  </span>
                 </td>
                 <td>
                   <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
@@ -255,7 +326,7 @@
               {% endfor %}
 
               {% for structure in meta.structures %}
-              <tr>
+              <tr class="load-item-row">
                 <td class="fw-semibold">{% if structure.serial %}<a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>{% else %}—{% endif %}</td>
                 <td><span class="badge bg-info">Shade Structure</span></td>
                 <td>{{ structure.customer_code|default:"—" }}</td>
@@ -269,6 +340,7 @@
                 </td>
                 <td><span class="text-muted small">—</span></td>
                 <td>
+                  <span data-date-mode="pickup">
                   {% if structure.order_date %}
                     <span class="text-muted small">📅 {{ structure.order_date|date:"M j, Y" }}</span>
                   {% elif load.pickup_date %}
@@ -276,6 +348,16 @@
                   {% else %}
                     <span class="text-danger small">No date</span>
                   {% endif %}
+                  </span>
+                  <span data-date-mode="delivery">
+                  {% if load.received_date %}
+                    <span class="text-success small">Delivery: {{ load.received_date|date:"M j, Y" }}</span>
+                  {% elif meta.estimated_delivery_date %}
+                    <span class="text-muted small">Est. {{ meta.estimated_delivery_date|date:"M j, Y" }}</span>
+                  {% else %}
+                    <span class="text-danger small">No estimate</span>
+                  {% endif %}
+                  </span>
                 </td>
                 <td>
                   <a href="{% url 'edit_shade_structure' structure.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
@@ -284,36 +366,58 @@
               {% endfor %}
 
               {% for item in meta.extra_items %}
-              <tr>
+              <tr class="load-item-row">
                 <td class="fw-semibold">{{ item.serial|default:item.name }}</td>
                 <td><span class="badge bg-secondary">Extra Item</span></td>
                 <td>—</td>
                 <td>{{ item.width }}×{{ item.length }} ft</td>
                 <td><span class="text-muted small">—</span></td>
                 <td>
+                  <span data-date-mode="pickup">
                   {% if load.pickup_date %}
                     <span class="text-muted small">📅 {{ load.pickup_date|date:"M j, Y" }} (load)</span>
                   {% else %}
                     <span class="text-danger small">No date</span>
                   {% endif %}
+                  </span>
+                  <span data-date-mode="delivery">
+                  {% if load.received_date %}
+                    <span class="text-success small">Delivery: {{ load.received_date|date:"M j, Y" }}</span>
+                  {% elif meta.estimated_delivery_date %}
+                    <span class="text-muted small">Est. {{ meta.estimated_delivery_date|date:"M j, Y" }}</span>
+                  {% else %}
+                    <span class="text-danger small">No estimate</span>
+                  {% endif %}
+                  </span>
                 </td>
                 <td></td>
               </tr>
               {% endfor %}
 
               {% for part in meta.shed_parts %}
-              <tr>
+              <tr class="load-item-row">
                 <td class="fw-semibold">{{ part.shed.serial }} ({{ part.part_name|default:"Part" }})</td>
                 <td><span class="badge bg-dark">Shed Part</span></td>
                 <td>—</td>
                 <td>{{ part.width }}×{{ part.length }} ft</td>
                 <td><span class="text-muted small">—</span></td>
                 <td>
+                  <span data-date-mode="pickup">
                   {% if load.pickup_date %}
                     <span class="text-muted small">📅 {{ load.pickup_date|date:"M j, Y" }} (load)</span>
                   {% else %}
                     <span class="text-danger small">No date</span>
                   {% endif %}
+                  </span>
+                  <span data-date-mode="delivery">
+                  {% if load.received_date %}
+                    <span class="text-success small">Delivery: {{ load.received_date|date:"M j, Y" }}</span>
+                  {% elif meta.estimated_delivery_date %}
+                    <span class="text-muted small">Est. {{ meta.estimated_delivery_date|date:"M j, Y" }}</span>
+                  {% else %}
+                    <span class="text-danger small">No estimate</span>
+                  {% endif %}
+                  </span>
                 </td>
                 <td></td>
               </tr>
