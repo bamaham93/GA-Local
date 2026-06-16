@@ -1,6 +1,5 @@
 {% block navbar %}
 {% load static %}
-{% load icons %}
 
 <nav class="navbar navbar-expand-lg bg-body-tertiary">
   <div class="container-fluid">
@@ -21,31 +20,31 @@
           </button>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'pos:dashboard' %}">POS Dashboard</a></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'shed_calculations' %}">{% cc_icon "shed-calculator" "brand" %}<span>Shed Calculator</span></a></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'pos:delivery_calculator' %}">{% cc_icon "delivery" "brand" %}<span>Delivery Calculator</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery Calculator</a></li>
           </ul>
         </li>
 
         <li class="nav-item">
-          <a class="nav-link cc-icon-label" href="{% url 'wishlist' %}">{% cc_icon "wishlist" "brand" %}<span>Wishlist</span></a>
+          <a class="nav-link" href="{% url 'wishlist' %}">Wishlist</a>
         </li>
 
         <li class="nav-item">
-          <a class="nav-link cc-icon-label" href="{% url 'loads' %}">{% cc_icon "incoming-load" "workflow" %}<span>Loads</span></a>
+          <a class="nav-link" href="{% url 'loads' %}">Loads</a>
         </li>
 
         <li class="nav-item">
-          <a class="nav-link cc-icon-label" href="{% url 'load_planning_dashboard' %}">{% cc_icon "load-planning" "muted" %}<span>Load Planning</span></a>
+          <a class="nav-link" href="{% url 'load_planning_dashboard' %}">Load Planning</a>
         </li>
 
         <li class="nav-item dropdown d-flex align-items-center">
-          <a class="nav-link cc-icon-label" href="{% url 'home' %}">{% cc_icon "inventory" "workflow" %}<span>Inventory</span></a>
+          <a class="nav-link" href="{% url 'home' %}">Inventory</a>
           <button class="btn btn-link nav-link dropdown-toggle dropdown-toggle-split px-1 py-0 border-0"
                   data-bs-toggle="dropdown" aria-expanded="false">
             <span class="visually-hidden">Toggle Inventory menu</span>
           </button>
           <ul class="dropdown-menu">
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'home' %}">{% cc_icon "inventory" "workflow" %}<span>Inventory</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'home' %}">Inventory</a></li>
             <li><a class="dropdown-item" href="{% url 'shade_structures' %}">Shade Structures</a></li>
             <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}">Inventory Explorer</a></li>
             {% if user.is_staff %}
@@ -63,7 +62,7 @@
             <li><a class="dropdown-item" href="{% url 'inventory_report' %}">Inventory Report (PDF)</a></li>
             <li><a class="dropdown-item" href="{% url 'executive_report' %}">Executive Report</a></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'inventory_explorer' %}?scope=sold">{% cc_icon "sold" "workflow" %}<span>Sold Sheds</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}?scope=sold">Sold Sheds</a></li>
           </ul>
         </li>
 
@@ -73,10 +72,10 @@
           </a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'webtools_index' %}">Shed List Tool</a></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'shed_calculations' %}">{% cc_icon "shed-calculator" "brand" %}<span>Shed Calc</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calc</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'index' %}">Conditions</a></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'leadtime_index' %}">{% cc_icon "lead-time" "brand" %}<span>Lead Time</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'leadtime_index' %}">Lead Time</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'checklists' %}">Checklist</a></li>
             <li><a class="dropdown-item" href="{% url 'todo:todo_index' %}">ToDos</a></li>
@@ -84,7 +83,7 @@
             <li><a class="dropdown-item" href="{% url 'lot:move_request_list' %}">Lot Move Requests</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'reference:index' %}">Reference</a></li>
-            <li><a class="dropdown-item cc-icon-label" href="{% url 'reference:vendor_links' %}">{% cc_icon "vendor-links" "brand" %}<span>Vendor Links</span></a></li>
+            <li><a class="dropdown-item" href="{% url 'reference:vendor_links' %}">Vendor Links</a></li>
           </ul>
         </li>
 
