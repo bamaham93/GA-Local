@@ -434,6 +434,7 @@ table td, table th {
 .inventory-table .inventory-actions-cell {
   white-space: normal;
   overflow: visible;
+  text-align: right;
 }
 
 .table-actions,
@@ -442,6 +443,7 @@ table td, table th {
   flex-wrap: wrap;
   gap: 0.35rem;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .table-actions .btn,
@@ -519,6 +521,7 @@ table td, table th {
   .table-actions,
   .inventory-actions {
     gap: 0.45rem;
+    justify-content: flex-start;
   }
 
   .table-actions .btn,
