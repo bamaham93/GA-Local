@@ -13,7 +13,7 @@
         background-color: #fff3cd !important; /* Light yellow background */
         --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
     }
-    
+
     .table-hover > tbody > tr.kit-shed-row:hover,
     .table-hover > tbody > tr.kit-shed-row:hover > *,
     tr.kit-shed-row:hover,
@@ -50,7 +50,7 @@
     </div>
 
     <div class="table-responsive">
-      <table class="table table-striped table-hover sortable">
+      <table class="table table-striped table-hover sortable mobile-card-table">
         <thead>
           <tr>
             <th>Serial</th>
@@ -87,10 +87,10 @@
                 —
               {% endif %}
             </td>
-            <td>
-              <div class="btn-group btn-group-sm" role="group">
-                <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-primary">Edit</a>
-                <a href="{% url 'filled_form' shed.id %}" class="btn btn-outline-secondary">Buildsheet</a>
+            <td class="table-actions-cell">
+              <div class="table-actions">
+                <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-primary btn-sm">Edit</a>
+                <a href="{% url 'filled_form' shed.id %}" class="btn btn-outline-secondary btn-sm">Buildsheet</a>
               </div>
             </td>
           </tr>

@@ -425,6 +425,108 @@ table td, table th {
   text-overflow: ellipsis;
 }
 
+.table-actions-heading,
+.inventory-table .inventory-actions-heading {
+  min-width: 21rem;
+}
+
+.table-actions-cell,
+.inventory-table .inventory-actions-cell {
+  white-space: normal;
+  overflow: visible;
+}
+
+.table-actions,
+.inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.table-actions .btn,
+.inventory-actions .btn {
+  min-height: 2rem;
+}
+
+@media (max-width: 767.98px) {
+  .mobile-card-table {
+    border-collapse: separate;
+    border-spacing: 0 0.75rem;
+  }
+
+  .mobile-card-table thead {
+    display: none;
+  }
+
+  .mobile-card-table,
+  .mobile-card-table tbody,
+  .mobile-card-table tfoot,
+  .mobile-card-table tr,
+  .mobile-card-table td,
+  .mobile-card-table tfoot th {
+    display: block;
+    width: 100%;
+  }
+
+  .mobile-card-table tr {
+    padding: 0.75rem;
+    background: #fff;
+    border: 1px solid rgba(30, 30, 30, 0.12);
+    border-radius: 0.5rem;
+    box-shadow: 0 0.125rem 0.45rem rgba(0, 0, 0, 0.06);
+  }
+
+  .mobile-card-table td,
+  .mobile-card-table tfoot th {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    border: 0;
+    white-space: normal;
+    overflow: visible;
+    text-align: right;
+  }
+
+  .mobile-card-table td[data-label]::before,
+  .mobile-card-table tfoot th[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: #6c757d;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .mobile-card-table td[data-mobile-full-width="true"] {
+    display: block;
+    text-align: left;
+  }
+
+  .mobile-card-table .table-actions-cell,
+  .mobile-card-table .inventory-actions-cell {
+    display: block;
+    padding-top: 0.65rem;
+    text-align: left;
+  }
+
+  .mobile-card-table .table-actions-cell::before,
+  .mobile-card-table .inventory-actions-cell::before {
+    display: block;
+    margin-bottom: 0.45rem;
+  }
+
+  .table-actions,
+  .inventory-actions {
+    gap: 0.45rem;
+  }
+
+  .table-actions .btn,
+  .inventory-actions .btn {
+    flex: 1 1 8.5rem;
+  }
+}
+
 /* Responsive: scale down on smaller viewports to prevent overflow */
 @media (max-width: 900px) {
   table, .table {

@@ -271,7 +271,7 @@
         <div class="p-3 text-muted fst-italic">No items assigned to this load.</div>
       {% else %}
         <div class="table-responsive">
-          <table class="table table-sm mb-0 align-middle">
+          <table class="table table-sm mb-0 align-middle mobile-card-table">
             <thead class="table-light">
               <tr>
                 <th>Serial / Name</th>
@@ -280,7 +280,7 @@
                 <th>Dimensions</th>
                 <th>Deck</th>
                 <th><span data-date-mode="pickup">Pickup Date</span><span data-date-mode="delivery">Estimated Delivery</span></th>
-                <th></th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -323,7 +323,7 @@
                   {% endif %}
                   </span>
                 </td>
-                <td>
+                <td class="table-actions-cell">
                   <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
                 </td>
               </tr>
@@ -363,7 +363,7 @@
                   {% endif %}
                   </span>
                 </td>
-                <td>
+                <td class="table-actions-cell">
                   <a href="{% url 'edit_shade_structure' structure.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
                 </td>
               </tr>
