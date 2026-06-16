@@ -1160,11 +1160,15 @@ class ShedOption(models.Model):
         max_length=120, help_text="Display name (e.g., 'Ridge Vent')."
     )
     code = models.CharField(
+        "EBMS product code",
         max_length=64,
         blank=True,
         null=True,
         db_index=True,
-        help_text="(Optional) EBMS or internal code. Stub for now.",
+        help_text=(
+            "Optional EBMS product code for this option. Keep this matched to "
+            "the product code used in EBMS."
+        ),
     )
     default_note = models.CharField(
         max_length=200,
