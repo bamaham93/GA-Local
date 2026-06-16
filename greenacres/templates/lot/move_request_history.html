@@ -9,7 +9,7 @@
 
   {% if tasks %}
     <div class="table-responsive">
-      <table class="table table-hover align-middle">
+      <table class="table table-hover align-middle mobile-card-table">
         <thead class="table-light">
           <tr>
             <th>#</th>
@@ -21,7 +21,7 @@
             <th>Completed By</th>
             <th>Requested</th>
             <th>Completed</th>
-            <th></th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -47,7 +47,7 @@
             <td class="small">{{ task.completed_by|default:"—" }}</td>
             <td class="text-muted small">{{ task.requested_at|date:"m/d/Y" }}</td>
             <td class="text-muted small">{{ task.completed_at|date:"m/d/Y"|default:"—" }}</td>
-            <td>
+            <td class="table-actions-cell">
               <a href="{% url 'lot:move_request_detail' task.pk %}" class="btn btn-sm btn-outline-secondary">View</a>
             </td>
           </tr>

@@ -16,7 +16,7 @@
           <h6 class="mb-2">Not Ordered Yet (Wish List + To Order): {{ audit_not_ordered_count }}</h6>
           {% if audit_not_ordered_sheds %}
             <div class="table-responsive mb-4">
-              <table class="table table-sm table-striped align-middle mb-0">
+              <table class="table table-sm table-striped align-middle mb-0 mobile-card-table">
                 <thead>
                   <tr>
                     <th>Serial</th>
@@ -46,7 +46,7 @@
           <h6 class="mb-2">Ordered but Not Assigned to a TruckLoad: {{ audit_not_loaded_count }}</h6>
           {% if audit_not_loaded_sheds %}
             <div class="table-responsive">
-              <table class="table table-sm table-striped align-middle mb-0">
+              <table class="table table-sm table-striped align-middle mb-0 mobile-card-table">
                 <thead>
                   <tr>
                     <th>Serial</th>
