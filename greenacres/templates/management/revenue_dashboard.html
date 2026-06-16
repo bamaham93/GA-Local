@@ -1,0 +1,286 @@
+{% extends 'base.html' %}
+
+{% block extra_css %}
+<style>
+  .revenue-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .revenue-metric {
+    border: 1px solid var(--bs-border-color);
+    border-radius: 8px;
+    padding: 0.9rem;
+    background: var(--bs-body-bg);
+  }
+
+  .revenue-metric .label {
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+  }
+
+  .revenue-metric .value {
+    font-size: 1.35rem;
+    font-weight: 600;
+  }
+
+  .revenue-chart {
+    width: 100%;
+    height: 260px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 8px;
+  }
+</style>
+{% endblock %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h2 class="mb-0">Revenue Dashboard</h2>
+      <div class="text-muted">Manager-only manual monthly revenue entry and reporting</div>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'management:dashboard' %}">Management Dashboard</a>
+  </div>
+
+  {% if not selected_store %}
+    <div class="alert alert-warning">
+      Your account is in the Management group, but it is not assigned to any active store group.
+    </div>
+  {% else %}
+    <form method="get" class="row g-3 align-items-end mb-4">
+      <div class="col-md-5 col-lg-4">
+        <label class="form-label" for="store">Store</label>
+        <select class="form-select" id="store" name="store">
+          {% for store in stores %}
+            <option value="{{ store.pk }}" {% if store.pk == selected_store.pk %}selected{% endif %}>{{ store.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 col-lg-2">
+        <label class="form-label" for="year">Year</label>
+        <select class="form-select" id="year" name="year">
+          {% for year in available_years %}
+            <option value="{{ year }}" {% if year == selected_year %}selected{% endif %}>{{ year }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <button class="btn btn-outline-primary" type="submit">View</button>
+      </div>
+    </form>
+
+    <form method="post" class="row g-2 align-items-end mb-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_year">
+      <input type="hidden" name="store" value="{{ selected_store.pk }}">
+      <input type="hidden" name="year" value="{{ selected_year }}">
+      <div class="col-6 col-sm-4 col-lg-2">
+        <label class="form-label" for="new_year">Add Year</label>
+        <input class="form-control" id="new_year" name="new_year" type="number" min="2000" max="2100" step="1" value="{{ selected_year }}">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-outline-secondary" type="submit">Add</button>
+      </div>
+    </form>
+
+    <div class="revenue-summary mb-4">
+      <div class="revenue-metric">
+        <div class="label">{{ selected_year }} Total</div>
+        <div class="value">${{ annual_total|floatformat:2 }}</div>
+      </div>
+      <div class="revenue-metric">
+        <div class="label">YTD Through {{ ytd_month_label }}</div>
+        <div class="value">${{ current_ytd|floatformat:2 }}</div>
+        {% if previous_ytd is not None %}
+          <div class="{% if ytd_variance >= 0 %}text-success{% else %}text-danger{% endif %}">
+            ${{ ytd_variance|floatformat:2 }}
+            {% if ytd_percent is not None %}({{ ytd_percent|floatformat:1 }}%){% endif %}
+          </div>
+        {% endif %}
+      </div>
+      <div class="revenue-metric">
+        <div class="label">YoY Annual Variance</div>
+        <div class="value {% if annual_variance >= 0 %}text-success{% else %}text-danger{% endif %}">
+          ${{ annual_variance|floatformat:2 }}
+        </div>
+        {% if annual_percent is not None %}
+          <div class="text-muted">{{ annual_percent|floatformat:1 }}% vs {{ previous_year }}</div>
+        {% else %}
+          <div class="text-muted">No {{ previous_year }} comparison</div>
+        {% endif %}
+      </div>
+      <div class="revenue-metric">
+        <div class="label">Best / Weakest Month</div>
+        <div class="value">{{ best_month.label }} / {{ worst_month.label }}</div>
+        <div class="text-muted">${{ best_month.current|default:0|floatformat:2 }} / ${{ worst_month.current|default:0|floatformat:2 }}</div>
+      </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-lg-6">
+        <h3 class="h5">Monthly Trend</h3>
+        <canvas id="monthlyRevenueChart" class="revenue-chart" width="900" height="360"></canvas>
+      </div>
+      <div class="col-lg-6">
+        <h3 class="h5">Annual Totals</h3>
+        <canvas id="annualRevenueChart" class="revenue-chart" width="900" height="360"></canvas>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-xl-5">
+        <h3 class="h5">Monthly Entry</h3>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="store" value="{{ selected_store.pk }}">
+          <input type="hidden" name="year" value="{{ selected_year }}">
+          <div class="row g-3">
+            {% for field in form %}
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {{ field.errors }}
+              </div>
+            {% endfor %}
+          </div>
+          <button class="btn btn-primary mt-3" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="col-xl-7">
+        <h3 class="h5">Monthly Comparison</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th class="text-end">{{ selected_year }}</th>
+                <th class="text-end">{{ previous_year }}</th>
+                <th class="text-end">Variance</th>
+                <th class="text-end">YoY</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in month_rows %}
+                <tr>
+                  <th>{{ row.label }}</th>
+                  <td class="text-end">{% if row.current is not None %}${{ row.current|floatformat:2 }}{% else %}<span class="text-muted">blank</span>{% endif %}</td>
+                  <td class="text-end">{% if row.previous is not None %}${{ row.previous|floatformat:2 }}{% else %}<span class="text-muted">blank</span>{% endif %}</td>
+                  <td class="text-end {% if row.variance >= 0 %}text-success{% else %}text-danger{% endif %}">${{ row.variance|floatformat:2 }}</td>
+                  <td class="text-end">
+                    {% if row.percent is not None %}
+                      {{ row.percent|floatformat:1 }}%
+                    {% else %}
+                      <span class="text-muted">n/a</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="h5 mt-4">Year Rankings</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th class="text-end">Annual Total</th>
+                <th class="text-end">Rank</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in annual_rows %}
+                <tr {% if row.is_selected %}class="table-primary"{% endif %}>
+                  <th>{{ row.year }}</th>
+                  <td class="text-end">${{ row.total|floatformat:2 }}</td>
+                  <td class="text-end">#{{ row.rank }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<script>
+  (function () {
+    const data = {{ chart_data_json|default:"{}"|safe }};
+
+    function money(value) {
+      if (value === null || value === undefined) return "";
+      return "$" + Math.round(value).toLocaleString();
+    }
+
+    function drawBarChart(canvasId, labels, datasets) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const width = canvas.width;
+      const height = canvas.height;
+      ctx.clearRect(0, 0, width, height);
+
+      const padding = { top: 28, right: 24, bottom: 52, left: 76 };
+      const values = datasets.flatMap((dataset) => dataset.values).filter((value) => value !== null && value !== undefined);
+      const maxValue = Math.max(1, ...values);
+      const plotWidth = width - padding.left - padding.right;
+      const plotHeight = height - padding.top - padding.bottom;
+      const groupWidth = plotWidth / Math.max(labels.length, 1);
+      const barWidth = Math.max(8, (groupWidth - 12) / datasets.length);
+
+      ctx.strokeStyle = "#dee2e6";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding.left, padding.top);
+      ctx.lineTo(padding.left, height - padding.bottom);
+      ctx.lineTo(width - padding.right, height - padding.bottom);
+      ctx.stroke();
+
+      labels.forEach((label, labelIndex) => {
+        datasets.forEach((dataset, datasetIndex) => {
+          const value = dataset.values[labelIndex];
+          if (value === null || value === undefined) return;
+          const x = padding.left + labelIndex * groupWidth + 6 + datasetIndex * barWidth;
+          const barHeight = (value / maxValue) * plotHeight;
+          const y = height - padding.bottom - barHeight;
+          ctx.fillStyle = dataset.color;
+          ctx.fillRect(x, y, barWidth - 2, barHeight);
+        });
+
+        ctx.fillStyle = "#495057";
+        ctx.font = "13px Inter, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(label, padding.left + labelIndex * groupWidth + groupWidth / 2, height - 24);
+      });
+
+      ctx.fillStyle = "#495057";
+      ctx.textAlign = "right";
+      ctx.font = "12px Inter, Arial, sans-serif";
+      ctx.fillText(money(maxValue), padding.left - 8, padding.top + 4);
+
+      datasets.forEach((dataset, index) => {
+        const x = padding.left + index * 170;
+        ctx.fillStyle = dataset.color;
+        ctx.fillRect(x, 8, 14, 14);
+        ctx.fillStyle = "#212529";
+        ctx.textAlign = "left";
+        ctx.fillText(dataset.label, x + 20, 20);
+      });
+    }
+
+    drawBarChart("monthlyRevenueChart", data.monthLabels || [], [
+      { label: String(data.currentYear || ""), values: data.currentMonthly || [], color: "#198754" },
+      { label: String(data.previousYear || ""), values: data.previousMonthly || [], color: "#6c757d" },
+    ]);
+
+    drawBarChart("annualRevenueChart", data.annualLabels || [], [
+      { label: "Annual total", values: data.annualTotals || [], color: "#0d6efd" },
+    ]);
+  })();
+</script>
+{% endblock %}
