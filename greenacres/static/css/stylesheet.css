@@ -104,6 +104,7 @@ footer a {
 }
 
 .workflow-count {
+  position: relative;
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -118,9 +119,21 @@ footer a {
     inset 0 0.12rem 0 rgba(255, 255, 255, 0.35),
     inset 0 -0.16rem 0 rgba(74, 43, 19, 0.24),
     0 0.42rem 0.85rem rgba(74, 43, 19, 0.18);
+  overflow: hidden;
+}
+
+.workflow-count::before {
+  content: "";
+  position: absolute;
+  inset: 0.12rem 0.18rem auto 0.18rem;
+  height: 42%;
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04) 55%, transparent);
+  border-radius: 0.28rem 0.28rem 0 0;
+  pointer-events: none;
 }
 
 .flapper-counter {
+  position: relative;
   display: inline-flex;
   gap: 0.7rem;
   min-height: 4rem;
@@ -132,9 +145,11 @@ footer a {
   line-height: 1;
   letter-spacing: 0;
   color: #f7f7f2;
+  z-index: 1;
 }
 
 .flapper-digits {
+  position: relative;
   display: inline-block;
   min-width: 2ch;
   padding: 0.65rem 0.8rem;
@@ -143,7 +158,18 @@ footer a {
   border-radius: 0.26rem;
   box-shadow:
     inset 0 0.2rem 0.42rem rgba(0, 0, 0, 0.35),
-    inset 0 -0.08rem 0 rgba(255, 255, 255, 0.2);
+    inset 0 -0.08rem 0 rgba(255, 255, 255, 0.2),
+    0 0.18rem 0.35rem rgba(74, 43, 19, 0.2);
+}
+
+.flapper-digits::before {
+  content: "";
+  position: absolute;
+  inset: 0.42rem 0.44rem;
+  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.18), transparent 54%);
+  border-radius: 0.2rem;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .flapper-digit {
@@ -165,6 +191,7 @@ footer a {
   overflow: hidden;
   transform-style: preserve-3d;
   text-shadow: none;
+  transition: filter 160ms ease, transform 160ms ease;
 }
 
 .flapper-digit::before {
@@ -189,7 +216,18 @@ footer a {
   height: 50%;
   overflow: hidden;
   color: #f7f7f2;
-  background: linear-gradient(180deg, #2a2a2a 0%, #101010 100%);
+  background:
+    radial-gradient(circle at 50% 2%, rgba(255, 255, 255, 0.2), transparent 34%),
+    linear-gradient(180deg, #2a2a2a 0%, #101010 100%);
+}
+
+.flapper-digit-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 0 18%, rgba(255, 255, 255, 0.14) 35%, transparent 58% 100%);
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .flapper-digit-top {
@@ -219,20 +257,38 @@ footer a {
 }
 
 .flapper-counter.is-flipping .flapper-digit {
-  animation: flapper-snap 150ms ease-out;
+  animation: flapper-snap 190ms ease-out;
+  animation-delay: calc(var(--flap-index, 0) * 28ms);
+}
+
+.flapper-counter.is-lit .flapper-digit-face {
+  animation: flapper-light 460ms ease-out;
+  animation-delay: calc(var(--flap-index, 0) * 28ms);
 }
 
 @keyframes flapper-snap {
   0% {
-    transform: rotateX(0deg);
-    filter: brightness(1.35);
+    transform: rotateX(0deg) translateY(0);
+    filter: brightness(1.25);
   }
   50% {
-    transform: rotateX(-78deg);
+    transform: rotateX(-82deg) translateY(-0.03rem);
     filter: brightness(0.75);
   }
   100% {
-    transform: rotateX(0deg);
+    transform: rotateX(0deg) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes flapper-light {
+  0% {
+    filter: brightness(1.75);
+  }
+  45% {
+    filter: brightness(1.18);
+  }
+  100% {
     filter: brightness(1);
   }
 }

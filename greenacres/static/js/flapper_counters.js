@@ -10,9 +10,9 @@
   function render(counter, value, minDigits) {
     var digits = String(value).padStart(minDigits, "0").split("");
     counter.innerHTML = digits
-      .map(function (digit) {
+      .map(function (digit, index) {
         return [
-          '<span class="flapper-digit">',
+          '<span class="flapper-digit" style="--flap-index: ' + index + '">',
           '<span class="flapper-digit-face flapper-digit-top">' + digit + "</span>",
           '<span class="flapper-digit-face flapper-digit-bottom">' + digit + "</span>",
           '<span class="flapper-digit-hinge" aria-hidden="true"></span>',
@@ -47,8 +47,10 @@
       if (nextValue !== lastValue) {
         render(counter, nextValue, minDigits);
         counter.classList.remove("is-flipping");
+        counter.classList.remove("is-lit");
         void counter.offsetWidth;
         counter.classList.add("is-flipping");
+        counter.classList.add("is-lit");
         lastValue = nextValue;
       }
 
