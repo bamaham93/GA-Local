@@ -11,7 +11,13 @@
     var digits = String(value).padStart(minDigits, "0").split("");
     counter.innerHTML = digits
       .map(function (digit) {
-        return '<span class="flapper-digit">' + digit + "</span>";
+        return [
+          '<span class="flapper-digit">',
+          '<span class="flapper-digit-face flapper-digit-top">' + digit + "</span>",
+          '<span class="flapper-digit-face flapper-digit-bottom">' + digit + "</span>",
+          '<span class="flapper-digit-hinge" aria-hidden="true"></span>',
+          "</span>",
+        ].join("");
       })
       .join("");
   }
