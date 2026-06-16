@@ -309,6 +309,71 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         # Class defaults should also still be present
         self.assertIn("NED", bs._effective_elements)
 
+    def test_option_buildsheet_element_key_marks_custom_layout_element(self):
+        """Admins can wire a new option to a custom buildsheet element without code."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Admin Option Layout",
+            layout_data={
+                "Admin Only Bubble": {
+                    "type": "circle",
+                    "x": 500,
+                    "y": 600,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                },
+            },
+        )
+        option = ShedOption.objects.create(
+            name="Admin Only Option",
+            code="SOADMIN",
+            buildsheet_element_key="Admin Only Bubble",
+        )
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertIn("Admin Only Bubble", marked_elements)
+
+    def test_option_buildsheet_element_key_overrides_legacy_code_mapping(self):
+        """Admin-selected buildsheet elements take precedence over legacy code mappings."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Override Layout",
+            layout_data={
+                "Admin Ridge Bubble": {
+                    "type": "circle",
+                    "x": 550,
+                    "y": 650,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                },
+            },
+        )
+        option = ShedOption.objects.create(
+            name="Ridge Vent",
+            code="SORV",
+            buildsheet_element_key="Admin Ridge Bubble",
+        )
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertIn("Admin Ridge Bubble", marked_elements)
+        self.assertNotIn("Ridge Vent", marked_elements)
+
     def test_layout_includes_shed_attribute_anchor_defaults(self):
         from inventory.models import BuildsheetLayout
 
