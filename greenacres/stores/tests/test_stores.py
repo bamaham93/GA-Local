@@ -104,6 +104,20 @@ class GetUserStoresTest(TestCase):
         self.assertIn(self.store_a, result)
         self.assertNotIn(self.store_b, result)
 
+    def test_returns_store_matching_plain_group_name(self):
+        group, _ = Group.objects.get_or_create(name="Test-Alpha")
+        self.user.groups.add(group)
+        result = get_user_stores(self.user)
+        self.assertIn(self.store_a, result)
+        self.assertNotIn(self.store_b, result)
+
+    def test_returns_store_matching_plain_group_with_state_suffix(self):
+        group, _ = Group.objects.get_or_create(name="Test-Alpha, GA")
+        self.user.groups.add(group)
+        result = get_user_stores(self.user)
+        self.assertIn(self.store_a, result)
+        self.assertNotIn(self.store_b, result)
+
     def test_returns_empty_when_no_store_groups(self):
         result = get_user_stores(self.user)
         self.assertFalse(
