@@ -37,6 +37,7 @@
             <th></th>
             <th></th>
             <th></th>
+            <th></th>
         </tr>
     </thead>
     <tbody>
@@ -58,6 +59,7 @@
                                 hx-trigger="click">Checklist</button></td>
                     <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                     <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
+                    <td><button class="btn btn-soft-info" onclick="openCopyToOrderModal('{{ shed.id }}', '{{ shed.serial }}');">Order Copy</button></td>
                     <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
                 </tr>
         {% endfor %}
@@ -114,6 +116,8 @@
     </div>
   </div>
 </div>
+
+{% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
 <script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 

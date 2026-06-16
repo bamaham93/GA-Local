@@ -21,6 +21,7 @@ from .calendar_utils import assign_load_calendar_dates, build_google_calendar_ev
 from .forms import (
     ExtraLoadItemForm,
     ShadeStructureForm,
+    ShedCopyToOrderForm,
     ShedForm,
     ShedOptionFormSet,
     ShedSoldForm,
@@ -58,6 +59,56 @@ def _build_sold_gmail_compose_url(shed):
         }
     )
     return f"https://mail.google.com/mail/?{params}"
+
+
+def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
+    copied_field_names = [
+        field.name
+        for field in Shed._meta.concrete_fields
+        if field.name
+        not in {
+            "id",
+            "serial",
+            "customer_code",
+            "status",
+            "load",
+            "order_date",
+            "pickup_date",
+            "reviewed_by_1",
+            "reviewed_at_1",
+            "reviewed_by_2",
+            "reviewed_at_2",
+            "planner_assigned_deck",
+            "website_url",
+            "website_image_url",
+            "contained_in_shed",
+            "current_lot_zone",
+            "current_lot_position",
+        }
+    ]
+    copied_values = {name: getattr(source_shed, name) for name in copied_field_names}
+    copied_values.update(
+        {
+            "serial": "",
+            "customer_code": customer_code,
+            "status": Shed.Status.TO_ORDER,
+            "order_date": timezone.localdate(),
+        }
+    )
+
+    new_shed = Shed.objects.create(**copied_values)
+    ShedOptionAssignment.objects.bulk_create(
+        [
+            ShedOptionAssignment(
+                shed=new_shed,
+                option=assignment.option,
+                quantity=assignment.quantity,
+                note=assignment.note,
+            )
+            for assignment in source_shed.option_links.all()
+        ]
+    )
+    return new_shed
 
 
 def _checklist_target_and_category(obj):
@@ -863,6 +914,35 @@ def ordered_shed(request, shed_id):
     shed.save()
     logger.info(f"Ordered {shed.serial} by {request.user}.")
     return redirect("wishlist")
+
+
+@login_required()
+@require_POST
+@transaction.atomic
+def copy_shed_to_order(request, shed_id):
+    """
+    Create a new To Order shed from an existing shed's structure and options.
+    """
+    source_shed = get_object_or_404(
+        Shed.objects.prefetch_related("option_links__option"), pk=shed_id
+    )
+    form = ShedCopyToOrderForm(request.POST)
+
+    if form.is_valid():
+        new_shed = _copy_shed_to_order(
+            source_shed, form.cleaned_data["customer_code"]
+        )
+        messages.success(
+            request,
+            (
+                f"Created {new_shed.serial} as a copy of {source_shed.serial} "
+                "and marked it To Order."
+            ),
+        )
+        return redirect("edit_shed", shed_id=new_shed.pk)
+
+    messages.error(request, "Customer code is required to order a copy.")
+    return redirect("edit_shed", shed_id=source_shed.pk)
 
 
 @login_required()

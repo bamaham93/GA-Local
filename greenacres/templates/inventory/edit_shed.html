@@ -166,9 +166,14 @@
         <a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary">
           Buildsheet
         </a>
+        <button type="button" class="btn btn-soft-info" onclick="openCopyToOrderModal('{{ shed.id }}', '{{ shed.serial }}');">
+          Order Copy
+        </button>
       </div>
     </div>
   </form>
+
+  {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
   {% if user.is_authenticated %}
     <div class="xp-panel mb-3">
