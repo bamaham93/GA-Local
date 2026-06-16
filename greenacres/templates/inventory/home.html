@@ -1,8 +1,11 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load icons %}
 
 {% block section1 %}
-<h3 class="text-muted">Shed Count: {{ inventory_count }}</h3>
+<div class="workflow-count-strip">
+  {% include 'inventory/partials/flapper_count.html' with label='Inventory' count=inventory_count icon_name='inventory' tone='workflow' %}
+</div>
 
 <a href="{% url 'inventory_report_pdf' %}" target="_blank" class="btn btn-primary">
     Download Inventory Report (PDF)

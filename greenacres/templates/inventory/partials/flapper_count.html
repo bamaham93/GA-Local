@@ -1,0 +1,11 @@
+{% load icons %}
+<div class="workflow-count" aria-label="{{ label }} count {{ count|default:0 }}">
+  <div class="workflow-count-label">
+    {% if icon_name %}{% cc_icon icon_name tone|default:"brand" %}{% endif %}
+    <span>{{ label }}</span>
+  </div>
+  <div class="flapper-counter" data-count="{{ count|default:0 }}" data-min-digits="{{ min_digits|default:2 }}" aria-hidden="true">
+    <span class="flapper-digits">{{ count|default:0 }}</span>
+  </div>
+  <span class="visually-hidden">{{ label }} count: {{ count|default:0 }}</span>
+</div>
