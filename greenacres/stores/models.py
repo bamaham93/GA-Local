@@ -17,3 +17,59 @@ class Store(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class MonthlyRevenue(models.Model):
+    """Manual monthly revenue entry for a single store and calendar year."""
+
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.CASCADE,
+        related_name="monthly_revenue",
+        help_text="The store this revenue year belongs to.",
+    )
+    year = models.PositiveSmallIntegerField()
+    jan = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    feb = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    mar = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    apr = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    may = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    jun = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    jul = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    aug = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    sep = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    oct = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    nov = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    dec = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    MONTH_FIELDS = [
+        ("jan", "Jan"),
+        ("feb", "Feb"),
+        ("mar", "Mar"),
+        ("apr", "Apr"),
+        ("may", "May"),
+        ("jun", "Jun"),
+        ("jul", "Jul"),
+        ("aug", "Aug"),
+        ("sep", "Sep"),
+        ("oct", "Oct"),
+        ("nov", "Nov"),
+        ("dec", "Dec"),
+    ]
+
+    class Meta:
+        ordering = ["-year", "store__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["store", "year"],
+                name="unique_monthly_revenue_store_year",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.store} revenue {self.year}"
+
+    @property
+    def annual_total(self):
+        return sum((getattr(self, field) or 0) for field, _label in self.MONTH_FIELDS)
