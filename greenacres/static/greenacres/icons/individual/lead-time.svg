@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-lead-time">
+  <title id="title-lead-time">Lead Time</title>
+  <path d="M12 5a7 7 0 1 0 6.5 9.6"/>
+  <path d="M19 11a7 7 0 0 0-3-4.8" stroke-dasharray="2 1.5"/>
+  <path d="M12 8v4l2.8 1.8"/>
+</svg>

@@ -1,0 +1,49 @@
+/* CrossCut SVG icon system */
+:root {
+  --cc-green: #4B8B3B;
+  --cc-brown: #7A5C3E;
+  --cc-tan: #C8A87C;
+  --cc-cream: #F5F5F0;
+  --cc-charcoal: #1E1E1E;
+  --cc-info: #1D5FA7;
+  --cc-warning: #B26A00;
+  --cc-error: #C83A2D;
+}
+
+.cc-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
+}
+
+.cc-icon-sm { width: 1rem; height: 1rem; }
+.cc-icon-lg { width: 2rem; height: 2rem; }
+.cc-icon-xl { width: 2.5rem; height: 2.5rem; }
+
+.cc-icon-brand { color: var(--cc-green); }
+.cc-icon-workflow { color: var(--cc-brown); }
+.cc-icon-secondary { color: #B26A00; }
+.cc-icon-system { color: var(--cc-info); }
+.cc-icon-info { color: var(--cc-info); }
+.cc-icon-warning { color: var(--cc-warning); }
+.cc-icon-error { color: var(--cc-error); }
+.cc-icon-muted { color: var(--cc-charcoal); }
+
+.cc-icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cc-icon-card {
+  background: #fff;
+  border: 1px solid rgba(30, 30, 30, 0.12);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}

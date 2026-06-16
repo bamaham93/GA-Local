@@ -127,6 +127,9 @@ TEMPLATES = [
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
             ],
+            "libraries": {
+                "icons": "greenacres.templatetags.icons",
+            },
         },
     },
 ]

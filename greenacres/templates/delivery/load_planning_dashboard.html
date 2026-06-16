@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load icons %}
 {% block extra_css %}
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.css" rel="stylesheet">
 <style>
@@ -58,14 +59,14 @@
 {% block section1 %}
 <div class="container-fluid py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold text-primary mb-0">📦 Load Planning Dashboard</h2>
+    <h2 class="fw-bold text-primary mb-0 cc-icon-label">{% cc_icon "load-planning" "brand" %}<span>Load Planning Dashboard</span></h2>
     <div>
       <a href="{% url 'loads' %}" class="btn btn-outline-secondary btn-sm me-2">Load Schedule</a>
       <form method="post" action="{% url 'create_next_load' %}" class="d-inline me-2">
         {% csrf_token %}
-        <button type="submit" class="btn btn-success btn-sm">➕ Add Next Load</button>
+        <button type="submit" class="btn btn-success btn-sm cc-icon-label">{% cc_icon "incoming-load" "brand" %}<span>Add Next Load</span></button>
       </form>
-      <a href="{% url 'make_load' %}" class="btn btn-primary btn-sm">+ New Load</a>
+      <a href="{% url 'make_load' %}" class="btn btn-primary btn-sm cc-icon-label">{% cc_icon "incoming-load" "brand" %}<span>New Load</span></a>
     </div>
   </div>
 
@@ -197,7 +198,7 @@
       <div class="d-flex gap-2 flex-wrap align-items-center">
         <!-- Warnings (only for active/non-received loads) -->
         {% for warning in meta.warnings %}
-          <span class="badge bg-{{ warning.level }}">⚠ {{ warning.message }}</span>
+          <span class="badge bg-{{ warning.level }} cc-icon-label">{% cc_icon "warning" "warning" %}<span>{{ warning.message }}</span></span>
         {% endfor %}
 
         <!-- Historical alerts button for received loads -->
@@ -208,20 +209,23 @@
             data-bs-toggle="modal"
             data-bs-target="#past-alerts-modal-{{ load.id }}"
           >
-            ⚠ View Past Alerts
+            {% cc_icon "warning" "warning" %}
+            View Past Alerts
           </button>
         {% endif %}
 
         <!-- Quick actions -->
         <a href="{% url 'review_load' load.id %}" class="btn btn-outline-primary btn-sm">
-          🗂 Plan Load
+          {% cc_icon "load-planning" "brand" %}
+          Plan Load
         </a>
 
         {% if not load.received_date %}
           <form method="post" action="{% url 'receive_load' load.id %}" class="d-inline">
             {% csrf_token %}
             <button type="submit" class="btn btn-outline-success btn-sm">
-              ✅ Mark Received
+              {% cc_icon "received" "brand" %}
+              Mark Received
             </button>
           </form>
         {% endif %}

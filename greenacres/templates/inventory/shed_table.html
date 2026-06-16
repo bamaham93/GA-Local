@@ -1,4 +1,5 @@
 {% load static %}
+{% load icons %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
     /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -10,7 +11,7 @@
         background-color: #fff3cd !important; /* Light yellow background */
         --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
     }
-    
+
     .table-hover > tbody > tr.kit-shed-row:hover,
     .table-hover > tbody > tr.kit-shed-row:hover > *,
     tr.kit-shed-row:hover,
@@ -50,8 +51,8 @@
                     <td>{{ shed.get_siding_color_display }}</td>
                     <td>{{ shed.get_trim_color_display }}</td>
                     <td>{{ shed.get_roofing_color_display }}</td>
-                    <td>{{ shed.get_status_display }}</td>
-                    <td>{% if shed.website_url %}<a href="{{ shed.website_url }}" target="_blank" class="btn btn-soft-info btn-sm">Website</a>{% endif %}</td>
+                    <td><span class="cc-icon-label">{% cc_icon "inventory" "workflow" %}<span>{{ shed.get_status_display }}</span></span></td>
+                    <td>{% if shed.website_url %}<a href="{{ shed.website_url }}" target="_blank" class="btn btn-soft-info btn-sm">{% cc_icon "external-link" "brand" %} Website</a>{% endif %}</td>
                     <td><button class="btn btn-soft-purple btn-sm"
                                 data-bs-toggle="modal" data-bs-target="#checklistModal"
                                 hx-get="{% url 'checklist_row' 'shed' shed.id %}"
@@ -59,6 +60,7 @@
                                 hx-trigger="click">Checklist</button></td>
                     <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
                     <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
+                    <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">{% cc_icon "sold" "workflow" %} Sold</button></td>
                     <td><button class="btn btn-soft-info" onclick="openCopyToOrderModal('{{ shed.id }}', '{{ shed.serial }}');">Order Copy</button></td>
                     <td><button class="btn btn-soft-danger" onclick="openSellModal('{{ shed.id }}');">Sold</button></td>
                 </tr>
@@ -110,7 +112,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-danger">Mark as Sold</button>
+          <button type="submit" class="btn btn-danger">{% cc_icon "sold" "workflow" %} Mark as Sold</button>
         </div>
       </form>
     </div>
