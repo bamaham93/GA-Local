@@ -1,3 +1,4 @@
+{% load icons %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
     /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -9,7 +10,7 @@
         background-color: #fff3cd !important; /* Light yellow background */
         --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
     }
-    
+
     .table-hover > tbody > tr.kit-shed-row:hover,
     .table-hover > tbody > tr.kit-shed-row:hover > *,
     tr.kit-shed-row:hover,
@@ -48,7 +49,7 @@
         <td>{{ shed.get_siding_color_display }}</td>
         <td>{{ shed.get_trim_color_display }}</td>
         <td>{{ shed.get_roofing_color_display }}</td>
-        <td>{{ shed.get_status_display }}</td>
+        <td><span class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>{{ shed.get_status_display }}</span></span></td>
         <td><button class="btn btn-soft-purple btn-sm"
                     data-bs-toggle="modal" data-bs-target="#checklistModal"
                     hx-get="{% url 'checklist_row' 'shed' shed.id %}"
@@ -58,7 +59,7 @@
             <button class="btn btn-soft-primary">Buildsheet</button>
         </a></td>
         <td><a href="{% url 'to_order' shed.id %}">
-            <button class="btn btn-soft-info">To Order</button>
+            <button class="btn btn-soft-info">{% cc_icon "to-order" "secondary" %} To Order</button>
         </a></td>
         <td><a href="{% url 'edit_shed' shed.id %}">
             <button class="btn btn-soft-warning">Edit</button>
@@ -82,7 +83,7 @@
       </div>
       <div class="modal-body">
         <p class="mb-3">Are you sure you want to delete shed <strong id="deleteShedSerial"></strong>?</p>
-        <p class="text-danger mb-0"><strong>Warning:</strong> This action cannot be undone and will permanently remove all shed data.</p>
+        <p class="text-danger mb-0 cc-icon-label">{% cc_icon "warning" "warning" %}<span><strong>Warning:</strong> This action cannot be undone and will permanently remove all shed data.</span></p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

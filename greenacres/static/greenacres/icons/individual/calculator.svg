@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-calculator">
+  <title id="title-calculator">Calculator</title>
+  <rect x="5" y="2.5" width="14" height="19" rx="2"/>
+  <rect x="8" y="5" width="8" height="3.5" rx="0.5"/>
+  <rect x="7.5" y="11" width="2.2" height="2.2" rx="0.3"/>
+  <rect x="10.9" y="11" width="2.2" height="2.2" rx="0.3"/>
+  <rect x="14.3" y="11" width="2.2" height="2.2" rx="0.3"/>
+  <rect x="7.5" y="14.3" width="2.2" height="2.2" rx="0.3"/>
+  <rect x="10.9" y="14.3" width="2.2" height="2.2" rx="0.3"/>
+  <rect x="14.3" y="14.3" width="2.2" height="5.2" rx="0.3"/>
+  <path d="M8.6 12.1h.1M11.8 12.1h.4M15.2 12.1h.4M8.6 15.4l.5.5m0-.5-.5.5M11.8 15.4h.4"/>
+</svg>

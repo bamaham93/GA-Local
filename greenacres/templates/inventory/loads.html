@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load icons %}
 {% block section1 %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
@@ -9,14 +10,15 @@
         ➕ Extra Load Item
       </a>
       <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#copyAllLoadsModal">
-        📋 Copy All Loads
+        {% cc_icon "incoming-load" "brand" %}
+        Copy All Loads
       </button>
     </div>
   </div>
 
   <!-- Load Schedule with Pickup Dates -->
   <div class="mb-5">
-    <h2 class="h4 mb-3">📦 Load Schedule</h2>
+    <h2 class="h4 mb-3 cc-icon-label">{% cc_icon "incoming-load" "workflow" %}<span>Load Schedule</span></h2>
     <div class="row g-4">
       {% for load in truck_loads %}
         <div class="col-12 col-md-6 col-lg-4">
@@ -35,7 +37,7 @@
                 {% endif %}
                 <span class="badge {% if load.summary_incomplete_checklist_tasks %}text-bg-warning{% else %}text-bg-success{% endif %}">
                   {% if load.summary_incomplete_checklist_tasks %}
-                    ⚠ {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
+                    {% cc_icon "warning" "warning" %} {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
                   {% else %}
                     ✓ All checklist tasks complete
                   {% endif %}
@@ -49,10 +51,12 @@
                 data-bs-toggle="modal"
                 data-bs-target="#load-detail-modal-{{ load.id }}"
               >
-                📋 View Details
+                {% cc_icon "info" "info" %}
+                View Details
               </button>
               <a href="{% url 'review_load' load.id %}" class="btn btn-outline-secondary btn-sm">
-                🗂 Plan Load
+                {% cc_icon "load-planning" "brand" %}
+                Plan Load
               </a>
             </div>
           </div>
@@ -98,7 +102,8 @@
             <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
               {% csrf_token %}
               <button type="submit" class="btn btn-soft-info btn-sm w-100">
-                ✅ Receive Load
+              {% cc_icon "received" "brand" %}
+              Receive Load
               </button>
             </form>
           {% endif %}
@@ -339,7 +344,7 @@
           {% endif %}
         </div>
         <div class="modal-footer">
-          <a href="{% url 'review_load' load.id %}" class="btn btn-primary btn-sm">🗂 Plan Load</a>
+          <a href="{% url 'review_load' load.id %}" class="btn btn-primary btn-sm">{% cc_icon "load-planning" "brand" %} Plan Load</a>
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
@@ -349,7 +354,7 @@
 
   <!-- Ready to Load -->
   <div class="mb-5">
-    <h2 class="h4 mb-3">🚚 Ready to Load</h2>
+    <h2 class="h4 mb-3 cc-icon-label">{% cc_icon "delivery" "brand" %}<span>Ready to Load</span></h2>
     <ul class="list-group shadow-sm rounded-3">
       {% for shed in ready_to_load %}
         <li class="list-group-item">
@@ -370,7 +375,7 @@
       </div>
       <div class="modal-body">
         <p class="text-muted">Copy all upcoming shed loads to send to your manufacturer for audit.</p>
-        
+
         <!-- Tabs for different formats -->
         <ul class="nav nav-tabs mb-3" id="copyFormatTabs" role="tablist">
           <li class="nav-item" role="presentation">

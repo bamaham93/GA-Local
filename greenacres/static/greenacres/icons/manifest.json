@@ -1,0 +1,122 @@
+{
+  "calculator": {
+    "label": "Calculator",
+    "tone": "brand",
+    "symbol": "icon-calculator",
+    "file": "individual/calculator.svg"
+  },
+  "shed-calculator": {
+    "label": "Shed Calculator",
+    "tone": "brand",
+    "symbol": "icon-shed-calculator",
+    "file": "individual/shed-calculator.svg"
+  },
+  "delivery": {
+    "label": "Delivery",
+    "tone": "brand",
+    "symbol": "icon-delivery",
+    "file": "individual/delivery.svg"
+  },
+  "incoming-load": {
+    "label": "Incoming Load",
+    "tone": "workflow",
+    "symbol": "icon-incoming-load",
+    "file": "individual/incoming-load.svg"
+  },
+  "load-planning": {
+    "label": "Load Planning",
+    "tone": "muted",
+    "symbol": "icon-load-planning",
+    "file": "individual/load-planning.svg"
+  },
+  "vendor-links": {
+    "label": "Vendor Links",
+    "tone": "brand",
+    "symbol": "icon-vendor-links",
+    "file": "individual/vendor-links.svg"
+  },
+  "external-link": {
+    "label": "External Link",
+    "tone": "brand",
+    "symbol": "icon-external-link",
+    "file": "individual/external-link.svg"
+  },
+  "inventory": {
+    "label": "Inventory",
+    "tone": "workflow",
+    "symbol": "icon-inventory",
+    "file": "individual/inventory.svg"
+  },
+  "wishlist": {
+    "label": "Wishlist",
+    "tone": "brand",
+    "symbol": "icon-wishlist",
+    "file": "individual/wishlist.svg"
+  },
+  "to-order": {
+    "label": "To Order",
+    "tone": "secondary",
+    "symbol": "icon-to-order",
+    "file": "individual/to-order.svg"
+  },
+  "ordered": {
+    "label": "Ordered",
+    "tone": "brand",
+    "symbol": "icon-ordered",
+    "file": "individual/ordered.svg"
+  },
+  "received": {
+    "label": "Received",
+    "tone": "brand",
+    "symbol": "icon-received",
+    "file": "individual/received.svg"
+  },
+  "sold": {
+    "label": "Sold",
+    "tone": "workflow",
+    "symbol": "icon-sold",
+    "file": "individual/sold.svg"
+  },
+  "customer-order": {
+    "label": "Customer Order",
+    "tone": "brand",
+    "symbol": "icon-customer-order",
+    "file": "individual/customer-order.svg"
+  },
+  "move-request": {
+    "label": "Move Request",
+    "tone": "secondary",
+    "symbol": "icon-move-request",
+    "file": "individual/move-request.svg"
+  },
+  "blocked-move": {
+    "label": "Blocked Move",
+    "tone": "muted",
+    "symbol": "icon-blocked-move",
+    "file": "individual/blocked-move.svg"
+  },
+  "lead-time": {
+    "label": "Lead Time",
+    "tone": "brand",
+    "symbol": "icon-lead-time",
+    "file": "individual/lead-time.svg"
+  },
+  "info": {
+    "label": "Information",
+    "tone": "system",
+    "symbol": "icon-info",
+    "file": "individual/info.svg"
+  },
+  "warning": {
+    "label": "Warning",
+    "tone": "warning",
+    "symbol": "icon-warning",
+    "file": "individual/warning.svg"
+  },
+  "error": {
+    "label": "Error",
+    "tone": "error",
+    "symbol": "icon-error",
+    "file": "individual/error.svg"
+  }
+}

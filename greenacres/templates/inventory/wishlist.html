@@ -1,23 +1,25 @@
 {% extends 'base.html' %}
+{% load icons %}
 
 {% block section1 %}
 <div class="m-4">
 <div class="d-flex justify-content-end mb-3">
     <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#loadAuditModal">
+        {% cc_icon "warning" "warning" %}
         Load Audit
         <span class="badge bg-danger ms-1">{{ load_audit_total }}</span>
     </button>
 </div>
-<h2>Ordered Sheds</h2>
+<h2 class="cc-icon-label">{% cc_icon "ordered" "brand" %}<span>Ordered Sheds</span></h2>
 <h3> Count: {{ ordered_count }}</h3>
 {% include 'inventory/ordered_sheds.html' %}
 <hr>
-<h2>To Order</h2>
+<h2 class="cc-icon-label">{% cc_icon "to-order" "secondary" %}<span>To Order</span></h2>
 <h3>Count: {{ to_order_count }}</h3>
 {% include 'inventory/to_order_shed_table.html' %}
 
 <hr>
-<h2>Wish List</h2>
+<h2 class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>Wish List</span></h2>
 <h3>Count: {{ wishlist_count }}</h3>
 {% include 'inventory/wishlist_table.html' %}
 

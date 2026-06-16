@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load icons %}
 
 {% block section1 %}
 <div class="container my-4">
@@ -9,9 +10,9 @@
       <a href="{% url 'pos:calculator' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🧮</div>
+            <div class="pos-icon mb-3">{% cc_icon "calculator" "brand" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Calculator</h2>
-            <p class="card-text text-muted fs-5">Scientific · TI-84+CE Style</p>
+            <p class="card-text text-muted fs-5">Scientific &middot; TI-84+CE Style</p>
           </div>
         </div>
       </a>
@@ -22,9 +23,9 @@
       <a href="{% url 'shed_calculations' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">📐</div>
+            <div class="pos-icon mb-3">{% cc_icon "shed-calculator" "brand" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Shed Calculator</h2>
-            <p class="card-text text-muted fs-5">Size · Perimeter · Area</p>
+            <p class="card-text text-muted fs-5">Size &middot; Perimeter &middot; Area</p>
           </div>
         </div>
       </a>
@@ -35,7 +36,7 @@
       <a href="{% url 'pos:delivery_calculator' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🚚</div>
+            <div class="pos-icon mb-3">{% cc_icon "delivery" "brand" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Delivery Calculator</h2>
             <p class="card-text text-muted fs-5">ZIP Code Lookup</p>
           </div>
@@ -48,7 +49,7 @@
       <a href="{% url 'reference:vendor_links' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🔗</div>
+            <div class="pos-icon mb-3">{% cc_icon "vendor-links" "brand" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Vendor Links</h2>
             <p class="card-text text-muted fs-5">Vendor Websites</p>
           </div>
@@ -61,7 +62,7 @@
       <a href="{% url 'home' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🏚️</div>
+            <div class="pos-icon mb-3">{% cc_icon "inventory" "workflow" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Inventory</h2>
             <p class="card-text text-muted fs-5">Shed Inventory</p>
           </div>
@@ -69,13 +70,13 @@
       </a>
     </div>
 
-    <!-- Load -->
+    <!-- Incoming Loads -->
     <div class="col-12 col-md-6">
       <a href="{% url 'loads' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🚛</div>
-            <h2 class="card-title fw-bold mb-2">Load</h2>
+            <div class="pos-icon mb-3">{% cc_icon "incoming-load" "workflow" "" "xl" %}</div>
+            <h2 class="card-title fw-bold mb-2">Incoming Loads</h2>
             <p class="card-text text-muted fs-5">Incoming Loads</p>
           </div>
         </div>
@@ -87,7 +88,7 @@
       <a href="{% url 'load_planning_dashboard' %}" class="text-decoration-none">
         <div class="card h-100 shadow border-0 text-center py-5 pos-quick-action">
           <div class="card-body d-flex flex-column align-items-center justify-content-center">
-            <div class="pos-icon mb-3">🗓️</div>
+            <div class="pos-icon mb-3">{% cc_icon "load-planning" "muted" "" "xl" %}</div>
             <h2 class="card-title fw-bold mb-2">Load Planning</h2>
             <p class="card-text text-muted fs-5">Schedule &amp; Calendar</p>
           </div>
@@ -109,9 +110,9 @@
     transform: translateY(-4px);
     box-shadow: 0 .75rem 1.5rem rgba(0,0,0,.15) !important;
   }
-  .pos-icon {
-    font-size: 3.5rem;
-    line-height: 1;
+  .pos-icon .cc-icon {
+    width: 3.5rem;
+    height: 3.5rem;
   }
 </style>
 {% endblock %}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-received">
+  <title id="title-received">Received</title>
+  <path d="M4.5 9.2 12 5l7.5 4.2-7.5 4.2z"/>
+  <path d="M4.5 9.2v7.6L12 21l7.5-4.2V9.2"/>
+  <path d="M12 13.4V21M12 3v6M9.8 6.8 12 9l2.2-2.2"/>
+</svg>
