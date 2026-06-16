@@ -1,5 +1,6 @@
 """Utility functions for generating calendar event links."""
 
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote_plus, urlencode
 
@@ -21,6 +22,31 @@ def following_monday(d: date) -> date:
     # week, then add 7 days to get the Monday of the *next* week.
     days_since_monday = d.weekday()  # 0=Mon … 6=Sun
     return d - timedelta(days=days_since_monday) + timedelta(weeks=1)
+
+
+def assign_load_calendar_dates(loads) -> dict[int, date]:
+    """
+    Assign Marietta calendar dates to loads and return them by load id.
+
+    Events are placed on the Monday following the load's pickup week. When
+    multiple loads share the same pickup week, they are offset by sorted load
+    order: first load on Monday, second on Tuesday, third on Wednesday, etc.
+    """
+    week_groups: dict[date, list] = defaultdict(list)
+    for load in loads:
+        if load.pickup_date:
+            week_groups[following_monday(load.pickup_date)].append(load)
+
+    dates_by_id = {}
+    for monday, group in week_groups.items():
+        group.sort(key=lambda load: (load.year, load.load_number))
+        for offset, load in enumerate(group):
+            calendar_date = monday + timedelta(days=offset)
+            load._calendar_date = calendar_date
+            if load.id is not None:
+                dates_by_id[load.id] = calendar_date
+    return dates_by_id
+
 
 GOOGLE_CALENDAR_TEMPLATE_URL = "https://calendar.google.com/calendar/render"
 

@@ -275,17 +275,23 @@ class ReceiveLoadViewTests(TestCase):
         after_count = ShedStatusLog.objects.filter(shed=shed).count()
         self.assertEqual(before_count, after_count)
 
-    def test_receive_load_only_processes_ordered_sheds(self):
-        """Test that only ORDERED sheds are processed, not other statuses."""
+    def test_receive_load_processes_ordered_and_to_order_sheds(self):
+        """Test that ORDERED and TO_ORDER sheds are processed; already-received statuses are not."""
         load = TruckLoad.objects.create(
             year=2025, load_number=3, pickup_date=date.today()
         )
-        
+
         # Create sheds in various statuses
         shed_ordered = self.make_shed(
             serial="LOAD003A",
             customer_code="GAGA",
             status=Shed.Status.ORDERED,
+            load=load,
+        )
+        shed_to_order = self.make_shed(
+            serial="LOAD003D",
+            customer_code="GAGA",
+            status=Shed.Status.TO_ORDER,
             load=load,
         )
         shed_inventory = self.make_shed(
@@ -306,18 +312,43 @@ class ReceiveLoadViewTests(TestCase):
 
         # Refresh all sheds
         shed_ordered.refresh_from_db()
+        shed_to_order.refresh_from_db()
         shed_inventory.refresh_from_db()
         shed_sold.refresh_from_db()
 
-        # Only the ordered shed should have been processed
+        # ORDERED and TO_ORDER sheds should be received (GAGA → Inventory)
         self.assertEqual(shed_ordered.status, Shed.Status.INVENTORY)
-        self.assertEqual(shed_inventory.status, Shed.Status.INVENTORY)  # unchanged
-        self.assertEqual(shed_sold.status, Shed.Status.SOLD)  # unchanged
+        self.assertEqual(shed_to_order.status, Shed.Status.INVENTORY)
+        # Already-received statuses should be unchanged
+        self.assertEqual(shed_inventory.status, Shed.Status.INVENTORY)
+        self.assertEqual(shed_sold.status, Shed.Status.SOLD)
 
-        # Only the ordered shed should have a log entry
+        # Logs should exist for ordered and to_order sheds only
         self.assertTrue(ShedStatusLog.objects.filter(shed=shed_ordered).exists())
+        self.assertTrue(ShedStatusLog.objects.filter(shed=shed_to_order).exists())
         self.assertFalse(ShedStatusLog.objects.filter(shed=shed_inventory).exists())
         self.assertFalse(ShedStatusLog.objects.filter(shed=shed_sold).exists())
+
+    def test_receive_load_to_order_gaga_goes_to_inventory(self):
+        """A TO_ORDER GAGA shed on a load is routed to Inventory when the load is received."""
+        load = TruckLoad.objects.create(
+            year=2025, load_number=6, pickup_date=date.today()
+        )
+        shed = self.make_shed(
+            serial="LOAD006A",
+            customer_code="GAGA",
+            status=Shed.Status.TO_ORDER,
+            load=load,
+        )
+
+        self.post_receive_load(load.id)
+
+        shed.refresh_from_db()
+        self.assertEqual(shed.status, Shed.Status.INVENTORY)
+
+        log = ShedStatusLog.objects.filter(shed=shed).latest("timestamp")
+        self.assertEqual(log.old_status, Shed.Status.TO_ORDER)
+        self.assertEqual(log.new_status, Shed.Status.INVENTORY)
 
     def test_receive_load_with_blank_customer_code(self):
         """Test that sheds with blank customer code go to sold."""

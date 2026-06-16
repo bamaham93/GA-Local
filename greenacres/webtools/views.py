@@ -188,6 +188,42 @@ def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
     )
 
 
+def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active_in_cc, cc_total):
+    """
+    Verify that the categorized counts add up to CrossCut's total inventory.
+
+    Inventory Only + Web & Inventory + Sold on Website/Active in CC should equal
+    the number of sheds CrossCut (the DB) shows as inventory.  If they differ,
+    create a system-wide warning notification.  Clear any stale mismatch
+    notification when the counts agree.
+    """
+    from notifications.models import Notification
+    from notifications.services import NotificationService
+
+    category = "webtools_count_mismatch"
+
+    inv_only_count = len(inventory_only)
+    iaw_count = len(inventory_and_web)
+    sowaic_count = len(sold_on_web_active_in_cc)
+    local_count = inv_only_count + iaw_count + sowaic_count
+
+    if local_count != cc_total:
+        if not Notification.objects.filter(dismissed=False, category=category).exists():
+            NotificationService.create(
+                message=(
+                    f"CrossCut inventory count mismatch: CrossCut shows {cc_total} shed(s) "
+                    f"in inventory, but the categorized total is {local_count} "
+                    f"(Inventory Only: {inv_only_count}, "
+                    f"Web & Inventory: {iaw_count}, "
+                    f"Sold on Web/Active in CC: {sowaic_count})."
+                ),
+                severity=Notification.Severity.WARNING,
+                category=category,
+            )
+    else:
+        NotificationService.dismiss_all(category=category)
+
+
 @cache_page(60 * 30)  # 30 minutes
 @login_required
 def webtools_index(request):
@@ -208,8 +244,10 @@ def webtools_index(request):
     else:
         fetched_at = cache.get("website_data_fetched_at")
 
-    # 2) Inventory from DB
-    inventory = get_inventory()
+    # 2) Inventory from DB — evaluate queryset to a list once so we can use
+    # len() for the integrity check and avoid re-querying for clearance serials.
+    inventory = list(get_inventory())
+    cc_total = len(inventory)
 
     # 3) Build alias map safely
     try:
@@ -257,6 +295,9 @@ def webtools_index(request):
             "website but is still marked as {crosscut_status} in CrossCut!"
         ),
     )
+
+    # -- Inventory count integrity check --
+    _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active_in_cc, cc_total)
 
     # 7) Clearance comparison
     clearance_and_inventory = []

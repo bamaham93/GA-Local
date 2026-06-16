@@ -17,6 +17,16 @@ class InvItem:
         return self.serial
 
 
+class FakeQS(list):
+    """
+    A list subclass that mimics the parts of a Django QuerySet used by the
+    webtools view: iteration and a zero-argument count() method.
+    """
+
+    def count(self):
+        return len(self)
+
+
 LOC_MEM_CACHE = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
@@ -38,7 +48,7 @@ class WebtoolsIndexViewTest(TestCase):
         cache.clear()
 
         # Inventory list in DB (proper __str__ bound on the class)
-        inv = [InvItem("LS100001"), InvItem("LS100002")]
+        inv = FakeQS([InvItem("LS100001"), InvItem("LS100002")])
         mock_get_inv.return_value = inv
 
         # Website (standard + clearance)
@@ -88,7 +98,7 @@ class WebtoolsIndexViewTest(TestCase):
     def test_uses_cached_website_data(self, mock_get_web, mock_get_inv):
         cache.clear()
 
-        mock_get_inv.return_value = [InvItem("LS100001")]
+        mock_get_inv.return_value = FakeQS([InvItem("LS100001")])
 
         cached_website_data = {
             "standard": [{"serial": "LSX"}],
@@ -113,7 +123,7 @@ class WebtoolsIndexViewTest(TestCase):
     def test_sold_sheds_excluded_from_web_only(self, mock_get_web, mock_get_inv):
         cache.clear()
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 {"serial": "LS111111", "status": "Sold", "description": "8x12"},
@@ -153,7 +163,7 @@ class WebtoolsIndexViewTest(TestCase):
             status=Shed.Status.SOLD,
         )
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 # Sold in CC, but website shows it as active (not sold)
@@ -207,10 +217,10 @@ class WebtoolsIndexViewTest(TestCase):
         """
         cache.clear()
 
-        mock_get_inv.return_value = [
+        mock_get_inv.return_value = FakeQS([
             InvItem("LS100001"),  # matched, normal
             InvItem("LS200002"),  # matched, but website says sold
-        ]
+        ])
         mock_get_web.return_value = {
             "standard": [
                 {
@@ -270,7 +280,7 @@ class WebtoolsIndexViewTest(TestCase):
             status=Shed.Status.SOLD,
         )
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 # Sold on both sides → no discrepancy
@@ -292,3 +302,99 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS999000", [w["serial"] for w in ctx["web_only"]])
 
         sold_shed.delete()
+
+
+class InventoryCountMismatchAlertTest(TestCase):
+    """
+    Unit tests for _check_inventory_count.
+
+    Call the helper directly so setup stays simple and the tests are not
+    coupled to the full view pipeline.
+    """
+
+    def _call(self, inventory_only, inventory_and_web, sold_on_web, cc_total):
+        from webtools.views import _check_inventory_count
+
+        _check_inventory_count(inventory_only, inventory_and_web, sold_on_web, cc_total)
+
+    def test_mismatch_creates_notification(self):
+        """
+        When the categorised count differs from cc_total, a warning notification
+        with category 'webtools_count_mismatch' is created.
+        """
+        from notifications.models import Notification
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # 2 items categorised, but cc_total claims 5 → mismatch
+        self._call(
+            inventory_only=[InvItem("LS100001")],
+            inventory_and_web=[{"serial": "LS100002"}],
+            sold_on_web=[],
+            cc_total=5,
+        )
+
+        notif = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).first()
+        self.assertIsNotNone(notif)
+        self.assertEqual(notif.severity, Notification.Severity.WARNING)
+        self.assertIn("5", notif.message)
+
+    def test_no_duplicate_notification_on_repeated_call(self):
+        """
+        Calling the check again while a mismatch notification already exists
+        must not create a second notification.
+        """
+        from notifications.models import Notification
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # First call — creates one notification
+        self._call([], [], [], cc_total=99)
+        count_after_first = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(count_after_first, 1)
+
+        # Second call — should not create a duplicate
+        self._call([], [], [], cc_total=99)
+        count_after_second = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(count_after_second, 1)
+
+    def test_matching_counts_dismiss_existing_notification(self):
+        """
+        When counts agree, any stale mismatch notification is dismissed.
+        """
+        from notifications.models import Notification
+        from notifications.services import NotificationService
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # Pre-create a stale mismatch notification
+        NotificationService.create(
+            message="stale mismatch",
+            severity=Notification.Severity.WARNING,
+            category="webtools_count_mismatch",
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                category="webtools_count_mismatch", dismissed=False
+            ).count(),
+            1,
+        )
+
+        # counts agree (2 == 2) → stale notification is dismissed
+        self._call(
+            inventory_only=[InvItem("LS100001")],
+            inventory_and_web=[{"serial": "LS100002"}],
+            sold_on_web=[],
+            cc_total=2,
+        )
+
+        remaining = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(remaining, 0)

@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from inventory.calendar_utils import assign_load_calendar_dates
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
 
 # Constants
@@ -21,6 +22,17 @@ LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 STANDARD_MARGIN = Decimal("0.5")
 NED_MARGIN = Decimal("0.25")
+LOAD_PALETTE_COUNT = 8
+LOAD_CALENDAR_PALETTE = [
+    {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
+    {"dark": "#1e3a8a", "light": "#dbeafe", "border": "#93c5fd", "text": "#172554"},
+    {"dark": "#7c2d12", "light": "#ffedd5", "border": "#fdba74", "text": "#431407"},
+    {"dark": "#581c87", "light": "#f3e8ff", "border": "#d8b4fe", "text": "#3b0764"},
+    {"dark": "#0f766e", "light": "#ccfbf1", "border": "#5eead4", "text": "#042f2e"},
+    {"dark": "#991b1b", "light": "#fee2e2", "border": "#fca5a5", "text": "#450a0a"},
+    {"dark": "#374151", "light": "#f3f4f6", "border": "#d1d5db", "text": "#111827"},
+    {"dark": "#854d0e", "light": "#fef3c7", "border": "#fcd34d", "text": "#422006"},
+]
 
 
 def index(request):
@@ -375,6 +387,8 @@ def load_planning_dashboard(request):
     elif scope == "received":
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
     # "all" keeps the full queryset
+    loads = list(qs)
+    calendar_dates_by_load_id = assign_load_calendar_dates(loads)
 
     validator = LoadValidator()
 
@@ -383,7 +397,7 @@ def load_planning_dashboard(request):
     total_scheduled = 0
     total_received = 0
 
-    for load in qs:
+    for index, load in enumerate(loads):
         warnings = []
 
         if not load.pickup_date:
@@ -418,6 +432,10 @@ def load_planning_dashboard(request):
         # Move them to historical_warnings so the dashboard hides them inline,
         # and they can be surfaced behind a modal on the detail/history view.
         is_received = bool(load.received_date)
+        estimated_delivery_date = (
+            load.received_date
+            or calendar_dates_by_load_id.get(load.id)
+        )
         if is_received:
             historical_warnings = warnings
             active_warnings = []
@@ -444,6 +462,8 @@ def load_planning_dashboard(request):
                     instance=load, auto_id=f"id_load_{load.id}_%s"
                 ),
                 "total_items": total_items,
+                "palette_class": f"load-palette-{index % LOAD_PALETTE_COUNT}",
+                "estimated_delivery_date": estimated_delivery_date,
             }
         )
 
@@ -477,22 +497,55 @@ def load_planning_calendar_events(request):
     allowed_types = {"truck_load", "shed", "shade_structure"}
     selected_types = [t for t in request.GET.getlist("types") if t in allowed_types]
     include_all_types = not selected_types
+    date_mode = request.GET.get("date_mode", "pickup")
+    if date_mode not in {"pickup", "delivery"}:
+        date_mode = "pickup"
+
+    loads_for_calendar = list(
+        TruckLoad.objects.filter(pickup_date__isnull=False).order_by(
+            "pickup_date", "year", "load_number"
+        )
+    )
+    calendar_dates_by_load_id = assign_load_calendar_dates(loads_for_calendar)
+    palette_by_load_id = {
+        load.id: LOAD_CALENDAR_PALETTE[index % len(LOAD_CALENDAR_PALETTE)]
+        for index, load in enumerate(loads_for_calendar)
+    }
+    default_load_palette = LOAD_CALENDAR_PALETTE[0]
+
+    def delivery_date_for_load(load):
+        if load.received_date:
+            return load.received_date
+        return calendar_dates_by_load_id.get(load.id)
+
+    def planning_date_for_load(load):
+        if date_mode == "delivery":
+            return delivery_date_for_load(load)
+        return load.pickup_date
+
+    def palette_for_load(load):
+        if not load:
+            return default_load_palette
+        return palette_by_load_id.get(load.id, default_load_palette)
 
     events = []
 
     if include_all_types or "truck_load" in selected_types:
-        loads = TruckLoad.objects.filter(pickup_date__isnull=False).order_by(
-            "pickup_date", "year", "load_number"
-        )
+        loads = loads_for_calendar
         for load in loads:
+            event_date = planning_date_for_load(load)
+            if not event_date:
+                continue
+            palette = palette_for_load(load)
             events.append(
                 {
                     "id": f"truck-load-{load.id}",
                     "title": f"Truck Load #{load.load_number}",
-                    "start": load.pickup_date.isoformat(),
+                    "start": event_date.isoformat(),
                     "url": reverse("review_load", args=[load.id]),
-                    "backgroundColor": "#2563eb",
-                    "borderColor": "#2563eb",
+                    "backgroundColor": palette["dark"],
+                    "borderColor": palette["dark"],
+                    "textColor": "#ffffff",
                     "extendedProps": {
                         "eventType": "truck_load",
                         "load": f"{load.year}-{load.load_number}",
@@ -507,21 +560,32 @@ def load_planning_calendar_events(request):
             .order_by("pickup_date", "serial", "id")
         )
         for shed in sheds:
-            event_date = shed.pickup_date or (
-                shed.load.pickup_date if shed.load and shed.load.pickup_date else None
-            )
+            event_date = None
+            if date_mode == "delivery" and shed.load:
+                event_date = delivery_date_for_load(shed.load)
+            if not event_date:
+                event_date = shed.pickup_date or (
+                    shed.load.pickup_date if shed.load and shed.load.pickup_date else None
+                )
             if not event_date:
                 continue
+            palette = palette_for_load(shed.load)
             events.append(
                 {
                     "id": f"shed-{shed.id}",
                     "title": f"Shed {shed.serial or shed.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shed", args=[shed.id]),
-                    "backgroundColor": "#16a34a",
-                    "borderColor": "#16a34a",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shed",
+                        "load": (
+                            f"{shed.load.year}-{shed.load.load_number}"
+                            if shed.load
+                            else ""
+                        ),
                         "customer_code": shed.customer_code or "",
                     },
                 }
@@ -534,23 +598,34 @@ def load_planning_calendar_events(request):
             .order_by("order_date", "serial", "id")
         )
         for structure in structures:
-            event_date = structure.order_date or (
-                structure.load.pickup_date
-                if structure.load and structure.load.pickup_date
-                else None
-            )
+            event_date = None
+            if date_mode == "delivery" and structure.load:
+                event_date = delivery_date_for_load(structure.load)
+            if not event_date:
+                event_date = structure.order_date or (
+                    structure.load.pickup_date
+                    if structure.load and structure.load.pickup_date
+                    else None
+                )
             if not event_date:
                 continue
+            palette = palette_for_load(structure.load)
             events.append(
                 {
                     "id": f"shade-structure-{structure.id}",
                     "title": f"Shade {structure.serial or structure.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shade_structure", args=[structure.id]),
-                    "backgroundColor": "#f97316",
-                    "borderColor": "#f97316",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shade_structure",
+                        "load": (
+                            f"{structure.load.year}-{structure.load.load_number}"
+                            if structure.load
+                            else ""
+                        ),
                         "customer_code": structure.customer_code or "",
                     },
                 }

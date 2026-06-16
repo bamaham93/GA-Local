@@ -288,6 +288,27 @@ class ShedSoldForm(forms.Form):
         return stripped_code.upper()
 
 
+class ShedCopyToOrderForm(ShedSoldForm):
+    """
+    Form for copying an existing shed into the order workflow.
+    """
+
+    customer_code = forms.CharField(
+        max_length=10,
+        required=True,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter customer code",
+                "required": "required",
+                "style": "text-transform: uppercase;",
+                "oninput": "this.value = this.value.toUpperCase();",
+            }
+        ),
+        error_messages={"required": "Customer code is required to order a copy."},
+    )
+
+
 class ShadeStructureForm(ModelForm):
     order_date = forms.DateField(
         required=False,
