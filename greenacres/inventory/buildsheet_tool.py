@@ -216,6 +216,7 @@ class Buildsheet:
         "DWGar": (220, 2150, 250, 65),
         "stu": (),
         "NED": (240, 2000, 400, 125),
+        "New England Door": (240, 2000, 400, 125),
         "Std Floor": (220, 1585, 200, 75),
         "PT Floor": (220, 1510, 200, 75),
         # "Side": (390, 975, 80, 30),
@@ -633,7 +634,8 @@ class Buildsheet:
     def circle_options_from_related(self, c):
         """
         Look at shed.options (QuerySet or iterable). For each option,
-        circle the matching bubble using code first, then name fallback.
+        circle the matching bubble using the admin-configured buildsheet element
+        first, then historical code/name fallbacks.
         """
         opts = getattr(self.shed, "options", None)
         if not opts:
@@ -648,14 +650,17 @@ class Buildsheet:
         for opt in iterable:
             logger.debug("[Buildsheet] option row: %r %r", opt.code, opt.name)
             code = getattr(opt, "code", None)
+            buildsheet_element_key = (
+                getattr(opt, "buildsheet_element_key", "") or ""
+            ).strip()
             name = (
                 (getattr(opt, "name", None) or getattr(opt, "title", None) or "")
                 .strip()
                 .lower()
             )
-            key = None
+            key = buildsheet_element_key or None
 
-            if code:
+            if not key and code:
                 key = OPTION_CODE_TO_FORM_KEY.get(str(code).upper())
             if not key and name:
                 key = OPTION_NAME_TO_FORM_KEY.get(name)
@@ -665,7 +670,11 @@ class Buildsheet:
             else:
                 # Helpful while wiring—remove later if noisy
                 logger.debug(
-                    f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}"
+                    "[Buildsheet] No bubble mapping for option: "
+                    "code=%r, name=%r, buildsheet_element_key=%r",
+                    code,
+                    name,
+                    buildsheet_element_key,
                 )
 
     def draw_options_page(self, c):

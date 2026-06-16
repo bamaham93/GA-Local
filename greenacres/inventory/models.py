@@ -1172,6 +1172,16 @@ class ShedOption(models.Model):
         default="",
         help_text="Optional default note that pre-fills when this option is selected on a shed.",
     )
+    buildsheet_element_key = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "Optional buildsheet layout element to mark when this option is "
+            "selected. Use the element name from the buildsheet layout editor."
+        ),
+    )
     # --- Floorplan fields ---
     is_locatable = models.BooleanField(
         default=False,
