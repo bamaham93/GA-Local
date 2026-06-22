@@ -3,7 +3,17 @@ from datetime import date
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
+from django.contrib.contenttypes.models import ContentType
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    TruckLoad,
+)
 from lot.models import LotMoveTask, LotZone
 from stores.models import Store
 
@@ -65,6 +75,9 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, 'id="logistics-graph"')
         self.assertContains(response, reverse("logistics_graph_data"))
         self.assertContains(response, "Bottlenecks")
+        self.assertContains(response, "Bottleneck Timeline")
+        self.assertContains(response, "Checklist Burndown by Load")
+        self.assertContains(response, "Critical Path First Pass")
         self.assertContains(response, "Location Flow")
         self.assertContains(response, "Workload Planning")
 
@@ -81,6 +94,8 @@ class LogisticsGraphTests(TestCase):
         self.assertIn("assigned_to_load", self._edge_types(payload))
         self.assertIn("pending_customer_delivery", self._edge_types(payload))
         self.assertIn("summary", payload)
+        self.assertIn("burndown", payload)
+        self.assertIn("critical_path", payload)
         self.assertEqual(
             set(payload["nodes"][0].keys()),
             {"id", "type", "label", "status", "url", "severity", "metadata"},
@@ -198,3 +213,44 @@ class LogisticsGraphTests(TestCase):
 
         self.assertIn(f"shed:{matching.id}", node_ids)
         self.assertNotIn(f"shed:{other.id}", node_ids)
+
+    def test_checklist_burndown_and_critical_path_are_reported(self):
+        load = self._load(num=1, pickup=date(2026, 7, 1))
+        shed = self._shed("CPM1", load=load, status=Shed.Status.ORDERED)
+        template = ChecklistTemplate.objects.create(
+            name="Logistics CPM Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=shed.style,
+            checklist_type=shed.checklist_type,
+        )
+        item_done = ChecklistTemplateItem.objects.create(
+            template=template,
+            label="Done task",
+            sort_order=1,
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template,
+            label="Open task",
+            sort_order=2,
+        )
+        ChecklistItemState.objects.create(
+            template_item=item_done,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        shed_node = next(node for node in payload["nodes"] if node["id"] == f"shed:{shed.id}")
+        load_burndown = next(row for row in payload["burndown"] if row["load_id"] == load.id)
+
+        self.assertEqual(shed_node["metadata"]["checklist"]["total"], 2)
+        self.assertEqual(shed_node["metadata"]["checklist"]["completed"], 1)
+        self.assertEqual(shed_node["metadata"]["checklist"]["open"], 1)
+        self.assertEqual(load_burndown["total"], 2)
+        self.assertEqual(load_burndown["completed"], 1)
+        self.assertEqual(load_burndown["open"], 1)
+        self.assertGreaterEqual(payload["summary"]["critical_path_open"], 1)
+        self.assertTrue(
+            any(row["id"] == f"shed:{shed.id}" and row["checklist_open"] == 1 for row in payload["critical_path"])
+        )

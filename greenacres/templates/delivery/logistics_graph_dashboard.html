@@ -49,6 +49,67 @@
     place-items: center;
     color: #64748b;
   }
+
+  .logistics-warning-list {
+    max-height: 260px;
+    overflow: auto;
+  }
+
+  .logistics-warning-list a,
+  .logistics-warning-list .logistics-gantt-row {
+    text-decoration: none;
+  }
+
+  .logistics-gantt-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1.2fr) minmax(180px, 2fr) minmax(92px, auto);
+    gap: .75rem;
+    align-items: center;
+  }
+
+  .logistics-gantt-track {
+    min-height: 14px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .logistics-gantt-bar {
+    display: block;
+    min-width: 10%;
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  .logistics-gantt-bar.warning {
+    background: #f59e0b;
+  }
+
+  .logistics-gantt-bar.danger {
+    background: #dc2626;
+  }
+
+  .logistics-progress-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) minmax(160px, 2fr) minmax(96px, auto);
+    gap: .75rem;
+    align-items: center;
+  }
+
+  .logistics-critical-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) minmax(180px, 1.5fr) minmax(110px, auto) minmax(80px, auto);
+    gap: .75rem;
+    align-items: center;
+  }
+
+  @media (max-width: 720px) {
+    .logistics-gantt-row,
+    .logistics-progress-row,
+    .logistics-critical-row {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>
 {% endblock %}
 
@@ -136,6 +197,24 @@
         <button type="button" class="btn btn-primary btn-sm" data-logistics-refresh>Refresh</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-logistics-reset>Reset</button>
       </div>
+      <div class="col-lg-3 col-md-4">
+        <label class="form-label" for="logistics-spacing">Node Spacing</label>
+        <input id="logistics-spacing" class="form-range" type="range" min="1" max="3" step=".25" value="1.5" data-layout-control="spacing">
+      </div>
+      <div class="col-lg-3 col-md-4">
+        <label class="form-label" for="logistics-repulsion">Repulsion</label>
+        <input id="logistics-repulsion" class="form-range" type="range" min="3000" max="18000" step="1000" value="9000" data-layout-control="repulsion">
+      </div>
+      <div class="col-lg-3 col-md-4">
+        <label class="form-label" for="logistics-edge-length">Edge Length</label>
+        <input id="logistics-edge-length" class="form-range" type="range" min="70" max="220" step="10" value="130" data-layout-control="edgeLength">
+      </div>
+      <div class="col-lg-3 col-md-4">
+        <div class="form-check mt-4">
+          <input id="logistics-show-labels" class="form-check-input" type="checkbox" data-layout-control="showLabels" checked>
+          <label class="form-check-label" for="logistics-show-labels">Show labels</label>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -146,6 +225,34 @@
     <div class="logistics-stat"><span class="text-muted small">Received</span><strong data-summary="received">0</strong></div>
     <div class="logistics-stat"><span class="text-muted small">Completed</span><strong data-summary="completed">0</strong></div>
     <div class="logistics-stat"><span class="text-muted small">Warnings</span><strong data-summary="warnings">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Checklist Open</span><strong data-summary="checklist_open">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Critical Path</span><strong data-summary="critical_path_open">0</strong></div>
+  </div>
+
+  <div class="card mb-3" data-bottleneck-panel>
+    <div class="card-header fw-semibold">Bottleneck Timeline</div>
+    <div class="list-group list-group-flush logistics-warning-list" data-warning-list>
+      <div class="list-group-item text-muted">No bottlenecks loaded.</div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-xl-6">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Checklist Burndown by Load</div>
+        <div class="list-group list-group-flush" data-burndown-list>
+          <div class="list-group-item text-muted">No checklist burndown loaded.</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-6">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Critical Path First Pass</div>
+        <div class="list-group list-group-flush" data-critical-path-list>
+          <div class="list-group-item text-muted">No critical path work loaded.</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="logistics-graph-shell">

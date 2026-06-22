@@ -4,10 +4,20 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from delivery.validators import LoadValidator
+from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.urls import reverse
 from inventory.calendar_utils import assign_load_calendar_dates
-from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    TruckLoad,
+)
 from lot.models import LotMoveTask
 from stores.helpers import get_user_stores
 from stores.models import Store
@@ -28,8 +38,14 @@ class GraphBuilder:
             "received": 0,
             "completed": 0,
             "warnings": 0,
+            "checklist_total": 0,
+            "checklist_completed": 0,
+            "checklist_open": 0,
+            "critical_path_open": 0,
         }
     )
+    burndown: list[dict] = field(default_factory=list)
+    critical_path: list[dict] = field(default_factory=list)
 
     def add_node(
         self,
@@ -97,6 +113,8 @@ class GraphBuilder:
             "nodes": list(self.nodes.values()),
             "edges": list(self.edges.values()),
             "summary": self.summary,
+            "burndown": self.burndown,
+            "critical_path": self.critical_path,
         }
 
 
@@ -129,18 +147,38 @@ def build_logistics_graph(user, params) -> dict:
     loads = list(_filter_loads(TruckLoad.objects.all(), visible_load_ids, allowed_store_ids, filters))
     visible_load_ids.update(load.id for load in loads)
     calendar_dates_by_load_id = assign_load_calendar_dates(loads)
+    checklist_by_key = _checklist_snapshots(sheds, structures, extra_items)
 
     for load in loads:
         _add_load(builder, load, calendar_dates_by_load_id.get(load.id))
 
     for shed in sheds:
-        _add_shed(builder, shed)
+        _add_shed(builder, shed, checklist_by_key.get(("shed", shed.id), _empty_checklist()))
     for structure in structures:
-        _add_structure(builder, structure)
+        _add_structure(
+            builder,
+            structure,
+            checklist_by_key.get(("shade_structure", structure.id), _empty_checklist()),
+        )
     for item in extra_items:
-        _add_extra_item(builder, item)
+        _add_extra_item(
+            builder,
+            item,
+            checklist_by_key.get(("extra_load_item", item.id), _empty_checklist()),
+        )
     for part in shed_parts:
         _add_shed_part(builder, part)
+
+    _add_burndown_and_critical_path(
+        builder,
+        loads,
+        sheds,
+        structures,
+        extra_items,
+        shed_parts,
+        checklist_by_key,
+        calendar_dates_by_load_id,
+    )
 
     visible_shed_ids = {shed.id for shed in sheds}
     _add_lot_move_tasks(builder, visible_shed_ids)
@@ -182,17 +220,19 @@ def _add_load(builder: GraphBuilder, load: TruckLoad, estimated_delivery_date: d
             "pickup_date": _iso(load.pickup_date),
             "received_date": _iso(load.received_date),
             "estimated_delivery_date": _iso(estimated_delivery_date),
+            "checklist_open": 0,
+            "critical_path_open": 0,
         },
     )
     if load.pickup_date:
-        _add_date_node(builder, load.pickup_date, "Pickup")
-        builder.add_edge(node_id, f"date:{_iso(load.pickup_date)}", "scheduled_for_pickup", label="pickup")
+        _add_date_node(builder, load.pickup_date, "Ship")
+        builder.add_edge(node_id, f"date:{_iso(load.pickup_date)}", "scheduled_for_pickup", label="ship")
     if load.received_date:
         _add_date_node(builder, load.received_date, "Received")
         builder.add_edge(node_id, f"date:{_iso(load.received_date)}", "received_on_load", label="received")
 
 
-def _add_shed(builder: GraphBuilder, shed: Shed) -> None:
+def _add_shed(builder: GraphBuilder, shed: Shed, checklist: dict) -> None:
     node_id = f"shed:{shed.id}"
     severity = _item_severity(shed.load_id, shed.status)
     builder.add_node(
@@ -210,7 +250,9 @@ def _add_shed(builder: GraphBuilder, shed: Shed) -> None:
             "store_id": shed.store_id,
             "load_id": shed.load_id,
             "pickup_date": _iso(shed.pickup_date),
+            "ship_date": _iso(shed.load.pickup_date) if shed.load_id else _iso(shed.pickup_date),
             "lot_zone": str(shed.current_lot_zone) if shed.current_lot_zone_id else "",
+            "checklist": checklist,
         },
     )
     _connect_common_item(builder, node_id, shed, shed.customer_code)
@@ -222,7 +264,7 @@ def _add_shed(builder: GraphBuilder, shed: Shed) -> None:
         builder.summary["completed"] += 1
 
 
-def _add_structure(builder: GraphBuilder, structure: ShadeStructure) -> None:
+def _add_structure(builder: GraphBuilder, structure: ShadeStructure, checklist: dict) -> None:
     node_id = f"shade_structure:{structure.id}"
     severity = "warning" if not structure.load_id else "normal"
     builder.add_node(
@@ -239,12 +281,14 @@ def _add_structure(builder: GraphBuilder, structure: ShadeStructure) -> None:
             "store_id": structure.store_id,
             "load_id": structure.load_id,
             "order_date": _iso(structure.order_date),
+            "ship_date": _iso(structure.load.pickup_date) if structure.load_id else "",
+            "checklist": checklist,
         },
     )
     _connect_common_item(builder, node_id, structure, structure.customer_code)
 
 
-def _add_extra_item(builder: GraphBuilder, item: ExtraLoadItem) -> None:
+def _add_extra_item(builder: GraphBuilder, item: ExtraLoadItem, checklist: dict) -> None:
     node_id = f"extra_load_item:{item.id}"
     severity = "warning" if not item.load_id else "normal"
     builder.add_node(
@@ -260,6 +304,8 @@ def _add_extra_item(builder: GraphBuilder, item: ExtraLoadItem) -> None:
             "store_id": item.store_id,
             "load_id": item.load_id,
             "size": f"{item.width}x{item.length}" if item.width or item.length else "",
+            "ship_date": _iso(item.load.pickup_date) if item.load_id else "",
+            "checklist": checklist,
         },
     )
     _connect_common_item(builder, node_id, item, "")
@@ -352,6 +398,260 @@ def _add_load_warnings(builder: GraphBuilder, loads: list[TruckLoad]) -> None:
         for result in results:
             severity = "warning" if result.severity == "warning" else "danger"
             builder.add_warning(load_id, result.message, severity=severity)
+
+
+def _add_burndown_and_critical_path(
+    builder: GraphBuilder,
+    loads: list[TruckLoad],
+    sheds: list[Shed],
+    structures: list[ShadeStructure],
+    extra_items: list[ExtraLoadItem],
+    shed_parts: list[ShedShipmentPart],
+    checklist_by_key: dict[tuple[str, int], dict],
+    calendar_dates_by_load_id: dict[int, date],
+) -> None:
+    load_rows: dict[int, dict] = {
+        load.id: {
+            "load_id": load.id,
+            "load_label": f"{load.year} Load #{load.load_number}",
+            "ship_date": _iso(load.pickup_date),
+            "estimated_delivery_date": _iso(load.received_date or calendar_dates_by_load_id.get(load.id)),
+            "total": 0,
+            "completed": 0,
+            "open": 0,
+            "percent_complete": 0,
+        }
+        for load in loads
+    }
+    critical_rows = []
+
+    def add_item(target_type: str, item, label: str, load_id: int | None, status: str = "") -> None:
+        checklist = checklist_by_key.get((target_type, item.id), _empty_checklist())
+        builder.summary["checklist_total"] += checklist["total"]
+        builder.summary["checklist_completed"] += checklist["completed"]
+        builder.summary["checklist_open"] += checklist["open"]
+
+        if load_id and load_id in load_rows:
+            row = load_rows[load_id]
+            row["total"] += checklist["total"]
+            row["completed"] += checklist["completed"]
+            row["open"] += checklist["open"]
+
+        item_ship_date = _item_ship_date(item)
+        if checklist["open"] or _critical_status_reason(target_type, item, status):
+            reason = _critical_status_reason(target_type, item, status) or f"{checklist['open']} checklist item(s) open"
+            severity = _critical_severity(item_ship_date, checklist["open"], reason)
+            critical_rows.append(
+                {
+                    "id": f"{target_type}:{item.id}",
+                    "type": target_type,
+                    "label": label,
+                    "load_id": load_id,
+                    "load_label": load_rows.get(load_id, {}).get("load_label", ""),
+                    "ship_date": _iso(item_ship_date),
+                    "status": status,
+                    "reason": reason,
+                    "checklist_total": checklist["total"],
+                    "checklist_completed": checklist["completed"],
+                    "checklist_open": checklist["open"],
+                    "percent_complete": checklist["percent_complete"],
+                    "severity": severity,
+                    "url": _item_url(target_type, item),
+                }
+            )
+
+    for shed in sheds:
+        add_item("shed", shed, shed.serial or f"Shed {shed.id}", shed.load_id, shed.status)
+    for structure in structures:
+        add_item(
+            "shade_structure",
+            structure,
+            structure.serial or f"Shade {structure.id}",
+            structure.load_id,
+            structure.get_structure_style_display(),
+        )
+    for item in extra_items:
+        add_item("extra_load_item", item, item.serial or item.name, item.load_id, item.category)
+    for part in shed_parts:
+        part_snapshot = _empty_checklist()
+        if part.load_id and part.load_id in load_rows:
+            # Shipment parts inherit the parent shed's checklist pressure for the first pass.
+            parent_snapshot = checklist_by_key.get(("shed", part.shed_id), part_snapshot)
+            load_rows[part.load_id]["total"] += parent_snapshot["total"]
+            load_rows[part.load_id]["completed"] += parent_snapshot["completed"]
+            load_rows[part.load_id]["open"] += parent_snapshot["open"]
+
+    for row in load_rows.values():
+        row["percent_complete"] = _percent(row["completed"], row["total"])
+        if row["open"]:
+            load_node = builder.nodes.get(f"load:{row['load_id']}")
+            if load_node:
+                load_node["metadata"]["checklist_open"] = row["open"]
+        builder.burndown.append(row)
+
+    critical_rows.sort(key=lambda row: (_critical_sort(row), row["ship_date"] or "9999-12-31", row["label"]))
+    builder.critical_path = critical_rows
+    builder.summary["critical_path_open"] = len(critical_rows)
+    for row in critical_rows:
+        if row["load_id"]:
+            load_node = builder.nodes.get(f"load:{row['load_id']}")
+            if load_node:
+                load_node["metadata"]["critical_path_open"] += 1
+
+
+def _checklist_snapshots(
+    sheds: list[Shed],
+    structures: list[ShadeStructure],
+    extra_items: list[ExtraLoadItem],
+) -> dict[tuple[str, int], dict]:
+    targets = [
+        ("shed", Shed, sheds, lambda shed: (shed.style, shed.checklist_type)),
+        (
+            "shade_structure",
+            ShadeStructure,
+            structures,
+            lambda structure: (structure.structure_style, structure.checklist_type),
+        ),
+        (
+            "extra_load_item",
+            ExtraLoadItem,
+            extra_items,
+            lambda item: (item.category, item.checklist_type),
+        ),
+    ]
+    snapshots: dict[tuple[str, int], dict] = {}
+    for target_type, model, objects, category_for in targets:
+        if not objects:
+            continue
+        content_type = ContentType.objects.get_for_model(model)
+        object_ids = [obj.id for obj in objects]
+        assignments_by_object: dict[int, list[ChecklistTemplate]] = {}
+        assigned_templates = (
+            ChecklistTemplateAssignment.objects.filter(
+                content_type=content_type,
+                object_id__in=object_ids,
+                template__is_active=True,
+            )
+            .select_related("template")
+            .prefetch_related("template__items")
+        )
+        for assignment in assigned_templates:
+            assignments_by_object.setdefault(assignment.object_id, []).append(assignment.template)
+
+        fallback_templates = _fallback_templates(target_type, objects, category_for)
+        template_item_ids = {
+            item.id
+            for templates in [*assignments_by_object.values(), *fallback_templates.values()]
+            for template in templates
+            for item in template.items.all()
+        }
+        completed_state_ids = set()
+        if template_item_ids:
+            completed_state_ids = set(
+                ChecklistItemState.objects.filter(
+                    content_type=content_type,
+                    object_id__in=object_ids,
+                    template_item_id__in=template_item_ids,
+                    is_completed=True,
+                ).values_list("object_id", "template_item_id")
+            )
+
+        for obj in objects:
+            templates = assignments_by_object.get(obj.id) or fallback_templates.get(obj.id, [])
+            template_items = [
+                item for template in templates for item in template.items.all()
+            ]
+            total = len(template_items)
+            completed = sum(
+                1 for item in template_items if (obj.id, item.id) in completed_state_ids
+            )
+            snapshots[(target_type, obj.id)] = {
+                "total": total,
+                "completed": completed,
+                "open": max(total - completed, 0),
+                "percent_complete": _percent(completed, total),
+                "template_names": [template.name for template in templates],
+            }
+    return snapshots
+
+
+def _fallback_templates(target_type: str, objects: list, category_for) -> dict[int, list[ChecklistTemplate]]:
+    wanted = {category_for(obj) for obj in objects}
+    templates = (
+        ChecklistTemplate.objects.filter(
+            target_type=target_type,
+            is_active=True,
+            category_key__in=[category for category, _checklist_type in wanted],
+            checklist_type__in=[checklist_type for _category, checklist_type in wanted],
+        )
+        .prefetch_related("items")
+        .order_by("name")
+    )
+    templates_by_key: dict[tuple[str, str], list[ChecklistTemplate]] = {}
+    for template in templates:
+        templates_by_key.setdefault((template.category_key, template.checklist_type), []).append(template)
+    return {obj.id: templates_by_key.get(category_for(obj), []) for obj in objects}
+
+
+def _empty_checklist() -> dict:
+    return {
+        "total": 0,
+        "completed": 0,
+        "open": 0,
+        "percent_complete": 0,
+        "template_names": [],
+    }
+
+
+def _percent(completed: int, total: int) -> int:
+    if not total:
+        return 100
+    return round((completed / total) * 100)
+
+
+def _critical_status_reason(target_type: str, item, status: str) -> str:
+    if target_type == "shed":
+        if item.status == Shed.Status.TO_ORDER:
+            return "Shed still needs to be ordered"
+        if item.status == Shed.Status.ORDERED and not item.load_id:
+            return "Ordered shed is not assigned to a load"
+        if item.status == Shed.Status.WISH_LIST:
+            return "Shed is still in wishlist"
+    elif not getattr(item, "load_id", None):
+        return "Item is not assigned to a load"
+    return ""
+
+
+def _critical_severity(ship_date: date | None, open_count: int, reason: str) -> str:
+    if not ship_date:
+        return "danger"
+    days_until_ship = (ship_date - date.today()).days
+    if days_until_ship <= 7 and (open_count or reason):
+        return "danger"
+    return "warning"
+
+
+def _critical_sort(row: dict) -> int:
+    if row["severity"] == "danger":
+        return 0
+    if row["severity"] == "warning":
+        return 1
+    return 2
+
+
+def _item_ship_date(item) -> date | None:
+    load = getattr(item, "load", None)
+    if load and load.pickup_date:
+        return load.pickup_date
+    return getattr(item, "pickup_date", None) or getattr(item, "order_date", None)
+
+
+def _item_url(target_type: str, item) -> str:
+    if target_type == "shed":
+        return reverse("edit_shed", args=[item.id])
+    if target_type == "shade_structure":
+        return reverse("edit_shade_structure", args=[item.id])
+    return ""
 
 
 def _add_date_node(builder: GraphBuilder, value: date, label_prefix: str) -> None:
@@ -545,4 +845,6 @@ def _warnings_only_payload(builder: GraphBuilder) -> dict:
         "nodes": [node for node in builder.nodes.values() if node["id"] in connected_node_ids],
         "edges": connected_edges,
         "summary": builder.summary,
+        "burndown": builder.burndown,
+        "critical_path": builder.critical_path,
     }
