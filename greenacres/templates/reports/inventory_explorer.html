@@ -121,6 +121,32 @@
     letter-spacing: 0.04em;
     color: #d8e8d8;
   }
+
+  .xp-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: -0.35rem 0 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .xp-active-filters-label {
+    color: #6c757d;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .xp-filter-chip {
+    border: 1px solid #cdd5cd;
+    border-radius: 999px;
+    background: #f8faf8;
+    color: #233823;
+    padding: 0.14rem 0.5rem;
+    white-space: nowrap;
+  }
 </style>
 
 <div class="container my-4">
@@ -146,6 +172,11 @@
               style="font-size:0.72rem; letter-spacing:0.07em;">
         &#8635; Reset
       </button>
+    </div>
+
+    <div class="xp-active-filters" id="active-filter-summary" aria-live="polite">
+      <span class="xp-active-filters-label">Comparison filters</span>
+      <span class="text-muted">None</span>
     </div>
 
     <form id="filter-form">
@@ -501,6 +532,40 @@
     return actualInt === expectedInt;
   }
 
+  function operatorLabel(operator) {
+    if (operator === 'gt') return 'more than';
+    if (operator === 'lt') return 'less than';
+    return 'exactly';
+  }
+
+  function selectedOptionText(id) {
+    var el = document.getElementById(id);
+    if (!el || el.selectedIndex < 0) return '';
+    return el.options[el.selectedIndex].text;
+  }
+
+  function activeFilterChip(label, value, operator) {
+    return '<span class="xp-filter-chip">' + esc(label) + ': ' +
+      esc(operatorLabel(operator)) + ' ' + esc(value) + '</span>';
+  }
+
+  function renderActiveFilterSummary(f) {
+    var chips = [];
+    if (f.width) {
+      chips.push(activeFilterChip('Width', selectedOptionText('f-width'), f.width_op));
+    }
+    if (f.length) {
+      chips.push(activeFilterChip('Length', selectedOptionText('f-length'), f.length_op));
+    }
+    if (f.scope === 'sold' && f.year) chips.push(activeFilterChip('Year', f.year, f.year_op));
+    if (f.scope === 'sold' && f.month) chips.push(activeFilterChip('Month', f.month, f.month_op));
+
+    var summary = document.getElementById('active-filter-summary');
+    var label = '<span class="xp-active-filters-label">Comparison filters</span>';
+    summary.innerHTML = chips.length ? label + chips.join('') :
+      label + '<span class="text-muted">None</span>';
+  }
+
   // ---- Apply filters and re-render ----
   function applyFilters() {
     var f = getFilters();
@@ -581,6 +646,7 @@
 
     // Update count
     document.getElementById('count-display').textContent = filteredSheds.length;
+    renderActiveFilterSummary(f);
 
     var tbody = document.getElementById('explorer-tbody');
     var noResults = document.getElementById('no-results');
