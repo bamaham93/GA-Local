@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+  .logistics-toolbar {
+    background: #f8fafc;
+    border: 1px solid #d7dee8;
+    border-radius: 8px;
+    padding: 1rem;
+  }
+
+  .logistics-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: .75rem;
+  }
+
+  .logistics-stat {
+    background: #ffffff;
+    border: 1px solid #d7dee8;
+    border-radius: 8px;
+    padding: .75rem;
+  }
+
+  .logistics-stat strong {
+    display: block;
+    font-size: 1.45rem;
+    line-height: 1;
+  }
+
+  .logistics-graph-shell {
+    height: min(72vh, 780px);
+    min-height: 520px;
+    border: 1px solid #d7dee8;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #f3f6f9;
+  }
+
+  #logistics-graph {
+    width: 100%;
+    height: 100%;
+  }
+
+  .logistics-empty {
+    display: grid;
+    min-height: 520px;
+    place-items: center;
+    color: #64748b;
+  }
+</style>
+{% endblock %}
+
+{% block section1 %}
+<div
+  class="logistics-dashboard"
+  data-logistics-graph
+  data-data-url="{{ data_url }}"
+>
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="fw-bold text-primary mb-1">Logistics Graph</h2>
+      <div class="text-muted">Live flow for loads, sheds, shade structures, extra load items, stores, dates, lot moves, and customer handoff.</div>
+    </div>
+    <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">Load Planning</a>
+  </div>
+
+  <div class="logistics-toolbar mb-3">
+    <div class="row g-3 align-items-end">
+      <div class="col-lg-3 col-md-6">
+        <label class="form-label" for="logistics-mode">View</label>
+        <select id="logistics-mode" class="form-select form-select-sm" data-filter="mode">
+          <option value="bottlenecks">Bottlenecks</option>
+          <option value="location">Location Flow</option>
+          <option value="workload">Workload Planning</option>
+        </select>
+      </div>
+      <div class="col-lg-3 col-md-6">
+        <label class="form-label" for="logistics-type">Item Type</label>
+        <select id="logistics-type" class="form-select form-select-sm" data-filter="type">
+          <option value="">All</option>
+          <option value="shed">Sheds</option>
+          <option value="shade_structure">Shade Structures</option>
+          <option value="extra_load_item">Extra Load Items</option>
+          <option value="shed_shipment_part">Shed Shipment Parts</option>
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-status">Shed Status</label>
+        <select id="logistics-status" class="form-select form-select-sm" data-filter="status">
+          <option value="">All</option>
+          <option value="wl">Wish List</option>
+          <option value="toord">To Order</option>
+          <option value="ordd">Ordered</option>
+          <option value="inv">Inventory</option>
+          <option value="sold">Sold</option>
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-customer">Customer</label>
+        <input id="logistics-customer" class="form-control form-control-sm" data-filter="customer" placeholder="Code">
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-load">Load ID</label>
+        <input id="logistics-load" class="form-control form-control-sm" data-filter="load" inputmode="numeric">
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-store">Store</label>
+        <select id="logistics-store" class="form-select form-select-sm" data-filter="store">
+          <option value="">All</option>
+          {% for store in stores %}
+            <option value="{{ store.id }}">{{ store.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-date-from">From</label>
+        <input id="logistics-date-from" type="date" class="form-control form-control-sm" data-filter="date_from">
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label" for="logistics-date-to">To</label>
+        <input id="logistics-date-to" type="date" class="form-control form-control-sm" data-filter="date_to">
+      </div>
+      <div class="col-lg-3 col-md-6">
+        <div class="form-check">
+          <input id="logistics-warnings-only" class="form-check-input" type="checkbox" data-filter="warnings_only">
+          <label class="form-check-label" for="logistics-warnings-only">Warnings only</label>
+        </div>
+        <div class="form-check">
+          <input id="logistics-unassigned-only" class="form-check-input" type="checkbox" data-filter="unassigned_only">
+          <label class="form-check-label" for="logistics-unassigned-only">Unassigned only</label>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 d-flex gap-2">
+        <button type="button" class="btn btn-primary btn-sm" data-logistics-refresh>Refresh</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-logistics-reset>Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="logistics-summary mb-3" aria-live="polite">
+    <div class="logistics-stat"><span class="text-muted small">Stuck</span><strong data-summary="stuck">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Unassigned</span><strong data-summary="unassigned">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Scheduled</span><strong data-summary="scheduled">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Received</span><strong data-summary="received">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Completed</span><strong data-summary="completed">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Warnings</span><strong data-summary="warnings">0</strong></div>
+  </div>
+
+  <div class="logistics-graph-shell">
+    <div id="logistics-graph" role="img" aria-label="Logistics network graph"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block section3 %}
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+<script src="{% static 'js/logistics_graph.js' %}"></script>
+{% endblock %}

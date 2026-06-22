@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
+from delivery.services.logistics_graph import available_logistics_stores, build_logistics_graph
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
@@ -490,6 +491,24 @@ def load_planning_dashboard(request):
             "title": "Load Planning Dashboard",
         },
     )
+
+
+@login_required
+def logistics_graph_dashboard(request):
+    return render(
+        request,
+        "delivery/logistics_graph_dashboard.html",
+        {
+            "title": "Logistics Graph",
+            "data_url": reverse("logistics_graph_data"),
+            "stores": available_logistics_stores(request.user),
+        },
+    )
+
+
+@login_required
+def logistics_graph_data(request):
+    return JsonResponse(build_logistics_graph(request.user, request.GET))
 
 
 @login_required

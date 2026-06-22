@@ -7,6 +7,8 @@ urlpatterns = [
     path("index", views.index, name="load_index"),
     path("make_load", views.make_load, name="make_load"),
     path("dashboard/", views.load_planning_dashboard, name="load_planning_dashboard"),
+    path("logistics-graph/", views.logistics_graph_dashboard, name="logistics_graph_dashboard"),
+    path("logistics-graph/data/", views.logistics_graph_data, name="logistics_graph_data"),
     path(
         "dashboard/calendar-events/",
         views.load_planning_calendar_events,
