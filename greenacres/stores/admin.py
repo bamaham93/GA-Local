@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import MonthlyRevenue, Store
+from .models import CategoryRevenue, MonthlyRevenue, Store
 
 
 @admin.register(Store)
@@ -16,3 +16,10 @@ class MonthlyRevenueAdmin(admin.ModelAdmin):
     list_display = ["store", "year", "annual_total", "updated_at"]
     list_filter = ["store", "year"]
     search_fields = ["store__name", "store__code", "year"]
+
+
+@admin.register(CategoryRevenue)
+class CategoryRevenueAdmin(admin.ModelAdmin):
+    list_display = ["store", "year", "month", "category", "amount", "updated_at"]
+    list_filter = ["store", "year", "month", "category"]
+    search_fields = ["store__name", "store__code", "category"]
