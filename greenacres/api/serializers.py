@@ -7,7 +7,13 @@ for the REST API endpoints.
 
 from django.contrib.auth.models import User
 from django.db import transaction
-from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from inventory.models import (
+    HistoricalInventoryItem,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    TruckLoad,
+)
 from leadtime.models import LeadTime
 from rest_framework import serializers
 from schedule.models import CalendarEvent
@@ -106,6 +112,46 @@ class ShedFieldChoicesResponseSerializer(serializers.Serializer):
     """Serializer for Shed field choices metadata response."""
 
     fields = ShedFieldChoicesSerializer(many=True)
+
+
+class HistoricalInventoryItemSerializer(serializers.ModelSerializer):
+    """Serializer for historical-only inventory reference records."""
+
+    class Meta:
+        model = HistoricalInventoryItem
+        fields = [
+            "id",
+            "vendor_code",
+            "serial_number",
+            "raw_description",
+            "date_purchased_from_vendor",
+            "customer_code",
+            "status",
+            "product_category",
+            "material",
+            "width",
+            "length",
+            "parsed_attributes",
+            "duplicate_key",
+            "source_row_number",
+            "source_name",
+            "imported_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "imported_at", "updated_at"]
+
+    def validate_serial_number(self, value):
+        serial_number = value.strip().upper()
+        queryset = HistoricalInventoryItem.objects.filter(
+            serial_number__iexact=serial_number
+        )
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "A historical inventory record with this serial number already exists."
+            )
+        return serial_number
 
 
 class ShedSerializer(serializers.ModelSerializer):

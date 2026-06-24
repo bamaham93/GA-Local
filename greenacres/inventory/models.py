@@ -191,6 +191,58 @@ class TruckLoad(LifecycleModelMixin, models.Model):
         sync_events_for_truckload(self)
 
 
+class HistoricalInventoryItem(models.Model):
+    """Historical inventory reference data imported from legacy EBMS exports."""
+
+    vendor_code = models.CharField(max_length=30, blank=True, db_index=True)
+    serial_number = models.CharField(max_length=30, db_index=True)
+    raw_description = models.TextField(blank=True)
+    date_purchased_from_vendor = models.DateField(null=True, blank=True, db_index=True)
+    customer_code = models.CharField(max_length=30, blank=True, db_index=True)
+    status = models.CharField(max_length=30, blank=True, db_index=True)
+    product_category = models.CharField(max_length=50, blank=True, db_index=True)
+    material = models.CharField(max_length=50, blank=True, db_index=True)
+    width = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
+    length = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
+    parsed_attributes = models.JSONField(default=dict, blank=True)
+    duplicate_key = models.CharField(max_length=64, blank=True, db_index=True)
+    source_row_number = models.PositiveIntegerField(null=True, blank=True)
+    source_name = models.CharField(max_length=120, blank=True, default="")
+    imported_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["serial_number"]
+        indexes = [
+            models.Index(fields=["vendor_code", "serial_number"]),
+            models.Index(fields=["customer_code", "status"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("serial_number"),
+                name="uniq_historical_inventory_serial_ci",
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.vendor_code:
+            self.vendor_code = self.vendor_code.strip().upper()
+        if self.serial_number:
+            self.serial_number = self.serial_number.strip().upper()
+        if self.customer_code:
+            self.customer_code = self.customer_code.strip().upper()
+        if self.status:
+            self.status = _proper_case(self.status)
+        if self.product_category:
+            self.product_category = _proper_case(self.product_category)
+        if self.material:
+            self.material = _proper_case(self.material)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial_number
+
+
 class Shed(LifecycleModelMixin, models.Model):
     # === Choices as enums ====================================================
     class Width(models.TextChoices):

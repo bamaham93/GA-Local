@@ -8,7 +8,13 @@ from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
-from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from inventory.models import (
+    HistoricalInventoryItem,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    TruckLoad,
+)
 from leadtime.models import LeadTime, Manufacturer
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -59,6 +65,7 @@ class APIDocumentationTestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["openapi"], "3.0.3")
         self.assertIn("/api/sheds/", response.data["paths"])
+        self.assertIn("/api/historical-inventory/", response.data["paths"])
         self.assertIn("/api/offline/sync/", response.data["paths"])
 
     def test_schema_documents_include_old_query_parameter(self):
@@ -356,6 +363,112 @@ class ShedAPITestCase(TestCase):
         response = self.client.get("/api/sheds/?include_old=false")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
+
+
+class HistoricalInventoryItemAPITestCase(TestCase):
+    """Test historical-only inventory API endpoints."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="historical-api")
+        self.token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+
+        self.item = HistoricalInventoryItem.objects.create(
+            vendor_code="COULAN",
+            serial_number="CL18403",
+            raw_description=(
+                "Country Lane 12' Wood Octagon Gazebo\n"
+                "Style: New England\n"
+                "Shingle Color: Dual Brown"
+            ),
+            date_purchased_from_vendor=date(2018, 2, 27),
+            customer_code="PTR",
+            status="Sold",
+            product_category="Gazebo",
+            material="Wood",
+            width=12,
+            parsed_attributes={
+                "style": "New England",
+                "shingle_color": "Dual Brown",
+            },
+            duplicate_key="sample-duplicate-key",
+            source_row_number=1,
+            source_name="sample-export",
+        )
+
+    def test_list_historical_inventory_items(self):
+        response = self.client.get("/api/historical-inventory/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["serial_number"], "CL18403")
+
+    def test_search_historical_inventory_items_by_serial(self):
+        response = self.client.get("/api/historical-inventory/?search=CL18403")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+
+    def test_create_historical_inventory_item(self):
+        data = {
+            "vendor_code": "coulan",
+            "serial_number": "cl18404",
+            "raw_description": "Country Lane 10' Vinyl Octagon Gazebo",
+            "date_purchased_from_vendor": "2018-02-27",
+            "customer_code": "barmil",
+            "status": "sold",
+            "product_category": "gazebo",
+            "material": "vinyl",
+            "width": 10,
+            "length": None,
+            "parsed_attributes": {
+                "style": "Country",
+                "color": "White (standard)",
+            },
+            "duplicate_key": "another-duplicate-key",
+            "source_row_number": 2,
+            "source_name": "sample-export",
+        }
+
+        response = self.client.post(
+            "/api/historical-inventory/",
+            data,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["serial_number"], "CL18404")
+        self.assertEqual(response.data["vendor_code"], "COULAN")
+        self.assertEqual(response.data["customer_code"], "BARMIL")
+        self.assertEqual(response.data["parsed_attributes"]["style"], "Country")
+
+    def test_create_historical_inventory_item_rejects_duplicate_serial(self):
+        data = {
+            "vendor_code": "COULAN",
+            "serial_number": "cl18403",
+            "raw_description": "Duplicate record",
+        }
+
+        response = self.client.post(
+            "/api/historical-inventory/",
+            data,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("serial_number", response.data)
+
+    def test_create_historical_inventory_item_requires_authentication(self):
+        self.client.credentials()
+
+        response = self.client.post(
+            "/api/historical-inventory/",
+            {"serial_number": "CL99999"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class CalendarEventAPITestCase(TestCase):
@@ -977,6 +1090,7 @@ class OpenAPIDocsTestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("openapi", response.json())
         self.assertIn("/api/sheds/", response.json().get("paths", {}))
+        self.assertIn("/api/historical-inventory/", response.json().get("paths", {}))
 
     def test_swagger_ui_endpoint_available_with_auth(self):
         response = self.client.get("/api/docs/swagger/")
