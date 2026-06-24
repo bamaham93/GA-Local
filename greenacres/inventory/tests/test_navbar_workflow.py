@@ -74,6 +74,16 @@ class NavbarWorkflowTests(TestCase):
         self.assertNotIn('Sold Sheds List', content)
         self.assertNotIn('Sold Sheds Explorer', content)
 
+    def test_logistics_graph_is_under_reporting_menu(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        logistics_link = 'href="/delivery/logistics-graph/"'
+        self.assertIn(logistics_link, content)
+        self.assertEqual(content.count(logistics_link), 1)
+        self.assertLess(content.index("Reporting"), content.index(logistics_link))
+
     def test_management_tab_is_not_rendered(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)

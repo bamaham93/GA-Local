@@ -3,9 +3,12 @@
   if (!root) return;
 
   const graphEl = document.getElementById("logistics-graph");
+  const statusEl = root.querySelector("[data-logistics-status]");
   const dataUrl = root.dataset.dataUrl;
   let cy = null;
   let lastPayload = { nodes: [], edges: [], summary: {} };
+  let pendingRequest = null;
+  let requestToken = 0;
   const flowEdgeTypes = new Set([
     "assigned_to_load",
     "scheduled_for_pickup",
@@ -266,6 +269,28 @@
     graphEl.innerHTML = `<div class="logistics-empty">${message}</div>`;
   }
 
+  function renderLoading() {
+    if (cy) {
+      cy.destroy();
+      cy = null;
+    }
+    graphEl.innerHTML = `
+      <div class="logistics-empty">
+        <div class="text-center">
+          <div class="spinner-border text-primary mb-3" role="status" aria-hidden="true"></div>
+          <div>Loading logistics graph in the background...</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function setStatus(message, state) {
+    if (!statusEl) return;
+    statusEl.classList.toggle("is-visible", Boolean(message));
+    statusEl.classList.toggle("is-error", state === "error");
+    statusEl.innerHTML = message || "";
+  }
+
   function renderWarningList(payload) {
     const list = root.querySelector("[data-warning-list]");
     if (!list) return;
@@ -388,14 +413,35 @@
   }
 
   function refreshGraph() {
+    const token = ++requestToken;
+    if (pendingRequest) pendingRequest.abort();
+    pendingRequest = new AbortController();
     const params = filterValues();
-    fetch(`${dataUrl}?${params.toString()}`, { headers: { "Accept": "application/json" } })
+    renderLoading();
+    setStatus(
+      '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Loading graph data. You can keep using the app while this finishes.</span>',
+      "loading"
+    );
+    fetch(`${dataUrl}?${params.toString()}`, {
+        headers: { "Accept": "application/json" },
+        signal: pendingRequest.signal
+      })
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
       })
-      .then(renderGraph)
-      .catch(() => renderFallback("Could not load logistics graph data."));
+      .then((payload) => {
+        if (token !== requestToken) return;
+        pendingRequest = null;
+        setStatus("");
+        renderGraph(payload);
+      })
+      .catch((error) => {
+        if (error.name === "AbortError" || token !== requestToken) return;
+        pendingRequest = null;
+        setStatus("Could not load logistics graph data.", "error");
+        renderFallback("Could not load logistics graph data.");
+      });
   }
 
   function resetFilters() {
@@ -444,5 +490,21 @@
     if (event.key === "Enter") refreshGraph();
   });
 
-  refreshGraph();
+  window.addEventListener("beforeunload", () => {
+    if (pendingRequest) pendingRequest.abort();
+  });
+
+  function scheduleInitialLoad() {
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(refreshGraph, { timeout: 1000 });
+      return;
+    }
+    window.setTimeout(refreshGraph, 100);
+  }
+
+  if (document.readyState === "complete") {
+    scheduleInitialLoad();
+  } else {
+    window.addEventListener("load", scheduleInitialLoad, { once: true });
+  }
 })();
