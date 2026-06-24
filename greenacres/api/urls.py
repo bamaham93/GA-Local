@@ -8,6 +8,7 @@ from .discovery_views import health_view
 from .pwa_views import OfflineSyncView
 from .views import (
     CalendarEventViewSet,
+    HistoricalInventoryItemViewSet,
     LeadTimeViewSet,
     SerialAliasViewSet,
     ShedFieldChoicesView,
@@ -20,6 +21,11 @@ from .views import (
 router = DefaultRouter()
 router.register(r"truckloads", TruckLoadViewSet, basename="truckload")
 router.register(r"sheds", ShedViewSet, basename="shed")
+router.register(
+    r"historical-inventory",
+    HistoricalInventoryItemViewSet,
+    basename="historicalinventory",
+)
 router.register(r"events", CalendarEventViewSet, basename="calendarevent")
 router.register(r"leadtimes", LeadTimeViewSet, basename="leadtime")
 router.register(r"serialaliases", SerialAliasViewSet, basename="serialalias")

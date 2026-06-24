@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from inventory.models import Shed, ShedOption, TruckLoad
+from inventory.models import HistoricalInventoryItem, Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -22,6 +22,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 
 from .serializers import (
     CalendarEventSerializer,
+    HistoricalInventoryItemSerializer,
     LeadTimeSerializer,
     SerialAliasSerializer,
     ShedFieldChoicesResponseSerializer,
@@ -130,6 +131,35 @@ class ShedViewSet(viewsets.ModelViewSet):
             | Q(order_date__gt=timezone.now().date())  # Future order dates
             | Q(pickup_date__gt=timezone.now().date())  # Future pickup dates
         )
+
+
+class HistoricalInventoryItemViewSet(viewsets.ModelViewSet):
+    """
+    API endpoint for historical-only inventory reference data.
+
+    These records preserve legacy inventory rows without creating live Shed,
+    ShadeStructure, load-planning, checklist, or calendar workflow records.
+    Serial numbers are unique within this historical table.
+    """
+
+    queryset = HistoricalInventoryItem.objects.all()
+    serializer_class = HistoricalInventoryItemSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filterset_fields = [
+        "vendor_code",
+        "status",
+        "product_category",
+        "material",
+        "date_purchased_from_vendor",
+    ]
+    search_fields = ["serial_number", "customer_code", "raw_description"]
+    ordering_fields = [
+        "serial_number",
+        "date_purchased_from_vendor",
+        "customer_code",
+        "imported_at",
+    ]
+    ordering = ["serial_number"]
 
 
 class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):

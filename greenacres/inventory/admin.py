@@ -4,7 +4,7 @@ from django.contrib import admin
 from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
-                     ExtraLoadItem, ShadeStructure, Shed, ShedOption,
+                     ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
                      ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      TruckLoad)
 
@@ -55,6 +55,28 @@ class ShedOptionAssignmentInline(admin.TabularInline):
     autocomplete_fields = ("option",)
     fields = ("option", "quantity", "note")
     verbose_name_plural = "Applied Options"
+
+
+@admin.register(HistoricalInventoryItem)
+class HistoricalInventoryItemAdmin(admin.ModelAdmin):
+    list_display = [
+        "serial_number",
+        "vendor_code",
+        "customer_code",
+        "status",
+        "product_category",
+        "material",
+        "date_purchased_from_vendor",
+    ]
+    search_fields = [
+        "serial_number",
+        "customer_code",
+        "vendor_code",
+        "raw_description",
+    ]
+    list_filter = ["vendor_code", "status", "product_category", "material"]
+    readonly_fields = ["imported_at", "updated_at"]
+    ordering = ["serial_number"]
 
 
 # Register your models here.
