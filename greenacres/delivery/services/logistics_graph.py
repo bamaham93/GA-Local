@@ -350,7 +350,7 @@ def _add_shed_part(builder: GraphBuilder, part: ShedShipmentPart) -> None:
 def _connect_common_item(builder: GraphBuilder, node_id: str, item, customer_code: str | None) -> None:
     if item.load_id:
         builder.add_edge(node_id, f"load:{item.load_id}", "assigned_to_load", label="load")
-    else:
+    elif not _ignore_missing_load(item):
         builder.summary["unassigned"] += 1
         builder.add_warning(node_id, "Unassigned to a load", severity="warning")
     store_id = getattr(item, "store_id", None)
@@ -673,7 +673,7 @@ def _filter_sheds(qs, allowed_store_ids, filters):
     if filters["customer_code"]:
         qs = qs.filter(customer_code__icontains=filters["customer_code"])
     if filters["unassigned_only"]:
-        qs = qs.filter(load__isnull=True)
+        qs = qs.filter(load__isnull=True).exclude(status=Shed.Status.INVENTORY)
     qs = _apply_date_window(qs, filters, ["pickup_date", "order_date", "load__pickup_date", "load__received_date"])
     return qs.order_by("status", "serial", "id")
 
@@ -800,6 +800,10 @@ def _item_severity(load_id: int | None, status: str) -> str:
     if status in {Shed.Status.ORDERED, Shed.Status.TO_ORDER} and not load_id:
         return "warning"
     return "normal"
+
+
+def _ignore_missing_load(item) -> bool:
+    return isinstance(item, Shed) and item.status == Shed.Status.INVENTORY
 
 
 def _severity_rank(value: str) -> int:

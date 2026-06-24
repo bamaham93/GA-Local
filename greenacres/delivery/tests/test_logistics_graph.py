@@ -78,8 +78,12 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "Bottleneck Timeline")
         self.assertContains(response, "Checklist Burndown by Load")
         self.assertContains(response, "Critical Path First Pass")
+        self.assertContains(response, "Logistics data will load in the background.")
+        self.assertContains(response, "data-logistics-status")
         self.assertContains(response, "Location Flow")
         self.assertContains(response, "Workload Planning")
+        content = response.content.decode()
+        self.assertLess(content.index('id="logistics-graph"'), content.index("Bottleneck Timeline"))
 
     def test_data_includes_stable_shape_for_load_and_shed(self):
         load = self._load(pickup=date(2026, 7, 1))
@@ -113,6 +117,23 @@ class LogisticsGraphTests(TestCase):
         self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
         self.assertGreaterEqual(payload["summary"]["unassigned"], 1)
         self.assertGreaterEqual(payload["summary"]["warnings"], 1)
+
+    def test_inventory_shed_missing_load_is_not_unassigned_warning(self):
+        shed = self._shed("INVNOLOAD", status=Shed.Status.INVENTORY)
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        warning_targets = {
+            edge["target"]
+            for edge in payload["edges"]
+            if edge["type"] == "warning"
+        }
+
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{shed.id}", warning_targets)
+        self.assertEqual(payload["summary"]["unassigned"], 0)
+
+        unassigned_payload = self.client.get(reverse("logistics_graph_data"), {"unassigned_only": "1"}).json()
+        self.assertNotIn(f"shed:{shed.id}", self._node_ids(unassigned_payload))
 
     def test_mixed_item_types_are_represented(self):
         load = self._load(pickup=date(2026, 7, 1))

@@ -3,11 +3,31 @@
 
 {% block extra_css %}
 <style>
+  .logistics-workspace {
+    display: grid;
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+  }
+
   .logistics-toolbar {
     background: #f8fafc;
     border: 1px solid #d7dee8;
     border-radius: 8px;
     padding: 1rem;
+    max-height: min(72vh, 780px);
+    overflow: auto;
+  }
+
+  .logistics-toolbar .form-label {
+    font-weight: 600;
+    margin-top: .75rem;
+  }
+
+  .logistics-toolbar-section + .logistics-toolbar-section {
+    border-top: 1px solid #d7dee8;
+    margin-top: 1rem;
+    padding-top: 1rem;
   }
 
   .logistics-summary {
@@ -30,12 +50,40 @@
   }
 
   .logistics-graph-shell {
+    position: relative;
     height: min(72vh, 780px);
     min-height: 520px;
     border: 1px solid #d7dee8;
     border-radius: 8px;
     overflow: hidden;
     background: #f3f6f9;
+  }
+
+  .logistics-graph-status {
+    position: absolute;
+    top: .75rem;
+    right: .75rem;
+    z-index: 2;
+    display: none;
+    align-items: center;
+    gap: .5rem;
+    max-width: min(420px, calc(100% - 1.5rem));
+    padding: .5rem .75rem;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    background: rgba(239, 246, 255, .95);
+    color: #1e40af;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
+  }
+
+  .logistics-graph-status.is-visible {
+    display: inline-flex;
+  }
+
+  .logistics-graph-status.is-error {
+    border-color: #fecaca;
+    background: rgba(254, 242, 242, .96);
+    color: #991b1b;
   }
 
   #logistics-graph {
@@ -48,6 +96,11 @@
     min-height: 520px;
     place-items: center;
     color: #64748b;
+  }
+
+  .logistics-empty .spinner-border {
+    width: 2rem;
+    height: 2rem;
   }
 
   .logistics-warning-list {
@@ -104,6 +157,14 @@
   }
 
   @media (max-width: 720px) {
+    .logistics-workspace {
+      grid-template-columns: 1fr;
+    }
+
+    .logistics-toolbar {
+      max-height: none;
+    }
+
     .logistics-gantt-row,
     .logistics-progress-row,
     .logistics-critical-row {
@@ -127,17 +188,17 @@
     <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">Load Planning</a>
   </div>
 
-  <div class="logistics-toolbar mb-3">
-    <div class="row g-3 align-items-end">
-      <div class="col-lg-3 col-md-6">
+  <div class="logistics-workspace mb-3">
+    <div class="logistics-toolbar">
+      <div class="logistics-toolbar-section">
+        <h3 class="h6 mb-3">Filters</h3>
         <label class="form-label" for="logistics-mode">View</label>
         <select id="logistics-mode" class="form-select form-select-sm" data-filter="mode">
           <option value="bottlenecks">Bottlenecks</option>
           <option value="location">Location Flow</option>
           <option value="workload">Workload Planning</option>
         </select>
-      </div>
-      <div class="col-lg-3 col-md-6">
+
         <label class="form-label" for="logistics-type">Item Type</label>
         <select id="logistics-type" class="form-select form-select-sm" data-filter="type">
           <option value="">All</option>
@@ -146,8 +207,7 @@
           <option value="extra_load_item">Extra Load Items</option>
           <option value="shed_shipment_part">Shed Shipment Parts</option>
         </select>
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-status">Shed Status</label>
         <select id="logistics-status" class="form-select form-select-sm" data-filter="status">
           <option value="">All</option>
@@ -157,16 +217,13 @@
           <option value="inv">Inventory</option>
           <option value="sold">Sold</option>
         </select>
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-customer">Customer</label>
         <input id="logistics-customer" class="form-control form-control-sm" data-filter="customer" placeholder="Code">
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-load">Load ID</label>
         <input id="logistics-load" class="form-control form-control-sm" data-filter="load" inputmode="numeric">
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-store">Store</label>
         <select id="logistics-store" class="form-select form-select-sm" data-filter="store">
           <option value="">All</option>
@@ -174,17 +231,13 @@
             <option value="{{ store.id }}">{{ store.name }}</option>
           {% endfor %}
         </select>
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-date-from">From</label>
         <input id="logistics-date-from" type="date" class="form-control form-control-sm" data-filter="date_from">
-      </div>
-      <div class="col-lg-2 col-md-4">
+
         <label class="form-label" for="logistics-date-to">To</label>
         <input id="logistics-date-to" type="date" class="form-control form-control-sm" data-filter="date_to">
-      </div>
-      <div class="col-lg-3 col-md-6">
-        <div class="form-check">
+        <div class="form-check mt-3">
           <input id="logistics-warnings-only" class="form-check-input" type="checkbox" data-filter="warnings_only">
           <label class="form-check-label" for="logistics-warnings-only">Warnings only</label>
         </div>
@@ -192,28 +245,34 @@
           <input id="logistics-unassigned-only" class="form-check-input" type="checkbox" data-filter="unassigned_only">
           <label class="form-check-label" for="logistics-unassigned-only">Unassigned only</label>
         </div>
+        <div class="d-flex gap-2 mt-3">
+          <button type="button" class="btn btn-primary btn-sm" data-logistics-refresh>Refresh</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-logistics-reset>Reset</button>
+        </div>
       </div>
-      <div class="col-lg-3 col-md-6 d-flex gap-2">
-        <button type="button" class="btn btn-primary btn-sm" data-logistics-refresh>Refresh</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-logistics-reset>Reset</button>
-      </div>
-      <div class="col-lg-3 col-md-4">
+
+      <div class="logistics-toolbar-section">
+        <h3 class="h6 mb-3">Graph Layout</h3>
         <label class="form-label" for="logistics-spacing">Node Spacing</label>
         <input id="logistics-spacing" class="form-range" type="range" min="1" max="3" step=".25" value="1.5" data-layout-control="spacing">
-      </div>
-      <div class="col-lg-3 col-md-4">
+
         <label class="form-label" for="logistics-repulsion">Repulsion</label>
         <input id="logistics-repulsion" class="form-range" type="range" min="3000" max="18000" step="1000" value="9000" data-layout-control="repulsion">
-      </div>
-      <div class="col-lg-3 col-md-4">
+
         <label class="form-label" for="logistics-edge-length">Edge Length</label>
         <input id="logistics-edge-length" class="form-range" type="range" min="70" max="220" step="10" value="130" data-layout-control="edgeLength">
-      </div>
-      <div class="col-lg-3 col-md-4">
-        <div class="form-check mt-4">
+
+        <div class="form-check mt-3">
           <input id="logistics-show-labels" class="form-check-input" type="checkbox" data-layout-control="showLabels" checked>
           <label class="form-check-label" for="logistics-show-labels">Show labels</label>
         </div>
+      </div>
+    </div>
+
+    <div class="logistics-graph-shell">
+      <div class="logistics-graph-status" data-logistics-status aria-live="polite"></div>
+      <div id="logistics-graph" role="img" aria-label="Logistics network graph">
+        <div class="logistics-empty">Logistics data will load in the background.</div>
       </div>
     </div>
   </div>
@@ -255,9 +314,6 @@
     </div>
   </div>
 
-  <div class="logistics-graph-shell">
-    <div id="logistics-graph" role="img" aria-label="Logistics network graph"></div>
-  </div>
 </div>
 {% endblock %}
 
