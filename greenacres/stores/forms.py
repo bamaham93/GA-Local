@@ -19,3 +19,15 @@ class MonthlyRevenueForm(forms.ModelForm):
             )
             for field, _label in MonthlyRevenue.MONTH_FIELDS
         }
+
+
+class RevenueImportForm(forms.Form):
+    csv_file = forms.FileField(
+        label="Sales Summary CSV",
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "form-control",
+                "accept": ".csv,text/csv",
+            }
+        ),
+    )

@@ -73,3 +73,30 @@ class MonthlyRevenue(models.Model):
     @property
     def annual_total(self):
         return sum((getattr(self, field) or 0) for field, _label in self.MONTH_FIELDS)
+
+
+class CategoryRevenue(models.Model):
+    """Monthly revenue for one imported report category."""
+
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.CASCADE,
+        related_name="category_revenue",
+    )
+    year = models.PositiveSmallIntegerField()
+    month = models.PositiveSmallIntegerField()
+    category = models.CharField(max_length=120)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-year", "-month", "category"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["store", "year", "month", "category"],
+                name="unique_category_revenue_store_month_category",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.store} {self.category} {self.month}/{self.year}"

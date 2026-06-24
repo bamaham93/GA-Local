@@ -31,6 +31,12 @@
     border: 1px solid var(--bs-border-color);
     border-radius: 8px;
   }
+
+  .revenue-category-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.5rem 1rem;
+  }
 </style>
 {% endblock %}
 
@@ -39,7 +45,7 @@
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
       <h2 class="mb-0">Revenue Dashboard</h2>
-      <div class="text-muted">Manager-only manual monthly revenue entry and reporting</div>
+      <div class="text-muted">Manager-only monthly revenue import, category filtering, and reporting</div>
     </div>
     <a class="btn btn-outline-secondary" href="{% url 'management:dashboard' %}">Management Dashboard</a>
   </div>
@@ -49,7 +55,8 @@
       Your account is in the Management group, but it is not assigned to any active store group.
     </div>
   {% else %}
-    <form method="get" class="row g-3 align-items-end mb-4">
+    <form method="get" class="mb-4">
+      <div class="row g-3 align-items-end">
       <div class="col-md-5 col-lg-4">
         <label class="form-label" for="store">Store</label>
         <select class="form-select" id="store" name="store">
@@ -66,49 +73,86 @@
           {% endfor %}
         </select>
       </div>
+      <div class="col-md-3 col-lg-2">
+        <label class="form-label" for="start_month">Start Month</label>
+        <input class="form-control" id="start_month" name="start_month" type="month" value="{{ range_start_month }}">
+      </div>
+      <div class="col-md-3 col-lg-2">
+        <label class="form-label" for="end_month">End Month</label>
+        <input class="form-control" id="end_month" name="end_month" type="month" value="{{ range_end_month }}">
+      </div>
       <div class="col-md-auto">
         <button class="btn btn-outline-primary" type="submit">View</button>
       </div>
+      </div>
+      {% if category_options %}
+        <div class="mt-3">
+          <div class="form-label mb-2">Categories</div>
+          <div class="revenue-category-list">
+            {% for category in category_options %}
+              <div class="form-check">
+                <input class="form-check-input" id="category_{{ forloop.counter }}" name="categories" type="checkbox" value="{{ category }}" {% if category in selected_categories %}checked{% endif %}>
+                <label class="form-check-label" for="category_{{ forloop.counter }}">{{ category }}</label>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
     </form>
 
-    <form method="post" class="row g-2 align-items-end mb-4">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="add_year">
-      <input type="hidden" name="store" value="{{ selected_store.pk }}">
-      <input type="hidden" name="year" value="{{ selected_year }}">
-      <div class="col-6 col-sm-4 col-lg-2">
-        <label class="form-label" for="new_year">Add Year</label>
-        <input class="form-control" id="new_year" name="new_year" type="number" min="2000" max="2100" step="1" value="{{ selected_year }}">
+    <div class="row g-3 align-items-end mb-4">
+      <div class="col-lg-7">
+        <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="import_csv">
+          <input type="hidden" name="store" value="{{ selected_store.pk }}">
+          <input type="hidden" name="year" value="{{ selected_year }}">
+          <div class="col-md">
+            <label class="form-label" for="{{ import_form.csv_file.id_for_label }}">Import Sales Summary CSV</label>
+            {{ import_form.csv_file }}
+            {{ import_form.csv_file.errors }}
+          </div>
+          <div class="col-auto">
+            <button class="btn btn-primary" type="submit">Import</button>
+          </div>
+        </form>
       </div>
-      <div class="col-auto">
-        <button class="btn btn-outline-secondary" type="submit">Add</button>
+      <div class="col-lg-5">
+        <form method="post" class="row g-2 align-items-end justify-content-lg-end">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_year">
+          <input type="hidden" name="store" value="{{ selected_store.pk }}">
+          <input type="hidden" name="year" value="{{ selected_year }}">
+          <div class="col-6 col-sm-4 col-lg-5">
+            <label class="form-label" for="new_year">Add Year</label>
+            <input class="form-control" id="new_year" name="new_year" type="number" min="2000" max="2100" step="1" value="{{ selected_year }}">
+          </div>
+          <div class="col-auto">
+            <button class="btn btn-outline-secondary" type="submit">Add</button>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
 
     <div class="revenue-summary mb-4">
       <div class="revenue-metric">
-        <div class="label">{{ selected_year }} Total</div>
-        <div class="value">${{ annual_total|floatformat:2 }}</div>
+        <div class="label">Selected Range</div>
+        <div class="value">${{ range_current_total|floatformat:2 }}</div>
+        <div class="text-muted">{{ range_start_month }} through {{ range_end_month }}</div>
       </div>
       <div class="revenue-metric">
-        <div class="label">YTD Through {{ ytd_month_label }}</div>
-        <div class="value">${{ current_ytd|floatformat:2 }}</div>
-        {% if previous_ytd is not None %}
-          <div class="{% if ytd_variance >= 0 %}text-success{% else %}text-danger{% endif %}">
-            ${{ ytd_variance|floatformat:2 }}
-            {% if ytd_percent is not None %}({{ ytd_percent|floatformat:1 }}%){% endif %}
-          </div>
-        {% endif %}
+        <div class="label">Previous-Year Range</div>
+        <div class="value">${{ range_previous_total|floatformat:2 }}</div>
       </div>
       <div class="revenue-metric">
-        <div class="label">YoY Annual Variance</div>
-        <div class="value {% if annual_variance >= 0 %}text-success{% else %}text-danger{% endif %}">
-          ${{ annual_variance|floatformat:2 }}
+        <div class="label">Range Variance</div>
+        <div class="value {% if range_variance >= 0 %}text-success{% else %}text-danger{% endif %}">
+          ${{ range_variance|floatformat:2 }}
         </div>
-        {% if annual_percent is not None %}
-          <div class="text-muted">{{ annual_percent|floatformat:1 }}% vs {{ previous_year }}</div>
+        {% if range_percent is not None %}
+          <div class="text-muted">{{ range_percent|floatformat:1 }}% year over year</div>
         {% else %}
-          <div class="text-muted">No {{ previous_year }} comparison</div>
+          <div class="text-muted">No previous-year comparison</div>
         {% endif %}
       </div>
       <div class="revenue-metric">
@@ -120,7 +164,7 @@
 
     <div class="row g-4 mb-4">
       <div class="col-lg-6">
-        <h3 class="h5">Monthly Trend</h3>
+        <h3 class="h5">Selected Monthly Trend</h3>
         <canvas id="monthlyRevenueChart" class="revenue-chart" width="900" height="360"></canvas>
       </div>
       <div class="col-lg-6">
@@ -156,18 +200,18 @@
             <thead>
               <tr>
                 <th>Month</th>
-                <th class="text-end">{{ selected_year }}</th>
-                <th class="text-end">{{ previous_year }}</th>
+                <th class="text-end">Previous Year</th>
+                <th class="text-end">Current Year</th>
                 <th class="text-end">Variance</th>
                 <th class="text-end">YoY</th>
               </tr>
             </thead>
             <tbody>
-              {% for row in month_rows %}
+              {% for row in range_rows %}
                 <tr>
-                  <th>{{ row.label }}</th>
-                  <td class="text-end">{% if row.current is not None %}${{ row.current|floatformat:2 }}{% else %}<span class="text-muted">blank</span>{% endif %}</td>
+                  <th>{{ row.previous_label }} / {{ row.label }}</th>
                   <td class="text-end">{% if row.previous is not None %}${{ row.previous|floatformat:2 }}{% else %}<span class="text-muted">blank</span>{% endif %}</td>
+                  <td class="text-end">{% if row.current is not None %}${{ row.current|floatformat:2 }}{% else %}<span class="text-muted">blank</span>{% endif %}</td>
                   <td class="text-end {% if row.variance >= 0 %}text-success{% else %}text-danger{% endif %}">${{ row.variance|floatformat:2 }}</td>
                   <td class="text-end">
                     {% if row.percent is not None %}
@@ -274,8 +318,8 @@
     }
 
     drawBarChart("monthlyRevenueChart", data.monthLabels || [], [
-      { label: String(data.currentYear || ""), values: data.currentMonthly || [], color: "#198754" },
       { label: String(data.previousYear || ""), values: data.previousMonthly || [], color: "#6c757d" },
+      { label: String(data.currentYear || ""), values: data.currentMonthly || [], color: "#198754" },
     ]);
 
     drawBarChart("annualRevenueChart", data.annualLabels || [], [
