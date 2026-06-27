@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.test import TestCase
 from django.contrib.auth.models import User
 from inventory.models import Shed, ShadeStructure, TruckLoad
+from delivery.models import LoadRule
 from delivery.validators import (
     ValidationRule,
     ValidationResult,
@@ -188,6 +189,20 @@ class LoadValidatorTest(TestCase):
     
     def setUp(self):
         self.load = TruckLoad.objects.create(year=2026, load_number=1)
+
+    def _shed(self, serial, length, load=None, contained_in_shed=None):
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length=length,
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.ORDERED,
+            load=load or self.load,
+            contained_in_shed=contained_in_shed,
+        )
     
     def test_validator_with_default_rules(self):
         """Test validator uses seeded configurable rules by default."""
@@ -243,6 +258,62 @@ class LoadValidatorTest(TestCase):
         self.assertEqual(len(failures), 1)
         self.assertTrue(validator.has_failures(self.load))
         self.assertIsInstance(failures[0], ValidationResult)
+
+    def test_configured_max_length_uses_shed_count_limit(self):
+        rule_model = LoadRule.objects.create(
+            name="Count based max length",
+            slug="count-based-max-length",
+            rule_type=LoadRule.RuleType.MAX_LOAD_LENGTH,
+            severity=LoadRule.Severity.HARD_FAIL,
+            config={
+                "max_feet": "52",
+                "max_feet_by_shed_count": {
+                    "3": "48",
+                    "4": "46",
+                    "5": "44",
+                },
+            },
+        )
+        sheds = [
+            self._shed("COUNT001", "15"),
+            self._shed("COUNT002", "15"),
+            self._shed("COUNT003", "17"),
+        ]
+
+        result = ConfiguredLoadRule(rule_model).validate(
+            LoadValidationContext(load=self.load, items=sheds)
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.severity, "hard_fail")
+        self.assertIn("48", result.message)
+        self.assertIn("48.5", result.message)
+
+    def test_configured_max_length_falls_back_when_shed_count_missing(self):
+        rule_model = LoadRule.objects.create(
+            name="Count based max length",
+            slug="count-based-max-length",
+            rule_type=LoadRule.RuleType.MAX_LOAD_LENGTH,
+            severity=LoadRule.Severity.WARNING,
+            config={
+                "max_feet": "52",
+                "max_feet_by_shed_count": {
+                    "4": "46",
+                    "5": "44",
+                },
+            },
+        )
+        sheds = [
+            self._shed("FALLBACK001", "16"),
+            self._shed("FALLBACK002", "16"),
+            self._shed("FALLBACK003", "18"),
+        ]
+
+        result = ConfiguredLoadRule(rule_model).validate(
+            LoadValidationContext(load=self.load, items=sheds)
+        )
+
+        self.assertIsNone(result)
     
     def test_get_load_items(self):
         """Test getting all items from a load."""
