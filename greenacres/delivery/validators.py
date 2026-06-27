@@ -180,7 +180,7 @@ class ConfiguredLoadRule(ValidationRule):
         )
 
     def _validate_max_load_length(self, context: LoadValidationContext) -> Optional[ValidationResult]:
-        max_feet = Decimal(str(self.load_rule.config.get("max_feet", "52")))
+        max_feet = self._max_load_length_limit(context)
         total_length = sum((get_item_effective_length(item) for item in context.items), Decimal("0"))
         if total_length <= max_feet:
             return None
@@ -191,6 +191,20 @@ class ConfiguredLoadRule(ValidationRule):
             ),
             "max_load_length",
         )
+
+    def _max_load_length_limit(self, context: LoadValidationContext) -> Decimal:
+        max_feet_by_shed_count = self.load_rule.config.get("max_feet_by_shed_count", {})
+        if isinstance(max_feet_by_shed_count, dict):
+            shed_count = self._shed_count(context)
+            max_feet = max_feet_by_shed_count.get(str(shed_count))
+            if max_feet not in (None, ""):
+                return Decimal(str(max_feet))
+        return Decimal(str(self.load_rule.config.get("max_feet", "52")))
+
+    def _shed_count(self, context: LoadValidationContext) -> int:
+        from inventory.models import Shed
+
+        return sum(1 for item in context.items if isinstance(item, Shed))
 
     def _validate_deck_capacity(self, context: LoadValidationContext) -> Optional[ValidationResult]:
         deck = self.load_rule.config.get("deck")
