@@ -78,11 +78,8 @@ def get_item_effective_length(item):
     if isinstance(item, Shed):
         # Use kit dimensions if available, otherwise use shed dimensions
         if item.is_kit and item.kit_length:
-            length = Decimal(item.kit_length)
-        else:
-            length = Decimal(item.length)
-        margin = STANDARD_MARGIN + (NED_MARGIN if item.NED else Decimal(0))
-        return length + margin
+            return Decimal(item.kit_length)
+        return Decimal(item.length)
     elif isinstance(item, ShadeStructure):
         # Use kit dimensions if available, otherwise use structure dimensions
         if item.kit and item.kit_length:
@@ -227,12 +224,14 @@ def review_load(request, load_id):
     top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
     top_overhang_warning = top_used > TOP_DECK_LENGTH
     top_overhang_critical = top_used > TOP_DECK_OVERHANG_MAX
+    top_remaining = TOP_DECK_LENGTH - top_used
 
     # Any top-deck overhang physically encroaches on the lower deck space
     top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
     effective_lower_used = lower_used + top_overflow
     lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
+    lower_remaining = LOWER_DECK_LENGTH - effective_lower_used
 
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
@@ -249,6 +248,7 @@ def review_load(request, load_id):
     total_used = top_used + lower_used
     total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
     total_over_capacity = total_used > TRAILER_LENGTH
+    total_remaining = TRAILER_LENGTH - total_used
 
     return render(
         request,
@@ -262,12 +262,15 @@ def review_load(request, load_id):
             "top_used": top_used,
             "lower_used": lower_used,
             "effective_lower_used": effective_lower_used,
+            "top_remaining": top_remaining,
+            "lower_remaining": lower_remaining,
             "top_capacity_percent": top_capacity_percent,
             "lower_capacity_percent": lower_capacity_percent,
             "top_overhang_warning": top_overhang_warning,
             "top_overhang_critical": top_overhang_critical,
             "lower_over_capacity": lower_over_capacity,
             "total_used": total_used,
+            "total_remaining": total_remaining,
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,

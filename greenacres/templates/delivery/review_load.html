@@ -87,7 +87,7 @@
 
   <div class="row mb-3">
     <div class="col">
-      <h3>Total Trailer <small class="text-muted">(Used: {{ total_used }} / 53.00 ft)</small></h3>
+      <h3>Total Trailer <small class="text-muted">(Used: {{ total_used }} / 53.00 ft, Remaining: {{ total_remaining }} ft)</small></h3>
       <div class="progress mb-2" aria-label="Total trailer capacity">
         <div
           id="total-trailer-progress"
@@ -104,7 +104,7 @@
 
   <div class="row mb-3">
     <div class="col">
-      <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft)</small></h3>
+      <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft, Remaining: {{ top_remaining }} ft)</small></h3>
       <div class="progress mb-2" aria-label="Top deck capacity">
         <div id="top-deck-progress" class="progress-bar {% if top_overhang_critical %}bg-danger{% elif top_overhang_warning %}bg-warning{% else %}bg-primary{% endif %}"
           role="progressbar"
@@ -182,7 +182,7 @@
       </ul>
     </div>
     <div class="col">
-      <h3>Lower Deck <small class="text-muted">(Used: {{ effective_lower_used }} / 43.00 ft)</small></h3>
+      <h3>Lower Deck <small class="text-muted">(Used: {{ effective_lower_used }} / 43.00 ft, Remaining: {{ lower_remaining }} ft)</small></h3>
       <div class="progress mb-2" aria-label="Lower deck capacity">
         <div
           id="lower-deck-progress"

@@ -82,7 +82,7 @@ class KitShedLoadPlanningTests(TestCase):
             "Kit shed should be assigned to a deck",
         )
 
-        # Check that the used length reflects kit dimensions (12 + 0.5 margin = 12.5)
+        # Check that the used length reflects exact kit dimensions.
         # Since it's smaller, it should fit on top deck
         self.assertIn(shed, top_deck + lower_deck)
 
@@ -102,8 +102,7 @@ class KitShedLoadPlanningTests(TestCase):
 
         # Should use normal length (8) for calculations
         top_used = resp.context["top_used"]
-        # 8 + 0.5 margin = 8.5
-        self.assertEqual(top_used, Decimal("8.5"))
+        self.assertEqual(top_used, Decimal("8"))
 
     def test_kit_dimensions_displayed_in_template(self):
         """Template should display kit dimensions when available."""
@@ -142,10 +141,10 @@ class KitShedLoadPlanningTests(TestCase):
         top_used = resp.context["top_used"]
         # 12 would be too big for top deck, so it would go to lower
         lower_used = resp.context["lower_used"]
-        # One of them should have the shed's length + margin
+        # One of them should have the shed's exact length
         self.assertTrue(
-            top_used == Decimal("12.5") or lower_used == Decimal("12.5"),
-            f"Expected 12.5 in top_used ({top_used}) or lower_used ({lower_used})",
+            top_used == Decimal("12") or lower_used == Decimal("12"),
+            f"Expected 12 in top_used ({top_used}) or lower_used ({lower_used})",
         )
 
     def test_suggestions_use_kit_dimensions(self):
@@ -202,9 +201,9 @@ class KitShedLoadPlanningTests(TestCase):
 
         # Check total length used
         top_used = resp.context["top_used"]
-        # kit_shed: 8 (kit) + 0.5 = 8.5
-        # normal_shed: 6 + 0.5 = 6.5
-        # Total if both on top: 15.0 (too much for top deck of 10)
+        # kit_shed: 8 (kit)
+        # normal_shed: 6
+        # Total if both on top: 14.0 (too much for top deck of 10)
         # So one should be on top, one on lower
         self.assertLessEqual(top_used, Decimal("10.0"))
 
@@ -225,8 +224,8 @@ class KitShedLoadPlanningTests(TestCase):
         unassigned = resp.context["unassigned_sheds"]
         self.assertIn(shed, unassigned)
 
-    def test_kit_shed_with_ned_uses_both_margins(self):
-        """Kit shed with NED should use both standard and NED margins."""
+    def test_kit_shed_with_ned_uses_no_extra_margin(self):
+        """Kit shed with NED should use exact kit length on review load."""
         shed = self._create_shed(
             "NED-KIT-001",
             width="10",
@@ -241,6 +240,5 @@ class KitShedLoadPlanningTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # Should use kit_length (8) + standard margin (0.5) + NED margin (0.25) = 8.75
         top_used = resp.context["top_used"]
-        self.assertEqual(top_used, Decimal("8.75"))
+        self.assertEqual(top_used, Decimal("8"))

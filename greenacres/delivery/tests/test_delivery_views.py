@@ -401,7 +401,10 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="assignment-alert"')
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, 'id="lower-deck-progress"')
-        self.assertContains(resp, 'style="width: 85.00%"')
+        self.assertContains(resp, 'style="width: 80.00%"')
+        self.assertContains(resp, "Remaining: 45 ft")
+        self.assertContains(resp, "Remaining: 2 ft")
+        self.assertContains(resp, "Remaining: 43 ft")
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, "Customer: CUST900")
 
@@ -444,13 +447,13 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_critical_over_16ft(self):
         """A shed over 16 ft effective on the top deck should show bg-danger."""
-        self._create_shed("TEST-902", length="16", load=self.load, deck="top")
+        self._create_shed("TEST-902", length="17", load=self.load, deck="top")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
         self.assertContains(resp, 'id="top-deck-progress"')
-        # 16.5 ft > 16 ft → critical (red)
+        # 17 ft > 16 ft -> critical (red)
         self.assertContains(resp, "bg-danger")
 
     def test_review_load_top_deck_normal_is_blue(self):
@@ -460,7 +463,7 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 8.5 ft ≤ 10 ft → normal blue on the top-deck progress bar specifically
+        # 8 ft <= 10 ft -> normal blue on the top-deck progress bar specifically
         self.assertRegex(
             resp.content.decode(),
             r'id="top-deck-progress"[^>]*class="[^"]*\bbg-primary\b"',
@@ -468,19 +471,22 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_overflow_applied_to_lower(self):
         """Top deck overhang should increase effective_lower_used in context."""
-        # 12 ft shed → effective = 12.5 ft → overflow = 2.5 ft beyond 10 ft
+        # 12 ft shed -> overflow = 2 ft beyond 10 ft
         self._create_shed("TOP-001", length="12", load=self.load, deck="top")
-        # 10 ft shed on lower deck → effective = 10.5 ft
+        # 10 ft shed on lower deck
         self._create_shed("LOW-001", length="10", load=self.load, deck="lower")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # top_used = 12.5, lower_used = 10.5, top_overflow = 2.5
-        # effective_lower_used = 10.5 + 2.5 = 13.0
-        self.assertEqual(resp.context["top_used"], Decimal("12.5"))
-        self.assertEqual(resp.context["lower_used"], Decimal("10.5"))
-        self.assertEqual(resp.context["effective_lower_used"], Decimal("13.0"))
+        # top_used = 12, lower_used = 10, top_overflow = 2
+        # effective_lower_used = 10 + 2 = 12
+        self.assertEqual(resp.context["top_used"], Decimal("12"))
+        self.assertEqual(resp.context["lower_used"], Decimal("10"))
+        self.assertEqual(resp.context["effective_lower_used"], Decimal("12"))
+        self.assertEqual(resp.context["top_remaining"], Decimal("-2"))
+        self.assertEqual(resp.context["lower_remaining"], Decimal("31"))
+        self.assertEqual(resp.context["total_remaining"], Decimal("31"))
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""
