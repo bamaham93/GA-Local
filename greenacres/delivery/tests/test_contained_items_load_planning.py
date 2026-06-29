@@ -375,7 +375,7 @@ class ContainedItemsLoadPlanningTests(TestCase):
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context["top_used"], Decimal("9.5"))
+        self.assertEqual(resp.context["top_used"], Decimal("9"))
 
 
     def test_on_deck_extra_load_item_without_length_does_not_consume_capacity(self):

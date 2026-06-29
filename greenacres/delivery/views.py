@@ -21,8 +21,6 @@ TOP_DECK_LENGTH = Decimal(10)
 TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (with overhang)
 LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
-STANDARD_MARGIN = Decimal("0.5")
-NED_MARGIN = Decimal("0.25")
 LOAD_PALETTE_COUNT = 8
 LOAD_CALENDAR_PALETTE = [
     {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
@@ -86,11 +84,11 @@ def get_item_effective_length(item):
             length = Decimal(item.kit_length)
         else:
             length = Decimal(item.length)
-        return length + STANDARD_MARGIN
+        return length
     elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
         if not item.length:
             return Decimal(0)
-        return Decimal(item.length) + STANDARD_MARGIN
+        return Decimal(item.length)
     return Decimal(0)
 
 

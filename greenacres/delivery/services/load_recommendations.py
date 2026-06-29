@@ -161,10 +161,10 @@ def _positive_reason(load: TruckLoad, shed: Shed, deck: str) -> str:
     deck_length = _configured_deck_length(deck)
     used = _deck_used(load, deck)
     length = get_item_effective_length(shed)
-    margin = deck_length - used - length
+    remaining = deck_length - used - length
     return (
         f"Recommended: fits remaining {deck} deck space with "
-        f"{max(margin, Decimal('0'))} feet margin."
+        f"{max(remaining, Decimal('0'))} feet remaining."
     )
 
 

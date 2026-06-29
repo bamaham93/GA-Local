@@ -39,8 +39,6 @@ class MaxLoadLengthRule(ValidationRule):
 
     def validate(self, context: LoadValidationContext) -> Optional[ValidationResult]:
         """Check if total load length exceeds maximum."""
-        from delivery.services.load_planner import NED_MARGIN, STANDARD_MARGIN
-
         total_length = Decimal("0")
 
         for item in context.items:
@@ -53,11 +51,7 @@ class MaxLoadLengthRule(ValidationRule):
                     continue
                 length = Decimal(item.length)
 
-            margin = STANDARD_MARGIN
-            if hasattr(item, "NED") and item.NED:
-                margin += NED_MARGIN
-
-            total_length += length + margin
+            total_length += length
 
         if total_length > self.max_feet:
             message = (
@@ -82,8 +76,6 @@ def item_key(item) -> str:
 
 def get_item_effective_length(item) -> Decimal:
     """Calculate the planning length used by validation and recommendations."""
-    from delivery.services.load_planner import NED_MARGIN, STANDARD_MARGIN
-
     if hasattr(item, "is_kit") and item.is_kit and item.kit_length:
         length = Decimal(item.kit_length)
     elif hasattr(item, "kit") and item.kit and item.kit_length:
@@ -93,10 +85,7 @@ def get_item_effective_length(item) -> Decimal:
             return Decimal("0")
         length = Decimal(item.length)
 
-    margin = STANDARD_MARGIN
-    if hasattr(item, "NED") and item.NED:
-        margin += NED_MARGIN
-    return length + margin
+    return length
 
 
 def get_shed_planning_height(shed) -> Decimal:

@@ -5,8 +5,6 @@ from inventory.models import ShedHeightProfile
 
 TOP_DECK_LENGTH = Decimal(10)
 LOWER_DECK_LENGTH = Decimal(43)
-STANDARD_MARGIN = Decimal("0.5")
-NED_MARGIN = Decimal("0.25")
 MAX_HEIGHT = Decimal("14.0")
 DEFAULT_BASE_HEIGHT = Decimal("10.0")
 RIDGE_VENT_HEIGHT_ADD = Decimal("0.25")
@@ -109,8 +107,7 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
             length = Decimal(shed.kit_length)
         else:
             length = Decimal(shed.length)
-        margin = STANDARD_MARGIN + (NED_MARGIN if shed.NED else Decimal(0))
-        effective_length = length + margin
+        effective_length = length
 
         base_height = base_heights.get((shed.style, shed.width))
         if base_height is None:
