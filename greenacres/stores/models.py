@@ -10,6 +10,10 @@ class Store(models.Model):
         unique=True,
         help_text="Short identifier used programmatically (e.g. 'marietta').",
     )
+    stock_shed_target = models.PositiveIntegerField(
+        default=0,
+        help_text="Target number of stock sheds this store should keep in inventory.",
+    )
     active = models.BooleanField(default=True)
 
     class Meta:

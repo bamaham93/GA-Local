@@ -9,6 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from inventory.models import Shed, ShedStatusLog
+from stores.models import Store
 
 
 def _make_shed(**kwargs):
@@ -31,6 +32,18 @@ class ExecutiveReportViewTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.user = User.objects.create_user("exec_user", password="pass")
+        Store.objects.update(stock_shed_target=0)
+        Store.objects.create(
+            name="Executive Target Store",
+            code="executive-target",
+            stock_shed_target=8,
+        )
+        Store.objects.create(
+            name="Executive Inactive Store",
+            code="executive-inactive",
+            stock_shed_target=99,
+            active=False,
+        )
 
         # 3 inventory sheds: two 10-wide, one 12-wide
         _make_shed(serial="I1", width="10", status="inv")
@@ -80,6 +93,12 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(response.context["inv_count"], 3)
         self.assertEqual(response.context["pipeline_count"], 2)
         self.assertEqual(response.context["total"], 5)
+
+    def test_stock_shed_target_gap(self):
+        response = self._get()
+        self.assertEqual(response.context["stock_shed_target"], 8)
+        self.assertEqual(response.context["stock_shed_gap"], 5)
+        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], 3)
 
     def test_width_breakdown_rows(self):
         response = self._get()
