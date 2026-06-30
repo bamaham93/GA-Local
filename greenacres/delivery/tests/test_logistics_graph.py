@@ -118,6 +118,27 @@ class LogisticsGraphTests(TestCase):
         self.assertGreaterEqual(payload["summary"]["unassigned"], 1)
         self.assertGreaterEqual(payload["summary"]["warnings"], 1)
 
+    def test_unassigned_to_order_shed_is_load_ready_warning(self):
+        shed = self._shed("S201", status=Shed.Status.TO_ORDER)
+        response = self.client.get(reverse("logistics_graph_data"), {"unassigned_only": "1"})
+        payload = response.json()
+
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertTrue(
+            any(
+                row["id"] == f"shed:{shed.id}"
+                and row["reason"] == "Load-ready shed is not assigned to a load"
+                for row in payload["critical_path"]
+            )
+        )
+        self.assertFalse(
+            any(
+                row["id"] == f"shed:{shed.id}"
+                and "needs to be ordered" in row["reason"]
+                for row in payload["critical_path"]
+            )
+        )
+
     def test_inventory_shed_missing_load_is_not_unassigned_warning(self):
         shed = self._shed("INVNOLOAD", status=Shed.Status.INVENTORY)
 

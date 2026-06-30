@@ -376,6 +376,7 @@
       <ul class="list-group" id="unassigned">
         {% for shed in unassigned_sheds %}
         <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="badge bg-secondary me-2">{{ shed.get_status_display }}</span>
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
         </li>

@@ -7,13 +7,13 @@
       </div>
       <div class="modal-body">
         <p class="text-muted">
-          Review sheds still waiting on ordering and/or TruckLoad assignment.
+          Review wishlist sheds and load-ready sheds still waiting on TruckLoad assignment.
         </p>
 
         {% if load_audit_total == 0 %}
-          <div class="alert alert-success mb-0">No sheds currently need ordering or TruckLoad assignment.</div>
+          <div class="alert alert-success mb-0">No sheds currently need wishlist review or TruckLoad assignment.</div>
         {% else %}
-          <h6 class="mb-2">Not Ordered Yet (Wish List + To Order): {{ audit_not_ordered_count }}</h6>
+          <h6 class="mb-2">Wishlist, Not Ready to Load Plan: {{ audit_not_ordered_count }}</h6>
           {% if audit_not_ordered_sheds %}
             <div class="table-responsive mb-4">
               <table class="table table-sm table-striped align-middle mb-0 mobile-card-table">
@@ -43,12 +43,13 @@
             <p class="text-muted">None.</p>
           {% endif %}
 
-          <h6 class="mb-2">Ordered but Not Assigned to a TruckLoad: {{ audit_not_loaded_count }}</h6>
+          <h6 class="mb-2">Ready to Load Plan, Not Assigned to a TruckLoad: {{ audit_not_loaded_count }}</h6>
           {% if audit_not_loaded_sheds %}
             <div class="table-responsive">
               <table class="table table-sm table-striped align-middle mb-0 mobile-card-table">
                 <thead>
                   <tr>
+                    <th>Status</th>
                     <th>Serial</th>
                     <th>Order Date</th>
                     <th>Pickup Date</th>
@@ -60,6 +61,7 @@
                 <tbody>
                   {% for shed in audit_not_loaded_sheds %}
                     <tr>
+                      <td>{{ shed.get_status_display }}</td>
                       <td>{{ shed.serial|default:"—" }}</td>
                       <td>{{ shed.order_date|date:"M j, Y"|default:"—" }}</td>
                       <td>{{ shed.pickup_date|date:"M j, Y"|default:"—" }}</td>
