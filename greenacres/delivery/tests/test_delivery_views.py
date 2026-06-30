@@ -351,6 +351,32 @@ class ReviewLoadViewTests(TestCase):
         self.assertIsNotNone(s2.planner_assigned_deck)
         self.assertIsNotNone(s3.planner_assigned_deck)
 
+    def test_review_load_treats_to_order_sheds_as_unassigned_ready_to_load(self):
+        to_order_shed = self._create_shed(
+            "TOORD-001",
+            status=Shed.Status.TO_ORDER,
+            load=None,
+        )
+        ordered_shed = self._create_shed(
+            "ORD-001",
+            status=Shed.Status.ORDERED,
+            load=None,
+        )
+        wishlist_shed = self._create_shed(
+            "WISH-001",
+            status=Shed.Status.WISH_LIST,
+            load=None,
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        unassigned_sheds = set(resp.context["unassigned_sheds"])
+        self.assertIn(to_order_shed, unassigned_sheds)
+        self.assertIn(ordered_shed, unassigned_sheds)
+        self.assertNotIn(wishlist_shed, unassigned_sheds)
+        self.assertContains(resp, "To Order")
+
     def test_review_load_respects_manual_assignments(self):
         """Sheds with manual deck assignments should not be changed."""
         s1 = self._create_shed("TEST-004", length="8", load=self.load, deck="lower")

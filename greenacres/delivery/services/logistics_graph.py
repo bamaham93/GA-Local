@@ -611,12 +611,10 @@ def _percent(completed: int, total: int) -> int:
 
 def _critical_status_reason(target_type: str, item, status: str) -> str:
     if target_type == "shed":
-        if item.status == Shed.Status.TO_ORDER:
-            return "Shed still needs to be ordered"
-        if item.status == Shed.Status.ORDERED and not item.load_id:
-            return "Ordered shed is not assigned to a load"
         if item.status == Shed.Status.WISH_LIST:
             return "Shed is still in wishlist"
+        if item.status in {Shed.Status.TO_ORDER, Shed.Status.ORDERED} and not item.load_id:
+            return "Load-ready shed is not assigned to a load"
     elif not getattr(item, "load_id", None):
         return "Item is not assigned to a load"
     return ""

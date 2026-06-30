@@ -54,9 +54,11 @@ class LoadRecommendationTests(TestCase):
         self.assertEqual(profile.name, "Balanced Default")
         self.assertTrue(profile.is_default)
 
-    def test_only_ordered_unassigned_non_contained_sheds_are_considered(self):
+    def test_only_load_ready_unassigned_non_contained_sheds_are_considered(self):
         valid = self._shed("VALID001")
+        to_order = self._shed("TOORD001", status=Shed.Status.TO_ORDER)
         self._shed("INVENT001", status=Shed.Status.INVENTORY)
+        self._shed("WISH001", status=Shed.Status.WISH_LIST)
         self._shed("ASSIGNED001", load=self.load, deck="lower")
         container = self._shed("CONTAINER001")
         self._shed("CONTAINED001", contained_in_shed=container)
@@ -65,8 +67,9 @@ class LoadRecommendationTests(TestCase):
         sheds = {item.shed for item in batch.items.all()}
 
         self.assertIn(valid, sheds)
+        self.assertIn(to_order, sheds)
         self.assertNotIn(container.contained_items.get(), sheds)
-        self.assertEqual(len(sheds), 2)
+        self.assertEqual(len(sheds), 3)
 
     def test_simulation_does_not_mutate_candidate_assignment(self):
         candidate = self._shed("SIM001")

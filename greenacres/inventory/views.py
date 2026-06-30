@@ -447,12 +447,15 @@ def wishlist(request):
         formset = ShedOptionFormSet(instance=Shed())
 
     audit_not_ordered_sheds = (
-        Shed.objects.filter(status__in=[Shed.Status.WISH_LIST, Shed.Status.TO_ORDER])
+        Shed.objects.filter(status=Shed.Status.WISH_LIST)
         .order_by("status", "serial")
         .prefetch_related("options")
     )
     audit_not_loaded_sheds = (
-        Shed.objects.filter(status=Shed.Status.ORDERED, load__isnull=True)
+        Shed.objects.filter(
+            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+            load__isnull=True,
+        )
         .order_by("serial")
         .prefetch_related("options")
     )
