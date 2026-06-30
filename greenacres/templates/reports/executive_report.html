@@ -100,7 +100,7 @@
   <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
 
   <div class="row g-3 mb-4">
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-xl-2">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">In Stock</div>
@@ -108,7 +108,17 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-xl-2">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">Stock Target</div>
+          <div class="exec-kpi-value fw-bold text-primary mt-2">
+            {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-2">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">On Order</div>
@@ -116,7 +126,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-xl-2">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">Inventory + Pipeline</div>
@@ -124,7 +134,20 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-xl-2">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">Gap After Pipeline</div>
+          <div class="exec-kpi-value fw-bold {% if stock_shed_gap_after_pipeline %}text-danger{% else %}text-success{% endif %} mt-2">
+            {{ stock_shed_gap_after_pipeline }}
+          </div>
+          {% if stock_shed_gap %}
+            <div class="text-muted small mt-2">{{ stock_shed_gap }} below target in stock</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-2">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">Sold Last 30 Days</div>

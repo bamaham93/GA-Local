@@ -16,6 +16,10 @@ class StoreModelTest(TestCase):
         store = Store.objects.create(name="Alpharetta", code="alpharetta")
         self.assertTrue(store.active)
 
+    def test_stock_shed_target_default(self):
+        store = Store.objects.create(name="Alpharetta", code="alpharetta")
+        self.assertEqual(store.stock_shed_target, 0)
+
     def test_unique_name(self):
         Store.objects.create(name="Kennesaw", code="kennesaw")
         from django.db import IntegrityError

@@ -4,12 +4,13 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, IntegerField
+from django.db.models import Count, IntegerField, Sum
 from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
+from stores.models import Store
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
@@ -293,6 +294,14 @@ def executive_report(request):
     inv_count = inv_qs.count()
     pipeline_count = pipeline_qs.count()
     total = inv_count + pipeline_count
+    stock_shed_target = (
+        Store.objects.filter(active=True).aggregate(total=Sum("stock_shed_target"))[
+            "total"
+        ]
+        or 0
+    )
+    stock_shed_gap = max(stock_shed_target - inv_count, 0)
+    stock_shed_gap_after_pipeline = max(stock_shed_target - total, 0)
 
     # Sheds sold in the last 30 days (by when they transitioned to SOLD status)
     cutoff = date.today() - timedelta(days=30)
@@ -402,6 +411,9 @@ def executive_report(request):
         "inv_count": inv_count,
         "pipeline_count": pipeline_count,
         "total": total,
+        "stock_shed_target": stock_shed_target,
+        "stock_shed_gap": stock_shed_gap,
+        "stock_shed_gap_after_pipeline": stock_shed_gap_after_pipeline,
         "width_rows": width_rows,
         "inventory_chart_rows": inventory_chart_rows,
         "sold_last_month_count": sold_last_month_count,

@@ -5,7 +5,7 @@ from .models import CategoryRevenue, MonthlyRevenue, Store
 
 @admin.register(Store)
 class StoreAdmin(admin.ModelAdmin):
-    list_display = ["name", "code", "active"]
+    list_display = ["name", "code", "stock_shed_target", "active"]
     list_filter = ["active"]
     search_fields = ["name", "code"]
     prepopulated_fields = {"code": ("name",)}
