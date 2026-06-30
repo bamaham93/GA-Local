@@ -169,8 +169,10 @@
             <span></span>
             <span>Stock Target</span>
           </div>
-          {% if stock_shed_gap_after_pipeline %}
+          {% if stock_shed_gap_after_pipeline > 0 %}
             <div class="text-danger small mt-2">{{ stock_shed_gap_after_pipeline }} gap after pipeline</div>
+          {% elif stock_shed_gap_after_pipeline < 0 %}
+            <div class="text-success small mt-2">{{ stock_shed_gap_after_pipeline }} after pipeline</div>
           {% else %}
             <div class="text-success small mt-2">Target covered after pipeline</div>
           {% endif %}
