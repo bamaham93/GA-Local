@@ -301,7 +301,7 @@ def executive_report(request):
         or 0
     )
     stock_shed_gap = max(stock_shed_target - inv_count, 0)
-    stock_shed_gap_after_pipeline = max(stock_shed_target - total, 0)
+    stock_shed_gap_after_pipeline = stock_shed_target - total
 
     # Sheds sold in the last 30 days (by when they transitioned to SOLD status)
     cutoff = date.today() - timedelta(days=30)
