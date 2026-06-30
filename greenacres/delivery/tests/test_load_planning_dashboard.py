@@ -6,6 +6,7 @@ pickup/arrival dates, assigned sheds, and quick-action buttons.
 """
 
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -31,6 +32,11 @@ class LoadPlanningDashboardViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="planner", password="pw")
         self.client.force_login(self.user)
+        self.localdate_patcher = patch(
+            "delivery.views.timezone.localdate", return_value=date(2025, 9, 15)
+        )
+        self.localdate_patcher.start()
+        self.addCleanup(self.localdate_patcher.stop)
 
     def _load(self, year=2025, num=1, pickup=None, received=None):
         return TruckLoad.objects.create(
@@ -70,6 +76,24 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, str(load_with_date.load_number))
         self.assertContains(resp, str(load_no_date.load_number))
+
+    def test_dashboard_excludes_loads_older_than_six_months(self):
+        old_load = self._load(
+            num=1, pickup=date(2025, 3, 14), received=date(2025, 3, 15)
+        )
+        recent_load = self._load(
+            num=2, pickup=date(2025, 3, 15), received=date(2025, 3, 16)
+        )
+        future_load = self._load(num=3, pickup=date(2025, 12, 1))
+        no_date_load = self._load(num=4)
+
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        ids_shown = [m["load"].id for m in resp.context["loads_with_meta"]]
+
+        self.assertNotIn(old_load.id, ids_shown)
+        self.assertIn(recent_load.id, ids_shown)
+        self.assertIn(future_load.id, ids_shown)
+        self.assertIn(no_date_load.id, ids_shown)
 
     # ── scope filters ────────────────────────────────────────────────────────
 
@@ -141,6 +165,7 @@ class LoadPlanningDashboardViewTests(TestCase):
         self._load(num=1)  # no_date
         self._load(num=2, pickup=date(2025, 8, 1))  # scheduled
         self._load(num=3, pickup=date(2025, 7, 1), received=date(2025, 7, 5))  # received
+        self._load(num=4, pickup=date(2025, 3, 14), received=date(2025, 3, 15))
         resp = self.client.get(reverse("load_planning_dashboard"))
         summary = resp.context["summary"]
         self.assertEqual(summary["total"], 3)
@@ -402,6 +427,25 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(starts_by_id[f"truck-load-{loads[0].id}"], "2025-09-08")
         self.assertEqual(starts_by_id[f"truck-load-{loads[1].id}"], "2025-09-09")
         self.assertEqual(starts_by_id[f"truck-load-{loads[2].id}"], "2025-09-10")
+
+    def test_calendar_events_endpoint_excludes_old_loads(self):
+        old_load = self._load(
+            num=1, pickup=date(2025, 3, 14), received=date(2025, 3, 15)
+        )
+        recent_load = self._load(
+            num=2, pickup=date(2025, 3, 15), received=date(2025, 3, 16)
+        )
+        old_shed = self._shed("SH-OLD", load=old_load)
+        recent_shed = self._shed("SH-RECENT", load=recent_load)
+
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 200)
+        event_ids = {event["id"] for event in resp.json()["events"]}
+
+        self.assertNotIn(f"truck-load-{old_load.id}", event_ids)
+        self.assertNotIn(f"shed-{old_shed.id}", event_ids)
+        self.assertIn(f"truck-load-{recent_load.id}", event_ids)
+        self.assertIn(f"shed-{recent_shed.id}", event_ids)
 
 
 class CreateNextLoadViewTests(TestCase):

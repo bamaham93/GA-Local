@@ -1,4 +1,5 @@
 # file: delivery/views.py
+from calendar import monthrange
 from decimal import Decimal
 
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
@@ -7,7 +8,7 @@ from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,6 +23,7 @@ TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (wit
 LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 LOAD_PALETTE_COUNT = 8
+LOAD_PLANNING_HISTORY_MONTHS = 6
 LOAD_CALENDAR_PALETTE = [
     {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
     {"dark": "#1e3a8a", "light": "#dbeafe", "border": "#93c5fd", "text": "#172554"},
@@ -32,6 +34,23 @@ LOAD_CALENDAR_PALETTE = [
     {"dark": "#374151", "light": "#f3f4f6", "border": "#d1d5db", "text": "#111827"},
     {"dark": "#854d0e", "light": "#fef3c7", "border": "#fcd34d", "text": "#422006"},
 ]
+
+
+def _subtract_months(d, months):
+    month_index = d.month - months - 1
+    year = d.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(d.day, monthrange(year, month)[1])
+    return d.replace(year=year, month=month, day=day)
+
+
+def load_planning_history_start():
+    return _subtract_months(timezone.localdate(), LOAD_PLANNING_HISTORY_MONTHS)
+
+
+def load_planning_window_filter():
+    history_start = load_planning_history_start()
+    return Q(pickup_date__isnull=True) | Q(pickup_date__gte=history_start)
 
 
 def index(request):
@@ -375,7 +394,9 @@ def load_planning_dashboard(request):
     if scope not in ("all", "no_date", "scheduled", "received"):
         scope = "all"
 
-    qs = TruckLoad.objects.order_by("-year", "-load_number").prefetch_related(
+    qs = TruckLoad.objects.filter(load_planning_window_filter()).order_by(
+        "-year", "-load_number"
+    ).prefetch_related(
         "shed_set",
         "shade_structures",
         "extra_load_items",
@@ -469,8 +490,8 @@ def load_planning_dashboard(request):
             }
         )
 
-    # Summary counts across ALL loads (for the stats bar)
-    all_loads_qs = TruckLoad.objects.all()
+    # Summary counts across the visible planning window.
+    all_loads_qs = TruckLoad.objects.filter(load_planning_window_filter())
     summary = {
         "total": all_loads_qs.count(),
         "no_date": all_loads_qs.filter(pickup_date__isnull=True).count(),
@@ -521,11 +542,13 @@ def load_planning_calendar_events(request):
     if date_mode not in {"pickup", "delivery"}:
         date_mode = "pickup"
 
+    planning_window_filter = load_planning_window_filter()
     loads_for_calendar = list(
-        TruckLoad.objects.filter(pickup_date__isnull=False).order_by(
-            "pickup_date", "year", "load_number"
-        )
+        TruckLoad.objects.filter(
+            planning_window_filter, pickup_date__isnull=False
+        ).order_by("pickup_date", "year", "load_number")
     )
+    load_ids_for_calendar = [load.id for load in loads_for_calendar]
     calendar_dates_by_load_id = assign_load_calendar_dates(loads_for_calendar)
     palette_by_load_id = {
         load.id: LOAD_CALENDAR_PALETTE[index % len(LOAD_CALENDAR_PALETTE)]
@@ -575,7 +598,11 @@ def load_planning_calendar_events(request):
 
     if include_all_types or "shed" in selected_types:
         sheds = (
-            Shed.objects.filter(contained_in_shed__isnull=True)
+            Shed.objects.filter(
+                Q(load_id__in=load_ids_for_calendar)
+                | Q(load__isnull=True, pickup_date__gte=load_planning_history_start()),
+                contained_in_shed__isnull=True,
+            )
             .select_related("load")
             .order_by("pickup_date", "serial", "id")
         )
@@ -613,7 +640,11 @@ def load_planning_calendar_events(request):
 
     if include_all_types or "shade_structure" in selected_types:
         structures = (
-            ShadeStructure.objects.filter(contained_in_shed__isnull=True)
+            ShadeStructure.objects.filter(
+                Q(load_id__in=load_ids_for_calendar)
+                | Q(load__isnull=True, order_date__gte=load_planning_history_start()),
+                contained_in_shed__isnull=True,
+            )
             .select_related("load")
             .order_by("order_date", "serial", "id")
         )
