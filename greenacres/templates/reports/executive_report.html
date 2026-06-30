@@ -11,6 +11,29 @@
     line-height: 1;
   }
 
+  .exec-kpi-pair {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .exec-kpi-divider {
+    color: #6c757d;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  .exec-kpi-label-row {
+    display: grid;
+    gap: 0.35rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .exec-kpi-label-row span {
+    min-width: 0;
+  }
+
   .exec-chart-card {
     height: 100%;
   }
@@ -100,46 +123,21 @@
   <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
 
   <div class="row g-3 mb-4">
-    <div class="col-6 col-xl-2">
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
-          <div class="text-muted small text-uppercase">In Stock</div>
-          <div class="exec-kpi-value fw-bold text-success mt-2">{{ inv_count }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-xl-2">
-      <div class="card exec-kpi-card h-100">
-        <div class="card-body">
-          <div class="text-muted small text-uppercase">Stock Target</div>
-          <div class="exec-kpi-value fw-bold text-primary mt-2">
-            {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+          <div class="text-muted small text-uppercase">Inventory / Target</div>
+          <div class="exec-kpi-pair mt-2">
+            <div class="exec-kpi-value fw-bold text-success">{{ inv_count }}</div>
+            <div class="exec-kpi-divider">/</div>
+            <div class="exec-kpi-value fw-bold text-primary">
+              {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+            </div>
           </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-xl-2">
-      <div class="card exec-kpi-card h-100">
-        <div class="card-body">
-          <div class="text-muted small text-uppercase">On Order</div>
-          <div class="exec-kpi-value fw-bold mt-2" style="color: var(--cc-tan);">{{ pipeline_count }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-xl-2">
-      <div class="card exec-kpi-card h-100">
-        <div class="card-body">
-          <div class="text-muted small text-uppercase">Inventory + Pipeline</div>
-          <div class="exec-kpi-value fw-bold text-primary mt-2">{{ total }}</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-xl-2">
-      <div class="card exec-kpi-card h-100">
-        <div class="card-body">
-          <div class="text-muted small text-uppercase">Gap After Pipeline</div>
-          <div class="exec-kpi-value fw-bold {% if stock_shed_gap_after_pipeline %}text-danger{% else %}text-success{% endif %} mt-2">
-            {{ stock_shed_gap_after_pipeline }}
+          <div class="exec-kpi-label-row text-muted small mt-2">
+            <span>In Stock</span>
+            <span></span>
+            <span>Stock Target</span>
           </div>
           {% if stock_shed_gap %}
             <div class="text-muted small mt-2">{{ stock_shed_gap }} below target in stock</div>
@@ -147,7 +145,39 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-2">
+    <div class="col-md-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">On Order</div>
+          <div class="exec-kpi-value fw-bold mt-2" style="color: var(--cc-tan);">{{ pipeline_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+      <div class="card exec-kpi-card h-100">
+        <div class="card-body">
+          <div class="text-muted small text-uppercase">Inventory + Pipeline / Target</div>
+          <div class="exec-kpi-pair mt-2">
+            <div class="exec-kpi-value fw-bold text-primary">{{ total }}</div>
+            <div class="exec-kpi-divider">/</div>
+            <div class="exec-kpi-value fw-bold text-primary">
+              {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+            </div>
+          </div>
+          <div class="exec-kpi-label-row text-muted small mt-2">
+            <span>Current + On Order</span>
+            <span></span>
+            <span>Stock Target</span>
+          </div>
+          {% if stock_shed_gap_after_pipeline %}
+            <div class="text-danger small mt-2">{{ stock_shed_gap_after_pipeline }} gap after pipeline</div>
+          {% else %}
+            <div class="text-success small mt-2">Target covered after pipeline</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">Sold Last 30 Days</div>
