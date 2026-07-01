@@ -115,6 +115,17 @@
   .exec-months-muted {
     color: #6c757d;
   }
+
+  .exec-tooltip-trigger {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: #6c757d;
+    display: inline-flex;
+    font-size: 0.95rem;
+    line-height: 1;
+    padding: 0;
+  }
 </style>
 {% endblock %}
 
@@ -169,13 +180,24 @@
             <span></span>
             <span>Stock Target</span>
           </div>
-          {% if stock_shed_gap_after_pipeline > 0 %}
-            <div class="text-danger small mt-2">{{ stock_shed_gap_after_pipeline }} gap after pipeline</div>
-          {% elif stock_shed_gap_after_pipeline < 0 %}
-            <div class="text-success small mt-2">{{ stock_shed_gap_after_pipeline }} after pipeline</div>
-          {% else %}
-            <div class="text-success small mt-2">Target covered after pipeline</div>
-          {% endif %}
+          <div class="d-inline-flex align-items-center gap-2 mt-2">
+            {% if stock_shed_gap_after_pipeline > 0 %}
+              <span class="text-success small fw-semibold">+{{ stock_shed_gap_after_pipeline }}</span>
+            {% elif stock_shed_gap_after_pipeline < 0 %}
+              <span class="text-danger small fw-semibold">{{ stock_shed_gap_after_pipeline }}</span>
+            {% else %}
+              <span class="text-success small fw-semibold">On target</span>
+            {% endif %}
+            <button
+              type="button"
+              class="exec-tooltip-trigger"
+              data-bs-toggle="tooltip"
+              data-bs-title="Current + on order minus stock target. Positive means above target after pipeline; negative means still short."
+              aria-label="How after-pipeline target status is calculated"
+            >
+              &#9432;
+            </button>
+          </div>
         </div>
       </div>
     </div>
