@@ -131,7 +131,12 @@
 
 {% block section1 %}
 <div class="container my-4 my-lg-5">
-  <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
+  <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+    <p class="text-muted mb-0">Current inventory snapshot for leadership review.</p>
+    <a class="btn btn-sm btn-outline-primary align-self-start" href="{% url 'executive_report_pdf' %}">
+      Download PDF
+    </a>
+  </div>
 
   <div class="row g-3 mb-4">
     <div class="col-md-6 col-xl-3">

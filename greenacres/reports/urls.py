@@ -14,4 +14,5 @@ urlpatterns = [
         name="inventory_explorer_data",
     ),
     path("executive/", views.executive_report, name="executive_report"),
+    path("executive/pdf/", views.executive_report_pdf, name="executive_report_pdf"),
 ]

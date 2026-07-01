@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import datetime
+import io
+import tempfile
+from typing import List, Optional
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -10,6 +13,43 @@ from django.urls import reverse
 from django.utils import timezone
 from inventory.models import Shed, ShedStatusLog
 from stores.models import Store
+
+try:
+    from pdfminer.high_level import extract_text as _pdfminer_extract_text
+except Exception:  # pragma: no cover - optional dependency
+    _pdfminer_extract_text = None
+
+try:
+    from PyPDF2 import PdfReader as _PdfReader
+except Exception:  # pragma: no cover - optional dependency
+    _PdfReader = None
+
+
+def _extract_pdf_text_or_none(pdf_bytes: bytes) -> Optional[str]:
+    if _pdfminer_extract_text is not None:
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=True) as tmp:
+                tmp.write(pdf_bytes)
+                tmp.flush()
+                text = _pdfminer_extract_text(tmp.name) or ""
+                if text and not text.startswith("%PDF"):
+                    return text
+        except Exception:
+            pass
+
+    if _PdfReader is not None:
+        try:
+            reader = _PdfReader(io.BytesIO(pdf_bytes))
+            parts: List[str] = []
+            for page in reader.pages:
+                parts.append(page.extract_text() or "")
+            text = "\n".join(parts).strip()
+            if text:
+                return text
+        except Exception:
+            pass
+
+    return None
 
 
 def _make_shed(**kwargs):
@@ -162,6 +202,11 @@ class ExecutiveReportViewTests(TestCase):
         self.assertTemplateUsed(response, "reports/executive_report.html")
         self.assertEqual(response.context["title"], "Executive Report")
 
+    def test_page_links_to_pdf_export(self):
+        response = self._get()
+        self.assertContains(response, reverse("executive_report_pdf"))
+        self.assertContains(response, "Download PDF")
+
     def test_sold_last_month_count(self):
         response = self._get()
         # SL1 (10-wide), SL2 (12-wide), and SL4 (8-wide) have recent status
@@ -228,3 +273,32 @@ class ExecutiveReportViewTests(TestCase):
         self.assertEqual(response.context["sold_last_month_width_rows"], [])
         self.assertEqual(response.context["sales_chart_rows"], [])
         self.assertEqual(response.context["months_of_supply_rows"], [])
+
+    def test_pdf_requires_login(self):
+        response = self.client.get(reverse("executive_report_pdf"))
+        self.assertNotEqual(response.status_code, 200)
+
+    def test_pdf_endpoint_returns_downloadable_pdf(self):
+        self.client.login(username="exec_user", password="pass")
+        response = self.client.get(reverse("executive_report_pdf"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(
+            response["Content-Disposition"],
+            'attachment; filename="executive_report.pdf"',
+        )
+        self.assertTrue(response.content.startswith(b"%PDF"))
+        self.assertGreater(len(response.content), 1000)
+
+    def test_pdf_contains_report_snapshot_when_extractor_available(self):
+        self.client.login(username="exec_user", password="pass")
+        Store.objects.filter(code="executive-target").update(stock_shed_target=4)
+        response = self.client.get(reverse("executive_report_pdf"))
+        text = _extract_pdf_text_or_none(response.content)
+        if text is None:
+            self.skipTest("Install pdfminer.six or PyPDF2 to assert PDF text")
+
+        self.assertIn("Executive Report", text)
+        self.assertIn("Inventory + Pipeline / Target", text)
+        self.assertIn("+1 above target", text)
+        self.assertIn("Directional Months of Supply", text)
