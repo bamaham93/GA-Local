@@ -459,6 +459,36 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPNEDAF1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
+    def test_review_load_shows_contained_kit_with_checklist_panel(self):
+        container = self._create_shed(
+            "TEST-920",
+            length="12",
+            width="10",
+            load=self.load,
+            deck="lower",
+            customer_code="CUST920",
+        )
+        contained_kit = self._create_shed(
+            "TEST-921",
+            length="8",
+            width="8",
+            load=None,
+            kit_length="8",
+            contained_in_shed=container,
+            customer_code="KIT921",
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, contained_kit.serial)
+        self.assertContains(resp, "Contained Kit")
+        self.assertContains(
+            resp,
+            reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
+        )
+        self.assertEqual(resp.context["total_used"], Decimal("12"))
+
     def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")

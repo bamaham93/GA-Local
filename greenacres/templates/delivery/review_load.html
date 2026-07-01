@@ -156,13 +156,21 @@
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
-          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
-            <span class="me-2 text-muted" aria-hidden="true">└─</span>
-            <span>
-              {{ contained_shed.serial }}
-              <span class="badge bg-secondary">Contained Kit</span>
-              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
-            </span>
+          <li class="list-group-item ps-5 bg-light">
+            <div class="d-flex align-items-center">
+              <span class="me-2 text-muted" aria-hidden="true">└─</span>
+              <span>
+                {{ contained_shed.serial }}
+                <span class="badge bg-secondary">Contained Kit</span>
+                ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+              </span>
+            </div>
+            <div class="mt-2 ms-4"
+                 hx-get="{% url 'checklist_panel_fragment' 'shed' contained_shed.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
+            </div>
           </li>
           {% endfor %}
           {% for contained_structure in item.contained_shade_structures.all %}
@@ -236,13 +244,21 @@
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
-          <li class="list-group-item d-flex align-items-center ps-5 bg-light">
-            <span class="me-2 text-muted" aria-hidden="true">└─</span>
-            <span>
-              {{ contained_shed.serial }}
-              <span class="badge bg-secondary">Contained Kit</span>
-              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
-            </span>
+          <li class="list-group-item ps-5 bg-light">
+            <div class="d-flex align-items-center">
+              <span class="me-2 text-muted" aria-hidden="true">└─</span>
+              <span>
+                {{ contained_shed.serial }}
+                <span class="badge bg-secondary">Contained Kit</span>
+                ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+              </span>
+            </div>
+            <div class="mt-2 ms-4"
+                 hx-get="{% url 'checklist_panel_fragment' 'shed' contained_shed.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
+            </div>
           </li>
           {% endfor %}
           {% for contained_structure in item.contained_shade_structures.all %}
@@ -285,13 +301,21 @@
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
-          <li class="list-group-item list-group-item-warning d-flex align-items-center ps-5 bg-light">
-            <span class="me-2 text-muted" aria-hidden="true">└─</span>
-            <span>
-              {{ contained_shed.serial }}
-              <span class="badge bg-secondary">Contained Kit</span>
-              ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
-            </span>
+          <li class="list-group-item list-group-item-warning ps-5 bg-light">
+            <div class="d-flex align-items-center">
+              <span class="me-2 text-muted" aria-hidden="true">└─</span>
+              <span>
+                {{ contained_shed.serial }}
+                <span class="badge bg-secondary">Contained Kit</span>
+                ({% if contained_shed.kit_length %}{{ contained_shed.kit_length }} ft (kit){% else %}{{ contained_shed.length }} ft{% endif %})
+              </span>
+            </div>
+            <div class="mt-2 ms-4"
+                 hx-get="{% url 'checklist_panel_fragment' 'shed' contained_shed.id %}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML">
+              <span class="small text-muted">Loading checklist…</span>
+            </div>
           </li>
           {% endfor %}
           {% for contained_structure in item.contained_shade_structures.all %}

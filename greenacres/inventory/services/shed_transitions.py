@@ -9,6 +9,7 @@ on Shed/TruckLoad in models.py.
 """
 from __future__ import annotations
 
+from django.db.models import Q
 from django.utils import timezone
 
 from inventory.models import Shed, TruckLoad
@@ -55,9 +56,9 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
     load.save(update_fields=["received_date"])
 
     pending_sheds = Shed.objects.filter(
-        load=load,
+        Q(load=load) | Q(contained_in_shed__load=load),
         status__in=[Shed.Status.ORDERED, Shed.Status.TO_ORDER],
-    )
+    ).select_related("contained_in_shed")
     received_count = 0
     for shed in pending_sheds:
         receive_shed(shed, user)

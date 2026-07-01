@@ -124,6 +124,36 @@ class ReceiveShedViewTests(TestCase):
             load.received_date
         )  # set when last outstanding shed got received
 
+    def test_contained_kit_keeps_load_open_until_received(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=9, pickup_date=date.today()
+        )
+        container = self.make_shed(
+            serial="INV009A",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        contained_kit = self.make_shed(
+            serial="INV009K",
+            status=Shed.Status.ORDERED,
+            load=None,
+            kit_width="8",
+            kit_length="12",
+            contained_in_shed=container,
+        )
+
+        self.post_receive(container.id)
+        load.refresh_from_db()
+        contained_kit.refresh_from_db()
+        self.assertIsNone(load.received_date)
+        self.assertEqual(contained_kit.status, Shed.Status.ORDERED)
+
+        self.post_receive(contained_kit.id)
+        load.refresh_from_db()
+        contained_kit.refresh_from_db()
+        self.assertEqual(contained_kit.status, Shed.Status.INVENTORY)
+        self.assertEqual(load.received_date, date.today())
+
     def test_does_not_mark_load_received_if_others_outstanding(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=2, pickup_date=date.today()
@@ -237,6 +267,33 @@ class ReceiveLoadViewTests(TestCase):
         self.assertEqual(log2.old_status, Shed.Status.ORDERED)
         self.assertEqual(log2.new_status, Shed.Status.SOLD)
         self.assertEqual(log2.changed_by, self.user)
+
+    def test_receive_load_marks_contained_kit_sheds_from_parent_load(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=11, pickup_date=date.today()
+        )
+        container = self.make_shed(
+            serial="LOAD011A",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        contained_kit = self.make_shed(
+            serial="LOAD011K",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=None,
+            kit_width="8",
+            kit_length="12",
+            contained_in_shed=container,
+        )
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        contained_kit.refresh_from_db()
+        self.assertEqual(contained_kit.status, Shed.Status.INVENTORY)
+        self.assertTrue(ShedStatusLog.objects.filter(shed=contained_kit).exists())
 
     def test_receive_load_idempotent_already_received(self):
         """Test that receiving an already-received load is idempotent."""
