@@ -73,6 +73,65 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, load_summary)
         self.assertContains(response, "Elk Calendar Load Header")
 
+    def test_load_cards_show_contained_kit_without_adding_length(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=15, pickup_date=date(2025, 9, 4)
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Ordered Monterey",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key="M",
+            checklist_type="ordered_shed",
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template,
+            label="Confirm kit bundle",
+            sort_order=1,
+        )
+        container = Shed.objects.create(
+            serial="LS25015",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="ABC123",
+            pickup_date=date(2025, 9, 4),
+            load=load,
+        )
+        contained_kit = Shed.objects.create(
+            serial="LS25015K",
+            width="8",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status="ordd",
+            customer_code="KIT123",
+            kit_width="8",
+            kit_length="12",
+            contained_in_shed=container,
+        )
+
+        response = self.client.get(reverse("loads"))
+        load_ctx = list(response.context["truck_loads"])[0]
+
+        self.assertContains(response, contained_kit.serial)
+        self.assertContains(response, "Contained Kit")
+        self.assertContains(response, f"Contained in {container.serial}")
+        self.assertContains(
+            response,
+            reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
+        )
+        self.assertEqual(load_ctx.summary_item_count, 2)
+        self.assertEqual(load_ctx.summary_total_feet, 16)
+        self.assertEqual(load_ctx.summary_incomplete_checklist_tasks, 2)
+
     def test_load_cards_have_modal_trigger_and_summary(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=13, pickup_date=date(2025, 9, 2)

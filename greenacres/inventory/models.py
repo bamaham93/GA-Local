@@ -761,15 +761,22 @@ class Shed(LifecycleModelMixin, models.Model):
         - If the load was already marked received (receive_load sets it first),
           the ``received_date__isnull=True`` guard makes the update a no-op.
         """
-        if not self.load_id:
+        load_id = self.load_id
+        if not load_id and self.contained_in_shed_id:
+            load_id = (
+                Shed.objects.filter(pk=self.contained_in_shed_id)
+                .values_list("load_id", flat=True)
+                .first()
+            )
+        if not load_id:
             return
         outstanding = Shed.objects.filter(
-            load_id=self.load_id,
+            Q(load_id=load_id) | Q(contained_in_shed__load_id=load_id),
             status=Shed.Status.ORDERED,
         ).exists()
         if not outstanding:
             TruckLoad.objects.filter(
-                pk=self.load_id, received_date__isnull=True
+                pk=load_id, received_date__isnull=True
             ).update(received_date=timezone.now().date())
 
 

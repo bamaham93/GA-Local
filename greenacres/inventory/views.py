@@ -516,7 +516,10 @@ def loads(request):
 
     # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
-        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
+        Prefetch(
+            "shed_set",
+            queryset=Shed.objects.prefetch_related("options", "contained_items"),
+        ),
         "shade_structures",
         "extra_load_items__contained_in_sheds",
         "shed_shipment_parts__contained_in_sheds",
@@ -631,6 +634,72 @@ def loads(request):
                 continue
             widest_width = max(widest_width, width)
             total_length += length
+
+            for contained_shed in shed.contained_items.all():
+                contained_shed_date = contained_shed.pickup_date or load.pickup_date
+                if contained_shed_date:
+                    contained_shed_detail_lines = [
+                        f"Contained inside of {shed.serial}",
+                        f"Customer: {contained_shed.customer_code or 'N/A'}",
+                    ]
+                    if load.notes:
+                        contained_shed_detail_lines.append(f"Load Notes: {load.notes}")
+                    if contained_shed.notes:
+                        contained_shed_detail_lines.append(
+                            f"Shed Notes: {contained_shed.notes}"
+                        )
+                    contained_shed_details = "\n".join(contained_shed_detail_lines)
+
+                    contained_ned_str = "NED" if contained_shed.NED else ""
+                    contained_paint_str = "P" if contained_shed.siding_painted else "V"
+                    contained_pickup_str = (
+                        contained_shed.pickup_date.strftime("%m/%d/%Y")
+                        if contained_shed.pickup_date
+                        else "TBD"
+                    )
+                    contained_elk_title = (
+                        f"{contained_shed.serial}~{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~"
+                        f"{contained_shed.customer_code or 'N/A'}~f/d {contained_pickup_str}~JMM"
+                    )
+                    contained_marietta_title = (
+                        f"Shed~{contained_shed.customer_code or 'N/A'}~"
+                        f"{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~JMM"
+                    )
+                    try:
+                        contained_shed.elk_calendar_url = build_google_calendar_event_link(
+                            title=contained_elk_title,
+                            start=cal_date,
+                            end=cal_date,
+                            details=contained_shed_details,
+                            location="",
+                            all_day=True,
+                        )
+                        contained_shed.marietta_calendar_url = (
+                            build_google_calendar_event_link(
+                                title=contained_marietta_title,
+                                start=cal_date,
+                                end=cal_date,
+                                details=contained_shed_details,
+                                location="",
+                                all_day=True,
+                            )
+                        )
+                    except (ValueError, TypeError):
+                        contained_shed.elk_calendar_url = None
+                        contained_shed.marietta_calendar_url = None
+                else:
+                    contained_shed.elk_calendar_url = None
+                    contained_shed.marietta_calendar_url = None
+                if contained_shed.load_id == load.id:
+                    continue
+                total_items += 1
+                incomplete_checklist_tasks += _count_incomplete_checklist_tasks(
+                    contained_shed
+                )
 
         # Process shade structures
         for structure in load.shade_structures.all():
