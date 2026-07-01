@@ -98,13 +98,26 @@ class ExecutiveReportViewTests(TestCase):
         response = self._get()
         self.assertEqual(response.context["stock_shed_target"], 8)
         self.assertEqual(response.context["stock_shed_gap"], 5)
-        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], 3)
+        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], -3)
 
     def test_stock_shed_gap_after_pipeline_can_be_negative(self):
+        response = self._get()
+        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], -3)
+
+    def test_stock_shed_gap_after_pipeline_can_be_positive(self):
         Store.objects.filter(code="executive-target").update(stock_shed_target=4)
         response = self._get()
         self.assertEqual(response.context["stock_shed_target"], 4)
-        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], -1)
+        self.assertEqual(response.context["stock_shed_gap_after_pipeline"], 1)
+
+    def test_after_pipeline_over_target_renders_positive_value_with_tooltip(self):
+        Store.objects.filter(code="executive-target").update(stock_shed_target=4)
+        response = self._get()
+        self.assertContains(response, "+1")
+        self.assertContains(
+            response,
+            "Current + on order minus stock target. Positive means above target after pipeline; negative means still short.",
+        )
 
     def test_width_breakdown_rows(self):
         response = self._get()
