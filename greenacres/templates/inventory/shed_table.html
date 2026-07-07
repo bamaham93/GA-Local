@@ -119,6 +119,35 @@
 
 {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
+<!-- Copy Shed List Modal -->
+<div class="modal fade" id="copyShedListModal" tabindex="-1" aria-labelledby="copyShedListModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="copyShedListModalLabel">Copy Shed List</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">A plain-text list of the current inventory for easy copy/paste.</p>
+        <div class="input-group">
+          <textarea
+            id="shed-list-text"
+            class="form-control font-monospace"
+            readonly
+            rows="15"
+            style="white-space: pre-wrap;"
+          >{% for shed in shed_list %}{{ shed.serial }} - {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} - {{ shed.get_siding_color_display }}/{{ shed.get_trim_color_display }}/{{ shed.get_roofing_color_display }}
+{% endfor %}</textarea>
+          <button class="btn btn-outline-secondary shed-list-copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
 
 <script>
@@ -151,4 +180,35 @@ if (!window.soldGmailListenerInitialized) {
     });
     window.soldGmailListenerInitialized = true;
 }
+
+document.querySelector('.shed-list-copy-btn').addEventListener('click', function () {
+    var btn = this;
+    var textarea = document.getElementById('shed-list-text');
+    var showFeedback = function (success) {
+        var original = btn.textContent;
+        btn.textContent = success ? 'Copied!' : 'Failed';
+        if (!success) {
+            btn.classList.add('btn-danger');
+            btn.classList.remove('btn-outline-secondary');
+        }
+        setTimeout(function () {
+            btn.textContent = original;
+            if (!success) {
+                btn.classList.remove('btn-danger');
+                btn.classList.add('btn-outline-secondary');
+            }
+        }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textarea.value)
+            .then(function () { showFeedback(true); })
+            .catch(function () {
+                textarea.select();
+                showFeedback(document.execCommand('copy'));
+            });
+    } else {
+        textarea.select();
+        showFeedback(document.execCommand('copy'));
+    }
+});
 </script>
