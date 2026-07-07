@@ -23,10 +23,14 @@ document.addEventListener('DOMContentLoaded', function () {
             navigator.clipboard.writeText(textarea.value)
                 .then(function () { showFeedback(true); })
                 .catch(function () {
+                    // Fallback to deprecated execCommand for legacy browser support.
+                    console.warn('Clipboard API unavailable; falling back to execCommand.');
                     textarea.select();
                     showFeedback(document.execCommand('copy'));
                 });
         } else {
+            // Fallback to deprecated execCommand for legacy browser support.
+            console.warn('Clipboard API unavailable; falling back to execCommand.');
             textarea.select();
             showFeedback(document.execCommand('copy'));
         }

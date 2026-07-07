@@ -149,8 +149,8 @@
             readonly
             rows="15"
             style="white-space: pre-wrap;"
-          >{% for shed in inventory_only %}{{ shed.serial }} - {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} - {{ shed.get_siding_color_display }}/{{ shed.get_trim_color_display }}/{{ shed.get_roofing_color_display }}
-{% endfor %}</textarea>
+          >{% for shed in inventory_only %}{% if not forloop.first %}
+{% endif %}{{ shed.serial }} - {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} - {{ shed.get_siding_color_display }}/{{ shed.get_trim_color_display }}/{{ shed.get_roofing_color_display }}{% endfor %}</textarea>
           <button class="btn btn-outline-secondary js-copy-shed-list-btn" type="button">Copy</button>
         </div>
       </div>
