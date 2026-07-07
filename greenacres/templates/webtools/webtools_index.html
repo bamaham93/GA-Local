@@ -43,6 +43,12 @@
     {% include 'webtools/web_only_cards.html' %}
   </div>
   <div class="tab-pane fade" id="inventory-only" role="tabpanel" aria-labelledby="inventory-tab">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <span class="text-muted small">Sheds in inventory not currently listed on the website.</span>
+      <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#copyInventoryOnlyModal">
+        📋 Copy Shed List
+      </button>
+    </div>
     {% include 'webtools/inventory_only_cards.html' %}
   </div>
   <div class="tab-pane fade" id="both" role="tabpanel" aria-labelledby="both-tab">
@@ -126,4 +132,34 @@
 <!--    {% endfor %}-->
 <!--  </div>-->
 <!--</div>-->
+<!-- Copy Inventory-Only Shed List Modal -->
+<div class="modal fade" id="copyInventoryOnlyModal" tabindex="-1" aria-labelledby="copyInventoryOnlyModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="copyInventoryOnlyModalLabel">Sheds Not Listed on Website</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">Plain-text list of in-stock sheds that are not currently listed on the website.</p>
+        <div class="input-group">
+          <textarea
+            id="inventory-only-shed-list-text"
+            class="form-control font-monospace"
+            readonly
+            rows="15"
+            style="white-space: pre-wrap;"
+          >{% for shed in inventory_only %}{{ shed.serial }} - {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }} - {{ shed.get_siding_color_display }}/{{ shed.get_trim_color_display }}/{{ shed.get_roofing_color_display }}
+{% endfor %}</textarea>
+          <button class="btn btn-outline-secondary js-copy-shed-list-btn" type="button">Copy</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{% static 'js/copy_shed_list.js' %}"></script>
 {% endblock %}
