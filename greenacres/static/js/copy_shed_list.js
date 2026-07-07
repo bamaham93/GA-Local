@@ -1,11 +1,11 @@
 document.addEventListener('DOMContentLoaded', function () {
-    var btn = document.querySelector('.js-copy-shed-list-btn');
+    const btn = document.querySelector('.js-copy-shed-list-btn');
     if (!btn) return;
 
     btn.addEventListener('click', function () {
-        var textarea = document.getElementById('inventory-only-shed-list-text');
-        var showFeedback = function (success) {
-            var original = btn.textContent;
+        const textarea = document.getElementById('inventory-only-shed-list-text');
+        const showFeedback = function (success) {
+            const original = btn.textContent;
             btn.textContent = success ? 'Copied!' : 'Failed';
             if (!success) {
                 btn.classList.add('btn-danger');
@@ -25,12 +25,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 .catch(function () {
                     // Fallback to deprecated execCommand for legacy browser support.
                     console.warn('Clipboard API unavailable; falling back to execCommand.');
+                    textarea.focus();
                     textarea.select();
                     showFeedback(document.execCommand('copy'));
                 });
         } else {
             // Fallback to deprecated execCommand for legacy browser support.
             console.warn('Clipboard API unavailable; falling back to execCommand.');
+            textarea.focus();
             textarea.select();
             showFeedback(document.execCommand('copy'));
         }
