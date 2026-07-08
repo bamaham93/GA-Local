@@ -112,6 +112,27 @@ def test_wiki_user_dropdown_links_admin_for_superusers_only():
 
 
 @pytest.mark.django_db
+def test_wiki_navbar_links_crosscut_then_wiki_home_then_about():
+    user = get_user_model().objects.create_user(
+        username="wiki-nav", password="pw", is_staff=True
+    )
+    create_wiki_root(user)
+    client = Client(HTTP_HOST="localhost")
+    client.force_login(user)
+
+    response = client.get("/wiki/")
+
+    assert response.status_code == 200
+    content = response.content
+    crosscut_index = content.index(b">CrossCut<")
+    wiki_home_index = content.index(b">Wiki Home<")
+    about_index = content.index(b">About<")
+    assert crosscut_index < wiki_home_index < about_index
+    assert b'href="/"' in content
+    assert b'href="/wiki/"' in content
+
+
+@pytest.mark.django_db
 def test_wiki_role_mapping_allows_expected_staff_actions():
     User = get_user_model()
     managers = Group.objects.create(name="Managers")
