@@ -18,6 +18,7 @@ try:
     from . import compat  # noqa: F401
 except Exception:
     pass
+from . import wiki_permissions
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -88,12 +89,24 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "django.contrib.sites",
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
     "django_filters",
     "django_celery_beat",
+    "mptt",
+    "sekizai",
+    "django_nyt",
+    "sorl.thumbnail",
+    "wiki.apps.WikiConfig",
+    "wiki.plugins.attachments.apps.AttachmentsConfig",
+    "wiki.plugins.images.apps.ImagesConfig",
+    "wiki.plugins.links.apps.LinksConfig",
+    "wiki.plugins.macros.apps.MacrosConfig",
+    "wiki.plugins.notifications.apps.NotificationsConfig",
 ]
 
 MIDDLEWARE = [
@@ -123,12 +136,14 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "sekizai.context_processors.sekizai",
                 "greenacres.context_processors.build_info",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
             ],
             "libraries": {
                 "icons": "greenacres.templatetags.icons",
+                "wiki_tree": "greenacres.templatetags.wiki_tree",
             },
         },
     },
@@ -199,10 +214,29 @@ CACHES = {
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SITE_ID = 1
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
+
+# ---------------------------------------------------------------------------
+# Internal wiki experiment
+# ---------------------------------------------------------------------------
+
+WIKI_ACCOUNT_HANDLING = False
+WIKI_ACCOUNT_SIGNUP_ALLOWED = False
+WIKI_ANONYMOUS = False
+WIKI_ANONYMOUS_WRITE = False
+WIKI_ANONYMOUS_CREATE = False
+WIKI_ANONYMOUS_UPLOAD = False
+WIKI_MARKDOWN_SANITIZE_HTML = True
+WIKI_CAN_READ = wiki_permissions.can_read
+WIKI_CAN_WRITE = wiki_permissions.can_write
+WIKI_CAN_DELETE = wiki_permissions.can_delete
+WIKI_CAN_MODERATE = wiki_permissions.can_moderate
+WIKI_CAN_CHANGE_PERMISSIONS = wiki_permissions.can_change_permissions
+WIKI_CAN_ADMIN = wiki_permissions.can_admin
 
 BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
