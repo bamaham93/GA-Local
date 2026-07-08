@@ -89,7 +89,7 @@ redis==5.3.0
 referencing==0.37.0
 reportlab==4.4.2
 requests==2.32.3
-rpds-py==2026.6.3
+rpds-py==0.30.0
 ruff==0.14.10
 six==1.17.0
 sorl-thumbnail==12.11.0
