@@ -34,7 +34,7 @@ class NavbarWorkflowTests(TestCase):
         positions = [content.index(item) for item in ordered_items]
         self.assertEqual(positions, sorted(positions))
 
-    def test_web_tools_contains_conditions_leadtime_checklist_todo_reference(self):
+    def test_web_tools_contains_conditions_leadtime_checklist_todo_without_legacy_reference(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
@@ -43,7 +43,24 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Lead Time", content)
         self.assertIn("Checklist", content)
         self.assertIn("ToDos", content)
-        self.assertIn("Reference", content)
+        self.assertNotIn("Reference", content)
+        self.assertNotIn('href="/wiki/"', content)
+
+    def test_staff_web_tools_contains_wiki_links(self):
+        staff_user = User.objects.create_user(
+            username="staffnav", password="pw", is_staff=True
+        )
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn("Wiki", content)
+        self.assertIn("Vendor Links", content)
+        self.assertIn('href="/wiki/"', content)
+        self.assertIn('href="/wiki/vendor-links/"', content)
+        self.assertNotIn("Reference", content)
 
     def test_checklist_menu_links_to_checklists_page(self):
         response = self.client.get(reverse("home"))

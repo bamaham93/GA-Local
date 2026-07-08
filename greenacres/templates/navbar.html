@@ -92,9 +92,11 @@
             <li><a class="dropdown-item" href="{% url 'todo:todo_index' %}">ToDos</a></li>
             <li><a class="dropdown-item" href="{% url 'todo:cash_audit' %}">Cash Drawer Audit</a></li>
             <li><a class="dropdown-item" href="{% url 'lot:move_request_list' %}">Lot Move Requests</a></li>
+            {% if user.is_staff %}
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="{% url 'reference:index' %}">Reference</a></li>
-            <li><a class="dropdown-item" href="{% url 'reference:vendor_links' %}">Vendor Links</a></li>
+            <li><a class="dropdown-item" href="/wiki/">Wiki</a></li>
+            <li><a class="dropdown-item" href="/wiki/vendor-links/">Vendor Links</a></li>
+            {% endif %}
           </ul>
         </li>
 
