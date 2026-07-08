@@ -1,0 +1,17 @@
+<ul class="wiki-tree-list">
+  {% for node in nodes %}
+    <li class="wiki-tree-item{% if node.is_current %} is-current{% endif %}{% if node.children and node.is_expanded %} is-expanded{% endif %}">
+      <a class="wiki-tree-link" href="{% url 'wiki:get' path=node.path %}">
+        {% if node.children %}
+          <span class="fa fa-caret-down wiki-tree-caret" aria-hidden="true"></span>
+        {% else %}
+          <span class="wiki-tree-spacer" aria-hidden="true"></span>
+        {% endif %}
+        <span>{{ node.title }}</span>
+      </a>
+      {% if node.children and node.is_expanded %}
+        {% include "wiki/includes/article_tree_nodes.html" with nodes=node.children only %}
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>
