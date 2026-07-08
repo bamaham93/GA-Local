@@ -31,7 +31,10 @@
     {% block wiki_header_navlinks %}
     <ul class="navbar-nav mr-auto">
         <li class="nav-item">
-          <a class="nav-link" href="/">{% trans "Home" %}</a>
+          <a class="nav-link" href="/">{% trans "CrossCut" %}</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'wiki:root' %}">{% trans "Wiki Home" %}</a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="https://github.com/django-wiki/django-wiki" target="_blank">{% trans "About" %}</a>
