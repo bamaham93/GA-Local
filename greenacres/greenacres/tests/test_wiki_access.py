@@ -150,7 +150,6 @@ def test_wiki_role_mapping_allows_expected_staff_actions():
     reader = User.objects.create_user("reader", is_staff=True)
     reader.groups.add(staff)
     limited = User.objects.create_user("limited-role", is_staff=False)
-    limited.groups.add(staff)
 
     assert wiki_permissions.can_read(None, manager)
     assert wiki_permissions.can_write(None, manager)
