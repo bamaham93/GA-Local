@@ -1,5 +1,4 @@
 from django.conf import settings
-from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.urls import resolve, reverse
 
@@ -22,17 +21,11 @@ class LoginRequiredByDefaultMiddleware:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
-        if request.user.is_authenticated and self._is_staff_only_request(request):
-            return HttpResponseForbidden()
-
         if request.user.is_authenticated or self._is_public_request(request):
             return None
 
         login_url = settings.LOGIN_URL
         return redirect(f"{login_url}?next={request.get_full_path()}")
-
-    def _is_staff_only_request(self, request):
-        return request.path_info.startswith("/wiki/") and not request.user.is_staff
 
     def _is_public_request(self, request):
         path = request.path_info
