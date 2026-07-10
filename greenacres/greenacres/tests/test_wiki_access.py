@@ -28,16 +28,17 @@ def test_wiki_routes_use_crosscut_login_for_anonymous_users():
 
 
 @pytest.mark.django_db
-def test_wiki_routes_are_forbidden_for_authenticated_non_staff_users():
+def test_wiki_routes_are_available_for_authenticated_non_staff_users():
     user = get_user_model().objects.create_user(
         username="limited", password="pw", is_staff=False
     )
+    create_wiki_root(user)
     client = Client(HTTP_HOST="localhost")
     client.force_login(user)
 
     response = client.get("/wiki/_search/?q=delivery")
 
-    assert response.status_code == 403
+    assert response.status_code == 200
 
 
 @pytest.mark.django_db
@@ -146,6 +147,7 @@ def test_wiki_role_mapping_allows_expected_staff_actions():
     reader = User.objects.create_user("reader", is_staff=True)
     reader.groups.add(staff)
     limited = User.objects.create_user("limited-role", is_staff=False)
+    limited.groups.add(staff)
 
     assert wiki_permissions.can_read(None, manager)
     assert wiki_permissions.can_write(None, manager)
@@ -159,7 +161,7 @@ def test_wiki_role_mapping_allows_expected_staff_actions():
     assert not wiki_permissions.can_write(None, reader)
     assert not wiki_permissions.can_delete(None, reader)
 
-    assert not wiki_permissions.can_read(None, limited)
+    assert wiki_permissions.can_read(None, limited)
     assert not wiki_permissions.can_write(None, limited)
 
 
@@ -173,7 +175,7 @@ def test_article_menu_only_shows_actions_allowed_for_role():
     manager.groups.add(managers)
     editor = User.objects.create_user("article-editor", is_staff=True)
     editor.groups.add(editors)
-    reader = User.objects.create_user("article-reader", is_staff=True)
+    reader = User.objects.create_user("article-reader", is_staff=False)
     create_wiki_root(manager)
 
     client = Client(HTTP_HOST="localhost")

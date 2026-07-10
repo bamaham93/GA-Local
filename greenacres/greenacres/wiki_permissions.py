@@ -23,7 +23,7 @@ def _is_editor(user):
 
 
 def can_read(article, user):
-    return _is_authenticated(user) and user.is_staff
+    return _is_authenticated(user)
 
 
 def can_write(article, user):

@@ -17,7 +17,15 @@ class NavbarWorkflowTests(TestCase):
 
         content = response.content.decode()
 
-        expected_items = ["Wishlist", "Loads", "Inventory", "Sold Sheds", "Reporting", "Web Tools"]
+        expected_items = [
+            "Wishlist",
+            "Loads",
+            "Wiki",
+            "Inventory",
+            "Sold Sheds",
+            "Reporting",
+            "Web Tools",
+        ]
         for item in expected_items:
             self.assertIn(item, content)
 
@@ -34,7 +42,7 @@ class NavbarWorkflowTests(TestCase):
         positions = [content.index(item) for item in ordered_items]
         self.assertEqual(positions, sorted(positions))
 
-    def test_web_tools_contains_conditions_leadtime_checklist_todo_without_legacy_reference(self):
+    def test_web_tools_contains_wiki_links_without_legacy_reference(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
@@ -44,7 +52,10 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Checklist", content)
         self.assertIn("ToDos", content)
         self.assertNotIn("Reference", content)
-        self.assertNotIn('href="/wiki/"', content)
+        self.assertIn("Wiki", content)
+        self.assertIn("Vendor Links", content)
+        self.assertIn('href="/wiki/"', content)
+        self.assertIn('href="/wiki/vendor-links/"', content)
 
     def test_staff_web_tools_contains_wiki_links(self):
         staff_user = User.objects.create_user(
