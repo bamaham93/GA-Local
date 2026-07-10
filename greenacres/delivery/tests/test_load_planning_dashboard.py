@@ -6,12 +6,13 @@ pickup/arrival dates, assigned sheds, and quick-action buttons.
 """
 
 from datetime import date
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed, ShadeStructure, TruckLoad
+from inventory.models import Shed, ShadeStructure, ShedHeightProfile, TruckLoad
 
 
 class LoadPlanningDashboardAuthTests(TestCase):
@@ -269,6 +270,23 @@ class LoadPlanningDashboardViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "exceeds the maximum")
 
+    def test_shed_height_failure_appears_as_warning_badge(self):
+        """Loads with overheight sheds should surface a validation warning."""
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("HEIGHT-DASH", load=load, length="8")
+
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+
+        self.assertEqual(meta["max_warning_level"], "danger")
+        self.assertContains(resp, "HEIGHT-DASH")
+        self.assertContains(resp, "14.0 feet")
+
     # ── received loads: alert suppression ───────────────────────────────────
 
     def test_received_load_warnings_not_shown_inline(self):
@@ -281,7 +299,11 @@ class LoadPlanningDashboardViewTests(TestCase):
         # Warning text should not appear as an inline badge in the card header.
         # It may appear inside the modal HTML, but NOT as a badge outside of a modal.
         meta = resp.context["loads_with_meta"][0]
-        self.assertEqual(meta["warnings"], [], "Active (inline) warnings should be empty for received loads")
+        self.assertEqual(
+            meta["warnings"],
+            [],
+            "Active (inline) warnings should be empty for received loads",
+        )
 
     def test_received_load_has_historical_warnings_in_context(self):
         """Received loads with violations must carry historical_warnings in context."""

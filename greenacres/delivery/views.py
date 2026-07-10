@@ -137,19 +137,19 @@ def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
     dates_form = TruckLoadDatesForm(instance=load)
 
-    # Build validation warnings for the modal on the detail page.
-    validator = LoadValidator()
-    results = validator.validate_load(load)
-    validation_warnings = [
-        {"level": "warning" if r.severity == "warning" else "danger", "message": r.message}
-        for r in results
-    ]
-
     # Exclude items that are contained within other sheds from the main lists
-    assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
-    assigned_shade_structures = ShadeStructure.objects.filter(load=load, contained_in_shed__isnull=True)
-    assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related("contained_in_sheds")
-    assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related("contained_in_sheds", "shed")
+    assigned_sheds = Shed.objects.filter(
+        load=load, contained_in_shed__isnull=True
+    ).prefetch_related("contained_items", "contained_shade_structures")
+    assigned_shade_structures = ShadeStructure.objects.filter(
+        load=load, contained_in_shed__isnull=True
+    )
+    assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related(
+        "contained_in_sheds"
+    )
+    assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related(
+        "contained_in_sheds", "shed"
+    )
 
     unassigned_sheds = Shed.objects.filter(
         status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
@@ -157,7 +157,9 @@ def review_load(request, load_id):
         contained_in_shed__isnull=True,
     ).prefetch_related("options", "option_links__option")
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
-    unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
+    unassigned_shade_structures = ShadeStructure.objects.filter(
+        load__isnull=True, contained_in_shed__isnull=True
+    )
     unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
 
@@ -199,6 +201,18 @@ def review_load(request, load_id):
     # Bulk update all sheds that were auto-assigned
     if sheds_to_update:
         Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
+
+    # Build validation warnings after deck auto-assignment so alerts match the
+    # load layout shown on the page.
+    validator = LoadValidator()
+    results = validator.validate_load(load)
+    validation_warnings = [
+        {
+            "level": "warning" if r.severity == "warning" else "danger",
+            "message": r.message,
+        }
+        for r in results
+    ]
 
     # Process assigned shade structures (they don't have planner_assigned_deck, so auto-assign)
     for structure in assigned_shade_structures:
