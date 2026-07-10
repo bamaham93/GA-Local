@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -12,7 +13,7 @@ from delivery.services.load_recommendations import (
     generate_load_recommendations,
     simulate_load_with_shed,
 )
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedHeightProfile, TruckLoad
 
 
 class LoadRecommendationTests(TestCase):
@@ -146,6 +147,24 @@ class LoadRecommendationTests(TestCase):
         item = batch.items.get(shed=candidate)
 
         self.assertTrue(item.recommended)
+
+    def test_overheight_candidate_is_not_recommended(self):
+        ShedHeightProfile.objects.update_or_create(
+            style=Shed.Style.CLASSIC,
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        candidate = self._shed("TALL001", length="8")
+
+        batch = generate_load_recommendations(self.load, user=self.user)
+        item = batch.items.get(shed=candidate)
+        snapshot_codes = {entry["code"] for entry in item.validation_snapshot}
+
+        self.assertFalse(item.recommended)
+        self.assertEqual(item.severity, "hard_fail")
+        self.assertEqual(item.suggested_deck, "")
+        self.assertIn("height_constraint", snapshot_codes)
+        self.assertTrue(any("14.0 feet" in message for message in item.messages))
 
     def test_batch_records_scoring_snapshot(self):
         self._shed("SNAP001")

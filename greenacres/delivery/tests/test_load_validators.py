@@ -2,7 +2,7 @@
 from decimal import Decimal
 from django.test import TestCase
 from django.contrib.auth.models import User
-from inventory.models import Shed, ShadeStructure, TruckLoad
+from inventory.models import Shed, ShadeStructure, ShedHeightProfile, TruckLoad
 from delivery.models import LoadRule
 from delivery.validators import (
     ValidationRule,
@@ -11,6 +11,7 @@ from delivery.validators import (
     LoadValidationContext,
     LoadValidator,
     ConfiguredLoadRule,
+    item_key,
 )
 
 
@@ -314,6 +315,69 @@ class LoadValidatorTest(TestCase):
         )
 
         self.assertIsNone(result)
+
+    def test_configured_height_constraint_uses_shed_planning_height(self):
+        ShedHeightProfile.objects.update_or_create(
+            style=Shed.Style.CLASSIC,
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        rule_model = LoadRule.objects.create(
+            name="Height limit",
+            slug="height-limit-test",
+            rule_type=LoadRule.RuleType.HEIGHT_CONSTRAINT,
+            severity=LoadRule.Severity.HARD_FAIL,
+            config={"max_height": "14.0"},
+        )
+        shed = self._shed("HEIGHT001", "10")
+
+        result = ConfiguredLoadRule(rule_model).validate(
+            LoadValidationContext(load=self.load, items=[shed])
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.severity, "hard_fail")
+        self.assertEqual(result.code, "height_constraint")
+        self.assertIn("HEIGHT001", result.message)
+        self.assertIn("14.0 feet", result.message)
+
+    def test_height_constraint_can_use_deck_specific_limits(self):
+        ShedHeightProfile.objects.update_or_create(
+            style=Shed.Style.CLASSIC,
+            width=None,
+            defaults={"base_height_ft": Decimal("13.60")},
+        )
+        rule_model = LoadRule.objects.create(
+            name="Deck height limits",
+            slug="deck-height-limits-test",
+            rule_type=LoadRule.RuleType.HEIGHT_CONSTRAINT,
+            severity=LoadRule.Severity.HARD_FAIL,
+            config={
+                "max_height": "14.0",
+                "max_height_by_deck": {"lower": "13.0", "top": "14.0"},
+            },
+        )
+        shed = self._shed("DECKHEIGHT001", "10")
+        rule = ConfiguredLoadRule(rule_model)
+
+        lower_result = rule.validate(
+            LoadValidationContext(
+                load=self.load,
+                items=[shed],
+                deck_overrides={item_key(shed): "lower"},
+            )
+        )
+        top_result = rule.validate(
+            LoadValidationContext(
+                load=self.load,
+                items=[shed],
+                deck_overrides={item_key(shed): "top"},
+            )
+        )
+
+        self.assertIsNotNone(lower_result)
+        self.assertIn("lower deck", lower_result.message)
+        self.assertIsNone(top_result)
     
     def test_get_load_items(self):
         """Test getting all items from a load."""
@@ -406,7 +470,11 @@ class LoadValidatorTest(TestCase):
         )
 
         rule = MaxLoadLengthRule()
-        result = rule.validate(LoadValidationContext(load=self.load, items=LoadValidator()._get_load_items(self.load)))
+        result = rule.validate(
+            LoadValidationContext(
+                load=self.load, items=LoadValidator()._get_load_items(self.load)
+            )
+        )
 
         # Only the container counts, so validation must pass.
         self.assertIsNone(result)

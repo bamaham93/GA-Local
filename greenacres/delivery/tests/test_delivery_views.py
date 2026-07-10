@@ -8,7 +8,7 @@ from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedHeightProfile, TruckLoad
 
 
 class ShedReviewViewTest(TestCase):
@@ -575,6 +575,21 @@ class ReviewLoadViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "View Load Alerts")
         self.assertContains(resp, "validation-alerts-modal")
+
+    def test_review_load_shows_modal_trigger_when_shed_exceeds_height(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        self._create_shed("HEIGHT-ALERT", length="8", load=self.load, deck="lower")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "View Load Alerts")
+        self.assertContains(resp, "HEIGHT-ALERT")
+        self.assertContains(resp, "14.0 feet")
 
     def test_review_load_no_modal_trigger_when_no_warnings(self):
         """When there are no validation warnings, no modal trigger button should appear."""
