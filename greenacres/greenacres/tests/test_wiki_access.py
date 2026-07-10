@@ -32,7 +32,10 @@ def test_wiki_routes_are_available_for_authenticated_non_staff_users():
     user = get_user_model().objects.create_user(
         username="limited", password="pw", is_staff=False
     )
-    create_wiki_root(user)
+    staff_user = get_user_model().objects.create_user(
+        username="wiki-root", password="pw", is_staff=True
+    )
+    create_wiki_root(staff_user)
     client = Client(HTTP_HOST="localhost")
     client.force_login(user)
 
