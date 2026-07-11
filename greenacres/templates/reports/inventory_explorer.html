@@ -446,6 +446,7 @@
               <th>Door</th>
               <th class="sold-col">Customer Code</th>
               <th class="sold-col">Pickup Date</th>
+              <th>Website</th>
               <th>Load</th>
             </tr>
           </thead>
@@ -677,6 +678,7 @@
           '<td>' + (esc(shed.door_location_display) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + (esc(shed.customer_code) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + fmtDate(shed.pickup_date) + '</td>' +
+          '<td>' + websiteLink(shed.website_url) + '</td>' +
           '<td>' +
           (shed.load_number !== null ? esc(String(shed.load_number)) : EMPTY_CELL) +
           '</td>' +
@@ -685,6 +687,12 @@
 
       renderPagination(Math.ceil(filteredSheds.length / PAGE_SIZE));
     }
+  }
+
+  function websiteLink(url) {
+    if (!url) return EMPTY_CELL;
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener" ' +
+      'class="btn btn-sm btn-outline-primary">Website</a>';
   }
 
   function renderPagination(totalPages) {

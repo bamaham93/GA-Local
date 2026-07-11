@@ -256,6 +256,7 @@ def inventory_explorer_data(request):
                 "door_location": shed.door_location or "",
                 "door_location_display": shed.get_door_location_display() or "",
                 "notes": shed.notes or "",
+                "website_url": shed.website_url or "",
                 "pickup_date": (
                     shed.pickup_date.isoformat() if shed.pickup_date else None
                 ),

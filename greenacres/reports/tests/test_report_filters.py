@@ -59,6 +59,7 @@ class SoldReportFilterTests(TestCase):
             length=16,
             style="DBarn",
             status="inv",
+            website_url="https://www.greenacresoutdoor.com/sheds/inv1/",
             pickup_date=date(2024, 2, 20),
         )
         Shed.objects.create(
@@ -103,6 +104,17 @@ class SoldReportFilterTests(TestCase):
         # Inventory and ordered sheds are present (needed for those scopes)
         self.assertIn("INV1", serials)
         self.assertIn("ORD1", serials)
+
+    def test_inventory_sheds_include_website_url_when_available(self):
+        """JSON includes stored website URLs for client-side result links."""
+        sheds = self._get_json_sheds()
+        by_serial = {s["serial"]: s for s in sheds}
+
+        self.assertEqual(
+            by_serial["INV1"]["website_url"],
+            "https://www.greenacresoutdoor.com/sheds/inv1/",
+        )
+        self.assertEqual(by_serial["ORD1"]["website_url"], "")
 
     def test_sold_sheds_have_pickup_year_and_month_for_client_filtering(self):
         """Sold sheds expose pickup_year/pickup_month so the client can filter."""
