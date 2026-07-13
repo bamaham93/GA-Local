@@ -168,6 +168,25 @@
       <div class="flex-grow-1">
         <div class="xp-status-title">Inventory Explorer</div>
       </div>
+      <div class="dropdown" id="sold-json-download" style="display:none">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                style="font-size:0.72rem; letter-spacing:0.04em;">
+          Download JSON
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <a class="dropdown-item" href="{% url 'shed-sold-export' %}">
+              Last 6 Months
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item" href="{% url 'shed-sold-export' %}?include_old=true">
+              All Sold Sheds
+            </a>
+          </li>
+        </ul>
+      </div>
       <button type="button" class="btn btn-sm btn-outline-light" id="reset-btn"
               style="font-size:0.72rem; letter-spacing:0.07em;">
         &#8635; Reset
@@ -644,6 +663,7 @@
     document.querySelectorAll('.sold-filter-field').forEach(function (el) {
       el.style.display = isSold ? '' : 'none';
     });
+    document.getElementById('sold-json-download').style.display = isSold ? '' : 'none';
 
     // Update count
     document.getElementById('count-display').textContent = filteredSheds.length;
