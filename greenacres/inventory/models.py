@@ -141,7 +141,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     # -------------------------------------------------------------------------
 
     @hook(BEFORE_UPDATE)
-    def _capture_pickup_date_before_update(self) -> None:
+    def _capture_dates_before_update(self) -> None:
         """
         Capture the current DB value of pickup_date before saving.
 
@@ -156,8 +156,14 @@ class TruckLoad(LifecycleModelMixin, models.Model):
                 .values_list("pickup_date", flat=True)
                 .get()
             )
+            self._pre_update_received_date = (
+                TruckLoad.objects.filter(pk=self.pk)
+                .values_list("received_date", flat=True)
+                .get()
+            )
         except TruckLoad.DoesNotExist:
             self._pre_update_pickup_date = None
+            self._pre_update_received_date = None
 
     @hook(AFTER_UPDATE)
     def _propagate_pickup_date(self) -> None:
@@ -182,6 +188,17 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             Shed.objects.filter(load=self, pickup_date=old_date).update(
                 pickup_date=None
             )
+
+    @hook(AFTER_UPDATE)
+    def _notify_when_received(self) -> None:
+        """Publish once when a load transitions from unreceived to received."""
+        old_date = getattr(self, "_pre_update_received_date", None)
+        if old_date is not None or self.received_date is None:
+            return
+
+        from inventory.services.operational_notifications import notify_load_received
+
+        notify_load_received(self)
 
     @hook(AFTER_SAVE)
     def _sync_calendar_events(self) -> None:
@@ -742,12 +759,16 @@ class Shed(LifecycleModelMixin, models.Model):
         initial_value() is safe here: it is not reset until on_commit, so it
         still returns the pre-save status during the AFTER_UPDATE hook.
         """
-        ShedStatusLog.objects.create(
+        status_log = ShedStatusLog.objects.create(
             shed=self,
             changed_by=getattr(self, "_status_changed_by", None),
             old_status=self.initial_value("status"),
             new_status=self.status,
         )
+        if self.status == self.Status.SOLD:
+            from inventory.services.operational_notifications import notify_shed_sold
+
+            self._sale_notification_event_key = notify_shed_sold(self, status_log.pk)
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
     def _maybe_close_load(self) -> None:
@@ -775,9 +796,13 @@ class Shed(LifecycleModelMixin, models.Model):
             status=Shed.Status.ORDERED,
         ).exists()
         if not outstanding:
-            TruckLoad.objects.filter(
+            load = TruckLoad.objects.filter(
                 pk=load_id, received_date__isnull=True
-            ).update(received_date=timezone.now().date())
+            ).first()
+            if load:
+                today = timezone.now().date()
+                load.received_date = max(today, load.pickup_date or today)
+                load.save(update_fields=["received_date"])
 
 
 class ShedHeightProfile(models.Model):
@@ -1208,6 +1233,46 @@ class ShedStatusLog(models.Model):
             f"{self.shed} changed from {self.old_status} to {self.new_status} "
             f"by {self.changed_by} on {self.timestamp}"
         )
+
+
+class NotificationDelivery(models.Model):
+    """Per-channel delivery state for an operational notification event."""
+
+    class EventType(models.TextChoices):
+        SHED_SOLD = "shed_sold", _("Shed sold")
+        LOAD_RECEIVED = "load_received", _("Load received")
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", _("Email")
+        NTFY = "ntfy", _("ntfy")
+
+    class Status(models.TextChoices):
+        PREPARED = "prepared", _("Prepared")
+        SENT = "sent", _("Sent")
+        FAILED = "failed", _("Failed")
+        SKIPPED = "skipped", _("Skipped")
+
+    event_key = models.CharField(max_length=160)
+    event_type = models.CharField(max_length=32, choices=EventType.choices)
+    channel = models.CharField(max_length=16, choices=Channel.choices)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    target = models.CharField(max_length=255, blank=True)
+    priority = models.CharField(max_length=16, blank=True)
+    error = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event_key", "channel"],
+                name="uniq_notification_delivery_event_channel",
+            )
+        ]
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.event_type} via {self.channel}: {self.status}"
 
 
 class ShedOption(models.Model):
