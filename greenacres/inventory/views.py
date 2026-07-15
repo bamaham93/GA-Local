@@ -1052,6 +1052,11 @@ def sell_shed(request, shed_id):
         shed._status_changed_by = request.user
         shed.save()
         gmail_compose_url = _build_sold_gmail_compose_url(shed)
+        from inventory.services.operational_notifications import track_sold_email
+
+        track_sold_email(
+            getattr(shed, "_sale_notification_event_key", None),
+        )
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
 

@@ -5,8 +5,33 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
                      ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
-                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
-                     TruckLoad)
+                     NotificationDelivery, ShedHeightProfile, ShedOptionAssignment,
+                     ShedShipmentPart, ShedStatusLog, TruckLoad)
+
+
+@admin.register(NotificationDelivery)
+class NotificationDeliveryAdmin(admin.ModelAdmin):
+    list_display = (
+        "event_type",
+        "channel",
+        "status",
+        "priority",
+        "target",
+        "created_at",
+    )
+    list_filter = ("event_type", "channel", "status", "priority")
+    search_fields = ("event_key", "target", "error")
+    readonly_fields = (
+        "event_key",
+        "event_type",
+        "channel",
+        "status",
+        "target",
+        "priority",
+        "error",
+        "created_at",
+        "updated_at",
+    )
 
 
 @admin.register(ShedOption)

@@ -273,6 +273,14 @@ SHED_NOTIFICATION_EMAIL = os.environ.get(
     "marietta-stock-sheds@greenacres.info",
 )
 
+# Operational ntfy notifications. Keep authentication material in environment
+# variables; the secure default is disabled until a deployment opts in.
+NTFY_ENABLED = _env_bool("NTFY_ENABLED", default=False)
+NTFY_SERVER_URL = os.environ.get("NTFY_SERVER_URL", "https://ntfy.sh")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "crosscut_shed_notify")
+NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
+NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
+
 # Django REST Framework configuration
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
