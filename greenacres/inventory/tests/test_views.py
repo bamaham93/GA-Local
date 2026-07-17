@@ -633,3 +633,27 @@ class EditShedDateRegressionTests(TestCase):
         self.assertContains(response, 'value="2025-06-10"')
         self.assertContains(response, 'name="pickup_date"')
         self.assertContains(response, 'value="2025-06-15"')
+
+    def test_edit_shed_website_button_links_when_url_exists(self):
+        self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000300/"
+        self.shed.save(update_fields=["website_url"])
+
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(
+            response,
+            'href="https://www.greenacresoutdoor.com/sheds/ls000300/"',
+        )
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
+
+    def test_edit_shed_website_button_disables_without_url(self):
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, 'class="btn btn-soft-info disabled"')
+        self.assertContains(response, 'aria-disabled="true"')
+        self.assertContains(response, 'tabindex="-1"')
