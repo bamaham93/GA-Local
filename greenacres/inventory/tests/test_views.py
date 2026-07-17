@@ -75,6 +75,45 @@ class InventoryAuthAndParamsTests(TestCase):
         self.assertEqual(resp.context["scope"], "scheduled")
 
 
+class InventoryHomeWebsiteLinkTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(username="inventory-user"))
+
+    def _create_shed(self, serial, website_url=None):
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.INVENTORY,
+            website_url=website_url,
+        )
+
+    def test_website_button_links_when_url_exists_and_disables_without_url(self):
+        self._create_shed(
+            "LS000101",
+            website_url="https://www.greenacresoutdoor.com/sheds/ls000101/",
+        )
+        self._create_shed("LS000102")
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(
+            response,
+            'href="https://www.greenacresoutdoor.com/sheds/ls000101/"',
+        )
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
+        self.assertContains(response, "Website")
+        self.assertContains(response, 'class="btn btn-soft-info btn-sm disabled"')
+        self.assertContains(response, 'aria-disabled="true"')
+        self.assertContains(response, 'tabindex="-1"')
+
+
 class InventoryLoadsViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="vis", password="pw")
