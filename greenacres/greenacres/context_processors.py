@@ -27,3 +27,16 @@ def user_roles(request):
         "is_management": is_management(request.user),
         "management_nav_links": get_nav_links_for_user(request.user),
     }
+
+
+def operational_process(request):
+    """Inject the authenticated user's CrossCut lifecycle strip data."""
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return {}
+
+    from inventory.services.operational_process import build_operational_process_stages
+
+    return {
+        "operational_process_stages": build_operational_process_stages(request),
+    }

@@ -140,6 +140,7 @@ TEMPLATES = [
                 "greenacres.context_processors.build_info",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
+                "greenacres.context_processors.operational_process",
             ],
             "libraries": {
                 "icons": "greenacres.templatetags.icons",

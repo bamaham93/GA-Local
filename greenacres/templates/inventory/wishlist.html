@@ -10,7 +10,7 @@
         <span class="badge bg-danger ms-1">{{ load_audit_total }}</span>
     </button>
 </div>
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div id="ordered-stage" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <h2 class="cc-icon-label mb-0">{% cc_icon "ordered" "brand" %}<span>Ordered Sheds</span></h2>
     <a class="btn btn-outline-secondary btn-sm" href="/wiki/crosscut/wishlist-workflow/">
         {% cc_icon "info" "info" %}
@@ -22,14 +22,14 @@
 </div>
 {% include 'inventory/ordered_sheds.html' %}
 <hr>
-<h2 class="cc-icon-label">{% cc_icon "to-order" "secondary" %}<span>To Order</span></h2>
+<h2 id="to-order-stage" class="cc-icon-label">{% cc_icon "to-order" "secondary" %}<span>To Order</span></h2>
 <div class="workflow-count-strip">
     {% include 'inventory/partials/flapper_count.html' with label='To Order' count=to_order_count icon_name='to-order' tone='secondary' %}
 </div>
 {% include 'inventory/to_order_shed_table.html' %}
 
 <hr>
-<h2 class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>Wish List</span></h2>
+<h2 id="wishlist-stage" class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>Wish List</span></h2>
 <div class="workflow-count-strip">
     {% include 'inventory/partials/flapper_count.html' with label='Wishlist' count=wishlist_count icon_name='wishlist' tone='brand' %}
 </div>
