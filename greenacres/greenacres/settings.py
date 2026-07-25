@@ -91,6 +91,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.humanize",
     "django.contrib.sites",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
@@ -115,6 +119,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "greenacres.middleware.LoginRequiredByDefaultMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -220,6 +225,56 @@ SITE_ID = 1
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+ACCOUNT_LOGIN_METHODS = {"username", "email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
+ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_UNIQUE_EMAIL = True
+
+SOCIALACCOUNT_ADAPTER = "accounts.adapters.CrossCutGoogleWorkspaceSocialAccountAdapter"
+SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
+
+GOOGLE_WORKSPACE_ALLOWED_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.environ.get(
+        "GOOGLE_WORKSPACE_ALLOWED_DOMAINS",
+        "greenacres.info",
+    ).split(",")
+    if domain.strip()
+]
+
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
+
+_GOOGLE_PROVIDER_SETTINGS = {
+    "SCOPE": ["openid", "email", "profile"],
+    "AUTH_PARAMS": {
+        "access_type": "online",
+        "hd": GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
+        if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
+        else "",
+    },
+    "OAUTH_PKCE_ENABLED": True,
+}
+
+if GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET:
+    _GOOGLE_PROVIDER_SETTINGS["APP"] = {
+        "client_id": GOOGLE_OAUTH_CLIENT_ID,
+        "secret": GOOGLE_OAUTH_CLIENT_SECRET,
+        "key": "",
+    }
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": _GOOGLE_PROVIDER_SETTINGS,
+}
 
 # ---------------------------------------------------------------------------
 # Internal wiki experiment

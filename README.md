@@ -61,6 +61,30 @@ pytest e2e_tests/
 
 Authentication supports session auth and DRF token auth.
 
+## Google Workspace SSO
+
+CrossCut supports Google Workspace SSO through django-allauth. Google verifies
+identity, and CrossCut keeps using Django users, groups, staff flags, superuser
+flags, store assignments, and application permissions for authorization.
+
+Required environment values:
+
+```bash
+GOOGLE_WORKSPACE_ALLOWED_DOMAINS=greenacres.info
+GOOGLE_OAUTH_CLIENT_ID=<google-oauth-client-id>
+GOOGLE_OAUTH_CLIENT_SECRET=<google-oauth-client-secret>
+```
+
+Use Google OAuth redirect URIs such as:
+
+```text
+https://crosscut.greenacres.com/accounts/google/login/callback/
+http://localhost:8000/accounts/google/login/callback/
+```
+
+The Google OAuth client only needs OpenID Connect identity scopes:
+`openid`, `email`, and `profile`.
+
 Common endpoints:
 
 - `/api/truckloads/`

@@ -1,8 +1,30 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount, SocialLogin
 from rest_framework import status
 from rest_framework.test import APIClient
+
+from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
+
+
+GOOGLE_TEST_PROVIDER_SETTINGS = {
+    "google": {
+        "APP": {
+            "client_id": "test-client-id",
+            "secret": "test-client-secret",
+            "key": "",
+        },
+        "SCOPE": ["openid", "email", "profile"],
+        "OAUTH_PKCE_ENABLED": True,
+    }
+}
 
 
 class LoginRequiredByDefaultTests(TestCase):
@@ -10,6 +32,7 @@ class LoginRequiredByDefaultTests(TestCase):
         response = self.client.get(reverse("login"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sign in with Google")
 
     def test_home_requires_login(self):
         response = self.client.get(reverse("home"))
@@ -32,6 +55,50 @@ class LoginRequiredByDefaultTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
+    @override_settings(SOCIALACCOUNT_PROVIDERS=GOOGLE_TEST_PROVIDER_SETTINGS)
+    def test_google_callback_stays_public(self):
+        response = self.client.get(reverse("google_callback"))
+
+        self.assertNotEqual(response.status_code, 302)
+        self.assertNotIn("/accounts/login/", response.get("Location", ""))
+
+    def test_account_profile_requires_login(self):
+        response = self.client.get(reverse("account_profile"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response["Location"])
+
+    def test_account_profile_shows_google_link_state(self):
+        user = get_user_model().objects.create_user(
+            username="profile-user",
+            password="pass",
+            email="profile@greenacres.info",
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("account_profile"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Google account linked")
+        self.assertContains(response, "No")
+
+        SocialAccount.objects.create(
+            user=user,
+            provider="google",
+            uid="google-profile-sub",
+            extra_data={
+                "sub": "google-profile-sub",
+                "email": "profile@greenacres.info",
+                "email_verified": True,
+                "hd": "greenacres.info",
+            },
+        )
+
+        response = self.client.get(reverse("account_profile"))
+
+        self.assertContains(response, "Yes")
+        self.assertContains(response, "profile@greenacres.info")
+
 
 class APIDefaultAuthenticationTests(TestCase):
     def setUp(self):
@@ -46,3 +113,220 @@ class APIDefaultAuthenticationTests(TestCase):
         response = self.client.get("/api/auth/token/")
 
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+@override_settings(
+    GOOGLE_WORKSPACE_ALLOWED_DOMAINS=["greenacres.info"],
+    SOCIALACCOUNT_PROVIDERS=GOOGLE_TEST_PROVIDER_SETTINGS,
+)
+class GoogleWorkspaceSSOAdapterTests(TestCase):
+    def setUp(self):
+        self.adapter = CrossCutGoogleWorkspaceSocialAccountAdapter()
+        self.factory = RequestFactory()
+        self.User = get_user_model()
+
+    def test_rejects_google_account_outside_allowed_workspace(self):
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="external-sub",
+            email="external@example.com",
+            hd="example.com",
+        )
+
+        with self.assertRaisesMessage(PermissionDenied, "approved Green Acres"):
+            self.adapter.pre_social_login(request, sociallogin)
+
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_rejects_google_identity_without_stable_sub(self):
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="",
+            email="employee@greenacres.info",
+            hd="greenacres.info",
+        )
+
+        with self.assertRaisesMessage(PermissionDenied, "stable OIDC subject"):
+            self.adapter.pre_social_login(request, sociallogin)
+
+    def test_links_existing_user_by_verified_workspace_email(self):
+        user = self.User.objects.create_user(
+            username="jane",
+            email="jane@greenacres.info",
+            password="pass",
+        )
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="google-jane-sub",
+            email="jane@greenacres.info",
+            hd="greenacres.info",
+        )
+
+        self.adapter.pre_social_login(request, sociallogin)
+
+        account = SocialAccount.objects.get(provider="google", uid="google-jane-sub")
+        self.assertEqual(account.user, user)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
+    def test_duplicate_email_match_is_denied_instead_of_guessed(self):
+        for username in ["jane-1", "jane-2"]:
+            self.User.objects.create_user(
+                username=username,
+                email="jane@greenacres.info",
+                password="pass",
+            )
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="ambiguous-sub",
+            email="jane@greenacres.info",
+            hd="greenacres.info",
+        )
+
+        with self.assertRaisesMessage(PermissionDenied, "Multiple CrossCut accounts"):
+            self.adapter.pre_social_login(request, sociallogin)
+
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_inactive_email_match_is_denied_instead_of_duplicated(self):
+        self.User.objects.create_user(
+            username="inactive-jane",
+            email="jane@greenacres.info",
+            password="pass",
+            is_active=False,
+        )
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="inactive-match-sub",
+            email="jane@greenacres.info",
+            hd="greenacres.info",
+        )
+
+        with self.assertRaisesMessage(PermissionDenied, "inactive"):
+            self.adapter.pre_social_login(request, sociallogin)
+
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_name_match_alone_does_not_link_account(self):
+        self.User.objects.create_user(
+            username="existing-pat",
+            email="pat.other@greenacres.info",
+            password="pass",
+            first_name="Pat",
+            last_name="Smith",
+        )
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="pat-google-sub",
+            email="pat.smith@greenacres.info",
+            hd="greenacres.info",
+            first_name="Pat",
+            last_name="Smith",
+        )
+
+        self.adapter.pre_social_login(request, sociallogin)
+
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_new_google_user_is_saved_with_minimal_permissions(self):
+        request = self._request()
+        sociallogin = self._sociallogin(
+            sub="new-employee-sub",
+            email="new.employee@greenacres.info",
+            hd="greenacres.info",
+            username="new-employee",
+        )
+
+        self.adapter.pre_social_login(request, sociallogin)
+        user = self.adapter.save_user(request, sociallogin)
+
+        self.assertEqual(user.email, "new.employee@greenacres.info")
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(user.groups.count(), 0)
+
+        account = SocialAccount.objects.get(provider="google", uid="new-employee-sub")
+        self.assertEqual(account.user, user)
+
+    def test_same_google_sub_cannot_link_to_multiple_users(self):
+        user = self.User.objects.create_user(username="one")
+        other = self.User.objects.create_user(username="two")
+        SocialAccount.objects.create(user=user, provider="google", uid="same-sub")
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SocialAccount.objects.create(
+                    user=other,
+                    provider="google",
+                    uid="same-sub",
+                )
+
+    def test_connect_flow_rejects_second_google_identity_for_same_user(self):
+        user = self.User.objects.create_user(
+            username="linked",
+            email="linked@greenacres.info",
+        )
+        SocialAccount.objects.create(
+            user=user,
+            provider="google",
+            uid="existing-google-sub",
+        )
+        request = self._request(user=user)
+        sociallogin = self._sociallogin(
+            sub="new-google-sub",
+            email="linked@greenacres.info",
+            hd="greenacres.info",
+        )
+        sociallogin.state["process"] = "connect"
+
+        with self.assertRaisesMessage(PermissionDenied, "already linked"):
+            self.adapter.pre_social_login(request, sociallogin)
+
+    def _request(self, user=None):
+        request = self.factory.get("/")
+        SessionMiddleware(lambda req: None).process_request(request)
+        request.session.save()
+        request.user = user if user is not None else AnonymousUser()
+        return request
+
+    def _sociallogin(
+        self,
+        *,
+        sub: str,
+        email: str,
+        hd: str,
+        username: str = "",
+        first_name: str = "Green",
+        last_name: str = "Acres",
+        email_verified: bool = True,
+    ) -> SocialLogin:
+        extra_data = {
+            "sub": sub,
+            "email": email,
+            "email_verified": email_verified,
+            "hd": hd,
+            "given_name": first_name,
+            "family_name": last_name,
+        }
+        user = self.User(
+            username=username,
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+        )
+        account = SocialAccount(
+            provider="google",
+            uid=sub,
+            extra_data=extra_data,
+        )
+        email_address = EmailAddress(
+            email=email,
+            verified=email_verified,
+            primary=True,
+        )
+        return SocialLogin(
+            user=user,
+            account=account,
+            email_addresses=[email_address],
+        )

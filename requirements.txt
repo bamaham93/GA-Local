@@ -23,6 +23,7 @@ cryptography==45.0.6
 cycler==0.12.1
 distlib==0.4.0
 Django==5.1.2
+django-allauth==65.18.0
 django-anymail==13.0
 django-celery-beat==2.9.0
 django-classy-tags==4.1.0
