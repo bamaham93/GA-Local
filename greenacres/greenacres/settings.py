@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "conditions",
     "webtools",
     "api",
+    "integrations",
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
     "pos",
@@ -336,6 +337,20 @@ NTFY_SERVER_URL = os.environ.get("NTFY_SERVER_URL", "https://ntfy.sh")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "crosscut_shed_notify")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
+
+# Twenty CRM sync. Queueing stays enabled by default so local changes are not
+# missed while the laptop-hosted Twenty container is unavailable. Delivery only
+# starts once TWENTY_SYNC_WEBHOOK_URL is configured and sync_twenty is running.
+TWENTY_SYNC_ENABLED = _env_bool("TWENTY_SYNC_ENABLED", default=True)
+TWENTY_SYNC_WEBHOOK_URL = os.environ.get("TWENTY_SYNC_WEBHOOK_URL", "")
+TWENTY_SYNC_WEBHOOK_SECRET = os.environ.get("TWENTY_SYNC_WEBHOOK_SECRET", "")
+TWENTY_SYNC_TIMEOUT_SECONDS = float(os.environ.get("TWENTY_SYNC_TIMEOUT_SECONDS", "5"))
+TWENTY_SYNC_RETRY_BASE_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_RETRY_BASE_SECONDS", "60")
+)
+TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS", "3600")
+)
 
 # Django REST Framework configuration
 REST_FRAMEWORK = {
