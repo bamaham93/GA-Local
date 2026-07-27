@@ -10,13 +10,15 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
-from stores.models import Store
+from reports.querying.inventory_explorer import build_queryset, parse_params
+from reports.shed_signs import generate_shed_signs_pdf
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from stores.models import Store
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -275,6 +277,17 @@ def inventory_explorer_data(request):
         )
 
     return JsonResponse({"sheds": sheds})
+
+
+@login_required
+def shed_signs_pdf(request):
+    params = parse_params(request.GET)
+    sheds = build_queryset(params).order_by("style", "-length_i", "-width_i", "serial")
+    buffer = generate_shed_signs_pdf(sheds)
+
+    response = HttpResponse(buffer, content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="shed_signs.pdf"'
+    return response
 
 
 def _pipeline_qs():

@@ -13,6 +13,7 @@ urlpatterns = [
         views.inventory_explorer_data,
         name="inventory_explorer_data",
     ),
+    path("shed-signs/pdf/", views.shed_signs_pdf, name="shed_signs_pdf"),
     path("executive/", views.executive_report, name="executive_report"),
     path("executive/pdf/", views.executive_report_pdf, name="executive_report_pdf"),
 ]
