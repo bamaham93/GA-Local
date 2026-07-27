@@ -40,6 +40,7 @@ ALLOWED_HOSTS = [
     # "10.1.10.236",
     # "100.100.106.52",
     "0.0.0.0",
+    "100.100.106.62",
     "100.100.106.69",
     "100.100.80.15",
     # mDNS / .local hostname access (convenience option; IP-based fallback remains primary)
