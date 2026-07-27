@@ -1,0 +1,139 @@
+name: Deploy Crosscut (dev)
+run-name: "${{ github.event_name == 'workflow_run' && format('Deploy Crosscut dev for CI #{0}', github.event.workflow_run.run_number) || format('Deploy Crosscut dev manual #{0}', github.run_number) }}"
+
+# NOTE: This workflow runs AUTOMATICALLY when CI passes on dev.
+# It can also be triggered manually when needed via workflow_dispatch.
+
+permissions:
+  actions: read
+  contents: read
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches:
+      - dev
+
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual deployment'
+        required: false
+        type: string
+        default: 'Manual deployment'
+      skip_ci_check:
+        description: 'Skip CI success verification'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: crosscut-dev
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy Crosscut dev
+    runs-on: [self-hosted, crosscut, dev, Windows]
+    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'dev') }}
+    steps:
+      - name: Log upstream CI run
+        if: ${{ github.event_name == 'workflow_run' }}
+        shell: powershell
+        run: |
+          "Deploying after successful CI run #${{ github.event.workflow_run.run_number }}"
+          "CI run: ${{ github.event.workflow_run.html_url }}"
+          "Branch: ${{ github.event.workflow_run.head_branch }}"
+          "Commit: ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Log deployment info
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: powershell
+        run: |
+          "Manual deployment triggered"
+          "Reason: ${{ inputs.reason }}"
+          "Skip CI check: ${{ inputs.skip_ci_check }}"
+
+      - name: Determine target SHA and verify CI
+        id: target
+        uses: actions/github-script@v7
+        with:
+          script: |
+            let targetSha;
+            let ciRunUrl = '';
+            const skipCiCheck = context.eventName === 'workflow_dispatch' && ${{ inputs.skip_ci_check || false }};
+
+            if (context.eventName === 'workflow_run') {
+              const upstream = context.payload.workflow_run;
+              targetSha = upstream.head_sha;
+              ciRunUrl = upstream.html_url;
+
+              if (upstream.conclusion !== 'success') {
+                core.setFailed('Upstream CI workflow_run did not complete successfully');
+                return;
+              }
+
+              if (upstream.head_branch !== 'dev') {
+                core.setFailed(`Refusing to deploy non-dev branch ${upstream.head_branch}`);
+                return;
+              }
+
+              core.setOutput('sha', targetSha);
+              core.setOutput('ci_run_url', ciRunUrl);
+              return;
+            }
+
+            targetSha = context.sha;
+
+            if (!targetSha) {
+              core.setFailed('Unable to determine target SHA');
+              return;
+            }
+
+            core.setOutput('sha', targetSha);
+            core.setOutput('ci_run_url', ciRunUrl);
+
+            if (skipCiCheck) {
+              core.warning(`Skipping CI verification for manual dev deployment of ${targetSha}`);
+              return;
+            }
+
+            const runs = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'ci.yml',
+              head_sha: targetSha,
+              status: 'completed',
+              per_page: 10
+            });
+            const match = runs.data.workflow_runs.find(r => r.conclusion === 'success' && r.head_branch === 'dev');
+            if (!match) {
+              core.setFailed(`No successful dev CI run found for commit ${targetSha}`);
+              return;
+            }
+
+            core.setOutput('ci_run_url', match.html_url);
+
+      - name: Checkout repository for deploy script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          path: deploy_source
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Deploy dev checkout
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force
+          .\deploy_source\deploy-dev.ps1 -TargetSha '${{ steps.target.outputs.sha }}'
+
+      - name: Summarize deployment link
+        shell: powershell
+        run: |
+          "### Dev deployment" >> $env:GITHUB_STEP_SUMMARY
+          "- Commit: ${{ steps.target.outputs.sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "- CI run: ${{ steps.target.outputs.ci_run_url }}" >> $env:GITHUB_STEP_SUMMARY
+          "- Target: C:\Users\Jacob\Documents\GA-Local-dev" >> $env:GITHUB_STEP_SUMMARY
