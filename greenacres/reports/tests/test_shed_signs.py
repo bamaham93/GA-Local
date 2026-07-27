@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from inventory.models import Shed
 from pypdf import PdfReader
+from reports.shed_signs import resolve_shed_sign_fonts
 
 
 class ShedSignsPDFTests(TestCase):
@@ -86,3 +87,8 @@ class ShedSignsPDFTests(TestCase):
         self.assertContains(response, 'id="shed-signs-pdf-link"', html=False)
         self.assertContains(response, reverse("shed_signs_pdf"))
         self.assertContains(response, "Shed Signs PDF")
+
+    def test_noto_serif_font_asset_is_registered(self):
+        fonts = resolve_shed_sign_fonts()
+
+        self.assertEqual(fonts.primary, "ShedSign-Regular400Italic")

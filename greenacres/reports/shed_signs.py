@@ -35,7 +35,7 @@ def resolve_shed_sign_fonts() -> ShedSignFonts:
     """
     Register the optional shed-sign TTF files when present.
 
-    Once the Google Fonts family is chosen, place its Regular 400 Italic TTF at:
+    The shed signs use Noto Serif Regular 400 Italic from Google Fonts:
     - static/fonts/shed-sign-regular-400-italic.ttf
 
     The path can also be overridden with SHED_SIGN_FONT_REGULAR_ITALIC_PATH in
