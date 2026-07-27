@@ -49,6 +49,7 @@ urlpatterns = [
     path("leadtime/", include("leadtime.urls")),
     path("accounts/", include("accounts.urls")),
     path("accounts/", include("django.contrib.auth.urls")),
+    path("accounts/", include("allauth.urls")),
     path("inventory/", include("inventory.urls")),
     path("conditions/", include("conditions.urls")),
     path("webtools/", include("webtools.urls")),

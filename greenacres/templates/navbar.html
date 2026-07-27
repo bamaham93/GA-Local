@@ -121,7 +121,9 @@
           </a>
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
+              <li><a class="dropdown-item" href="{% url 'account_profile' %}">Account Profile</a></li>
               {% if user.is_staff %}
+                <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
                 {% if ENABLE_CONFIG_VALIDATION_LAB %}
                   <li><a class="dropdown-item" href="{% url 'config_validation_lab' %}">Config Validation Lab</a></li>
@@ -136,6 +138,12 @@
               </li>
             {% else %}
               <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
+              <li>
+                <form method="post" action="{% url 'google_login' %}" class="dropdown-item p-0">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-link dropdown-item">Sign in with Google</button>
+                </form>
+              </li>
               <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
             {% endif %}
           </ul>
