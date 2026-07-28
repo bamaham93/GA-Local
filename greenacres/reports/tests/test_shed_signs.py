@@ -66,6 +66,21 @@ class ShedSignsPDFTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_report_path_aliases_return_shed_sign_pdf(self):
+        self.client.force_login(self.user)
+        self._create_shed("SIGN1", style="DBarn", width="12", length="20")
+
+        for path in [
+            "/reports/shed-signs/pdf",
+            "/reports/shed_signs/pdf",
+            "/reports/shed_signs/pdf/",
+        ]:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                self.assertTrue(response.content.startswith(b"%PDF"))
+
     def test_pdf_uses_inventory_explorer_filters(self):
         self.client.force_login(self.user)
         self._create_shed("SIGN1", style="DBarn", width="12", length="20")
