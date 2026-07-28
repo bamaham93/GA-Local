@@ -1,4 +1,5 @@
 from django.urls import path
+from reports import views as report_views
 
 from . import views
 from .views_search import search_sheds
@@ -81,6 +82,12 @@ urlpatterns = [
     path("filled_form/<int:shed_id>", views.filled_form, name="filled_form"),
     # path('filled_form', views.filled_form, name='filled_form')
     path("shed_report", views.shed_report, name="shed_report"),
+    path(
+        "shed_signs/pdf",
+        report_views.shed_signs_pdf,
+        name="inventory_shed_signs_pdf",
+    ),
+    path("shed_signs/pdf/", report_views.shed_signs_pdf),
     path(
         "inventory/review/<int:shed_id>/",
         views.mark_shed_reviewed,

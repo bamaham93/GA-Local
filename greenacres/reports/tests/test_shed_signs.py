@@ -56,6 +56,16 @@ class ShedSignsPDFTests(TestCase):
         self.assertIn("20' LONG", text)
         self.assertIn("12' WIDE", text)
 
+    def test_inventory_path_alias_returns_shed_sign_pdf(self):
+        self.client.force_login(self.user)
+        self._create_shed("SIGN1", style="DBarn", width="12", length="20")
+
+        response = self.client.get("/inventory/shed_signs/pdf")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
     def test_pdf_uses_inventory_explorer_filters(self):
         self.client.force_login(self.user)
         self._create_shed("SIGN1", style="DBarn", width="12", length="20")
