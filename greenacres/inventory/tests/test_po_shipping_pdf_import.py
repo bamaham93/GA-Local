@@ -54,6 +54,27 @@ class POShippingPdfParserTests(SimpleTestCase):
             ],
         )
 
+    def test_parses_purchase_orders_by_eta_report_rows(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            DescriptionOrderedOrder Date
+            4.00 PO#M179968BERGARBGESCC2131-BW 7/26/2026 - Comfo Back Poly Swivel COUNTER Chair7/5/2026
+            1.00 PO#179724ECWOODEC-CCLA0001-NT 7/27/2026 - Calistoga Chair Left Arm6/22/2026
+            4.00 PO#M179303WINV ALWV-GR-CH-CO-CG/BK10/4/2026 - Great Bay COUNTER Chair6/4/2026
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("M179968", date(2026, 7, 26)),
+                ("179724", date(2026, 7, 27)),
+                ("M179303", date(2026, 10, 4)),
+            ],
+        )
+
 
 class POShippingComparisonTests(TestCase):
     def test_compares_po_rows_to_extra_load_item_names_and_load_dates(self):

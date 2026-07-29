@@ -52,40 +52,72 @@ PO_LABEL_RE = re.compile(
     r"\s*(?:number|num|no\.?)?\s*[:#-]?\s*(?P<po>[A-Z0-9][A-Z0-9-]{2,})",
     re.IGNORECASE,
 )
+PO_HASH_ROW_RE = re.compile(
+    rf"\bPO#(?P<po>[A-Z]{{0,3}}\d{{5,7}}).*?(?P<date>{DATE_PATTERN})",
+    re.IGNORECASE,
+)
 TABLE_PO_RE = re.compile(r"\b(?P<po>[A-Z]*\d[A-Z0-9-]{3,})\b", re.IGNORECASE)
 TABLE_HEADER_RE = re.compile(
     r"\b(?:P\s*\.?\s*O\s*\.?|purchase\s+order)\b.*\bship", re.IGNORECASE
 )
+REPORT_COLUMN_HEADER_RE = re.compile(
+    r"\b(?:Product ID|ETA Date|Order Date|Vendor ID|PO Number|Description)\b",
+    re.IGNORECASE,
+)
 
 
 def extract_po_shipping_rows_from_pdf(pdf_file: BinaryIO) -> list[POShippingRow]:
-    text = extract_text_from_pdf(pdf_file)
-    return parse_po_shipping_rows(text)
-
-
-def extract_text_from_pdf(pdf_file: BinaryIO) -> str:
-    try:
-        pdf_file.seek(0)
-        text = extract_text(pdf_file) or ""
-    except Exception:
-        try:
-            pdf_file.seek(0)
-            reader = PdfReader(pdf_file)
-            text = "\n".join(page.extract_text() or "" for page in reader.pages)
-        except Exception as pypdf_error:
-            raise POShippingPdfParseError(
-                "Could not read text from the PDF. Make sure it is a text PDF, not a scanned image."
-            ) from pypdf_error
-        finally:
-            _rewind(pdf_file)
-    else:
-        _rewind(pdf_file)
-
-    if not text.strip():
+    text_options = _extract_text_options_from_pdf(pdf_file)
+    if not text_options:
         raise POShippingPdfParseError(
             "No readable text was found in the PDF. Scanned PDFs need OCR before import."
         )
-    return text
+
+    parsed_options = [parse_po_shipping_rows(text) for text in text_options]
+    return max(parsed_options, key=_row_quality, default=[])
+
+
+def extract_text_from_pdf(pdf_file: BinaryIO) -> str:
+    text_options = _extract_text_options_from_pdf(pdf_file)
+    if not text_options:
+        raise POShippingPdfParseError(
+            "No readable text was found in the PDF. Scanned PDFs need OCR before import."
+        )
+    return text_options[0]
+
+
+def _extract_text_options_from_pdf(pdf_file: BinaryIO) -> list[str]:
+    text_options = []
+    pypdf_text = _extract_text_with_pypdf(pdf_file)
+    if pypdf_text.strip():
+        text_options.append(pypdf_text)
+
+    try:
+        pdf_file.seek(0)
+        pdfminer_text = extract_text(pdf_file) or ""
+    except Exception as exc:
+        if not text_options:
+            raise POShippingPdfParseError(
+                "Could not read text from the PDF. Make sure it is a text PDF, not a scanned image."
+            ) from exc
+    else:
+        if pdfminer_text.strip():
+            text_options.append(pdfminer_text)
+    finally:
+        _rewind(pdf_file)
+
+    return text_options
+
+
+def _extract_text_with_pypdf(pdf_file: BinaryIO) -> str:
+    try:
+        pdf_file.seek(0)
+        reader = PdfReader(pdf_file)
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    except Exception:
+        return ""
+    finally:
+        _rewind(pdf_file)
 
 
 def parse_po_shipping_rows(text: str) -> list[POShippingRow]:
@@ -102,6 +134,14 @@ def parse_po_shipping_rows(text: str) -> list[POShippingRow]:
             table_context_remaining = 25
             continue
 
+        if _is_report_column_header(line):
+            continue
+
+        row = _parse_po_hash_report_line(line)
+        if row is not None:
+            rows.append(row)
+            continue
+
         row = _parse_labeled_po_line(lines, index)
         if row is not None:
             rows.append(row)
@@ -114,6 +154,15 @@ def parse_po_shipping_rows(text: str) -> list[POShippingRow]:
             table_context_remaining -= 1
 
     return _dedupe_rows(rows)
+
+
+def _row_quality(rows: list[POShippingRow]) -> tuple[int, int]:
+    rows_with_dates = sum(1 for row in rows if row.shipping_date)
+    return rows_with_dates, len(rows)
+
+
+def _is_report_column_header(line: str) -> bool:
+    return bool(REPORT_COLUMN_HEADER_RE.search(line)) and "PO#" not in line
 
 
 def compare_po_shipping_rows(
@@ -168,6 +217,18 @@ def _parse_labeled_po_line(lines: list[str], index: int) -> POShippingRow | None
     return POShippingRow(
         po_number=_clean_po_number(match.group("po")),
         shipping_date=shipping_date,
+        source_text=line,
+    )
+
+
+def _parse_po_hash_report_line(line: str) -> POShippingRow | None:
+    match = PO_HASH_ROW_RE.search(line)
+    if not match:
+        return None
+
+    return POShippingRow(
+        po_number=_clean_po_number(match.group("po")),
+        shipping_date=_parse_date_token(match.group("date")),
         source_text=line,
     )
 
