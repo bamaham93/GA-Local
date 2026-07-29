@@ -10,6 +10,11 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
+    path(
+        "po_shipping_pdf_import/",
+        views.po_shipping_pdf_import,
+        name="po_shipping_pdf_import",
+    ),
     path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),
     path(
         "config-validation-lab/",

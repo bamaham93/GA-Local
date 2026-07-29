@@ -1,5 +1,6 @@
 # inventory/forms.py
 from django import forms
+from django.core.validators import FileExtensionValidator
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 
 from .config_checker import (
@@ -434,3 +435,16 @@ class ExtraLoadItemForm(ModelForm):
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
+
+
+class POShippingPdfImportForm(forms.Form):
+    pdf = forms.FileField(
+        label="PO Shipping PDF",
+        validators=[FileExtensionValidator(["pdf"])],
+        widget=forms.ClearableFileInput(
+            attrs={
+                "accept": "application/pdf,.pdf",
+                "class": "form-control",
+            }
+        ),
+    )
