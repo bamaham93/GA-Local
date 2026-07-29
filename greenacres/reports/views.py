@@ -286,7 +286,7 @@ def shed_signs_pdf(request):
     buffer = generate_shed_signs_pdf(sheds)
 
     response = HttpResponse(buffer, content_type="application/pdf")
-    response["Content-Disposition"] = 'attachment; filename="shed_signs.pdf"'
+    response["Content-Disposition"] = 'inline; filename="shed_signs.pdf"'
     return response
 
 

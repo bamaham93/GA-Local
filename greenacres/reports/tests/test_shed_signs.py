@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from inventory.models import Shed
 from pypdf import PdfReader
+from reports.shed_signs import resolve_shed_sign_fonts
 
 
 class ShedSignsPDFTests(TestCase):
@@ -46,14 +47,51 @@ class ShedSignsPDFTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertEqual(
             response["Content-Disposition"],
-            'attachment; filename="shed_signs.pdf"',
+            'inline; filename="shed_signs.pdf"',
         )
         self.assertTrue(response.content.startswith(b"%PDF"))
 
         text = self._pdf_text(response.content)
         self.assertIn("Dutch Barn", text)
-        self.assertIn("20' LONG", text)
         self.assertIn("12' WIDE", text)
+        self.assertIn("20' LONG", text)
+        self.assertIn("SIGN1", text)
+        self.assertNotIn("STYLE - LENGTH - WIDTH", text)
+
+        ordered_text = text.replace("\n", " ")
+        self.assertLess(
+            ordered_text.index("Dutch Barn"),
+            ordered_text.index("12' WIDE"),
+        )
+        self.assertLess(
+            ordered_text.index("12' WIDE"),
+            ordered_text.index("20' LONG"),
+        )
+
+    def test_inventory_path_alias_returns_shed_sign_pdf(self):
+        self.client.force_login(self.user)
+        self._create_shed("SIGN1", style="DBarn", width="12", length="20")
+
+        response = self.client.get("/inventory/shed_signs/pdf")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
+    def test_report_path_aliases_return_shed_sign_pdf(self):
+        self.client.force_login(self.user)
+        self._create_shed("SIGN1", style="DBarn", width="12", length="20")
+
+        for path in [
+            "/reports/shed-signs/pdf",
+            "/reports/shed_signs/pdf",
+            "/reports/shed_signs/pdf/",
+        ]:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                self.assertTrue(response.content.startswith(b"%PDF"))
 
     def test_pdf_uses_inventory_explorer_filters(self):
         self.client.force_login(self.user)
@@ -86,3 +124,8 @@ class ShedSignsPDFTests(TestCase):
         self.assertContains(response, 'id="shed-signs-pdf-link"', html=False)
         self.assertContains(response, reverse("shed_signs_pdf"))
         self.assertContains(response, "Shed Signs PDF")
+
+    def test_noto_serif_font_asset_is_registered(self):
+        fonts = resolve_shed_sign_fonts()
+
+        self.assertEqual(fonts.primary, "ShedSign-Regular400Italic")
