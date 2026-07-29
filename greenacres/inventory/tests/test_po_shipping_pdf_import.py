@@ -1,0 +1,174 @@
+from datetime import date
+from io import BytesIO
+
+from accounts.models import UserProfile
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from inventory.models import ExtraLoadItem, TruckLoad
+from inventory.services.po_shipping_pdf import (
+    POShippingRow,
+    compare_po_shipping_rows,
+    parse_po_shipping_rows,
+)
+from reportlab.pdfgen import canvas
+from stores.models import Store
+
+User = get_user_model()
+
+
+class POShippingPdfParserTests(SimpleTestCase):
+    def test_parses_labeled_po_shipping_dates(self):
+        rows = parse_po_shipping_rows(
+            """
+            Purchase Order: 12345
+            Shipping Date: 08/12/2026
+
+            P.O. ABC-778 Ship Date 2026-08-15
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("12345", date(2026, 8, 12)),
+                ("ABC-778", date(2026, 8, 15)),
+            ],
+        )
+
+    def test_parses_table_rows_after_po_ship_header(self):
+        rows = parse_po_shipping_rows(
+            """
+            PO Number Ship Date
+            50001 08/17/2026
+            50002 08/20/2026
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("50001", date(2026, 8, 17)),
+                ("50002", date(2026, 8, 20)),
+            ],
+        )
+
+
+class POShippingComparisonTests(TestCase):
+    def test_compares_po_rows_to_extra_load_item_names_and_load_dates(self):
+        matching_load = TruckLoad.objects.create(
+            year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+        other_load = TruckLoad.objects.create(
+            year=2026, load_number=13, pickup_date=date(2026, 8, 19)
+        )
+        ExtraLoadItem.objects.create(
+            name="PO 12345 Patio Chairs",
+            load=matching_load,
+        )
+        ExtraLoadItem.objects.create(
+            name="PO 99999 Fire Table",
+            load=other_load,
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow("12345", date(2026, 8, 12), "PO 12345"),
+                POShippingRow("99999", date(2026, 8, 12), "PO 99999"),
+                POShippingRow("55555", date(2026, 8, 12), "PO 55555"),
+            ]
+        )
+
+        self.assertEqual([comparison.status for comparison in comparisons], [
+            "matched",
+            "date_mismatch",
+            "missing",
+        ])
+        self.assertEqual(comparisons[0].matched_items[0].name, "PO 12345 Patio Chairs")
+        self.assertEqual(comparisons[2].matching_loads, [matching_load])
+
+    def test_missing_po_without_shipping_date_still_needs_creation(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow("55555", None, "PO 55555"),
+            ]
+        )
+
+        self.assertEqual(comparisons[0].status, "missing")
+
+
+class POShippingPdfImportViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="poimporter")
+        self.client.force_login(self.user)
+        self.store, _ = Store.objects.get_or_create(name="Marietta", code="marietta")
+        UserProfile.objects.create(user=self.user, default_store=self.store)
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+
+    def test_loads_page_links_to_po_shipping_pdf_import(self):
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, reverse("po_shipping_pdf_import"))
+        self.assertContains(response, "PO Shipping PDF")
+
+    def test_post_compares_uploaded_pdf_without_creating_extra_load_items(self):
+        ExtraLoadItem.objects.create(
+            name="PO 12345 Patio Chairs",
+            load=self.load,
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "PO Number Ship Date",
+                    "12345 08/12/2026",
+                    "55555 08/12/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PO 12345")
+        self.assertContains(response, "Matched")
+        self.assertContains(response, "PO 55555")
+        self.assertContains(response, "Missing")
+        self.assertContains(response, "Create Extra Load Item")
+        self.assertContains(response, f"load={self.load.id}", html=False)
+        self.assertEqual(ExtraLoadItem.objects.count(), 1)
+
+    def test_create_link_prefills_extra_load_item_form(self):
+        response = self.client.get(
+            reverse("add_extra_load_item"),
+            {
+                "name": "PO 55555",
+                "category": ExtraLoadItem.Category.FURNITURE,
+                "load": self.load.id,
+                "notes": "Imported from PO shipping PDF. Shipping date: 08/12/2026.",
+            },
+        )
+
+        form = response.context["form"]
+        self.assertEqual(form.initial["name"], "PO 55555")
+        self.assertEqual(form.initial["category"], ExtraLoadItem.Category.FURNITURE)
+        self.assertEqual(form.initial["load"], self.load.id)
+        self.assertIn("08/12/2026", form.initial["notes"])
+
+
+def _build_pdf(lines: list[str]) -> bytes:
+    buffer = BytesIO()
+    pdf_canvas = canvas.Canvas(buffer)
+    y = 750
+    for line in lines:
+        pdf_canvas.drawString(72, y, line)
+        y -= 18
+    pdf_canvas.save()
+    return buffer.getvalue()

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="fw-bold text-primary">PO Shipping PDF Import</h1>
+    <a href="{% url 'loads' %}" class="btn btn-outline-secondary">Back to Loads</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" novalidate class="mb-4">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h5 class="mb-0">Upload PO PDF</h5>
+      </div>
+      <div class="card-body">
+        <label for="{{ form.pdf.id_for_label }}" class="form-label">PDF File</label>
+        {{ form.pdf }}
+        {{ form.pdf.errors }}
+        <div class="form-text">
+          The PDF is parsed for PO numbers and shipping dates, then discarded.
+        </div>
+      </div>
+      <div class="card-footer d-flex justify-content-end">
+        <button type="submit" class="btn btn-primary">Compare PO Dates</button>
+      </div>
+    </div>
+  </form>
+
+  {% if comparisons is not None %}
+    <div class="alert alert-info">
+      This comparison did not save the uploaded PDF or create any Extra Load Items.
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">POs Found</div>
+          <div class="h4 mb-0">{{ comparisons|length }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Matched</div>
+          <div class="h4 mb-0">{{ summary.matched|default:0 }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Missing</div>
+          <div class="h4 mb-0">{{ summary.missing|default:0 }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Needs Review</div>
+          <div class="h4 mb-0">{{ summary.needs_review_total|default:0 }}</div>
+        </div>
+      </div>
+    </div>
+
+    {% if comparisons %}
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+          <thead>
+            <tr>
+              <th>PO Number</th>
+              <th>PDF Shipping Date</th>
+              <th>Matching Load</th>
+              <th>Existing Extra Load Items</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for comparison in comparisons %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">PO {{ comparison.row.po_number }}</div>
+                  <div class="small text-muted">{{ comparison.row.source_text }}</div>
+                </td>
+                <td>
+                  {% if comparison.row.shipping_date %}
+                    {{ comparison.row.shipping_date|date:"F j, Y" }}
+                  {% else %}
+                    <span class="text-muted">Not found</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if comparison.matching_loads %}
+                    {% for load in comparison.matching_loads %}
+                      <div>
+                        <a href="{% url 'review_load' load.id %}">
+                          {{ load.year }} Load {{ load.load_number }}
+                        </a>
+                      </div>
+                    {% endfor %}
+                  {% else %}
+                    <span class="text-muted">No load on this date</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if comparison.matched_items %}
+                    {% for item in comparison.matched_items %}
+                      <div>
+                        {{ item.name }}
+                        {% if item.load %}
+                          <span class="text-muted">
+                            on {{ item.load }}{% if item.load.pickup_date %} ({{ item.load.pickup_date|date:"n/j/Y" }}){% endif %}
+                          </span>
+                        {% else %}
+                          <span class="text-muted">unassigned</span>
+                        {% endif %}
+                      </div>
+                    {% endfor %}
+                  {% else %}
+                    <span class="text-muted">None</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if comparison.status == "matched" %}
+                    <span class="badge text-bg-success">Matched</span>
+                  {% elif comparison.status == "missing" %}
+                    <span class="badge text-bg-warning">Missing</span>
+                  {% elif comparison.status == "date_mismatch" %}
+                    <span class="badge text-bg-danger">Date Mismatch</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">Needs Review</span>
+                  {% endif %}
+                  <div class="small text-muted mt-1">{{ comparison.note }}</div>
+                </td>
+                <td>
+                  {% if comparison.create_url %}
+                    <a href="{{ comparison.create_url }}" class="btn btn-sm btn-primary">
+                      Create Extra Load Item
+                    </a>
+                  {% else %}
+                    <span class="text-muted">Review existing item</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="alert alert-warning">
+        No PO shipping rows were found. Check that the PDF text is selectable and includes PO numbers with shipping dates.
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -24,11 +24,17 @@ from .calendar_utils import (
 )
 from .forms import (
     ExtraLoadItemForm,
+    POShippingPdfImportForm,
     ShadeStructureForm,
     ShedCopyToOrderForm,
     ShedForm,
     ShedOptionFormSet,
     ShedSoldForm,
+)
+from .services.po_shipping_pdf import (
+    POShippingPdfParseError,
+    compare_po_shipping_rows,
+    extract_po_shipping_rows_from_pdf,
 )
 from .models import (
     BuildsheetLayout,
@@ -63,6 +69,22 @@ def _build_sold_gmail_compose_url(shed):
         }
     )
     return f"https://mail.google.com/mail/?{params}"
+
+
+def _build_po_extra_load_item_create_url(comparison):
+    params = {
+        "name": f"PO {comparison.row.po_number}",
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    if comparison.row.shipping_date:
+        params["notes"] = (
+            f"{params['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    if len(comparison.matching_loads) == 1:
+        params["load"] = comparison.matching_loads[0].id
+    return f"{reverse('add_extra_load_item')}?{urlencode(params)}"
 
 
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
@@ -1700,6 +1722,51 @@ def add_shade_structure(request):
 
 
 @login_required
+def po_shipping_pdf_import(request):
+    form = POShippingPdfImportForm(
+        request.POST or None,
+        request.FILES or None,
+    )
+    comparisons = None
+    summary = {}
+
+    if request.method == "POST" and form.is_valid():
+        pdf_file = form.cleaned_data["pdf"]
+        try:
+            rows = extract_po_shipping_rows_from_pdf(pdf_file)
+        except POShippingPdfParseError as exc:
+            form.add_error("pdf", str(exc))
+        else:
+            comparisons = compare_po_shipping_rows(rows)
+            for comparison in comparisons:
+                if comparison.status == "missing":
+                    comparison.create_url = _build_po_extra_load_item_create_url(
+                        comparison
+                    )
+                summary[comparison.status] = summary.get(comparison.status, 0) + 1
+
+            if not rows:
+                messages.warning(
+                    request,
+                    "No PO shipping rows were found in that PDF.",
+                )
+            summary["needs_review_total"] = summary.get(
+                "date_mismatch", 0
+            ) + summary.get("needs_review", 0)
+
+    return render(
+        request,
+        "inventory/po_shipping_pdf_import.html",
+        {
+            "comparisons": comparisons,
+            "form": form,
+            "summary": summary,
+            "title": "PO Shipping PDF Import",
+        },
+    )
+
+
+@login_required
 def add_extra_load_item(request):
     default_store = get_default_store(request.user)
     initial = {}
@@ -1717,6 +1784,16 @@ def add_extra_load_item(request):
 
     if default_store is not None:
         initial["store"] = default_store
+
+    if request.method != "POST":
+        for field_name in ("name", "serial", "width", "length", "notes"):
+            value = request.GET.get(field_name)
+            if value is not None:
+                initial[field_name] = value
+
+        category = request.GET.get("category")
+        if category in ExtraLoadItem.Category.values:
+            initial["category"] = category
 
     if request.method == "POST":
         form = ExtraLoadItemForm(request.POST)
