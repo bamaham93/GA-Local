@@ -47,14 +47,26 @@ class ShedSignsPDFTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertEqual(
             response["Content-Disposition"],
-            'attachment; filename="shed_signs.pdf"',
+            'inline; filename="shed_signs.pdf"',
         )
         self.assertTrue(response.content.startswith(b"%PDF"))
 
         text = self._pdf_text(response.content)
         self.assertIn("Dutch Barn", text)
-        self.assertIn("20' LONG", text)
         self.assertIn("12' WIDE", text)
+        self.assertIn("20' LONG", text)
+        self.assertIn("SIGN1", text)
+        self.assertNotIn("STYLE - LENGTH - WIDTH", text)
+
+        ordered_text = text.replace("\n", " ")
+        self.assertLess(
+            ordered_text.index("Dutch Barn"),
+            ordered_text.index("12' WIDE"),
+        )
+        self.assertLess(
+            ordered_text.index("12' WIDE"),
+            ordered_text.index("20' LONG"),
+        )
 
     def test_inventory_path_alias_returns_shed_sign_pdf(self):
         self.client.force_login(self.user)

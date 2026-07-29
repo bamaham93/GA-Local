@@ -133,6 +133,7 @@ def _draw_sign(
     style = _safe_choice_display(shed, "style")
     length = _safe_choice_display(shed, "length")
     width_value = _safe_choice_display(shed, "width")
+    serial = str(getattr(shed, "serial", "") or "").strip()
 
     pdf.setFillColor(colors.HexColor("#233823"))
     _draw_fitted_centered(
@@ -149,7 +150,7 @@ def _draw_sign(
     pdf.setFillColor(colors.HexColor("#111111"))
     _draw_fitted_centered(
         pdf,
-        f"{length}' LONG",
+        f"{width_value}' WIDE",
         center_x,
         y + 1.48 * inch,
         width - 2 * padding,
@@ -159,7 +160,7 @@ def _draw_sign(
     )
     _draw_fitted_centered(
         pdf,
-        f"{width_value}' WIDE",
+        f"{length}' LONG",
         center_x,
         y + 0.88 * inch,
         width - 2 * padding,
@@ -169,8 +170,16 @@ def _draw_sign(
     )
 
     pdf.setFillColor(colors.HexColor("#5f6f5f"))
-    pdf.setFont(fonts.regular, 8)
-    pdf.drawCentredString(center_x, y + 0.28 * inch, "STYLE - LENGTH - WIDTH")
+    _draw_fitted_centered(
+        pdf,
+        serial,
+        center_x,
+        y + 0.28 * inch,
+        width - 2 * padding,
+        fonts.regular,
+        max_size=11,
+        min_size=8,
+    )
 
 
 def _safe_choice_display(shed, field_name: str) -> str:
