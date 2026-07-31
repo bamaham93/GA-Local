@@ -1,0 +1,196 @@
+from datetime import date
+from io import StringIO
+from unittest.mock import Mock, patch
+
+import requests
+from django.contrib.contenttypes.models import ContentType
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+
+from integrations.models import TwentySyncEvent
+from inventory.models import ExtraLoadItem, ShadeStructure, Shed, TruckLoad
+
+
+def create_shed(**overrides):
+    fields = {
+        "serial": "LS123456",
+        "width": "10",
+        "length": "16",
+        "style": Shed.Style.MONTEREY,
+        "siding_painted": True,
+        "siding_color": Shed.Color.WHITE,
+        "trim_color": Shed.Color.BLACK,
+        "roofing_color": Shed.RoofingColor.DUAL_BLACK,
+        "status": Shed.Status.INVENTORY,
+    }
+    fields.update(overrides)
+    return Shed.objects.create(**fields)
+
+
+@override_settings(TWENTY_SYNC_ENABLED=True)
+class TwentySyncQueueTests(TestCase):
+    def test_create_events_are_queued_for_tracked_models(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            load = TruckLoad.objects.create(
+                year=2026,
+                load_number=7,
+                pickup_date=date(2026, 8, 3),
+            )
+            create_shed(serial="LS260001", load=load)
+            ShadeStructure.objects.create(
+                serial="CL264001",
+                width="12",
+                length="16",
+                structure_style=ShadeStructure.StructureStyle.PAVILION,
+                shape=ShadeStructure.Shape.RECTANGLE,
+                load=load,
+            )
+            ExtraLoadItem.objects.create(
+                name="Patio Chairs",
+                category=ExtraLoadItem.Category.FURNITURE,
+                serial="ELI-1",
+                load=load,
+            )
+
+        events = {
+            event.source_model: event
+            for event in TwentySyncEvent.objects.order_by("source_model")
+        }
+        self.assertEqual(
+            set(events),
+            {
+                "inventory.TruckLoad",
+                "inventory.Shed",
+                "inventory.ShadeStructure",
+                "inventory.ExtraLoadItem",
+            },
+        )
+        self.assertTrue(
+            all(event.action == TwentySyncEvent.Action.CREATED for event in events.values())
+        )
+        self.assertEqual(events["inventory.Shed"].payload["data"]["serial"], "LS260001")
+        self.assertEqual(
+            events["inventory.TruckLoad"].payload["data"]["loadNumber"],
+            7,
+        )
+
+    def test_update_and_delete_events_capture_actions(self):
+        shed = create_shed()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            shed.notes = "Moved to front row"
+            shed.save(update_fields=["notes"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            shed.delete()
+
+        actions = list(TwentySyncEvent.objects.values_list("action", flat=True))
+        self.assertEqual(
+            actions,
+            [
+                TwentySyncEvent.Action.UPDATED,
+                TwentySyncEvent.Action.DELETED,
+            ],
+        )
+
+    def test_extra_load_item_containment_change_queues_update(self):
+        shed = create_shed(serial="LS260002")
+        item = ExtraLoadItem.objects.create(name="Loose Hardware")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            item.contained_in_sheds.add(shed)
+
+        event = TwentySyncEvent.objects.get()
+        self.assertEqual(event.action, TwentySyncEvent.Action.UPDATED)
+        self.assertEqual(event.source_model, "inventory.ExtraLoadItem")
+        self.assertEqual(event.payload["data"]["containedInShedIds"], [str(shed.pk)])
+
+    @override_settings(TWENTY_SYNC_ENABLED=False)
+    def test_disabled_sync_does_not_queue_events(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            TruckLoad.objects.create(year=2026, load_number=12)
+
+        self.assertEqual(TwentySyncEvent.objects.count(), 0)
+
+
+@override_settings(
+    TWENTY_SYNC_WEBHOOK_URL="http://twenty.local/webhooks/workflow/test",
+    TWENTY_SYNC_TIMEOUT_SECONDS=2,
+    TWENTY_SYNC_RETRY_BASE_SECONDS=60,
+    TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS=3600,
+)
+class TwentySyncDeliveryTests(TestCase):
+    def create_event(self):
+        event = TwentySyncEvent.objects.create(
+            source_content_type=ContentType.objects.get_for_model(TruckLoad),
+            source_model="inventory.TruckLoad",
+            source_object_id="99",
+            source_label="2026 Load #99",
+            action=TwentySyncEvent.Action.CREATED,
+            payload={
+                "eventId": "test-event",
+                "source": "crosscut",
+                "action": "created",
+            },
+        )
+        return event
+
+    @patch("integrations.services.twenty.requests.post")
+    def test_command_posts_due_event_and_marks_sent(self, mock_post):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        mock_post.return_value = response
+        event = self.create_event()
+        out = StringIO()
+
+        call_command("sync_twenty", stdout=out)
+
+        event.refresh_from_db()
+        self.assertEqual(event.status, TwentySyncEvent.Status.SENT)
+        self.assertIsNotNone(event.sent_at)
+        mock_post.assert_called_once()
+        self.assertEqual(
+            mock_post.call_args.kwargs["headers"]["X-CrossCut-Event-Id"],
+            str(event.event_id),
+        )
+        self.assertIn("1 sent, 0 failed, 0 skipped", out.getvalue())
+
+    @patch("integrations.services.twenty.requests.post")
+    def test_command_marks_failed_event_for_retry_when_twenty_is_offline(
+        self, mock_post
+    ):
+        mock_post.side_effect = requests.RequestException("offline")
+        event = self.create_event()
+
+        call_command("sync_twenty", stdout=StringIO())
+
+        event.refresh_from_db()
+        self.assertEqual(event.status, TwentySyncEvent.Status.FAILED)
+        self.assertEqual(event.attempts, 1)
+        self.assertIn("offline", event.last_error)
+        self.assertIsNotNone(event.next_attempt_at)
+
+    @patch("integrations.services.twenty.requests.post")
+    def test_command_stops_after_first_failure_to_preserve_event_order(
+        self, mock_post
+    ):
+        mock_post.side_effect = requests.RequestException("offline")
+        first_event = self.create_event()
+        second_event = self.create_event()
+
+        call_command("sync_twenty", stdout=StringIO())
+
+        first_event.refresh_from_db()
+        second_event.refresh_from_db()
+        self.assertEqual(first_event.status, TwentySyncEvent.Status.FAILED)
+        self.assertEqual(second_event.status, TwentySyncEvent.Status.PENDING)
+        mock_post.assert_called_once()
+
+    @override_settings(TWENTY_SYNC_WEBHOOK_URL="")
+    def test_dry_run_does_not_require_webhook_url(self):
+        self.create_event()
+        out = StringIO()
+
+        call_command("sync_twenty", "--dry-run", stdout=out)
+
+        self.assertIn("0 sent, 0 failed, 1 skipped", out.getvalue())

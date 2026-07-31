@@ -61,6 +61,11 @@ def _build_sold_gmail_compose_url(shed):
     return f"https://mail.google.com/mail/?{params}"
 
 
+def _append_shed_door_location_detail(detail_lines, shed):
+    if shed.door_location:
+        detail_lines.append(f"Door: {shed.get_door_location_display()}")
+
+
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
     copied_field_names = [
         field.name
@@ -567,6 +572,7 @@ def loads(request):
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
                 shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
+                _append_shed_door_location_detail(shed_detail_lines, shed)
 
                 if shed.contained_in_shed_id:
                     shed_detail_lines.insert(
@@ -642,6 +648,9 @@ def loads(request):
                         f"Contained inside of {shed.serial}",
                         f"Customer: {contained_shed.customer_code or 'N/A'}",
                     ]
+                    _append_shed_door_location_detail(
+                        contained_shed_detail_lines, contained_shed
+                    )
                     if load.notes:
                         contained_shed_detail_lines.append(f"Load Notes: {load.notes}")
                     if contained_shed.notes:

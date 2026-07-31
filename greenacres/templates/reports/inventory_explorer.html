@@ -168,6 +168,11 @@
       <div class="flex-grow-1">
         <div class="xp-status-title">Inventory Explorer</div>
       </div>
+      <a class="btn btn-sm btn-outline-light" id="shed-signs-pdf-link"
+         href="{% url 'shed_signs_pdf' %}" target="_blank" rel="noopener"
+         style="font-size:0.72rem; letter-spacing:0.04em;">
+        Shed Signs PDF
+      </a>
       <div class="dropdown" id="sold-json-download" style="display:none">
         <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -491,6 +496,7 @@
   'use strict';
 
   var DATA_URL = "{% url 'inventory_explorer_data' %}";
+  var SIGNS_URL = "{% url 'shed_signs_pdf' %}";
   var DEBOUNCE_DELAY = 300;  // ms to wait after last keystroke before filtering
   var EMPTY_CELL = '\u2013';  // en dash placeholder for missing values
   var PAGE_SIZE = 50;
@@ -741,8 +747,7 @@
     list.innerHTML = html;
   }
 
-  // ---- URL sync (shareable links) ----
-  function updateUrl(f) {
+  function filterParams(f) {
     var params = new URLSearchParams();
     if (f.scope && f.scope !== 'inventory') params.set('scope', f.scope);
     if (f.width_op !== 'eq') params.set('width_op', f.width_op);
@@ -764,7 +769,20 @@
     if (f.month) params.set('month', f.month);
     f.opt_all.forEach(function (id) { params.append('opt_all', id); });
     f.opt_exclude.forEach(function (id) { params.append('opt_exclude', id); });
+    return params;
+  }
+
+  function updateShedSignsLink(params) {
+    var link = document.getElementById('shed-signs-pdf-link');
     var qs = params.toString();
+    link.href = SIGNS_URL + (qs ? '?' + qs : '');
+  }
+
+  // ---- URL sync (shareable links) ----
+  function updateUrl(f) {
+    var params = filterParams(f);
+    var qs = params.toString();
+    updateShedSignsLink(params);
     history.replaceState(
       null, '', window.location.pathname + (qs ? '?' + qs : '')
     );

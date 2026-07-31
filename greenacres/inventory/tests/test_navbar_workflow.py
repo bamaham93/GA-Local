@@ -112,6 +112,17 @@ class NavbarWorkflowTests(TestCase):
         self.assertEqual(content.count(logistics_link), 1)
         self.assertLess(content.index("Reporting"), content.index(logistics_link))
 
+    def test_shed_signs_pdf_is_under_reporting_menu(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        shed_signs_link = 'href="/reports/shed-signs/pdf/"'
+        self.assertIn(shed_signs_link, content)
+        self.assertEqual(content.count(shed_signs_link), 1)
+        self.assertIn(">Shed Signs PDF<", content)
+        self.assertLess(content.index("Reporting"), content.index(shed_signs_link))
+
     def test_management_tab_is_not_rendered(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
