@@ -119,6 +119,9 @@ class InventoryLoadsViewTests(TestCase):
         self.user = User.objects.create_user(username="vis", password="pw")
         self.client.force_login(self.user)
 
+    def _calendar_details(self, calendar_url):
+        return parse_qs(urlparse(calendar_url).query)["details"][0]
+
     def test_default_shows_only_pickup_set_and_not_received(self):
         scheduled = TruckLoad.objects.create(
             year=2025, load_number=1, pickup_date=date(2025, 8, 1)
@@ -188,6 +191,38 @@ class InventoryLoadsViewTests(TestCase):
         loads = list(resp.context["truck_loads"])
         self.assertIn(no_sheds, loads)
         self.assertIn(with_shed, loads)
+
+    def test_shed_calendar_details_include_door_location(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=12, pickup_date=date(2025, 8, 12)
+        )
+        shed = Shed.objects.create(
+            serial="S-DOOR",
+            customer_code="CUST",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            door_location=Shed.DoorLocation.GABLE,
+            status="ordd",
+            load=load,
+        )
+
+        resp = self.client.get(reverse("loads"))
+        load_ctx = list(resp.context["truck_loads"])[0]
+        shed_ctx = next(
+            context_shed
+            for context_shed in load_ctx.shed_set.all()
+            if context_shed.pk == shed.pk
+        )
+
+        self.assertIn("Door: Gable", self._calendar_details(shed_ctx.elk_calendar_url))
+        self.assertIn(
+            "Door: Gable", self._calendar_details(shed_ctx.marietta_calendar_url)
+        )
 
 
 class InventoryLoadLengthCalculationTests(TestCase):
@@ -259,6 +294,7 @@ class InventoryLoadLengthCalculationTests(TestCase):
             siding_color="Whi",
             trim_color="Black",
             roofing_color="DBla",
+            door_location=Shed.DoorLocation.SIDE,
             status="ordd",
             load=load,
             contained_in_shed=container_shed,
@@ -270,6 +306,10 @@ class InventoryLoadLengthCalculationTests(TestCase):
 
         self.assertIsNotNone(sheds[contained_shed.serial].elk_calendar_url)
         self.assertIsNotNone(sheds[contained_shed.serial].marietta_calendar_url)
+        details = parse_qs(
+            urlparse(sheds[contained_shed.serial].elk_calendar_url).query
+        )["details"][0]
+        self.assertIn("Door: Side", details)
 
 
 class SellShedViewTests(TestCase):
