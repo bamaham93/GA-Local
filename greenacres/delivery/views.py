@@ -14,7 +14,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from inventory.calendar_utils import assign_load_calendar_dates
+from inventory.calendar_utils import (
+    assign_load_calendar_dates,
+    build_shed_calendar_details,
+)
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
 
 # Constants
@@ -648,6 +651,7 @@ def load_planning_calendar_events(request):
                             else ""
                         ),
                         "customer_code": shed.customer_code or "",
+                        "notes": build_shed_calendar_details(shed, load=shed.load),
                     },
                 }
             )

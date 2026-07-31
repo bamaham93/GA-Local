@@ -17,7 +17,11 @@ from django.views.decorators.http import require_GET, require_POST
 from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet
-from .calendar_utils import assign_load_calendar_dates, build_google_calendar_event_link
+from .calendar_utils import (
+    assign_load_calendar_dates,
+    build_google_calendar_event_link,
+    build_shed_calendar_details,
+)
 from .forms import (
     ExtraLoadItemForm,
     ShadeStructureForm,
@@ -59,11 +63,6 @@ def _build_sold_gmail_compose_url(shed):
         }
     )
     return f"https://mail.google.com/mail/?{params}"
-
-
-def _append_shed_door_location_detail(detail_lines, shed):
-    if shed.door_location:
-        detail_lines.append(f"Door: {shed.get_door_location_display()}")
 
 
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
@@ -571,20 +570,15 @@ def loads(request):
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
-                shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
-                _append_shed_door_location_detail(shed_detail_lines, shed)
-
-                if shed.contained_in_shed_id:
-                    shed_detail_lines.insert(
-                        0, f"Contained inside of {shed.contained_in_shed.serial}"
-                    )
-
-                if load.notes:
-                    shed_detail_lines.append(f"Load Notes: {load.notes}")
-                if shed.notes:
-                    shed_detail_lines.append(f"Shed Notes: {shed.notes}")
-
-                shed_details = "\n".join(shed_detail_lines)
+                shed_details = build_shed_calendar_details(
+                    shed,
+                    load=load,
+                    contained_in_serial=(
+                        shed.contained_in_shed.serial
+                        if shed.contained_in_shed_id
+                        else None
+                    ),
+                )
 
                 # Build Elk calendar title
                 ned_str = "NED" if shed.NED else ""
@@ -644,20 +638,11 @@ def loads(request):
             for contained_shed in shed.contained_items.all():
                 contained_shed_date = contained_shed.pickup_date or load.pickup_date
                 if contained_shed_date:
-                    contained_shed_detail_lines = [
-                        f"Contained inside of {shed.serial}",
-                        f"Customer: {contained_shed.customer_code or 'N/A'}",
-                    ]
-                    _append_shed_door_location_detail(
-                        contained_shed_detail_lines, contained_shed
+                    contained_shed_details = build_shed_calendar_details(
+                        contained_shed,
+                        load=load,
+                        contained_in_serial=shed.serial,
                     )
-                    if load.notes:
-                        contained_shed_detail_lines.append(f"Load Notes: {load.notes}")
-                    if contained_shed.notes:
-                        contained_shed_detail_lines.append(
-                            f"Shed Notes: {contained_shed.notes}"
-                        )
-                    contained_shed_details = "\n".join(contained_shed_detail_lines)
 
                     contained_ned_str = "NED" if contained_shed.NED else ""
                     contained_paint_str = "P" if contained_shed.siding_painted else "V"
