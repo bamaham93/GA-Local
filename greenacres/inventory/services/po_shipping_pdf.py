@@ -30,7 +30,7 @@ class POShippingComparison:
     matching_loads: list[TruckLoad]
     status: str
     note: str
-    create_url: str = ""
+    create_initial: dict[str, object] | None = None
 
 
 DATE_PATTERN = (

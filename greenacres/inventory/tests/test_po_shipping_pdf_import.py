@@ -163,25 +163,47 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "PO 55555")
         self.assertContains(response, "Missing")
         self.assertContains(response, "Create Extra Load Item")
-        self.assertContains(response, f"load={self.load.id}", html=False)
+        self.assertContains(response, 'data-bs-target="#po-extra-load-item-modal"')
+        self.assertContains(response, 'data-name="PO 55555"')
+        self.assertContains(response, f'data-load="{self.load.id}"')
         self.assertEqual(ExtraLoadItem.objects.count(), 1)
 
-    def test_create_link_prefills_extra_load_item_form(self):
-        response = self.client.get(
-            reverse("add_extra_load_item"),
-            {
+    def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
+        response = self.client.post(
+            reverse("po_extra_load_item_create"),
+            data={
                 "name": "PO 55555",
                 "category": ExtraLoadItem.Category.FURNITURE,
+                "checklist_type": "ordered_shed",
                 "load": self.load.id,
+                "store": self.store.id,
                 "notes": "Imported from PO shipping PDF. Shipping date: 08/12/2026.",
             },
         )
 
-        form = response.context["form"]
-        self.assertEqual(form.initial["name"], "PO 55555")
-        self.assertEqual(form.initial["category"], ExtraLoadItem.Category.FURNITURE)
-        self.assertEqual(form.initial["load"], self.load.id)
-        self.assertIn("08/12/2026", form.initial["notes"])
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        item = ExtraLoadItem.objects.get(name="PO 55555")
+        self.assertEqual(item.load, self.load)
+        self.assertEqual(item.store, self.store)
+        self.assertEqual(payload["item"]["display_name"], "PO 55555")
+        self.assertEqual(payload["item"]["load_url"], reverse("review_load", args=[self.load.id]))
+
+    def test_modal_create_endpoint_returns_validation_errors(self):
+        response = self.client.post(
+            reverse("po_extra_load_item_create"),
+            data={
+                "name": "",
+                "category": ExtraLoadItem.Category.FURNITURE,
+                "checklist_type": "ordered_shed",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertFalse(payload["ok"])
+        self.assertIn("name", payload["errors"])
 
 
 def _build_pdf(lines: list[str]) -> bytes:
