@@ -5,16 +5,20 @@ from urllib.parse import quote_plus, urlencode
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
+from accounts.forms import EmailCredentialTestForm, StaffUserEmailCredentialForm
+from accounts.models import UserEmailCredential
+from accounts.services import send_user_email_credential_test
 from inventory.services.operational_email import (
     send_operational_email,
     set_runtime_smtp_app_password,
@@ -32,6 +36,7 @@ from .InventoryInterface import compare_shed_lists, get_inventory, get_website_l
 from .models import SerialAlias
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
@@ -85,7 +90,9 @@ def _build_smtp_test_email(request):
 @login_required
 def email_test(request):
     if not request.user.is_staff:
-        return HttpResponse("You do not have permission to access this page.", status=403)
+        return HttpResponse(
+            "You do not have permission to access this page.", status=403
+        )
 
     email = _build_smtp_test_email(request)
     error_message = ""
@@ -172,6 +179,88 @@ def email_test(request):
             "email": email,
             "backend_status": backend_status,
             "error_message": error_message,
+        },
+    )
+
+
+@login_required
+def email_credentials(request):
+    if not request.user.is_staff:
+        return HttpResponse(
+            "You do not have permission to access this page.", status=403
+        )
+
+    selected_user = None
+    selected_user_id = request.POST.get("user") or request.GET.get("user")
+    if selected_user_id:
+        selected_user = User.objects.filter(pk=selected_user_id).first()
+    if not selected_user:
+        selected_user = request.user
+
+    credential = UserEmailCredential.objects.filter(user=selected_user).first()
+    credential_form = StaffUserEmailCredentialForm(instance=credential)
+    credential_form.fields["user"].initial = selected_user
+    test_form = EmailCredentialTestForm(
+        initial={"recipient": selected_user.email or request.user.email}
+    )
+
+    if request.method == "POST":
+        action = request.POST.get("action", "save_email_credential")
+        if action == "test_email_credential":
+            test_form = EmailCredentialTestForm(request.POST)
+            if not credential:
+                messages.error(
+                    request, "Save an SMTP credential before sending a test."
+                )
+            elif test_form.is_valid():
+                accepted, sent_count, error_message = send_user_email_credential_test(
+                    credential=credential,
+                    actor=request.user,
+                    recipient=test_form.cleaned_data["recipient"],
+                )
+                if accepted:
+                    messages.success(
+                        request,
+                        (
+                            "SMTP server accepted "
+                            f"{sent_count} test message(s) to "
+                            f"{test_form.cleaned_data['recipient']}."
+                        ),
+                    )
+                else:
+                    messages.error(request, error_message)
+        else:
+            credential_form = StaffUserEmailCredentialForm(
+                request.POST,
+                instance=credential,
+            )
+            if credential_form.is_valid():
+                try:
+                    credential = credential_form.save()
+                except ImproperlyConfigured as exc:
+                    messages.error(request, str(exc))
+                else:
+                    selected_user = credential.user
+                    messages.success(
+                        request,
+                        f"SMTP credential saved for {selected_user.get_username()}.",
+                    )
+                    credential_form = StaffUserEmailCredentialForm(instance=credential)
+                    credential_form.fields["user"].initial = selected_user
+
+    credentials = (
+        UserEmailCredential.objects.select_related("user").order_by("user__username")
+    )
+    return render(
+        request,
+        "webtools/email_credentials.html",
+        {
+            "title": "SMTP Credentials",
+            "selected_user": selected_user,
+            "email_credential": credential,
+            "email_credential_form": credential_form,
+            "email_credential_test_form": test_form,
+            "credentials": credentials,
         },
     )
 

@@ -6,7 +6,10 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from accounts.models import UserEmailCredential
+
 User = get_user_model()
+CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
 
 
 @override_settings(
@@ -274,3 +277,132 @@ class EmailTestViewTest(TestCase):
             fail_silently=False,
         )
         self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+
+
+@override_settings(
+    CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
+    EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+    EMAIL_HOST="smtp.gmail.com",
+    EMAIL_PORT=587,
+    EMAIL_USE_TLS=True,
+)
+class EmailCredentialManagementViewTest(TestCase):
+    def setUp(self):
+        self.url = reverse("webtools_email_credentials")
+        self.staff = User.objects.create_user(
+            username="staff", password="pw", is_staff=True
+        )
+        self.user = User.objects.create_user(
+            username="operator",
+            password="pw",
+            email="operator@greenacres.info",
+            is_staff=False,
+        )
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response["Location"])
+
+    def test_requires_staff(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_can_save_credential_for_another_user(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save_email_credential",
+                "user": self.user.pk,
+                "sender_email": "operator@greenacres.info",
+                "app_password": "operator-app-password",
+                "is_enabled": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        credential = UserEmailCredential.objects.get(user=self.user)
+        self.assertEqual(credential.sender_email, "operator@greenacres.info")
+        self.assertTrue(credential.is_enabled)
+        self.assertNotIn("operator-app-password", credential.encrypted_app_password)
+        self.assertEqual(credential.get_app_password(), "operator-app-password")
+        self.assertNotContains(response, "operator-app-password")
+
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_staff_can_send_test_with_selected_user_credential(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="operator@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("operator-app-password")
+        credential.save()
+        connection = mock_get_connection.return_value
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "test_email_credential",
+                "user": self.user.pk,
+                "recipient": "monitor@greenacres.info",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_called_once_with(
+            username="operator@greenacres.info",
+            password="operator-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+        self.assertEqual(
+            mock_send_mail.call_args.args[2], "operator@greenacres.info"
+        )
+        self.assertEqual(
+            mock_send_mail.call_args.args[3], ["monitor@greenacres.info"]
+        )
+        credential.refresh_from_db()
+        self.assertIsNotNone(credential.last_success_at)
+        self.assertEqual(credential.last_error, "")
+
+    @patch(
+        "inventory.services.operational_email.send_mail",
+        side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
+    )
+    def test_staff_test_send_records_visible_smtp_failure(self, mock_send_mail):
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="operator@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("operator-app-password")
+        credential.save()
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "test_email_credential",
+                "user": self.user.pk,
+                "recipient": "monitor@greenacres.info",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SMTP 535")
+        self.assertContains(response, "5.7.8 Bad credentials")
+        credential.refresh_from_db()
+        self.assertIsNotNone(credential.last_failure_at)
+        self.assertIn("SMTP 535", credential.last_error)
+        mock_send_mail.assert_called_once()

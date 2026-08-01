@@ -90,12 +90,25 @@ def smtp_user_error_message(exc: Exception) -> str:
 
 
 def send_operational_email(
-    *, subject: str, body: str, from_email: str, recipient: str, log_label: str
+    *,
+    subject: str,
+    body: str,
+    from_email: str,
+    recipient: str,
+    log_label: str,
+    smtp_username: str | None = None,
+    smtp_password: str | None = None,
 ) -> tuple[bool, int, str, dict[str, object]]:
     """Send one operational email and return structured SMTP-attempt details."""
     status = smtp_backend_status()
     connection = None
-    if (
+    if smtp_username and smtp_password:
+        connection = get_connection(
+            username=smtp_username,
+            password=smtp_password,
+            fail_silently=False,
+        )
+    elif (
         not status["settings_password_configured"]
         and _RUNTIME_SMTP_APP_PASSWORD
     ):
@@ -113,8 +126,9 @@ def send_operational_email(
         "host": status["host"],
         "port": status["port"],
         "use_tls": status["use_tls"],
-        "username_configured": status["username_configured"],
-        "password_configured": status["password_configured"],
+        "username_configured": status["username_configured"] or bool(smtp_username),
+        "password_configured": status["password_configured"] or bool(smtp_password),
+        "smtp_username": smtp_username or getattr(settings, "EMAIL_HOST_USER", ""),
     }
     try:
         sent_count = send_mail(
