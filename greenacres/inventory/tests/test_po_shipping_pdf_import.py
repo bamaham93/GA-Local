@@ -6,11 +6,12 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
-from inventory.models import ExtraLoadItem, HistoricalInventoryItem, TruckLoad
+from inventory.models import ExtraLoadItem, HistoricalInventoryItem, Shed, TruckLoad
 from inventory.services.po_shipping_pdf import (
     POShippingLine,
     POShippingRow,
     compare_po_shipping_rows,
+    get_known_customer_codes,
     get_nonstandard_vendor_codes,
     parse_po_shipping_rows,
 )
@@ -104,8 +105,54 @@ class POShippingPdfParserTests(SimpleTestCase):
         self.assertEqual(rows[0].lines[0].product_code, "BD-8X12")
         self.assertEqual(rows[0].shipping_date, date(2026, 8, 3))
 
+    def test_parses_known_customer_code_before_vendor_code(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M181111CUST001BERGARBGCHAIR 8/12/2026 - Customer Chair7/18/2026
+            """,
+            known_customer_codes={"CUST001"},
+        )
+
+        self.assertEqual(rows[0].primary_customer_code, "CUST001")
+        self.assertEqual(rows[0].lines[0].customer_code, "CUST001")
+        self.assertEqual(rows[0].lines[0].vendor_product_code, "BERGARBGCHAIR")
+
+    def test_parses_customer_code_before_known_vendor_code(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M181112ABC123BERGARBGCHAIR 8/12/2026 - Customer Chair7/18/2026
+            """,
+            known_vendor_codes={"BERGAR"},
+        )
+
+        self.assertEqual(rows[0].primary_customer_code, "ABC123")
+        self.assertEqual(rows[0].lines[0].vendor_product_code, "BERGARBGCHAIR")
+
 
 class POShippingComparisonTests(TestCase):
+    def test_customer_codes_are_loaded_from_crosscut_records(self):
+        Shed.objects.create(
+            serial="LS260001",
+            customer_code="  cust001  ",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+        ExtraLoadItem.objects.create(
+            name="PO M181111",
+            customer_code="furn123",
+        )
+
+        self.assertEqual(get_known_customer_codes(), {"CUST001", "FURN123"})
+
     def test_nonstandard_vendor_codes_are_loaded_from_historical_inventory(self):
         HistoricalInventoryItem.objects.create(
             vendor_code="BEADAMOUT",
@@ -444,6 +491,43 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "Product Code: BD-CT-ET-AB")
         self.assertNotContains(response, "Vendor not matched: BEADAM")
 
+    def test_missing_po_with_customer_code_prefills_modal_and_links_search(self):
+        Shed.objects.create(
+            serial="LS260001",
+            customer_code="CUST001",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M181111CUST001BERGARBGCHAIR 08/12/2026 - Customer Chair07/18/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, "Customer CUST001")
+        self.assertContains(
+            response,
+            f'href="{reverse("search_sheds")}?q=CUST001"',
+        )
+        self.assertContains(response, 'data-customer-code="CUST001"')
+        self.assertContains(response, "Customer code: CUST001.")
+        self.assertContains(response, "Customer Code: CUST001")
+
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(
             reverse("po_extra_load_item_create"),
@@ -451,6 +535,7 @@ class POShippingPdfImportViewTests(TestCase):
                 "name": "PO 55555",
                 "category": ExtraLoadItem.Category.FURNITURE,
                 "checklist_type": "ordered_shed",
+                "customer_code": "cust001",
                 "load": self.load.id,
                 "store": self.store.id,
                 "notes": "Imported from PO shipping PDF. Shipping date: 08/12/2026.",
@@ -463,7 +548,9 @@ class POShippingPdfImportViewTests(TestCase):
         item = ExtraLoadItem.objects.get(name="PO 55555")
         self.assertEqual(item.load, self.load)
         self.assertEqual(item.store, self.store)
+        self.assertEqual(item.customer_code, "CUST001")
         self.assertEqual(payload["item"]["display_name"], "PO 55555")
+        self.assertEqual(payload["item"]["customer_code"], "CUST001")
         self.assertEqual(payload["item"]["load_url"], reverse("review_load", args=[self.load.id]))
 
     def test_modal_create_endpoint_returns_validation_errors(self):

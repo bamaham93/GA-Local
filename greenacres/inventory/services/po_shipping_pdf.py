@@ -10,7 +10,13 @@ from leadtime.models import Manufacturer
 from pdfminer.high_level import extract_text
 from pypdf import PdfReader
 
-from inventory.models import ExtraLoadItem, HistoricalInventoryItem, TruckLoad
+from inventory.models import (
+    ExtraLoadItem,
+    HistoricalInventoryItem,
+    ShadeStructure,
+    Shed,
+    TruckLoad,
+)
 
 
 class POShippingPdfParseError(ValueError):
@@ -24,6 +30,7 @@ class POShippingLine:
     vendor_code: str = ""
     vendor_name: str = ""
     product_code: str = ""
+    customer_code: str = ""
     shipping_date: date | None = None
     description: str = ""
     order_date: date | None = None
@@ -38,6 +45,7 @@ class POShippingRow:
     lines: list[POShippingLine] = field(default_factory=list)
     vendor_code: str = ""
     vendor_name: str = ""
+    customer_code: str = ""
 
     @property
     def title(self) -> str:
@@ -61,6 +69,30 @@ class POShippingRow:
     @property
     def unmatched_vendor_product_summary(self) -> str:
         codes = self.unmatched_vendor_product_codes
+        if not codes:
+            return ""
+        if len(codes) == 1:
+            return codes[0]
+        return f"{codes[0]} (+{len(codes) - 1} more)"
+
+    @property
+    def customer_codes(self) -> list[str]:
+        codes = []
+        if self.customer_code:
+            codes.append(self.customer_code)
+        for line in self.lines:
+            if line.customer_code and line.customer_code not in codes:
+                codes.append(line.customer_code)
+        return codes
+
+    @property
+    def primary_customer_code(self) -> str:
+        codes = self.customer_codes
+        return codes[0] if codes else ""
+
+    @property
+    def customer_code_summary(self) -> str:
+        codes = self.customer_codes
         if not codes:
             return ""
         if len(codes) == 1:
@@ -106,6 +138,11 @@ PO_HASH_ROW_RE = re.compile(
     re.IGNORECASE,
 )
 TABLE_PO_RE = re.compile(r"\b(?P<po>[A-Z]*\d[A-Z0-9-]{3,})\b", re.IGNORECASE)
+CUSTOMER_CODE_RE = re.compile(
+    r"\b(?:customer|cust)\s*(?:code|id|#)?\s*[:#-]?\s*"
+    r"(?P<code>[A-Z0-9][A-Z0-9-]{2,29})\b",
+    re.IGNORECASE,
+)
 STANDARD_VENDOR_CODE_RE = re.compile(r"^(?P<vendor>(?:[A-Z]\s*){6}\d?)")
 TABLE_HEADER_RE = re.compile(
     r"\b(?:P\s*\.?\s*O\s*\.?|purchase\s+order)\b.*\bship", re.IGNORECASE
@@ -124,8 +161,15 @@ def extract_po_shipping_rows_from_pdf(pdf_file: BinaryIO) -> list[POShippingRow]
         )
 
     nonstandard_vendor_codes = get_nonstandard_vendor_codes()
+    known_customer_codes = get_known_customer_codes()
+    known_vendor_codes = get_known_report_vendor_codes()
     parsed_options = [
-        parse_po_shipping_rows(text, nonstandard_vendor_codes=nonstandard_vendor_codes)
+        parse_po_shipping_rows(
+            text,
+            nonstandard_vendor_codes=nonstandard_vendor_codes,
+            known_customer_codes=known_customer_codes,
+            known_vendor_codes=known_vendor_codes,
+        )
         for text in text_options
     ]
     return max(parsed_options, key=_row_quality, default=[])
@@ -194,12 +238,62 @@ def get_nonstandard_vendor_codes() -> set[str]:
     }
 
 
+def get_known_customer_codes() -> set[str]:
+    """Return customer codes already stored in CrossCut order records."""
+    code_queries = [
+        Shed.objects.exclude(customer_code__isnull=True)
+        .exclude(customer_code="")
+        .values_list("customer_code", flat=True)
+        .distinct(),
+        ShadeStructure.objects.exclude(customer_code__isnull=True)
+        .exclude(customer_code="")
+        .values_list("customer_code", flat=True)
+        .distinct(),
+        ExtraLoadItem.objects.exclude(customer_code="")
+        .values_list("customer_code", flat=True)
+        .distinct(),
+        HistoricalInventoryItem.objects.exclude(customer_code="")
+        .values_list("customer_code", flat=True)
+        .distinct(),
+    ]
+    return {
+        normalized
+        for codes in code_queries
+        for code in codes
+        if (normalized := _normalize_customer_code(code))
+    }
+
+
+def get_known_report_vendor_codes() -> set[str]:
+    """Return vendor codes that can identify the vendor portion of a PO row."""
+    historical_vendor_codes = (
+        HistoricalInventoryItem.objects.exclude(vendor_code="")
+        .values_list("vendor_code", flat=True)
+        .distinct()
+    )
+    manufacturer_codes = (
+        Manufacturer.objects.exclude(code="")
+        .values_list("code", flat=True)
+        .distinct()
+    )
+    return {
+        normalized
+        for code in [*historical_vendor_codes, *manufacturer_codes]
+        if (normalized := _normalize_match_text(code))
+    }
+
+
 def parse_po_shipping_rows(
-    text: str, nonstandard_vendor_codes: Iterable[str] | None = None
+    text: str,
+    nonstandard_vendor_codes: Iterable[str] | None = None,
+    known_customer_codes: Iterable[str] | None = None,
+    known_vendor_codes: Iterable[str] | None = None,
 ) -> list[POShippingRow]:
     normalized_nonstandard_vendor_codes = _normalize_vendor_code_exceptions(
         nonstandard_vendor_codes or []
     )
+    normalized_customer_codes = _normalize_customer_codes(known_customer_codes or [])
+    normalized_vendor_codes = _normalize_vendor_codes(known_vendor_codes or [])
     lines = [
         _normalize_line(line)
         for line in text.replace("\xa0", " ").splitlines()
@@ -219,6 +313,8 @@ def parse_po_shipping_rows(
         row = _parse_po_hash_report_line(
             line,
             nonstandard_vendor_codes=normalized_nonstandard_vendor_codes,
+            known_customer_codes=normalized_customer_codes,
+            known_vendor_codes=normalized_vendor_codes,
         )
         if row is not None:
             rows.append(row)
@@ -381,11 +477,15 @@ def _parse_labeled_po_line(lines: list[str], index: int) -> POShippingRow | None
         po_number=_clean_po_number(match.group("po")),
         shipping_date=shipping_date,
         source_text=line,
+        customer_code=_find_customer_code(window),
     )
 
 
 def _parse_po_hash_report_line(
-    line: str, nonstandard_vendor_codes: tuple[str, ...] = ()
+    line: str,
+    nonstandard_vendor_codes: tuple[str, ...] = (),
+    known_customer_codes: tuple[tuple[str, str], ...] = (),
+    known_vendor_codes: tuple[str, ...] = (),
 ) -> POShippingRow | None:
     match = PO_HASH_ROW_RE.search(line)
     if not match:
@@ -393,9 +493,15 @@ def _parse_po_hash_report_line(
 
     shipping_date = _parse_date_token(match.group("date"))
     vendor_product_code = match.group("code").strip()
+    customer_code, vendor_product_code = _split_customer_code_from_report_code(
+        vendor_product_code,
+        known_customer_codes,
+        known_vendor_codes,
+    )
     line_item = POShippingLine(
         ordered=match.group("ordered").strip(),
         vendor_product_code=vendor_product_code,
+        customer_code=customer_code,
         shipping_date=shipping_date,
         description=match.group("description").strip(),
         order_date=_parse_date_token(match.group("order_date") or ""),
@@ -407,6 +513,7 @@ def _parse_po_hash_report_line(
         shipping_date=shipping_date,
         source_text=line,
         lines=[line_item],
+        customer_code=customer_code,
     )
 
 
@@ -443,6 +550,44 @@ def _apply_nonstandard_vendor_code(
             return
 
 
+def _split_customer_code_from_report_code(
+    value: str,
+    known_customer_codes: tuple[tuple[str, str], ...] = (),
+    known_vendor_codes: tuple[str, ...] = (),
+) -> tuple[str, str]:
+    value = value.strip()
+    compact_code = _compact_vendor_product_code(value)
+    normalized_value = _normalize_match_text(compact_code)
+    if not normalized_value:
+        return "", value
+
+    for normalized_customer_code, customer_code in known_customer_codes:
+        if normalized_value.startswith(normalized_customer_code):
+            split_at = _raw_prefix_length_for_normalized(
+                compact_code,
+                normalized_customer_code,
+            )
+            return customer_code, compact_code[split_at:]
+
+    for normalized_vendor_code in known_vendor_codes:
+        vendor_start = normalized_value.find(normalized_vendor_code)
+        if vendor_start <= 0:
+            continue
+        customer_code = normalized_value[:vendor_start]
+        if _looks_like_customer_code(customer_code):
+            split_at = _raw_prefix_length_for_normalized(
+                compact_code,
+                customer_code,
+            )
+            return customer_code, compact_code[split_at:]
+
+    parts = value.split(maxsplit=1)
+    if len(parts) == 2 and _looks_like_separated_customer_code(parts[0]):
+        return _normalize_customer_code(parts[0]), parts[1].strip()
+
+    return "", value
+
+
 def _normalize_vendor_code_exceptions(vendor_codes: Iterable[str]) -> tuple[str, ...]:
     normalized_codes = {
         normalized
@@ -451,6 +596,60 @@ def _normalize_vendor_code_exceptions(vendor_codes: Iterable[str]) -> tuple[str,
         and not STANDARD_VENDOR_CODE_RE.fullmatch(normalized)
     }
     return tuple(sorted(normalized_codes, key=len, reverse=True))
+
+
+def _normalize_vendor_codes(vendor_codes: Iterable[str]) -> tuple[str, ...]:
+    normalized_codes = {
+        normalized
+        for code in vendor_codes
+        if (normalized := _normalize_match_text(code))
+    }
+    return tuple(sorted(normalized_codes, key=len, reverse=True))
+
+
+def _normalize_customer_codes(
+    customer_codes: Iterable[str],
+) -> tuple[tuple[str, str], ...]:
+    normalized_codes = {}
+    for code in customer_codes:
+        display_code = _normalize_customer_code(code)
+        normalized_code = _normalize_match_text(display_code)
+        if normalized_code:
+            normalized_codes[normalized_code] = display_code
+    return tuple(
+        sorted(normalized_codes.items(), key=lambda item: len(item[0]), reverse=True)
+    )
+
+
+def _normalize_customer_code(value: str) -> str:
+    return value.strip().upper()
+
+
+def _raw_prefix_length_for_normalized(value: str, normalized_prefix: str) -> int:
+    consumed = ""
+    for index, character in enumerate(value):
+        if character.isalnum():
+            consumed += character.upper()
+        if consumed == normalized_prefix:
+            return index + 1
+    return len(normalized_prefix)
+
+
+def _looks_like_separated_customer_code(value: str) -> bool:
+    normalized = _normalize_match_text(value)
+    return _looks_like_customer_code(normalized)
+
+
+def _looks_like_customer_code(value: str) -> bool:
+    normalized = _normalize_match_text(value)
+    return 3 <= len(normalized) <= 30 and any(character.isdigit() for character in normalized)
+
+
+def _find_customer_code(text: str) -> str:
+    match = CUSTOMER_CODE_RE.search(text)
+    if not match:
+        return ""
+    return _normalize_customer_code(match.group("code"))
 
 
 def _find_shipping_date(text: str) -> date | None:
@@ -523,6 +722,8 @@ def _dedupe_rows(rows: list[POShippingRow]) -> list[POShippingRow]:
         existing.lines.extend(row.lines)
         if existing.shipping_date is None and row.shipping_date is not None:
             existing.shipping_date = row.shipping_date
+        if not existing.customer_code and row.customer_code:
+            existing.customer_code = row.customer_code
     return list(deduped.values())
 
 

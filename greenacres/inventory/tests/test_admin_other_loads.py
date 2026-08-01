@@ -11,6 +11,8 @@ class OtherLoadsAdminTests(SimpleTestCase):
         model_admin = admin.site._registry[ExtraLoadItem]
         self.assertIsInstance(model_admin, ExtraLoadItemAdmin)
         self.assertIn("name", model_admin.list_display)
+        self.assertIn("customer_code", model_admin.list_display)
+        self.assertIn("customer_code", model_admin.search_fields)
         self.assertIn("on_deck", model_admin.list_display)
         self.assertIn("contained_in_sheds", model_admin.filter_horizontal)
 
