@@ -244,6 +244,36 @@ class POShippingComparisonTests(TestCase):
         self.assertEqual(row.vendor_name, "")
         self.assertEqual(row.title, "PO M888888 - NEWMFR")
         self.assertEqual(row.lines[0].product_code, "ABC-123")
+        self.assertEqual(row.unmatched_vendor_product_summary, "NEWMFRABC-123")
+
+    def test_unknown_vendor_keeps_raw_vendor_product_code_visible(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M179693",
+                    date(2026, 7, 27),
+                    "PO M179693",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="BEADAMOUTBD-CT-ET-AB",
+                        ),
+                        POShippingLine(
+                            vendor_product_code="BEADAMOUTBD-CT-ET-LMG",
+                        ),
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "BEADAM")
+        self.assertEqual(row.vendor_name, "")
+        self.assertEqual(row.title, "PO M179693 - BEADAM")
+        self.assertEqual(row.lines[0].product_code, "OUTBD-CT-ET-AB")
+        self.assertEqual(
+            row.unmatched_vendor_product_summary,
+            "BEADAMOUTBD-CT-ET-AB (+1 more)",
+        )
 
 
 class POShippingPdfImportViewTests(TestCase):
@@ -348,9 +378,11 @@ class POShippingPdfImportViewTests(TestCase):
 
         self.assertContains(response, 'data-name="PO M888888 - NEWMFR"')
         self.assertContains(response, "Vendor not matched: NEWMFR")
+        self.assertContains(response, "Raw vendor/product: NEWMFRABC-123")
         self.assertContains(response, "Add Vendor")
         self.assertContains(response, "Unmatched Vendor Code: NEWMFR")
         self.assertContains(response, "Product Code: ABC-123")
+        self.assertContains(response, "Raw Vendor/Product Code: NEWMFRABC-123")
 
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(

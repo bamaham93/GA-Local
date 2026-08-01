@@ -151,6 +151,11 @@
                       Vendor not matched: {{ comparison.row.vendor_code }}
                       <a href="{% url 'admin:leadtime_manufacturer_add' %}" target="_blank" rel="noopener">Add Vendor</a>
                     </div>
+                    {% if comparison.row.unmatched_vendor_product_summary %}
+                      <div class="small text-muted po-cell-scroll">
+                        Raw vendor/product: {{ comparison.row.unmatched_vendor_product_summary }}
+                      </div>
+                    {% endif %}
                   {% endif %}
                   <div class="small text-muted po-cell-scroll po-source-text">{{ comparison.row.source_text }}</div>
                 </td>

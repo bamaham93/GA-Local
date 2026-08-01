@@ -101,7 +101,13 @@ def _po_vendor_note(row):
     if row.vendor_name and row.vendor_code:
         return f"Vendor: {row.vendor_name} ({row.vendor_code})."
     if row.vendor_code:
-        return f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+        note = f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+        if row.unmatched_vendor_product_summary:
+            note = (
+                f"{note} Raw vendor/product code: "
+                f"{row.unmatched_vendor_product_summary}."
+            )
+        return note
     return ""
 
 
@@ -117,6 +123,11 @@ def _po_report_line_notes(row):
             details.append(f"Unmatched Vendor Code: {line.vendor_code}")
         if line.product_code:
             details.append(f"Product Code: {line.product_code}")
+        if line.vendor_product_code and not line.vendor_name:
+            details.append(
+                "Raw Vendor/Product Code: "
+                f"{''.join(line.vendor_product_code.split())}"
+            )
         elif line.vendor_product_code:
             details.append(f"Vendor/Product Code: {line.vendor_product_code}")
         if line.shipping_date:

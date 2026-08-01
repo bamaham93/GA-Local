@@ -47,6 +47,26 @@ class POShippingRow:
             return f"PO {self.po_number} - {self.vendor_code}"
         return f"PO {self.po_number}"
 
+    @property
+    def unmatched_vendor_product_codes(self) -> list[str]:
+        codes = []
+        for line in self.lines:
+            if not line.vendor_code or line.vendor_name or not line.vendor_product_code:
+                continue
+            code = _compact_vendor_product_code(line.vendor_product_code)
+            if code and code not in codes:
+                codes.append(code)
+        return codes
+
+    @property
+    def unmatched_vendor_product_summary(self) -> str:
+        codes = self.unmatched_vendor_product_codes
+        if not codes:
+            return ""
+        if len(codes) == 1:
+            return codes[0]
+        return f"{codes[0]} (+{len(codes) - 1} more)"
+
 
 @dataclass
 class POShippingComparison:
