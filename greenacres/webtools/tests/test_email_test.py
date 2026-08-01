@@ -1,3 +1,4 @@
+import smtplib
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -177,7 +178,7 @@ class EmailTestViewTest(TestCase):
         self.assertIn("User: staff", sent.body)
         self.assertIn("Sender: jacob@greenacresoutdoor.com", sent.body)
         self.assertIn("Recipient: custom-recipient@greenacres.info", sent.body)
-        self.assertContains(response, "SMTP test email sent")
+        self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
 
     def test_post_requires_valid_recipient_email(self):
@@ -219,8 +220,28 @@ class EmailTestViewTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "SMTP test email failed")
+        self.assertContains(response, "SMTP test email failed: SMTP unavailable")
         self.assertContains(response, "SMTP unavailable")
+        mock_send_mail.assert_called_once()
+
+    @patch(
+        "webtools.views.send_mail",
+        side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
+    )
+    def test_post_shows_smtp_error_code(self, mock_send_mail):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "recipient": "monitor@greenacres.info",
+                "from_email": "jacob@greenacresoutdoor.com",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SMTP 535")
+        self.assertContains(response, "5.7.8 Bad credentials")
         mock_send_mail.assert_called_once()
 
     @override_settings(DEBUG=True, EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
