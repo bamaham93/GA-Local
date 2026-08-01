@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from django.conf import settings
 
 from stores.helpers import is_management
@@ -10,7 +12,20 @@ def build_info(request):
     build_number = str(getattr(settings, "BUILD_NUMBER", "000000")).strip()
     if build_number.isdigit():
         build_number = build_number.zfill(6)
-    return {"build_number": build_number}
+    return {
+        "build_number": build_number,
+        "static_asset_version": _static_asset_version(build_number),
+    }
+
+
+def _static_asset_version(build_number: str) -> str:
+    if getattr(settings, "DEBUG", False):
+        stylesheet_path = Path(settings.BASE_DIR) / "static" / "css" / "stylesheet.css"
+        try:
+            return str(int(stylesheet_path.stat().st_mtime))
+        except OSError:
+            pass
+    return build_number
 
 
 def feature_flags(request):
@@ -23,9 +38,10 @@ def feature_flags(request):
 
 def user_roles(request):
     """Inject role-based booleans and filtered nav links into every template context."""
+    user = getattr(request, "user", None)
     return {
-        "is_management": is_management(request.user),
-        "management_nav_links": get_nav_links_for_user(request.user),
+        "is_management": is_management(user),
+        "management_nav_links": get_nav_links_for_user(user),
     }
 
 
