@@ -2,7 +2,7 @@
 // Service Worker for CrossCut PWA
 // Version is bumped whenever the precache URL list changes so that all
 // clients pick up the new assets on next activation.
-const VERSION = '2';
+const VERSION = '{{ cache_version }}';
 const CACHE_NAME = `crosscut-v${VERSION}`;
 const OFFLINE_URL = '/offline/';
 

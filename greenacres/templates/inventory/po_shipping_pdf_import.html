@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block section1 %}
+{% block extra_css %}
+{{ block.super }}
 <style>
   .po-import-container {
     box-sizing: border-box;
@@ -54,6 +55,9 @@
     white-space: normal;
   }
 </style>
+{% endblock %}
+
+{% block section1 %}
 
 <div class="container-fluid po-import-container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
