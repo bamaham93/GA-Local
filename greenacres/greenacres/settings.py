@@ -331,6 +331,23 @@ SHED_NOTIFICATION_EMAIL = os.environ.get(
     "marietta-stock-sheds@greenacres.info",
 )
 
+# SMTP email configuration. Credentials must be supplied through the runtime
+# environment; do not store app passwords in source control or the database.
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "webmaster@localhost"
+)
+CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
+    "CROSSCUT_SMTP_TEST_RECIPIENT", SHED_NOTIFICATION_EMAIL
+)
+
 # Operational ntfy notifications. Keep authentication material in environment
 # variables; the secure default is disabled until a deployment opts in.
 NTFY_ENABLED = _env_bool("NTFY_ENABLED", default=False)

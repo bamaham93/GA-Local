@@ -3,12 +3,16 @@ from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote_plus, urlencode
 
+from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.core.mail import send_mail
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
 from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
@@ -24,6 +28,89 @@ logger = logging.getLogger(__name__)
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+
+
+def _build_smtp_test_email(request):
+    sent_at = django_timezone.localtime()
+    environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "unknown")
+    sender = getattr(settings, "DEFAULT_FROM_EMAIL", "")
+    recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
+    timestamp = sent_at.strftime("%Y-%m-%d %H:%M:%S %Z")
+    subject = f"CrossCut SMTP test - {environment} - {timestamp}"
+    body = "\n".join(
+        [
+            "CrossCut SMTP delivery is working.",
+            "",
+            f"Environment: {environment}",
+            f"User: {request.user.get_username()}",
+            f"Server timestamp: {timestamp}",
+            f"Sender: {sender}",
+            f"Recipient: {recipient}",
+        ]
+    )
+    return {
+        "subject": subject,
+        "body": body,
+        "from_email": sender,
+        "recipient": recipient,
+        "sent_at": sent_at,
+        "environment": environment,
+    }
+
+
+def _smtp_backend_status():
+    return {
+        "backend": getattr(settings, "EMAIL_BACKEND", ""),
+        "host": getattr(settings, "EMAIL_HOST", ""),
+        "port": getattr(settings, "EMAIL_PORT", ""),
+        "use_tls": getattr(settings, "EMAIL_USE_TLS", False),
+        "sender": getattr(settings, "DEFAULT_FROM_EMAIL", ""),
+        "username_configured": bool(getattr(settings, "EMAIL_HOST_USER", "")),
+        "password_configured": bool(getattr(settings, "EMAIL_HOST_PASSWORD", "")),
+    }
+
+
+@login_required
+def email_test(request):
+    if not request.user.is_staff:
+        return HttpResponse("You do not have permission to access this page.", status=403)
+
+    email = _build_smtp_test_email(request)
+    error_message = ""
+
+    if request.method == "POST":
+        try:
+            send_mail(
+                email["subject"],
+                email["body"],
+                email["from_email"],
+                [email["recipient"]],
+                fail_silently=False,
+            )
+        except Exception as exc:
+            error_message = str(exc)
+            logger.exception("CrossCut SMTP test email failed")
+            messages.error(request, f"SMTP test email failed: {error_message}")
+        else:
+            messages.success(
+                request,
+                (
+                    "SMTP test email sent at "
+                    f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
+                    f"to {email['recipient']}."
+                ),
+            )
+
+    return render(
+        request,
+        "webtools/email_test.html",
+        {
+            "title": "SMTP Email Test",
+            "email": email,
+            "backend_status": _smtp_backend_status(),
+            "error_message": error_message,
+        },
+    )
 
 
 def _annotate_aliases(items, alias_map):
