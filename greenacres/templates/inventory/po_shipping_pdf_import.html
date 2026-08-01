@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+{{ block.super }}
+<style>
+  .po-import-container {
+    box-sizing: border-box;
+    max-width: 100vw;
+    padding-left: clamp(0.75rem, 2vw, 1.5rem);
+    padding-right: clamp(0.75rem, 2vw, 1.5rem);
+  }
+
+  .po-comparison-table-wrap {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .po-comparison-table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .po-comparison-table th,
+  .po-comparison-table td {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .po-comparison-table th {
+    white-space: normal;
+  }
+
+  .po-cell-clip,
+  .po-cell-scroll {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+    white-space: nowrap;
+  }
+
+  .po-cell-clip {
+    overflow: hidden;
+  }
+
+  .po-cell-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+
+  .po-action-cell .btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+</style>
+{% endblock %}
+
+{% block section1 %}
+
+<div class="container-fluid po-import-container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="fw-bold text-primary">PO Shipping PDF Import</h1>
+    <a href="{% url 'loads' %}" class="btn btn-outline-secondary">Back to Loads</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" novalidate class="mb-4">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h5 class="mb-0">Upload PO PDF</h5>
+      </div>
+      <div class="card-body">
+        <label for="{{ form.pdf.id_for_label }}" class="form-label">PDF File</label>
+        {{ form.pdf }}
+        {{ form.pdf.errors }}
+        <div class="form-text">
+          The PDF is parsed for PO numbers and shipping dates, then discarded.
+        </div>
+      </div>
+      <div class="card-footer d-flex justify-content-end">
+        <button type="submit" class="btn btn-primary">Compare PO Dates</button>
+      </div>
+    </div>
+  </form>
+
+  {% if comparisons is not None %}
+    <div class="alert alert-info">
+      This comparison did not save the uploaded PDF or create any Extra Load Items.
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">POs Found</div>
+          <div class="h4 mb-0">{{ comparisons|length }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Matched</div>
+          <div class="h4 mb-0">{{ summary.matched|default:0 }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Missing</div>
+          <div class="h4 mb-0">{{ summary.missing|default:0 }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-muted">Needs Review</div>
+          <div class="h4 mb-0">{{ summary.needs_review_total|default:0 }}</div>
+        </div>
+      </div>
+    </div>
+
+    {% if comparisons %}
+      <div class="po-comparison-table-wrap">
+        <table class="table table-sm table-striped align-middle po-comparison-table">
+          <colgroup>
+            <col style="width: 25%;">
+            <col style="width: 12%;">
+            <col style="width: 12%;">
+            <col style="width: 18%;">
+            <col style="width: 17%;">
+            <col style="width: 16%;">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>PO Number</th>
+              <th>PDF Shipping Date</th>
+              <th>Matching Load</th>
+              <th>Existing Extra Load Items</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for comparison in comparisons %}
+              <tr id="po-comparison-row-{{ forloop.counter }}">
+                <td>
+                  <div class="fw-semibold po-cell-clip">{{ comparison.row.title }}</div>
+                  {% if comparison.row.vendor_name %}
+                    <div class="small text-muted po-cell-clip">Vendor {{ comparison.row.vendor_name }} ({{ comparison.row.vendor_code }})</div>
+                  {% elif comparison.row.vendor_code %}
+                    <div class="small text-warning po-cell-clip">
+                      Vendor not matched: {{ comparison.row.vendor_code }}
+                      <a href="{% url 'admin:leadtime_manufacturer_add' %}" target="_blank" rel="noopener">Add Vendor</a>
+                    </div>
+                    {% if comparison.row.unmatched_vendor_product_summary %}
+                      <div class="small text-muted po-cell-scroll">
+                        Raw vendor/product: {{ comparison.row.unmatched_vendor_product_summary }}
+                      </div>
+                    {% endif %}
+                  {% endif %}
+                  <div class="small text-muted po-cell-scroll po-source-text">{{ comparison.row.source_text }}</div>
+                </td>
+                <td>
+                  {% if comparison.row.shipping_date %}
+                    {{ comparison.row.shipping_date|date:"F j, Y" }}
+                  {% else %}
+                    <span class="text-muted">Not found</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if comparison.matching_loads %}
+                    {% for load in comparison.matching_loads %}
+                      <div class="po-cell-clip">
+                        <a href="{% url 'review_load' load.id %}">
+                          {{ load.year }} Load {{ load.load_number }}
+                        </a>
+                      </div>
+                    {% endfor %}
+                  {% else %}
+                    <span class="text-muted">No load on this date</span>
+                  {% endif %}
+                </td>
+                <td data-po-existing-items>
+                  {% if comparison.matched_items %}
+                    {% for item in comparison.matched_items %}
+                      <div class="po-cell-scroll">
+                        {{ item.name }}
+                        {% if item.load %}
+                          <span class="text-muted">
+                            on {{ item.load }}{% if item.load.pickup_date %} ({{ item.load.pickup_date|date:"n/j/Y" }}){% endif %}
+                          </span>
+                        {% else %}
+                          <span class="text-muted">unassigned</span>
+                        {% endif %}
+                      </div>
+                    {% endfor %}
+                  {% else %}
+                    <span class="text-muted">None</span>
+                  {% endif %}
+                </td>
+                <td data-po-status-cell>
+                  {% if comparison.status == "matched" %}
+                    <span class="badge text-bg-success">Matched</span>
+                  {% elif comparison.status == "missing" %}
+                    <span class="badge text-bg-warning">Missing</span>
+                  {% elif comparison.status == "date_mismatch" %}
+                    <span class="badge text-bg-danger">Date Mismatch</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">Needs Review</span>
+                  {% endif %}
+                  <div class="small text-muted mt-1 po-cell-scroll">{{ comparison.note }}</div>
+                </td>
+                <td class="po-action-cell" data-po-action-cell>
+                  {% if comparison.create_initial %}
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      data-bs-toggle="modal"
+                      data-bs-target="#po-extra-load-item-modal"
+                      data-row-id="po-comparison-row-{{ forloop.counter }}"
+                      data-name="{{ comparison.create_initial.name }}"
+                      data-category="{{ comparison.create_initial.category }}"
+                      data-load="{{ comparison.create_initial.load|default:'' }}"
+                      data-store="{{ comparison.create_initial.store|default:'' }}"
+                      data-notes="{{ comparison.create_initial.notes }}"
+                    >
+                      Create Extra Load Item
+                    </button>
+                  {% else %}
+                    <span class="text-muted">Review existing item</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="alert alert-warning">
+        No PO shipping rows were found. Check that the PDF text is selectable and includes PO numbers with shipping dates.
+      </div>
+    {% endif %}
+  {% endif %}
+
+  <div class="modal fade" id="po-extra-load-item-modal" tabindex="-1" aria-labelledby="po-extra-load-item-modal-label" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <form id="po-extra-load-item-form" method="post" action="{% url 'po_extra_load_item_create' %}">
+          {% csrf_token %}
+          {{ modal_create_form.checklist_type.as_hidden }}
+          <div class="modal-header">
+            <h5 class="modal-title" id="po-extra-load-item-modal-label">Create Extra Load Item</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div id="po-extra-load-item-errors" class="alert alert-danger d-none"></div>
+            <div class="row">
+              <div class="col-md-8 mb-3">
+                <label for="{{ modal_create_form.name.id_for_label }}" class="form-label">Name</label>
+                {{ modal_create_form.name }}
+              </div>
+              <div class="col-md-4 mb-3">
+                <label for="{{ modal_create_form.category.id_for_label }}" class="form-label">Category</label>
+                {{ modal_create_form.category }}
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-md-4 mb-3">
+                <label for="{{ modal_create_form.serial.id_for_label }}" class="form-label">Serial Number</label>
+                {{ modal_create_form.serial }}
+              </div>
+              <div class="col-md-4 mb-3">
+                <label for="{{ modal_create_form.width.id_for_label }}" class="form-label">Width</label>
+                {{ modal_create_form.width }}
+              </div>
+              <div class="col-md-4 mb-3">
+                <label for="{{ modal_create_form.length.id_for_label }}" class="form-label">Length</label>
+                {{ modal_create_form.length }}
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label for="{{ modal_create_form.store.id_for_label }}" class="form-label">Store</label>
+                {{ modal_create_form.store }}
+              </div>
+              <div class="col-md-6 mb-3">
+                <label for="{{ modal_create_form.load.id_for_label }}" class="form-label">Load</label>
+                {{ modal_create_form.load }}
+              </div>
+            </div>
+            <div class="mb-3">
+              <label for="{{ modal_create_form.notes.id_for_label }}" class="form-label">Notes</label>
+              {{ modal_create_form.notes }}
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-submit-label="Create Extra Load Item">Create Extra Load Item</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const modal = document.getElementById("po-extra-load-item-modal");
+    const form = document.getElementById("po-extra-load-item-form");
+    const errorBox = document.getElementById("po-extra-load-item-errors");
+    if (!modal || !form || !errorBox) {
+      return;
+    }
+
+    function setValue(name, value) {
+      const field = form.elements[name];
+      if (field) {
+        field.value = value || "";
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function showErrors(errors) {
+      const messages = [];
+      Object.entries(errors || {}).forEach(function ([field, fieldErrors]) {
+        fieldErrors.forEach(function (message) {
+          messages.push((field === "__all__" ? "" : field + ": ") + message);
+        });
+      });
+      errorBox.innerHTML = messages.map(escapeHtml).join("<br>") || "The item could not be created.";
+      errorBox.classList.remove("d-none");
+    }
+
+    function updateRow(rowId, item) {
+      const row = document.getElementById(rowId);
+      if (!row) {
+        return;
+      }
+
+      const dateText = item.load_pickup_date ? " (" + escapeHtml(item.load_pickup_date) + ")" : "";
+      const loadText = item.load
+        ? ' <span class="text-muted">on <a href="' + escapeHtml(item.load_url) + '">' + escapeHtml(item.load) + "</a>" + dateText + "</span>"
+        : ' <span class="text-muted">unassigned</span>';
+
+      const existingItems = row.querySelector("[data-po-existing-items]");
+      const statusCell = row.querySelector("[data-po-status-cell]");
+      const actionCell = row.querySelector("[data-po-action-cell]");
+
+      if (existingItems) {
+        existingItems.innerHTML = '<div class="po-cell-scroll">' + escapeHtml(item.display_name) + loadText + "</div>";
+      }
+      if (statusCell) {
+        statusCell.innerHTML = '<span class="badge text-bg-success">Created</span><div class="small text-muted mt-1">Created from this PO comparison.</div>';
+      }
+      if (actionCell) {
+        actionCell.innerHTML = '<span class="text-muted">Created in this comparison</span>';
+      }
+    }
+
+    modal.addEventListener("show.bs.modal", function (event) {
+      const button = event.relatedTarget;
+      if (!button) {
+        return;
+      }
+
+      form.reset();
+      form.dataset.rowId = button.dataset.rowId || "";
+      errorBox.classList.add("d-none");
+      errorBox.innerHTML = "";
+
+      setValue("name", button.dataset.name);
+      setValue("category", button.dataset.category);
+      setValue("load", button.dataset.load);
+      setValue("store", button.dataset.store);
+      setValue("notes", button.dataset.notes);
+    });
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const submitButton = form.querySelector('button[type="submit"]');
+      const submitLabel = submitButton.dataset.submitLabel || submitButton.textContent;
+      submitButton.disabled = true;
+      submitButton.textContent = "Creating...";
+      errorBox.classList.add("d-none");
+      errorBox.innerHTML = "";
+
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) {
+          showErrors(payload.errors);
+          return;
+        }
+
+        updateRow(form.dataset.rowId, payload.item);
+        bootstrap.Modal.getInstance(modal).hide();
+      } catch (error) {
+        showErrors({ "__all__": ["The item could not be created."] });
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = submitLabel;
+      }
+    });
+  });
+</script>
+{% endblock %}

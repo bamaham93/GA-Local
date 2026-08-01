@@ -24,11 +24,17 @@ from .calendar_utils import (
 )
 from .forms import (
     ExtraLoadItemForm,
+    POShippingPdfImportForm,
     ShadeStructureForm,
     ShedCopyToOrderForm,
     ShedForm,
     ShedOptionFormSet,
     ShedSoldForm,
+)
+from .services.po_shipping_pdf import (
+    POShippingPdfParseError,
+    compare_po_shipping_rows,
+    extract_po_shipping_rows_from_pdf,
 )
 from .models import (
     BuildsheetLayout,
@@ -63,6 +69,108 @@ def _build_sold_gmail_compose_url(shed):
         }
     )
     return f"https://mail.google.com/mail/?{params}"
+
+
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
+        "name": comparison.row.title,
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
+    if comparison.row.shipping_date:
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
+    if len(comparison.matching_loads) == 1:
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        note = f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+        if row.unmatched_vendor_product_summary:
+            note = (
+                f"{note} Raw vendor/product code: "
+                f"{row.unmatched_vendor_product_summary}."
+            )
+        return note
+    return ""
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        if line.vendor_product_code and not line.vendor_name:
+            details.append(
+                "Raw Vendor/Product Code: "
+                f"{''.join(line.vendor_product_code.split())}"
+            )
+        elif line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
 
 
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
@@ -1700,6 +1808,83 @@ def add_shade_structure(request):
 
 
 @login_required
+def po_shipping_pdf_import(request):
+    form = POShippingPdfImportForm(
+        request.POST or None,
+        request.FILES or None,
+    )
+    comparisons = None
+    summary = {}
+
+    if request.method == "POST" and form.is_valid():
+        pdf_file = form.cleaned_data["pdf"]
+        try:
+            rows = extract_po_shipping_rows_from_pdf(pdf_file)
+        except POShippingPdfParseError as exc:
+            form.add_error("pdf", str(exc))
+        else:
+            comparisons = compare_po_shipping_rows(rows)
+            for comparison in comparisons:
+                if comparison.status == "missing":
+                    comparison.create_initial = _build_po_extra_load_item_initial(
+                        comparison, request.user
+                    )
+                summary[comparison.status] = summary.get(comparison.status, 0) + 1
+
+            if not rows:
+                messages.warning(
+                    request,
+                    "No PO shipping rows were found in that PDF.",
+                )
+            summary["needs_review_total"] = summary.get(
+                "date_mismatch", 0
+            ) + summary.get("needs_review", 0)
+
+    return render(
+        request,
+        "inventory/po_shipping_pdf_import.html",
+        {
+            "comparisons": comparisons,
+            "form": form,
+            "modal_create_form": ExtraLoadItemForm(
+                initial={
+                    "category": ExtraLoadItem.Category.FURNITURE,
+                    "store": (
+                        get_default_store(request.user).id
+                        if get_default_store(request.user)
+                        else None
+                    ),
+                }
+            ),
+            "summary": summary,
+            "title": "PO Shipping PDF Import",
+        },
+    )
+
+
+@login_required
+@require_POST
+def po_extra_load_item_create(request):
+    form = ExtraLoadItemForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse(
+            {
+                "ok": False,
+                "errors": _form_error_messages(form),
+            },
+            status=400,
+        )
+
+    item = form.save()
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _extra_load_item_json(item),
+        }
+    )
+
+
+@login_required
 def add_extra_load_item(request):
     default_store = get_default_store(request.user)
     initial = {}
@@ -1717,6 +1902,16 @@ def add_extra_load_item(request):
 
     if default_store is not None:
         initial["store"] = default_store
+
+    if request.method != "POST":
+        for field_name in ("name", "serial", "width", "length", "notes"):
+            value = request.GET.get(field_name)
+            if value is not None:
+                initial[field_name] = value
+
+        category = request.GET.get("category")
+        if category in ExtraLoadItem.Category.values:
+            initial["category"] = category
 
     if request.method == "POST":
         form = ExtraLoadItemForm(request.POST)

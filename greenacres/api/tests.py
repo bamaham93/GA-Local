@@ -1042,6 +1042,14 @@ class ServiceWorkerViewTestCase(TestCase):
         response = self.client.get("/sw.js")
         self.assertIn(b"/offline/", response.content)
 
+    @override_settings(BUILD_NUMBER="264001", DEBUG=False)
+    def test_sw_versions_app_stylesheet_cache_url(self):
+        """SW should cache the same versioned app stylesheet URL used by pages."""
+        response = self.client.get("/sw.js")
+
+        self.assertIn(b"const VERSION = '264001';", response.content)
+        self.assertIn(b"/static/css/stylesheet.css?v=264001", response.content)
+
 
 class CrossCutHealthViewTestCase(TestCase):
     """Tests for the public /api/health/ discovery endpoint."""

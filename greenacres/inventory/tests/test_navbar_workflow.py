@@ -123,6 +123,17 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn(">Shed Signs PDF<", content)
         self.assertLess(content.index("Reporting"), content.index(shed_signs_link))
 
+    def test_po_shipping_import_is_under_reporting_menu(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        po_import_link = 'href="/inventory/po_shipping_pdf_import/"'
+        self.assertIn(po_import_link, content)
+        self.assertEqual(content.count(po_import_link), 1)
+        self.assertLess(content.index("Reporting"), content.index(po_import_link))
+        self.assertIn(">PO Shipping PDF Import<", content)
+
     def test_management_tab_is_not_rendered(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
