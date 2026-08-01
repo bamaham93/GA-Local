@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections import OrderedDict, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import BinaryIO, Iterable
 
@@ -17,10 +17,21 @@ class POShippingPdfParseError(ValueError):
 
 
 @dataclass
+class POShippingLine:
+    ordered: str = ""
+    vendor_product_code: str = ""
+    shipping_date: date | None = None
+    description: str = ""
+    order_date: date | None = None
+    source_text: str = ""
+
+
+@dataclass
 class POShippingRow:
     po_number: str
     shipping_date: date | None
     source_text: str
+    lines: list[POShippingLine] = field(default_factory=list)
 
 
 @dataclass
@@ -53,7 +64,11 @@ PO_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 PO_HASH_ROW_RE = re.compile(
-    rf"\bPO#(?P<po>[A-Z]{{0,3}}\d{{5,7}}).*?(?P<date>{DATE_PATTERN})",
+    rf"^\s*(?P<ordered>\d+(?:\.\d+)?)\s+"
+    rf"PO#(?P<po>[A-Z]{{0,3}}\d{{5,7}})"
+    rf"(?P<code>.*?)(?P<date>{DATE_PATTERN})"
+    rf"\s*(?:-\s*)?(?P<description>.*?)"
+    rf"(?P<order_date>\d{{1,2}}[/-]\d{{1,2}}[/-]\d{{2,4}})?\s*$",
     re.IGNORECASE,
 )
 TABLE_PO_RE = re.compile(r"\b(?P<po>[A-Z]*\d[A-Z0-9-]{3,})\b", re.IGNORECASE)
@@ -226,10 +241,20 @@ def _parse_po_hash_report_line(line: str) -> POShippingRow | None:
     if not match:
         return None
 
+    shipping_date = _parse_date_token(match.group("date"))
+    line_item = POShippingLine(
+        ordered=match.group("ordered").strip(),
+        vendor_product_code=match.group("code").strip(),
+        shipping_date=shipping_date,
+        description=match.group("description").strip(),
+        order_date=_parse_date_token(match.group("order_date") or ""),
+        source_text=line,
+    )
     return POShippingRow(
         po_number=_clean_po_number(match.group("po")),
-        shipping_date=_parse_date_token(match.group("date")),
+        shipping_date=shipping_date,
         source_text=line,
+        lines=[line_item],
     )
 
 
@@ -317,8 +342,13 @@ def _dedupe_rows(rows: list[POShippingRow]) -> list[POShippingRow]:
         existing = deduped.get(key)
         if existing is None:
             deduped[key] = row
-        elif existing.shipping_date is None and row.shipping_date is not None:
-            deduped[key] = row
+            continue
+
+        if row.source_text and row.source_text not in existing.source_text:
+            existing.source_text = f"{existing.source_text}\n{row.source_text}"
+        existing.lines.extend(row.lines)
+        if existing.shipping_date is None and row.shipping_date is not None:
+            existing.shipping_date = row.shipping_date
     return list(deduped.values())
 
 
