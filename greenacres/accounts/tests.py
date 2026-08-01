@@ -211,6 +211,7 @@ class UserEmailCredentialTests(TestCase):
             {
                 "action": "test_email_credential",
                 "recipient": "monitor@greenacres.info",
+                "body": "Edited own credential test body.",
             },
         )
 
@@ -221,6 +222,9 @@ class UserEmailCredentialTests(TestCase):
             fail_silently=False,
         )
         self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+        self.assertEqual(
+            mock_send_mail.call_args.args[1], "Edited own credential test body."
+        )
         credential.refresh_from_db()
         self.assertIsNotNone(credential.last_success_at)
         self.assertEqual(credential.last_error, "")

@@ -29,7 +29,7 @@ def build_user_smtp_test_email(
 
 
 def send_user_email_credential_test(
-    *, credential: UserEmailCredential, actor, recipient: str
+    *, credential: UserEmailCredential, actor, recipient: str, body: str
 ) -> tuple[bool, int, str]:
     try:
         app_password = credential.get_app_password()
@@ -47,10 +47,8 @@ def send_user_email_credential_test(
         credential.mark_test_failure(error_message)
         return False, 0, error_message
 
-    subject, body = build_user_smtp_test_email(
-        credential=credential,
-        actor=actor,
-        recipient=recipient,
+    subject, _ = build_user_smtp_test_email(
+        credential=credential, actor=actor, recipient=recipient
     )
     accepted, sent_count, error_message, _details = send_operational_email(
         subject=subject,

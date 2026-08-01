@@ -10,7 +10,7 @@ from allauth.socialaccount.models import SocialAccount
 
 from .forms import EmailCredentialTestForm, UserEmailCredentialForm
 from .models import UserEmailCredential
-from .services import send_user_email_credential_test
+from .services import build_user_smtp_test_email, send_user_email_credential_test
 
 
 class SignUpView(CreateView):
@@ -28,9 +28,14 @@ def account_profile(request):
     )
     credential = UserEmailCredential.objects.filter(user=request.user).first()
     credential_form = UserEmailCredentialForm(instance=credential)
-    test_form = EmailCredentialTestForm(
-        initial={"recipient": request.user.email or request.user.username}
-    )
+    test_initial = {"recipient": request.user.email or request.user.username}
+    if credential:
+        _subject, test_initial["body"] = build_user_smtp_test_email(
+            credential=credential,
+            actor=request.user,
+            recipient=test_initial["recipient"],
+        )
+    test_form = EmailCredentialTestForm(initial=test_initial)
     if request.method == "POST":
         action = request.POST.get("action", "save_email_credential")
         if action == "test_email_credential":
@@ -44,6 +49,7 @@ def account_profile(request):
                     credential=credential,
                     actor=request.user,
                     recipient=test_form.cleaned_data["recipient"],
+                    body=test_form.cleaned_data["body"],
                 )
                 if accepted:
                     messages.success(

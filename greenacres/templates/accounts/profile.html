@@ -78,6 +78,11 @@
             {{ email_credential_test_form.recipient }}
             {{ email_credential_test_form.recipient.errors }}
           </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ email_credential_test_form.body.id_for_label }}">Message</label>
+            {{ email_credential_test_form.body }}
+            {{ email_credential_test_form.body.errors }}
+          </div>
           <button type="submit" class="btn btn-outline-primary">Send SMTP Test</button>
         </form>
       </div>

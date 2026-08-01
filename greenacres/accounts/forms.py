@@ -80,3 +80,12 @@ class EmailCredentialTestForm(forms.Form):
         label="Send test to",
         widget=forms.EmailInput(attrs={"class": "form-control"}),
     )
+    body = forms.CharField(
+        label="Message",
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control font-monospace",
+                "rows": 10,
+            }
+        ),
+    )

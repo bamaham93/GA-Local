@@ -65,6 +65,7 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "Configured")
         self.assertContains(response, 'name="recipient"')
         self.assertContains(response, 'name="from_email"')
+        self.assertContains(response, 'name="body"')
 
     @override_settings(DEBUG=True, EMAIL_HOST_PASSWORD="")
     def test_get_shows_app_password_link_when_missing(self):
@@ -167,6 +168,7 @@ class EmailTestViewTest(TestCase):
             {
                 "recipient": "custom-recipient@greenacres.info",
                 "from_email": "jacob@greenacresoutdoor.com",
+                "body": "Edited CrossCut SMTP test body.",
             },
         )
 
@@ -176,10 +178,7 @@ class EmailTestViewTest(TestCase):
         self.assertIn("CrossCut SMTP test - test -", sent.subject)
         self.assertEqual(sent.from_email, "jacob@greenacresoutdoor.com")
         self.assertEqual(sent.to, ["custom-recipient@greenacres.info"])
-        self.assertIn("Environment: test", sent.body)
-        self.assertIn("User: staff", sent.body)
-        self.assertIn("Sender: jacob@greenacresoutdoor.com", sent.body)
-        self.assertIn("Recipient: custom-recipient@greenacres.info", sent.body)
+        self.assertEqual(sent.body, "Edited CrossCut SMTP test body.")
         self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
 
@@ -356,6 +355,7 @@ class EmailCredentialManagementViewTest(TestCase):
                 "action": "test_email_credential",
                 "user": self.user.pk,
                 "recipient": "monitor@greenacres.info",
+                "body": "Edited credential test body.",
             },
         )
 
@@ -372,6 +372,7 @@ class EmailCredentialManagementViewTest(TestCase):
         self.assertEqual(
             mock_send_mail.call_args.args[3], ["monitor@greenacres.info"]
         )
+        self.assertEqual(mock_send_mail.call_args.args[1], "Edited credential test body.")
         credential.refresh_from_db()
         self.assertIsNotNone(credential.last_success_at)
         self.assertEqual(credential.last_error, "")
@@ -396,6 +397,7 @@ class EmailCredentialManagementViewTest(TestCase):
                 "action": "test_email_credential",
                 "user": self.user.pk,
                 "recipient": "monitor@greenacres.info",
+                "body": "Edited credential failure body.",
             },
         )
 

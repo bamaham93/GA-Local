@@ -32,7 +32,15 @@
               value="{{ email.from_email }}"
               required>
           </div>
-          <pre class="border rounded bg-light p-3 mb-0" style="white-space: pre-wrap;">{{ email.body }}</pre>
+          <div class="mb-0">
+            <label for="smtp-test-body" class="form-label">Message</label>
+            <textarea
+              class="form-control font-monospace"
+              id="smtp-test-body"
+              name="body"
+              rows="10"
+              required>{{ email.body }}</textarea>
+          </div>
         </div>
         <div class="card-footer">
           <button type="submit" class="btn btn-primary">Send Test Email</button>

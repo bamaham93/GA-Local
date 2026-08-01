@@ -18,7 +18,10 @@ from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
 from accounts.forms import EmailCredentialTestForm, StaffUserEmailCredentialForm
 from accounts.models import UserEmailCredential
-from accounts.services import send_user_email_credential_test
+from accounts.services import (
+    build_user_smtp_test_email,
+    send_user_email_credential_test,
+)
 from inventory.services.operational_email import (
     send_operational_email,
     set_runtime_smtp_app_password,
@@ -77,6 +80,8 @@ def _build_smtp_test_email(request):
             f"Recipient: {recipient}",
         ]
     )
+    if request.method == "POST" and request.POST.get("action", "send") == "send":
+        body = request.POST.get("body", body)
     return {
         "subject": subject,
         "body": body,
@@ -200,9 +205,14 @@ def email_credentials(request):
     credential = UserEmailCredential.objects.filter(user=selected_user).first()
     credential_form = StaffUserEmailCredentialForm(instance=credential)
     credential_form.fields["user"].initial = selected_user
-    test_form = EmailCredentialTestForm(
-        initial={"recipient": selected_user.email or request.user.email}
-    )
+    test_initial = {"recipient": selected_user.email or request.user.email}
+    if credential:
+        _subject, test_initial["body"] = build_user_smtp_test_email(
+            credential=credential,
+            actor=request.user,
+            recipient=test_initial["recipient"],
+        )
+    test_form = EmailCredentialTestForm(initial=test_initial)
 
     if request.method == "POST":
         action = request.POST.get("action", "save_email_credential")
@@ -217,6 +227,7 @@ def email_credentials(request):
                     credential=credential,
                     actor=request.user,
                     recipient=test_form.cleaned_data["recipient"],
+                    body=test_form.cleaned_data["body"],
                 )
                 if accepted:
                     messages.success(
