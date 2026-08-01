@@ -118,6 +118,14 @@ class POShippingComparisonTests(TestCase):
 
         self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
 
+    def test_nonstandard_vendor_codes_are_loaded_from_manufacturers(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+
+        self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
+
     def test_nonstandard_vendor_code_is_promoted_to_comparison_row(self):
         HistoricalInventoryItem.objects.create(
             vendor_code="BEADAMOUT",
@@ -154,6 +162,29 @@ class POShippingComparisonTests(TestCase):
 
         self.assertEqual(comparisons[0].row.vendor_code, "BEADAMOUT")
         self.assertEqual(comparisons[0].row.lines[0].product_code, "BD-8X12")
+
+    def test_comparison_resolves_beaver_dam_outdoors_manufacturer(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M179693BEADAMOUTBD-CT-ET-AB 7/27/2026 - Casual Time End Table6/20/2026
+            """,
+            nonstandard_vendor_codes=get_nonstandard_vendor_codes(),
+        )
+
+        comparisons = compare_po_shipping_rows(rows)
+        row = comparisons[0].row
+
+        self.assertEqual(row.vendor_code, "BEADAMOUT")
+        self.assertEqual(row.vendor_name, "Beaver Dam Outdoors")
+        self.assertEqual(row.title, "PO M179693 - Beaver Dam Outdoors")
+        self.assertEqual(row.lines[0].product_code, "BD-CT-ET-AB")
+        self.assertEqual(row.unmatched_vendor_product_summary, "")
 
     def test_compares_po_rows_to_extra_load_item_names_and_load_dates(self):
         matching_load = TruckLoad.objects.create(
@@ -383,6 +414,35 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "Unmatched Vendor Code: NEWMFR")
         self.assertContains(response, "Product Code: ABC-123")
         self.assertContains(response, "Raw Vendor/Product Code: NEWMFRABC-123")
+
+    def test_missing_po_with_beaver_dam_manufacturer_uses_vendor_name(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M179693BEADAMOUTBD-CT-ET-AB 07/27/2026 - Casual Time End Table06/20/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(
+            response,
+            'data-name="PO M179693 - Beaver Dam Outdoors"',
+        )
+        self.assertContains(response, "Vendor Beaver Dam Outdoors (BEADAMOUT)")
+        self.assertContains(response, "Vendor: Beaver Dam Outdoors (BEADAMOUT)")
+        self.assertContains(response, "Product Code: BD-CT-ET-AB")
+        self.assertNotContains(response, "Vendor not matched: BEADAM")
 
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(
