@@ -10,7 +10,7 @@ from leadtime.models import Manufacturer
 from pdfminer.high_level import extract_text
 from pypdf import PdfReader
 
-from inventory.models import ExtraLoadItem, TruckLoad
+from inventory.models import ExtraLoadItem, HistoricalInventoryItem, TruckLoad
 
 
 class POShippingPdfParseError(ValueError):
@@ -86,6 +86,7 @@ PO_HASH_ROW_RE = re.compile(
     re.IGNORECASE,
 )
 TABLE_PO_RE = re.compile(r"\b(?P<po>[A-Z]*\d[A-Z0-9-]{3,})\b", re.IGNORECASE)
+STANDARD_VENDOR_CODE_RE = re.compile(r"^(?P<vendor>(?:[A-Z]\s*){6}\d?)")
 TABLE_HEADER_RE = re.compile(
     r"\b(?:P\s*\.?\s*O\s*\.?|purchase\s+order)\b.*\bship", re.IGNORECASE
 )
@@ -102,7 +103,11 @@ def extract_po_shipping_rows_from_pdf(pdf_file: BinaryIO) -> list[POShippingRow]
             "No readable text was found in the PDF. Scanned PDFs need OCR before import."
         )
 
-    parsed_options = [parse_po_shipping_rows(text) for text in text_options]
+    nonstandard_vendor_codes = get_nonstandard_vendor_codes()
+    parsed_options = [
+        parse_po_shipping_rows(text, nonstandard_vendor_codes=nonstandard_vendor_codes)
+        for text in text_options
+    ]
     return max(parsed_options, key=_row_quality, default=[])
 
 
@@ -149,7 +154,32 @@ def _extract_text_with_pypdf(pdf_file: BinaryIO) -> str:
         _rewind(pdf_file)
 
 
-def parse_po_shipping_rows(text: str) -> list[POShippingRow]:
+def get_nonstandard_vendor_codes() -> set[str]:
+    """Return known vendor codes that do not fit the standard report code shape."""
+    historical_vendor_codes = (
+        HistoricalInventoryItem.objects.exclude(vendor_code="")
+        .values_list("vendor_code", flat=True)
+        .distinct()
+    )
+    manufacturer_codes = (
+        Manufacturer.objects.exclude(code="")
+        .values_list("code", flat=True)
+        .distinct()
+    )
+    return {
+        normalized
+        for code in [*historical_vendor_codes, *manufacturer_codes]
+        if (normalized := _normalize_match_text(code))
+        and not STANDARD_VENDOR_CODE_RE.fullmatch(normalized)
+    }
+
+
+def parse_po_shipping_rows(
+    text: str, nonstandard_vendor_codes: Iterable[str] | None = None
+) -> list[POShippingRow]:
+    normalized_nonstandard_vendor_codes = _normalize_vendor_code_exceptions(
+        nonstandard_vendor_codes or []
+    )
     lines = [
         _normalize_line(line)
         for line in text.replace("\xa0", " ").splitlines()
@@ -166,7 +196,10 @@ def parse_po_shipping_rows(text: str) -> list[POShippingRow]:
         if _is_report_column_header(line):
             continue
 
-        row = _parse_po_hash_report_line(line)
+        row = _parse_po_hash_report_line(
+            line,
+            nonstandard_vendor_codes=normalized_nonstandard_vendor_codes,
+        )
         if row is not None:
             rows.append(row)
             continue
@@ -271,6 +304,17 @@ def _resolve_line_vendor(
     if not normalized_code:
         return
 
+    if line.vendor_code:
+        normalized_vendor_code = _normalize_match_text(line.vendor_code)
+        for known_normalized, vendor_code, vendor_name in manufacturer_lookup:
+            if normalized_vendor_code == known_normalized:
+                line.vendor_code = vendor_code
+                line.vendor_name = vendor_name
+                break
+        if not line.product_code and normalized_code.startswith(normalized_vendor_code):
+            line.product_code = compact_code[len(normalized_vendor_code) :]
+        return
+
     for normalized_vendor_code, vendor_code, vendor_name in manufacturer_lookup:
         if normalized_code.startswith(normalized_vendor_code):
             line.vendor_code = vendor_code
@@ -307,20 +351,24 @@ def _parse_labeled_po_line(lines: list[str], index: int) -> POShippingRow | None
     )
 
 
-def _parse_po_hash_report_line(line: str) -> POShippingRow | None:
+def _parse_po_hash_report_line(
+    line: str, nonstandard_vendor_codes: tuple[str, ...] = ()
+) -> POShippingRow | None:
     match = PO_HASH_ROW_RE.search(line)
     if not match:
         return None
 
     shipping_date = _parse_date_token(match.group("date"))
+    vendor_product_code = match.group("code").strip()
     line_item = POShippingLine(
         ordered=match.group("ordered").strip(),
-        vendor_product_code=match.group("code").strip(),
+        vendor_product_code=vendor_product_code,
         shipping_date=shipping_date,
         description=match.group("description").strip(),
         order_date=_parse_date_token(match.group("order_date") or ""),
         source_text=line,
     )
+    _apply_nonstandard_vendor_code(line_item, nonstandard_vendor_codes)
     return POShippingRow(
         po_number=_clean_po_number(match.group("po")),
         shipping_date=shipping_date,
@@ -348,6 +396,28 @@ def _parse_table_po_line(line: str) -> POShippingRow | None:
         shipping_date=_parse_date_token(date_matches[-1].group(0)),
         source_text=line,
     )
+
+
+def _apply_nonstandard_vendor_code(
+    line: POShippingLine, nonstandard_vendor_codes: tuple[str, ...] = ()
+) -> None:
+    compact_code = _compact_vendor_product_code(line.vendor_product_code)
+    normalized_value = _normalize_match_text(compact_code)
+    for vendor_code in nonstandard_vendor_codes:
+        if normalized_value.startswith(vendor_code):
+            line.vendor_code = vendor_code
+            line.product_code = compact_code[len(vendor_code) :]
+            return
+
+
+def _normalize_vendor_code_exceptions(vendor_codes: Iterable[str]) -> tuple[str, ...]:
+    normalized_codes = {
+        normalized
+        for code in vendor_codes
+        if (normalized := _normalize_match_text(code))
+        and not STANDARD_VENDOR_CODE_RE.fullmatch(normalized)
+    }
+    return tuple(sorted(normalized_codes, key=len, reverse=True))
 
 
 def _find_shipping_date(text: str) -> date | None:
