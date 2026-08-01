@@ -15,6 +15,11 @@ urlpatterns = [
         views.po_shipping_pdf_import,
         name="po_shipping_pdf_import",
     ),
+    path(
+        "po_shipping_pdf_import/create-extra-load-item/",
+        views.po_extra_load_item_create,
+        name="po_extra_load_item_create",
+    ),
     path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),
     path(
         "config-validation-lab/",

@@ -72,20 +72,50 @@ def _append_shed_door_location_detail(detail_lines, shed):
         detail_lines.append(f"Door: {shed.get_door_location_display()}")
 
 
-def _build_po_extra_load_item_create_url(comparison):
-    params = {
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
         "name": f"PO {comparison.row.po_number}",
         "category": ExtraLoadItem.Category.FURNITURE,
         "notes": "Imported from PO shipping PDF.",
     }
     if comparison.row.shipping_date:
-        params["notes"] = (
-            f"{params['notes']} Shipping date: "
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
             f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
         )
     if len(comparison.matching_loads) == 1:
-        params["load"] = comparison.matching_loads[0].id
-    return f"{reverse('add_extra_load_item')}?{urlencode(params)}"
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
 
 
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
@@ -1755,8 +1785,8 @@ def po_shipping_pdf_import(request):
             comparisons = compare_po_shipping_rows(rows)
             for comparison in comparisons:
                 if comparison.status == "missing":
-                    comparison.create_url = _build_po_extra_load_item_create_url(
-                        comparison
+                    comparison.create_initial = _build_po_extra_load_item_initial(
+                        comparison, request.user
                     )
                 summary[comparison.status] = summary.get(comparison.status, 0) + 1
 
@@ -1775,9 +1805,41 @@ def po_shipping_pdf_import(request):
         {
             "comparisons": comparisons,
             "form": form,
+            "modal_create_form": ExtraLoadItemForm(
+                initial={
+                    "category": ExtraLoadItem.Category.FURNITURE,
+                    "store": (
+                        get_default_store(request.user).id
+                        if get_default_store(request.user)
+                        else None
+                    ),
+                }
+            ),
             "summary": summary,
             "title": "PO Shipping PDF Import",
         },
+    )
+
+
+@login_required
+@require_POST
+def po_extra_load_item_create(request):
+    form = ExtraLoadItemForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse(
+            {
+                "ok": False,
+                "errors": _form_error_messages(form),
+            },
+            status=400,
+        )
+
+    item = form.save()
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _extra_load_item_json(item),
+        }
     )
 
 
