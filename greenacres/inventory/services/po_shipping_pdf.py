@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import BinaryIO, Iterable
 
+from leadtime.models import Manufacturer
 from pdfminer.high_level import extract_text
 from pypdf import PdfReader
 
@@ -20,6 +21,9 @@ class POShippingPdfParseError(ValueError):
 class POShippingLine:
     ordered: str = ""
     vendor_product_code: str = ""
+    vendor_code: str = ""
+    vendor_name: str = ""
+    product_code: str = ""
     shipping_date: date | None = None
     description: str = ""
     order_date: date | None = None
@@ -32,6 +36,16 @@ class POShippingRow:
     shipping_date: date | None
     source_text: str
     lines: list[POShippingLine] = field(default_factory=list)
+    vendor_code: str = ""
+    vendor_name: str = ""
+
+    @property
+    def title(self) -> str:
+        if self.vendor_name:
+            return f"PO {self.po_number} - {self.vendor_name}"
+        if self.vendor_code:
+            return f"PO {self.po_number} - {self.vendor_code}"
+        return f"PO {self.po_number}"
 
 
 @dataclass
@@ -184,6 +198,7 @@ def compare_po_shipping_rows(
     rows: Iterable[POShippingRow],
 ) -> list[POShippingComparison]:
     rows = list(rows)
+    _resolve_vendor_details(rows)
     shipping_dates = {row.shipping_date for row in rows if row.shipping_date}
     loads_by_date: dict[date, list[TruckLoad]] = defaultdict(list)
     for load in TruckLoad.objects.filter(pickup_date__in=shipping_dates).order_by(
@@ -218,6 +233,62 @@ def compare_po_shipping_rows(
             )
         )
     return comparisons
+
+
+def _resolve_vendor_details(rows: Iterable[POShippingRow]) -> None:
+    manufacturer_lookup = [
+        (_normalize_match_text(manufacturer.code), manufacturer.code, manufacturer.name)
+        for manufacturer in Manufacturer.objects.order_by("code")
+        if _normalize_match_text(manufacturer.code)
+    ]
+    manufacturer_lookup.sort(key=lambda item: len(item[0]), reverse=True)
+    default_code_length = _default_vendor_code_length(
+        normalized_code for normalized_code, _code, _name in manufacturer_lookup
+    )
+
+    for row in rows:
+        for line in row.lines:
+            _resolve_line_vendor(line, manufacturer_lookup, default_code_length)
+
+        known_vendor_line = next((line for line in row.lines if line.vendor_name), None)
+        if known_vendor_line is not None:
+            row.vendor_code = known_vendor_line.vendor_code
+            row.vendor_name = known_vendor_line.vendor_name
+            continue
+
+        inferred_vendor_line = next((line for line in row.lines if line.vendor_code), None)
+        if inferred_vendor_line is not None:
+            row.vendor_code = inferred_vendor_line.vendor_code
+
+
+def _resolve_line_vendor(
+    line: POShippingLine,
+    manufacturer_lookup: list[tuple[str, str, str]],
+    default_code_length: int,
+) -> None:
+    compact_code = _compact_vendor_product_code(line.vendor_product_code)
+    normalized_code = _normalize_match_text(compact_code)
+    if not normalized_code:
+        return
+
+    for normalized_vendor_code, vendor_code, vendor_name in manufacturer_lookup:
+        if normalized_code.startswith(normalized_vendor_code):
+            line.vendor_code = vendor_code
+            line.vendor_name = vendor_name
+            line.product_code = compact_code[len(vendor_code) :]
+            return
+
+    line.vendor_code = normalized_code[:default_code_length]
+    line.product_code = compact_code[default_code_length:]
+
+
+def _default_vendor_code_length(normalized_codes: Iterable[str]) -> int:
+    code_lengths = [len(code) for code in normalized_codes if code]
+    if not code_lengths:
+        return 6
+
+    length_counts = Counter(code_lengths)
+    return max(length_counts, key=lambda length: (length_counts[length], length))
 
 
 def _parse_labeled_po_line(lines: list[str], index: int) -> POShippingRow | None:
@@ -362,6 +433,10 @@ def _clean_po_number(value: str) -> str:
 
 def _normalize_match_text(value: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", value.upper())
+
+
+def _compact_vendor_product_code(value: str) -> str:
+    return re.sub(r"\s+", "", value.strip())
 
 
 def _looks_like_year(value: str) -> bool:

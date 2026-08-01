@@ -1,6 +1,25 @@
 {% extends "base.html" %}
 
 {% block section1 %}
+<style>
+  .po-comparison-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .po-source-text {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+
+  .po-action-cell .btn {
+    white-space: normal;
+  }
+</style>
+
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="fw-bold text-primary">PO Shipping PDF Import</h1>
@@ -62,7 +81,15 @@
 
     {% if comparisons %}
       <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle">
+        <table class="table table-sm table-striped align-middle po-comparison-table">
+          <colgroup>
+            <col style="width: 26%;">
+            <col style="width: 12%;">
+            <col style="width: 12%;">
+            <col style="width: 18%;">
+            <col style="width: 16%;">
+            <col style="width: 16%;">
+          </colgroup>
           <thead>
             <tr>
               <th>PO Number</th>
@@ -77,8 +104,16 @@
             {% for comparison in comparisons %}
               <tr id="po-comparison-row-{{ forloop.counter }}">
                 <td>
-                  <div class="fw-semibold">PO {{ comparison.row.po_number }}</div>
-                  <div class="small text-muted">{{ comparison.row.source_text }}</div>
+                  <div class="fw-semibold">{{ comparison.row.title }}</div>
+                  {% if comparison.row.vendor_name %}
+                    <div class="small text-muted">Vendor {{ comparison.row.vendor_name }} ({{ comparison.row.vendor_code }})</div>
+                  {% elif comparison.row.vendor_code %}
+                    <div class="small text-warning">
+                      Vendor not matched: {{ comparison.row.vendor_code }}
+                      <a href="{% url 'admin:leadtime_manufacturer_add' %}" target="_blank" rel="noopener">Add Vendor</a>
+                    </div>
+                  {% endif %}
+                  <div class="small text-muted po-source-text">{{ comparison.row.source_text }}</div>
                 </td>
                 <td>
                   {% if comparison.row.shipping_date %}
@@ -130,7 +165,7 @@
                   {% endif %}
                   <div class="small text-muted mt-1">{{ comparison.note }}</div>
                 </td>
-                <td data-po-action-cell>
+                <td class="po-action-cell" data-po-action-cell>
                   {% if comparison.create_initial %}
                     <button
                       type="button"

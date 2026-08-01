@@ -8,10 +8,12 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from inventory.models import ExtraLoadItem, TruckLoad
 from inventory.services.po_shipping_pdf import (
+    POShippingLine,
     POShippingRow,
     compare_po_shipping_rows,
     parse_po_shipping_rows,
 )
+from leadtime.models import Manufacturer
 from reportlab.pdfgen import canvas
 from stores.models import Store
 
@@ -129,6 +131,55 @@ class POShippingComparisonTests(TestCase):
 
         self.assertEqual(comparisons[0].status, "missing")
 
+    def test_resolves_vendor_from_manufacturer_codes(self):
+        Manufacturer.objects.update_or_create(
+            code="BERGAR",
+            defaults={"name": "Berlin Gardens"},
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M777777",
+                    date(2026, 8, 12),
+                    "PO M777777",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="BERGARBGESCC2131-BW",
+                        )
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "BERGAR")
+        self.assertEqual(row.vendor_name, "Berlin Gardens")
+        self.assertEqual(row.title, "PO M777777 - Berlin Gardens")
+        self.assertEqual(row.lines[0].product_code, "BGESCC2131-BW")
+
+    def test_infers_vendor_code_when_manufacturer_is_missing(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M888888",
+                    date(2026, 8, 12),
+                    "PO M888888",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="NEWMFRABC-123",
+                        )
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "NEWMFR")
+        self.assertEqual(row.vendor_name, "")
+        self.assertEqual(row.title, "PO M888888 - NEWMFR")
+        self.assertEqual(row.lines[0].product_code, "ABC-123")
+
 
 class POShippingPdfImportViewTests(TestCase):
     def setUp(self):
@@ -138,6 +189,10 @@ class POShippingPdfImportViewTests(TestCase):
         UserProfile.objects.create(user=self.user, default_store=self.store)
         self.load = TruckLoad.objects.create(
             year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+        Manufacturer.objects.update_or_create(
+            code="BERGAR",
+            defaults={"name": "Berlin Gardens"},
         )
 
     def test_loads_page_links_to_po_shipping_pdf_import(self):
@@ -177,6 +232,8 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, 'data-bs-target="#po-extra-load-item-modal"')
         self.assertContains(response, 'data-name="PO 55555"')
         self.assertContains(response, f'data-load="{self.load.id}"')
+        self.assertContains(response, "po-comparison-table")
+        self.assertContains(response, "po-source-text")
         self.assertEqual(ExtraLoadItem.objects.count(), 1)
 
     def test_missing_po_modal_notes_include_each_report_line(self):
@@ -197,10 +254,34 @@ class POShippingPdfImportViewTests(TestCase):
         )
 
         self.assertContains(response, "PO report lines")
-        self.assertContains(response, "Vendor/Product Code: BERGARBGESCC2131-BW")
+        self.assertContains(response, 'data-name="PO M777777 - Berlin Gardens"')
+        self.assertContains(response, "Vendor: Berlin Gardens (BERGAR)")
+        self.assertContains(response, "Product Code: BGESCC2131-BW")
         self.assertContains(response, "Description: Comfo Chair")
-        self.assertContains(response, "Vendor/Product Code: BERGARBGHRT0048C-BW")
+        self.assertContains(response, "Product Code: BGHRT0048C-BW")
         self.assertContains(response, "Description: Harbor Table")
+
+    def test_missing_po_with_unknown_vendor_links_to_add_vendor(self):
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M888888NEWMFRABC-123 08/12/2026 - New Chair07/05/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, 'data-name="PO M888888 - NEWMFR"')
+        self.assertContains(response, "Vendor not matched: NEWMFR")
+        self.assertContains(response, "Add Vendor")
+        self.assertContains(response, "Unmatched Vendor Code: NEWMFR")
+        self.assertContains(response, "Product Code: ABC-123")
 
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(

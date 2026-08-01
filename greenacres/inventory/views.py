@@ -73,10 +73,13 @@ def _build_sold_gmail_compose_url(shed):
 
 def _build_po_extra_load_item_initial(comparison, user):
     initial = {
-        "name": f"PO {comparison.row.po_number}",
+        "name": comparison.row.title,
         "category": ExtraLoadItem.Category.FURNITURE,
         "notes": "Imported from PO shipping PDF.",
     }
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
     if comparison.row.shipping_date:
         initial["notes"] = (
             f"{initial['notes']} Shipping date: "
@@ -94,13 +97,27 @@ def _build_po_extra_load_item_initial(comparison, user):
     return initial
 
 
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        return f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+    return ""
+
+
 def _po_report_line_notes(row):
     line_notes = []
     for index, line in enumerate(row.lines, start=1):
         details = []
         if line.ordered:
             details.append(f"Qty: {line.ordered}")
-        if line.vendor_product_code:
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        elif line.vendor_product_code:
             details.append(f"Vendor/Product Code: {line.vendor_product_code}")
         if line.shipping_date:
             details.append(f"ETA: {_date_short(line.shipping_date)}")
