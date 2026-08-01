@@ -275,13 +275,21 @@ def _resolve_vendor_details(rows: Iterable[POShippingRow]) -> None:
         if _normalize_match_text(manufacturer.code)
     ]
     manufacturer_lookup.sort(key=lambda item: len(item[0]), reverse=True)
+    nonstandard_vendor_codes = _normalize_vendor_code_exceptions(
+        get_nonstandard_vendor_codes()
+    )
     default_code_length = _default_vendor_code_length(
         normalized_code for normalized_code, _code, _name in manufacturer_lookup
     )
 
     for row in rows:
         for line in row.lines:
-            _resolve_line_vendor(line, manufacturer_lookup, default_code_length)
+            _resolve_line_vendor(
+                line,
+                manufacturer_lookup,
+                default_code_length,
+                nonstandard_vendor_codes=nonstandard_vendor_codes,
+            )
 
         known_vendor_line = next((line for line in row.lines if line.vendor_name), None)
         if known_vendor_line is not None:
@@ -298,6 +306,7 @@ def _resolve_line_vendor(
     line: POShippingLine,
     manufacturer_lookup: list[tuple[str, str, str]],
     default_code_length: int,
+    nonstandard_vendor_codes: tuple[str, ...] = (),
 ) -> None:
     compact_code = _compact_vendor_product_code(line.vendor_product_code)
     normalized_code = _normalize_match_text(compact_code)
@@ -321,6 +330,10 @@ def _resolve_line_vendor(
             line.vendor_name = vendor_name
             line.product_code = compact_code[len(vendor_code) :]
             return
+
+    _apply_nonstandard_vendor_code(line, nonstandard_vendor_codes)
+    if line.vendor_code:
+        return
 
     line.vendor_code = normalized_code[:default_code_length]
     line.product_code = compact_code[default_code_length:]

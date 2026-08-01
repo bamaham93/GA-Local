@@ -137,6 +137,24 @@ class POShippingComparisonTests(TestCase):
         self.assertEqual(comparisons[0].row.vendor_code, "BEADAMOUT")
         self.assertEqual(comparisons[0].row.title, "PO 179725 - BEADAMOUT")
 
+    def test_comparison_resolves_nonstandard_vendor_when_parser_did_not(self):
+        HistoricalInventoryItem.objects.create(
+            vendor_code="BEADAMOUT",
+            serial_number="BD-001",
+        )
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#179725BEADAMOUTBD-8X12 8/3/2026 - Beaver Dam Shed7/18/2026
+            """
+        )
+
+        comparisons = compare_po_shipping_rows(rows)
+
+        self.assertEqual(comparisons[0].row.vendor_code, "BEADAMOUT")
+        self.assertEqual(comparisons[0].row.lines[0].product_code, "BD-8X12")
+
     def test_compares_po_rows_to_extra_load_item_names_and_load_dates(self):
         matching_load = TruckLoad.objects.create(
             year=2026, load_number=12, pickup_date=date(2026, 8, 12)
