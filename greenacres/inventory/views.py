@@ -82,6 +82,9 @@ def _build_po_extra_load_item_initial(comparison, user):
             f"{initial['notes']} Shipping date: "
             f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
         )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
     if len(comparison.matching_loads) == 1:
         initial["load"] = comparison.matching_loads[0].id
 
@@ -89,6 +92,31 @@ def _build_po_extra_load_item_initial(comparison, user):
     if default_store is not None:
         initial["store"] = default_store.id
     return initial
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
 
 
 def _form_error_messages(form):

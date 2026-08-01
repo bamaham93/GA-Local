@@ -61,6 +61,7 @@ class POShippingPdfParserTests(SimpleTestCase):
             Purchase Orders by ETA
             DescriptionOrderedOrder Date
             4.00 PO#M179968BERGARBGESCC2131-BW 7/26/2026 - Comfo Back Poly Swivel COUNTER Chair7/5/2026
+            1.00 PO#M179968BERGARBGHRT0048C-BW 7/26/2026 - Harbor 48 Round Table7/5/2026
             1.00 PO#179724ECWOODEC-CCLA0001-NT 7/27/2026 - Calistoga Chair Left Arm6/22/2026
             4.00 PO#M179303WINV ALWV-GR-CH-CO-CG/BK10/4/2026 - Great Bay COUNTER Chair6/4/2026
             """
@@ -74,6 +75,16 @@ class POShippingPdfParserTests(SimpleTestCase):
                 ("M179303", date(2026, 10, 4)),
             ],
         )
+        self.assertEqual(len(rows[0].lines), 2)
+        self.assertEqual(rows[0].lines[0].ordered, "4.00")
+        self.assertEqual(
+            rows[0].lines[0].vendor_product_code, "BERGARBGESCC2131-BW"
+        )
+        self.assertEqual(
+            rows[0].lines[1].vendor_product_code, "BERGARBGHRT0048C-BW"
+        )
+        self.assertEqual(rows[0].lines[1].description, "Harbor 48 Round Table")
+        self.assertEqual(rows[0].lines[1].order_date, date(2026, 7, 5))
 
 
 class POShippingComparisonTests(TestCase):
@@ -167,6 +178,29 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, 'data-name="PO 55555"')
         self.assertContains(response, f'data-load="{self.load.id}"')
         self.assertEqual(ExtraLoadItem.objects.count(), 1)
+
+    def test_missing_po_modal_notes_include_each_report_line(self):
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "4.00 PO#M777777BERGARBGESCC2131-BW 08/12/2026 - Comfo Chair07/05/2026",
+                    "1.00 PO#M777777BERGARBGHRT0048C-BW 08/12/2026 - Harbor Table07/05/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, "PO report lines")
+        self.assertContains(response, "Vendor/Product Code: BERGARBGESCC2131-BW")
+        self.assertContains(response, "Description: Comfo Chair")
+        self.assertContains(response, "Vendor/Product Code: BERGARBGHRT0048C-BW")
+        self.assertContains(response, "Description: Harbor Table")
 
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(
