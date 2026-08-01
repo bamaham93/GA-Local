@@ -23,10 +23,9 @@ User = get_user_model()
 )
 class EmailTestViewTest(TestCase):
     def setUp(self):
-        from webtools import views
+        from inventory.services import operational_email
 
-        views._SMTP_TEST_RUNTIME_USERNAME = ""
-        views._SMTP_TEST_RUNTIME_APP_PASSWORD = ""
+        operational_email.clear_runtime_smtp_credentials()
         self.url = reverse("webtools_email_test")
         self.staff = User.objects.create_user(
             username="staff", password="pw", is_staff=True
@@ -207,7 +206,10 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "Enter a valid From email address.")
         self.assertContains(response, "not-an-email")
 
-    @patch("webtools.views.send_mail", side_effect=RuntimeError("SMTP unavailable"))
+    @patch(
+        "inventory.services.operational_email.send_mail",
+        side_effect=RuntimeError("SMTP unavailable"),
+    )
     def test_post_shows_send_failure(self, mock_send_mail):
         self.client.force_login(self.staff)
 
@@ -225,7 +227,7 @@ class EmailTestViewTest(TestCase):
         mock_send_mail.assert_called_once()
 
     @patch(
-        "webtools.views.send_mail",
+        "inventory.services.operational_email.send_mail",
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
     )
     def test_post_shows_smtp_error_code(self, mock_send_mail):
@@ -245,15 +247,15 @@ class EmailTestViewTest(TestCase):
         mock_send_mail.assert_called_once()
 
     @override_settings(DEBUG=True, EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
-    @patch("webtools.views.get_connection")
-    @patch("webtools.views.send_mail")
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
     def test_post_uses_runtime_app_password_when_settings_password_missing(
         self, mock_send_mail, mock_get_connection
     ):
-        from webtools import views
+        from inventory.services import operational_email
 
-        views._SMTP_TEST_RUNTIME_USERNAME = "jacob@greenacresoutdoor.com"
-        views._SMTP_TEST_RUNTIME_APP_PASSWORD = "temporary-app-password"
+        operational_email.set_runtime_smtp_username("jacob@greenacresoutdoor.com")
+        operational_email.set_runtime_smtp_app_password("temporary-app-password")
         connection = mock_get_connection.return_value
         self.client.force_login(self.staff)
 

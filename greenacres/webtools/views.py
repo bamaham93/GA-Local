@@ -1,5 +1,4 @@
 import logging
-import smtplib
 from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote_plus, urlencode
@@ -10,13 +9,18 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import get_connection, send_mail
 from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
+from inventory.services.operational_email import (
+    send_operational_email,
+    set_runtime_smtp_app_password,
+    set_runtime_smtp_username,
+    smtp_backend_status,
+)
 from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -31,8 +35,6 @@ logger = logging.getLogger(__name__)
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
-_SMTP_TEST_RUNTIME_USERNAME = ""
-_SMTP_TEST_RUNTIME_APP_PASSWORD = ""
 SMTP_TEST_DEFAULT_FROM_EMAIL = "jacob@greenacresoutdoor.com"
 
 
@@ -80,74 +82,14 @@ def _build_smtp_test_email(request):
     }
 
 
-def _smtp_backend_status():
-    settings_username_configured = bool(getattr(settings, "EMAIL_HOST_USER", ""))
-    runtime_username_configured = bool(_SMTP_TEST_RUNTIME_USERNAME)
-    settings_password_configured = bool(getattr(settings, "EMAIL_HOST_PASSWORD", ""))
-    runtime_password_configured = bool(_SMTP_TEST_RUNTIME_APP_PASSWORD)
-    return {
-        "backend": getattr(settings, "EMAIL_BACKEND", ""),
-        "host": getattr(settings, "EMAIL_HOST", ""),
-        "port": getattr(settings, "EMAIL_PORT", ""),
-        "use_tls": getattr(settings, "EMAIL_USE_TLS", False),
-        "sender": getattr(settings, "DEFAULT_FROM_EMAIL", ""),
-        "username_configured": settings_username_configured
-        or runtime_username_configured,
-        "settings_username_configured": settings_username_configured,
-        "runtime_username_configured": runtime_username_configured,
-        "runtime_username_allowed": bool(settings.DEBUG)
-        and not settings_username_configured,
-        "password_configured": settings_password_configured
-        or runtime_password_configured,
-        "settings_password_configured": settings_password_configured,
-        "runtime_password_configured": runtime_password_configured,
-        "runtime_password_allowed": bool(settings.DEBUG)
-        and not settings_password_configured,
-        "app_password_url": "https://myaccount.google.com/apppasswords",
-    }
-
-
-def _smtp_exception_details(exc):
-    details = {
-        "error_type": exc.__class__.__name__,
-        "error": str(exc),
-    }
-    if isinstance(exc, smtplib.SMTPResponseException):
-        details["smtp_code"] = exc.smtp_code
-        smtp_error = exc.smtp_error
-        if isinstance(smtp_error, bytes):
-            smtp_error = smtp_error.decode("utf-8", errors="replace")
-        details["smtp_error"] = smtp_error
-    if isinstance(exc, smtplib.SMTPRecipientsRefused):
-        details["recipients"] = {
-            recipient: (code, error.decode("utf-8", errors="replace"))
-            if isinstance(error, bytes)
-            else (code, error)
-            for recipient, (code, error) in exc.recipients.items()
-        }
-    return details
-
-
-def _smtp_user_error_message(exc):
-    details = _smtp_exception_details(exc)
-    if "smtp_code" in details and details.get("smtp_error"):
-        return (
-            "SMTP test email failed. "
-            f"SMTP {details['smtp_code']}: {details['smtp_error']}"
-        )
-    return f"SMTP test email failed: {details['error']}"
-
-
 @login_required
 def email_test(request):
-    global _SMTP_TEST_RUNTIME_APP_PASSWORD, _SMTP_TEST_RUNTIME_USERNAME
-
     if not request.user.is_staff:
         return HttpResponse("You do not have permission to access this page.", status=403)
 
     email = _build_smtp_test_email(request)
     error_message = ""
-    backend_status = _smtp_backend_status()
+    backend_status = smtp_backend_status()
 
     if request.method == "POST":
         action = request.POST.get("action", "send")
@@ -163,8 +105,8 @@ def email_test(request):
                     error_message = "Enter a valid SMTP username email address."
                     messages.error(request, error_message)
                 else:
-                    _SMTP_TEST_RUNTIME_USERNAME = username
-                    backend_status = _smtp_backend_status()
+                    set_runtime_smtp_username(username)
+                    backend_status = smtp_backend_status()
                     messages.success(
                         request,
                         "SMTP username set for this dev server session.",
@@ -178,8 +120,8 @@ def email_test(request):
                 error_message = "Enter the Google App Password before saving it for this test server."
                 messages.error(request, error_message)
             else:
-                _SMTP_TEST_RUNTIME_APP_PASSWORD = app_password
-                backend_status = _smtp_backend_status()
+                set_runtime_smtp_app_password(app_password)
+                backend_status = smtp_backend_status()
                 messages.success(
                     request,
                     "Google App Password set for this dev server session.",
@@ -199,70 +141,19 @@ def email_test(request):
                 error_message = " ".join(validation_errors)
                 messages.error(request, error_message)
             else:
-                connection = None
-                if (
-                    not backend_status["settings_password_configured"]
-                    and _SMTP_TEST_RUNTIME_APP_PASSWORD
-                ):
-                    connection = get_connection(
-                        username=getattr(settings, "EMAIL_HOST_USER", "")
-                        or _SMTP_TEST_RUNTIME_USERNAME
-                        or None,
-                        password=_SMTP_TEST_RUNTIME_APP_PASSWORD,
-                        fail_silently=False,
-                    )
-                try:
-                    sent_count = send_mail(
-                        email["subject"],
-                        email["body"],
-                        email["from_email"],
-                        [email["recipient"]],
-                        fail_silently=False,
-                        connection=connection,
-                    )
-                except Exception as exc:
-                    details = _smtp_exception_details(exc)
-                    error_message = _smtp_user_error_message(exc)
-                    logger.exception(
-                        "CrossCut SMTP test email failed",
-                        extra={
-                            "smtp_test": {
-                                **details,
-                                "from_email": email["from_email"],
-                                "recipient": email["recipient"],
-                                "host": backend_status["host"],
-                                "port": backend_status["port"],
-                                "use_tls": backend_status["use_tls"],
-                                "username_configured": backend_status[
-                                    "username_configured"
-                                ],
-                                "password_configured": backend_status[
-                                    "password_configured"
-                                ],
-                            }
-                        },
+                accepted, sent_count, error_message, _details = send_operational_email(
+                    subject=email["subject"],
+                    body=email["body"],
+                    from_email=email["from_email"],
+                    recipient=email["recipient"],
+                    log_label="CrossCut SMTP test email",
+                )
+                if not accepted:
+                    error_message = error_message.replace(
+                        "SMTP email failed", "SMTP test email failed", 1
                     )
                     messages.error(request, error_message)
                 else:
-                    logger.info(
-                        "CrossCut SMTP test email accepted by SMTP server",
-                        extra={
-                            "smtp_test": {
-                                "sent_count": sent_count,
-                                "from_email": email["from_email"],
-                                "recipient": email["recipient"],
-                                "host": backend_status["host"],
-                                "port": backend_status["port"],
-                                "use_tls": backend_status["use_tls"],
-                                "username_configured": backend_status[
-                                    "username_configured"
-                                ],
-                                "password_configured": backend_status[
-                                    "password_configured"
-                                ],
-                            }
-                        },
-                    )
                     messages.success(
                         request,
                         (

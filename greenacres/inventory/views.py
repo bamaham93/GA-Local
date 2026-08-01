@@ -1158,29 +1158,47 @@ def sell_shed(request, shed_id):
         shed._status_changed_by = request.user
         shed.save()
         gmail_compose_url = _build_sold_gmail_compose_url(shed)
-        from inventory.services.operational_notifications import track_sold_email
-
-        track_sold_email(
-            getattr(shed, "_sale_notification_event_key", None),
+        from inventory.services.operational_notifications import (
+            send_sold_shed_native_email,
+            should_open_sold_gmail_compose,
+            track_sold_email,
         )
 
+        event_key = getattr(shed, "_sale_notification_event_key", None)
+        track_sold_email(event_key)
+        native_email_result = send_sold_shed_native_email(event_key, shed)
+
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+        if native_email_result.get("attempted") and not native_email_result.get(
+            "accepted"
+        ):
+            messages.warning(
+                request,
+                (
+                    "Shed was marked sold, but the native SMTP email failed: "
+                    f"{native_email_result.get('message')}"
+                ),
+            )
+
+        open_gmail_compose = should_open_sold_gmail_compose()
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
             response["HX-Redirect"] = reverse("home")
-            response["HX-Trigger"] = json.dumps(
-                {"openSoldGmail": {"composeUrl": gmail_compose_url}}
-            )
+            if open_gmail_compose:
+                response["HX-Trigger"] = json.dumps(
+                    {"openSoldGmail": {"composeUrl": gmail_compose_url}}
+                )
             return response
 
-        return JsonResponse(
-            {
-                "success": True,
-                "redirect_url": request.build_absolute_uri(reverse("home")),
-                "compose_url": gmail_compose_url,
-            }
-        )
+        payload = {
+            "success": True,
+            "redirect_url": request.build_absolute_uri(reverse("home")),
+            "native_email": native_email_result,
+        }
+        if open_gmail_compose:
+            payload["compose_url"] = gmail_compose_url
+        return JsonResponse(payload)
 
     if request.headers.get("HX-Request"):
         return render(
