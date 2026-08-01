@@ -19,11 +19,19 @@
               required>
           </div>
           <dl class="row mb-3">
-            <dt class="col-sm-3">From</dt>
-            <dd class="col-sm-9">{{ email.from_email }}</dd>
             <dt class="col-sm-3">Subject</dt>
             <dd class="col-sm-9">{{ email.subject }}</dd>
           </dl>
+          <div class="mb-3">
+            <label for="smtp-test-from-email" class="form-label">From</label>
+            <input
+              type="email"
+              class="form-control"
+              id="smtp-test-from-email"
+              name="from_email"
+              value="{{ email.from_email }}"
+              required>
+          </div>
           <pre class="border rounded bg-light p-3 mb-0" style="white-space: pre-wrap;">{{ email.body }}</pre>
         </div>
         <div class="card-footer">

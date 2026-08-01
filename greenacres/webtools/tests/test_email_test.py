@@ -16,6 +16,7 @@ User = get_user_model()
     EMAIL_HOST_USER="sender@greenacres.info",
     EMAIL_HOST_PASSWORD="app-password",
     DEFAULT_FROM_EMAIL="sender@greenacres.info",
+    CROSSCUT_SMTP_TEST_FROM_EMAIL="jacob@greenacresoutdoor.com",
     CROSSCUT_DISCOVERY_ENV="test",
     CROSSCUT_SMTP_TEST_RECIPIENT="monitor@greenacres.info",
 )
@@ -53,12 +54,13 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP Email Test")
         self.assertContains(response, "monitor@greenacres.info")
-        self.assertContains(response, "sender@greenacres.info")
+        self.assertContains(response, "jacob@greenacresoutdoor.com")
         self.assertContains(response, "CrossCut SMTP test - test -")
         self.assertContains(response, "CrossCut SMTP delivery is working.")
         self.assertContains(response, "smtp.gmail.com")
         self.assertContains(response, "Configured")
         self.assertContains(response, 'name="recipient"')
+        self.assertContains(response, 'name="from_email"')
 
     @override_settings(DEBUG=True, EMAIL_HOST_PASSWORD="")
     def test_get_shows_app_password_link_when_missing(self):
@@ -107,18 +109,22 @@ class EmailTestViewTest(TestCase):
         self.client.force_login(self.staff)
 
         response = self.client.post(
-            self.url, {"recipient": "custom-recipient@greenacres.info"}
+            self.url,
+            {
+                "recipient": "custom-recipient@greenacres.info",
+                "from_email": "jacob@greenacresoutdoor.com",
+            },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
         self.assertIn("CrossCut SMTP test - test -", sent.subject)
-        self.assertEqual(sent.from_email, "sender@greenacres.info")
+        self.assertEqual(sent.from_email, "jacob@greenacresoutdoor.com")
         self.assertEqual(sent.to, ["custom-recipient@greenacres.info"])
         self.assertIn("Environment: test", sent.body)
         self.assertIn("User: staff", sent.body)
-        self.assertIn("Sender: sender@greenacres.info", sent.body)
+        self.assertIn("Sender: jacob@greenacresoutdoor.com", sent.body)
         self.assertIn("Recipient: custom-recipient@greenacres.info", sent.body)
         self.assertContains(response, "SMTP test email sent")
         self.assertContains(response, "custom-recipient@greenacres.info")
@@ -133,11 +139,33 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "Enter a valid To email address.")
         self.assertContains(response, "not-an-email")
 
+    def test_post_requires_valid_from_email(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "recipient": "monitor@greenacres.info",
+                "from_email": "not-an-email",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertContains(response, "Enter a valid From email address.")
+        self.assertContains(response, "not-an-email")
+
     @patch("webtools.views.send_mail", side_effect=RuntimeError("SMTP unavailable"))
     def test_post_shows_send_failure(self, mock_send_mail):
         self.client.force_login(self.staff)
 
-        response = self.client.post(self.url, {"recipient": "monitor@greenacres.info"})
+        response = self.client.post(
+            self.url,
+            {
+                "recipient": "monitor@greenacres.info",
+                "from_email": "jacob@greenacresoutdoor.com",
+            },
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP test email failed")
@@ -157,7 +185,11 @@ class EmailTestViewTest(TestCase):
         self.client.force_login(self.staff)
 
         response = self.client.post(
-            self.url, {"recipient": "monitor@greenacres.info"}
+            self.url,
+            {
+                "recipient": "monitor@greenacres.info",
+                "from_email": "jacob@greenacresoutdoor.com",
+            },
         )
 
         self.assertEqual(response.status_code, 200)

@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
 _SMTP_TEST_RUNTIME_APP_PASSWORD = ""
+SMTP_TEST_DEFAULT_FROM_EMAIL = "jacob@greenacresoutdoor.com"
 
 
 def _smtp_test_recipient(request):
@@ -40,10 +41,19 @@ def _smtp_test_recipient(request):
     return default_recipient
 
 
+def _smtp_test_from_email(request):
+    default_sender = getattr(
+        settings, "CROSSCUT_SMTP_TEST_FROM_EMAIL", SMTP_TEST_DEFAULT_FROM_EMAIL
+    )
+    if request.method == "POST" and request.POST.get("action", "send") == "send":
+        return request.POST.get("from_email", "").strip()
+    return default_sender
+
+
 def _build_smtp_test_email(request):
     sent_at = django_timezone.localtime()
     environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "unknown")
-    sender = getattr(settings, "DEFAULT_FROM_EMAIL", "")
+    sender = _smtp_test_from_email(request)
     recipient = _smtp_test_recipient(request)
     timestamp = sent_at.strftime("%Y-%m-%d %H:%M:%S %Z")
     subject = f"CrossCut SMTP test - {environment} - {timestamp}"
@@ -117,10 +127,18 @@ def email_test(request):
                     "Google App Password set for this dev server session.",
                 )
         else:
+            validation_errors = []
             try:
                 validate_email(email["recipient"])
             except ValidationError:
-                error_message = "Enter a valid To email address."
+                validation_errors.append("Enter a valid To email address.")
+            try:
+                validate_email(email["from_email"])
+            except ValidationError:
+                validation_errors.append("Enter a valid From email address.")
+
+            if validation_errors:
+                error_message = " ".join(validation_errors)
                 messages.error(request, error_message)
             else:
                 connection = None
