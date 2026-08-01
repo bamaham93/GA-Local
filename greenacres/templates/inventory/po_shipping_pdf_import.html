@@ -2,25 +2,60 @@
 
 {% block section1 %}
 <style>
+  .po-import-container {
+    box-sizing: border-box;
+    max-width: 100vw;
+    padding-left: clamp(0.75rem, 2vw, 1.5rem);
+    padding-right: clamp(0.75rem, 2vw, 1.5rem);
+  }
+
+  .po-comparison-table-wrap {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   .po-comparison-table {
     table-layout: fixed;
     width: 100%;
+    min-width: 0;
   }
 
-  .po-source-text {
+  .po-comparison-table th,
+  .po-comparison-table td {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .po-comparison-table th {
+    white-space: normal;
+  }
+
+  .po-cell-clip,
+  .po-cell-scroll {
     display: block;
     max-width: 100%;
-    overflow-x: auto;
+    min-width: 0;
+    width: 100%;
     white-space: nowrap;
+  }
+
+  .po-cell-clip {
+    overflow: hidden;
+  }
+
+  .po-cell-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: thin;
   }
 
   .po-action-cell .btn {
+    max-width: 100%;
     white-space: normal;
   }
 </style>
 
-<div class="container py-4">
+<div class="container-fluid po-import-container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="fw-bold text-primary">PO Shipping PDF Import</h1>
     <a href="{% url 'loads' %}" class="btn btn-outline-secondary">Back to Loads</a>
@@ -80,14 +115,14 @@
     </div>
 
     {% if comparisons %}
-      <div class="table-responsive">
+      <div class="po-comparison-table-wrap">
         <table class="table table-sm table-striped align-middle po-comparison-table">
           <colgroup>
-            <col style="width: 26%;">
+            <col style="width: 25%;">
             <col style="width: 12%;">
             <col style="width: 12%;">
             <col style="width: 18%;">
-            <col style="width: 16%;">
+            <col style="width: 17%;">
             <col style="width: 16%;">
           </colgroup>
           <thead>
@@ -104,16 +139,16 @@
             {% for comparison in comparisons %}
               <tr id="po-comparison-row-{{ forloop.counter }}">
                 <td>
-                  <div class="fw-semibold">{{ comparison.row.title }}</div>
+                  <div class="fw-semibold po-cell-clip">{{ comparison.row.title }}</div>
                   {% if comparison.row.vendor_name %}
-                    <div class="small text-muted">Vendor {{ comparison.row.vendor_name }} ({{ comparison.row.vendor_code }})</div>
+                    <div class="small text-muted po-cell-clip">Vendor {{ comparison.row.vendor_name }} ({{ comparison.row.vendor_code }})</div>
                   {% elif comparison.row.vendor_code %}
-                    <div class="small text-warning">
+                    <div class="small text-warning po-cell-clip">
                       Vendor not matched: {{ comparison.row.vendor_code }}
                       <a href="{% url 'admin:leadtime_manufacturer_add' %}" target="_blank" rel="noopener">Add Vendor</a>
                     </div>
                   {% endif %}
-                  <div class="small text-muted po-source-text">{{ comparison.row.source_text }}</div>
+                  <div class="small text-muted po-cell-scroll po-source-text">{{ comparison.row.source_text }}</div>
                 </td>
                 <td>
                   {% if comparison.row.shipping_date %}
@@ -125,7 +160,7 @@
                 <td>
                   {% if comparison.matching_loads %}
                     {% for load in comparison.matching_loads %}
-                      <div>
+                      <div class="po-cell-clip">
                         <a href="{% url 'review_load' load.id %}">
                           {{ load.year }} Load {{ load.load_number }}
                         </a>
@@ -138,7 +173,7 @@
                 <td data-po-existing-items>
                   {% if comparison.matched_items %}
                     {% for item in comparison.matched_items %}
-                      <div>
+                      <div class="po-cell-scroll">
                         {{ item.name }}
                         {% if item.load %}
                           <span class="text-muted">
@@ -163,7 +198,7 @@
                   {% else %}
                     <span class="badge text-bg-secondary">Needs Review</span>
                   {% endif %}
-                  <div class="small text-muted mt-1">{{ comparison.note }}</div>
+                  <div class="small text-muted mt-1 po-cell-scroll">{{ comparison.note }}</div>
                 </td>
                 <td class="po-action-cell" data-po-action-cell>
                   {% if comparison.create_initial %}
@@ -310,7 +345,7 @@
       const actionCell = row.querySelector("[data-po-action-cell]");
 
       if (existingItems) {
-        existingItems.innerHTML = "<div>" + escapeHtml(item.display_name) + loadText + "</div>";
+        existingItems.innerHTML = '<div class="po-cell-scroll">' + escapeHtml(item.display_name) + loadText + "</div>";
       }
       if (statusCell) {
         statusCell.innerHTML = '<span class="badge text-bg-success">Created</span><div class="small text-muted mt-1">Created from this PO comparison.</div>';

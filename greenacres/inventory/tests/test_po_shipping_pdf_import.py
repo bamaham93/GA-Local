@@ -232,8 +232,12 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, 'data-bs-target="#po-extra-load-item-modal"')
         self.assertContains(response, 'data-name="PO 55555"')
         self.assertContains(response, f'data-load="{self.load.id}"')
+        self.assertContains(response, "po-import-container")
+        self.assertContains(response, "po-comparison-table-wrap")
         self.assertContains(response, "po-comparison-table")
+        self.assertContains(response, "po-cell-scroll")
         self.assertContains(response, "po-source-text")
+        self.assertNotContains(response, "table-responsive")
         self.assertEqual(ExtraLoadItem.objects.count(), 1)
 
     def test_missing_po_modal_notes_include_each_report_line(self):
