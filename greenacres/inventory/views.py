@@ -77,6 +77,12 @@ def _build_po_extra_load_item_initial(comparison, user):
         "category": ExtraLoadItem.Category.FURNITURE,
         "notes": "Imported from PO shipping PDF.",
     }
+    if comparison.row.primary_customer_code:
+        initial["customer_code"] = comparison.row.primary_customer_code
+        initial["notes"] = (
+            f"{initial['notes']} Customer code: "
+            f"{comparison.row.customer_code_summary}."
+        )
     vendor_note = _po_vendor_note(comparison.row)
     if vendor_note:
         initial["notes"] = f"{initial['notes']} {vendor_note}"
@@ -117,6 +123,8 @@ def _po_report_line_notes(row):
         details = []
         if line.ordered:
             details.append(f"Qty: {line.ordered}")
+        if line.customer_code:
+            details.append(f"Customer Code: {line.customer_code}")
         if line.vendor_name and line.vendor_code:
             details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
         elif line.vendor_code:
@@ -166,6 +174,7 @@ def _extra_load_item_json(item):
         "id": item.id,
         "name": item.name,
         "serial": item.serial,
+        "customer_code": item.customer_code,
         "display_name": item.serial or item.name,
         "load": str(load) if load else "",
         "load_url": reverse("review_load", args=[load.id]) if load else "",
@@ -1904,7 +1913,14 @@ def add_extra_load_item(request):
         initial["store"] = default_store
 
     if request.method != "POST":
-        for field_name in ("name", "serial", "width", "length", "notes"):
+        for field_name in (
+            "name",
+            "serial",
+            "customer_code",
+            "width",
+            "length",
+            "notes",
+        ):
             value = request.GET.get(field_name)
             if value is not None:
                 initial[field_name] = value

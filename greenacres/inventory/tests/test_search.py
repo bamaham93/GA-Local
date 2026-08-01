@@ -2,6 +2,8 @@
 Tests for search functionality.
 """
 
+from datetime import date
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -83,6 +85,7 @@ class SearchViewTests(TestCase):
             name="Berlin Gardens dining set",
             category=ExtraLoadItem.Category.FURNITURE,
             serial="FURN-001",
+            customer_code="FURN123",
             width="4",
             length="6",
             notes="Customer patio furniture",
@@ -234,7 +237,7 @@ class SearchViewTests(TestCase):
 
     def test_search_shade_structure(self):
         """Search should include standalone shade structures."""
-        response = self.client.get(reverse("search_sheds"), {"q": "SHADE01"})
+        response = self.client.get(reverse("search_sheds"), {"q": "CL264001"})
         self.assertEqual(response.status_code, 302)
         self.assertRedirects(
             response,
@@ -248,6 +251,68 @@ class SearchViewTests(TestCase):
         self.assertContains(response, "Extra Load Items")
         self.assertContains(response, "Berlin Gardens dining set")
         self.assertContains(response, "Furniture")
+
+    def test_search_extra_load_item_by_customer_code(self):
+        response = self.client.get(reverse("search_sheds"), {"q": "FURN123"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Customer Orders by ETA")
+        self.assertContains(response, "Berlin Gardens dining set")
+        self.assertContains(response, "Customer: FURN123")
+
+    def test_customer_code_search_shows_orders_sorted_by_eta(self):
+        early_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=101,
+            pickup_date=date(2026, 8, 1),
+        )
+        middle_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=102,
+            pickup_date=date(2026, 8, 3),
+        )
+        late_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=103,
+            pickup_date=date(2026, 8, 5),
+        )
+        ExtraLoadItem.objects.create(
+            name="ETA Patio Set",
+            category=ExtraLoadItem.Category.FURNITURE,
+            serial="ETA-FURN",
+            customer_code="ETA123",
+            load=early_load,
+        )
+        ShadeStructure.objects.create(
+            serial="ETA-SHADE",
+            customer_code="ETA123",
+            width="12",
+            length="14",
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=middle_load,
+        )
+        Shed.objects.create(
+            serial="ETA-SHED",
+            customer_code="ETA123",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+            load=late_load,
+        )
+
+        response = self.client.get(reverse("search_sheds"), {"q": "ETA123"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["count"], 3)
+        self.assertContains(response, "Customer Orders by ETA")
+        content = response.content.decode()
+        self.assertLess(content.index("ETA-FURN"), content.index("ETA-SHADE"))
+        self.assertLess(content.index("ETA-SHADE"), content.index("ETA-SHED"))
 
     def test_search_historical_inventory_item(self):
         """Search should include historical inventory reference records."""

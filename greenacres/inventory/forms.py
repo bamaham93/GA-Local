@@ -403,6 +403,7 @@ class ExtraLoadItemForm(ModelForm):
             "category",
             "checklist_type",
             "serial",
+            "customer_code",
             "width",
             "length",
             "store",
@@ -414,6 +415,13 @@ class ExtraLoadItemForm(ModelForm):
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "category": forms.Select(attrs={"class": "form-control"}),
             "serial": forms.TextInput(attrs={"class": "form-control"}),
+            "customer_code": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "text-transform: uppercase;",
+                    "oninput": "this.value = this.value.toUpperCase();",
+                }
+            ),
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
