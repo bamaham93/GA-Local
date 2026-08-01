@@ -8,7 +8,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
@@ -30,11 +32,18 @@ GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
 
 
+def _smtp_test_recipient(request):
+    default_recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
+    if request.method == "POST":
+        return request.POST.get("recipient", "").strip()
+    return default_recipient
+
+
 def _build_smtp_test_email(request):
     sent_at = django_timezone.localtime()
     environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "unknown")
     sender = getattr(settings, "DEFAULT_FROM_EMAIL", "")
-    recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
+    recipient = _smtp_test_recipient(request)
     timestamp = sent_at.strftime("%Y-%m-%d %H:%M:%S %Z")
     subject = f"CrossCut SMTP test - {environment} - {timestamp}"
     body = "\n".join(
@@ -80,26 +89,32 @@ def email_test(request):
 
     if request.method == "POST":
         try:
-            send_mail(
-                email["subject"],
-                email["body"],
-                email["from_email"],
-                [email["recipient"]],
-                fail_silently=False,
-            )
-        except Exception as exc:
-            error_message = str(exc)
-            logger.exception("CrossCut SMTP test email failed")
-            messages.error(request, f"SMTP test email failed: {error_message}")
+            validate_email(email["recipient"])
+        except ValidationError:
+            error_message = "Enter a valid To email address."
+            messages.error(request, error_message)
         else:
-            messages.success(
-                request,
-                (
-                    "SMTP test email sent at "
-                    f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
-                    f"to {email['recipient']}."
-                ),
-            )
+            try:
+                send_mail(
+                    email["subject"],
+                    email["body"],
+                    email["from_email"],
+                    [email["recipient"]],
+                    fail_silently=False,
+                )
+            except Exception as exc:
+                error_message = str(exc)
+                logger.exception("CrossCut SMTP test email failed")
+                messages.error(request, f"SMTP test email failed: {error_message}")
+            else:
+                messages.success(
+                    request,
+                    (
+                        "SMTP test email sent at "
+                        f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
+                        f"to {email['recipient']}."
+                    ),
+                )
 
     return render(
         request,

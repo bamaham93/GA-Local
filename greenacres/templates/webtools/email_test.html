@@ -5,23 +5,31 @@
   <div class="col-lg-7">
     <div class="card">
       <div class="card-header fw-semibold">Preview</div>
-      <div class="card-body">
-        <dl class="row mb-3">
-          <dt class="col-sm-3">To</dt>
-          <dd class="col-sm-9">{{ email.recipient }}</dd>
-          <dt class="col-sm-3">From</dt>
-          <dd class="col-sm-9">{{ email.from_email }}</dd>
-          <dt class="col-sm-3">Subject</dt>
-          <dd class="col-sm-9">{{ email.subject }}</dd>
-        </dl>
-        <pre class="border rounded bg-light p-3 mb-0" style="white-space: pre-wrap;">{{ email.body }}</pre>
-      </div>
-      <div class="card-footer">
-        <form method="post">
+      <form method="post">
+        <div class="card-body">
           {% csrf_token %}
+          <div class="mb-3">
+            <label for="smtp-test-recipient" class="form-label">To</label>
+            <input
+              type="email"
+              class="form-control"
+              id="smtp-test-recipient"
+              name="recipient"
+              value="{{ email.recipient }}"
+              required>
+          </div>
+          <dl class="row mb-3">
+            <dt class="col-sm-3">From</dt>
+            <dd class="col-sm-9">{{ email.from_email }}</dd>
+            <dt class="col-sm-3">Subject</dt>
+            <dd class="col-sm-9">{{ email.subject }}</dd>
+          </dl>
+          <pre class="border rounded bg-light p-3 mb-0" style="white-space: pre-wrap;">{{ email.body }}</pre>
+        </div>
+        <div class="card-footer">
           <button type="submit" class="btn btn-primary">Send Test Email</button>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   </div>
 
