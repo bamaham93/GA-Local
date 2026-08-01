@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+_SMTP_TEST_RUNTIME_APP_PASSWORD = ""
 
 
 def _smtp_test_recipient(request):
@@ -68,6 +69,8 @@ def _build_smtp_test_email(request):
 
 
 def _smtp_backend_status():
+    settings_password_configured = bool(getattr(settings, "EMAIL_HOST_PASSWORD", ""))
+    runtime_password_configured = bool(_SMTP_TEST_RUNTIME_APP_PASSWORD)
     return {
         "backend": getattr(settings, "EMAIL_BACKEND", ""),
         "host": getattr(settings, "EMAIL_HOST", ""),
@@ -75,46 +78,83 @@ def _smtp_backend_status():
         "use_tls": getattr(settings, "EMAIL_USE_TLS", False),
         "sender": getattr(settings, "DEFAULT_FROM_EMAIL", ""),
         "username_configured": bool(getattr(settings, "EMAIL_HOST_USER", "")),
-        "password_configured": bool(getattr(settings, "EMAIL_HOST_PASSWORD", "")),
+        "password_configured": settings_password_configured
+        or runtime_password_configured,
+        "settings_password_configured": settings_password_configured,
+        "runtime_password_configured": runtime_password_configured,
+        "runtime_password_allowed": bool(settings.DEBUG)
+        and not settings_password_configured,
+        "app_password_url": "https://myaccount.google.com/apppasswords",
     }
 
 
 @login_required
 def email_test(request):
+    global _SMTP_TEST_RUNTIME_APP_PASSWORD
+
     if not request.user.is_staff:
         return HttpResponse("You do not have permission to access this page.", status=403)
 
     email = _build_smtp_test_email(request)
     error_message = ""
+    backend_status = _smtp_backend_status()
 
     if request.method == "POST":
-        try:
-            validate_email(email["recipient"])
-        except ValidationError:
-            error_message = "Enter a valid To email address."
-            messages.error(request, error_message)
-        else:
-            try:
-                send_mail(
-                    email["subject"],
-                    email["body"],
-                    email["from_email"],
-                    [email["recipient"]],
-                    fail_silently=False,
-                )
-            except Exception as exc:
-                error_message = str(exc)
-                logger.exception("CrossCut SMTP test email failed")
-                messages.error(request, f"SMTP test email failed: {error_message}")
+        action = request.POST.get("action", "send")
+        if action == "set_app_password":
+            app_password = request.POST.get("app_password", "").strip()
+            if not backend_status["runtime_password_allowed"]:
+                error_message = "Runtime app password setup is only available for local testing."
+                messages.error(request, error_message)
+            elif not app_password:
+                error_message = "Enter the Google App Password before saving it for this test server."
+                messages.error(request, error_message)
             else:
+                _SMTP_TEST_RUNTIME_APP_PASSWORD = app_password
+                backend_status = _smtp_backend_status()
                 messages.success(
                     request,
-                    (
-                        "SMTP test email sent at "
-                        f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
-                        f"to {email['recipient']}."
-                    ),
+                    "Google App Password set for this dev server session.",
                 )
+        else:
+            try:
+                validate_email(email["recipient"])
+            except ValidationError:
+                error_message = "Enter a valid To email address."
+                messages.error(request, error_message)
+            else:
+                connection = None
+                if (
+                    not backend_status["settings_password_configured"]
+                    and _SMTP_TEST_RUNTIME_APP_PASSWORD
+                ):
+                    connection = get_connection(
+                        username=getattr(settings, "EMAIL_HOST_USER", None),
+                        password=_SMTP_TEST_RUNTIME_APP_PASSWORD,
+                        fail_silently=False,
+                    )
+                try:
+                    send_mail(
+                        email["subject"],
+                        email["body"],
+                        email["from_email"],
+                        [email["recipient"]],
+                        fail_silently=False,
+                        connection=connection,
+                    )
+                except Exception as exc:
+                    error_message = str(exc)
+                    logger.exception("CrossCut SMTP test email failed")
+                    messages.error(request, f"SMTP test email failed: {error_message}")
+                else:
+                    messages.success(
+                        request,
+                        (
+                            "SMTP test email sent at "
+                            f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
+                            f"to {email['recipient']}."
+                        ),
+                    )
 
     return render(
         request,
@@ -122,7 +162,7 @@ def email_test(request):
         {
             "title": "SMTP Email Test",
             "email": email,
-            "backend_status": _smtp_backend_status(),
+            "backend_status": backend_status,
             "error_message": error_message,
         },
     )

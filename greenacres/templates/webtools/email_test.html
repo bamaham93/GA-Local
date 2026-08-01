@@ -40,6 +40,40 @@
         {% if error_message %}
           <div class="alert alert-danger" role="alert">{{ error_message }}</div>
         {% endif %}
+        {% if not backend_status.password_configured %}
+          <div class="alert alert-warning" role="alert">
+            <div class="fw-semibold">Google App Password missing</div>
+            {% if backend_status.runtime_password_allowed %}
+              <div>Set it here for this dev server session, or use <code>EMAIL_HOST_PASSWORD</code> for a restart-safe setup.</div>
+            {% else %}
+              <div>Set <code>EMAIL_HOST_PASSWORD</code> in the CrossCut server environment, then restart the server.</div>
+            {% endif %}
+            <a href="{{ backend_status.app_password_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary mt-2">
+              Open Google App Passwords
+            </a>
+          </div>
+          {% if backend_status.runtime_password_allowed %}
+            <form method="post" class="mb-3">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="set_app_password">
+              <div class="mb-2">
+                <label for="smtp-runtime-app-password" class="form-label">Google App Password</label>
+                <input
+                  type="password"
+                  class="form-control"
+                  id="smtp-runtime-app-password"
+                  name="app_password"
+                  autocomplete="one-time-code"
+                  required>
+              </div>
+              <button type="submit" class="btn btn-sm btn-primary">Set for Test Session</button>
+            </form>
+          {% endif %}
+        {% elif backend_status.runtime_password_configured %}
+          <div class="alert alert-info" role="alert">
+            Google App Password is set for this dev server session. It will be lost when the server restarts.
+          </div>
+        {% endif %}
         <dl class="row mb-0">
           <dt class="col-sm-5">Backend</dt>
           <dd class="col-sm-7">{{ backend_status.backend }}</dd>
