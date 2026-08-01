@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+_SMTP_TEST_RUNTIME_USERNAME = ""
 _SMTP_TEST_RUNTIME_APP_PASSWORD = ""
 SMTP_TEST_DEFAULT_FROM_EMAIL = "jacob@greenacresoutdoor.com"
 
@@ -79,6 +80,8 @@ def _build_smtp_test_email(request):
 
 
 def _smtp_backend_status():
+    settings_username_configured = bool(getattr(settings, "EMAIL_HOST_USER", ""))
+    runtime_username_configured = bool(_SMTP_TEST_RUNTIME_USERNAME)
     settings_password_configured = bool(getattr(settings, "EMAIL_HOST_PASSWORD", ""))
     runtime_password_configured = bool(_SMTP_TEST_RUNTIME_APP_PASSWORD)
     return {
@@ -87,7 +90,12 @@ def _smtp_backend_status():
         "port": getattr(settings, "EMAIL_PORT", ""),
         "use_tls": getattr(settings, "EMAIL_USE_TLS", False),
         "sender": getattr(settings, "DEFAULT_FROM_EMAIL", ""),
-        "username_configured": bool(getattr(settings, "EMAIL_HOST_USER", "")),
+        "username_configured": settings_username_configured
+        or runtime_username_configured,
+        "settings_username_configured": settings_username_configured,
+        "runtime_username_configured": runtime_username_configured,
+        "runtime_username_allowed": bool(settings.DEBUG)
+        and not settings_username_configured,
         "password_configured": settings_password_configured
         or runtime_password_configured,
         "settings_password_configured": settings_password_configured,
@@ -100,7 +108,7 @@ def _smtp_backend_status():
 
 @login_required
 def email_test(request):
-    global _SMTP_TEST_RUNTIME_APP_PASSWORD
+    global _SMTP_TEST_RUNTIME_APP_PASSWORD, _SMTP_TEST_RUNTIME_USERNAME
 
     if not request.user.is_staff:
         return HttpResponse("You do not have permission to access this page.", status=403)
@@ -111,7 +119,25 @@ def email_test(request):
 
     if request.method == "POST":
         action = request.POST.get("action", "send")
-        if action == "set_app_password":
+        if action == "set_username":
+            username = request.POST.get("username", "").strip()
+            if not backend_status["runtime_username_allowed"]:
+                error_message = "Runtime SMTP username setup is only available for local testing."
+                messages.error(request, error_message)
+            else:
+                try:
+                    validate_email(username)
+                except ValidationError:
+                    error_message = "Enter a valid SMTP username email address."
+                    messages.error(request, error_message)
+                else:
+                    _SMTP_TEST_RUNTIME_USERNAME = username
+                    backend_status = _smtp_backend_status()
+                    messages.success(
+                        request,
+                        "SMTP username set for this dev server session.",
+                    )
+        elif action == "set_app_password":
             app_password = request.POST.get("app_password", "").strip()
             if not backend_status["runtime_password_allowed"]:
                 error_message = "Runtime app password setup is only available for local testing."
@@ -147,7 +173,9 @@ def email_test(request):
                     and _SMTP_TEST_RUNTIME_APP_PASSWORD
                 ):
                     connection = get_connection(
-                        username=getattr(settings, "EMAIL_HOST_USER", None),
+                        username=getattr(settings, "EMAIL_HOST_USER", "")
+                        or _SMTP_TEST_RUNTIME_USERNAME
+                        or None,
                         password=_SMTP_TEST_RUNTIME_APP_PASSWORD,
                         fail_silently=False,
                     )

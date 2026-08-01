@@ -24,6 +24,7 @@ class EmailTestViewTest(TestCase):
     def setUp(self):
         from webtools import views
 
+        views._SMTP_TEST_RUNTIME_USERNAME = ""
         views._SMTP_TEST_RUNTIME_APP_PASSWORD = ""
         self.url = reverse("webtools_email_test")
         self.staff = User.objects.create_user(
@@ -75,6 +76,56 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "https://myaccount.google.com/apppasswords")
         self.assertContains(response, 'name="app_password"')
         self.assertContains(response, "Set for Test Session")
+
+    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    def test_get_shows_username_form_when_missing(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SMTP Username missing")
+        self.assertContains(response, "full email address")
+        self.assertContains(response, 'name="username"')
+        self.assertContains(response, "Set Username for Test Session")
+
+    @override_settings(DEBUG=False, EMAIL_HOST_USER="")
+    def test_get_hides_runtime_username_form_outside_debug(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "EMAIL_HOST_USER")
+        self.assertNotContains(response, 'name="username"')
+
+    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    def test_post_sets_runtime_username_for_dev_session(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "set_username",
+                "username": "jacob@greenacresoutdoor.com",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SMTP username set for this dev server session.")
+        self.assertContains(response, "SMTP username is set")
+
+    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    def test_post_requires_valid_runtime_username(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {"action": "set_username", "username": "not-an-email"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a valid SMTP username email address.")
 
     @override_settings(DEBUG=False, EMAIL_HOST_PASSWORD="")
     def test_get_hides_runtime_app_password_form_outside_debug(self):
@@ -172,7 +223,7 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "SMTP unavailable")
         mock_send_mail.assert_called_once()
 
-    @override_settings(DEBUG=True, EMAIL_HOST_PASSWORD="")
+    @override_settings(DEBUG=True, EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
     @patch("webtools.views.get_connection")
     @patch("webtools.views.send_mail")
     def test_post_uses_runtime_app_password_when_settings_password_missing(
@@ -180,6 +231,7 @@ class EmailTestViewTest(TestCase):
     ):
         from webtools import views
 
+        views._SMTP_TEST_RUNTIME_USERNAME = "jacob@greenacresoutdoor.com"
         views._SMTP_TEST_RUNTIME_APP_PASSWORD = "temporary-app-password"
         connection = mock_get_connection.return_value
         self.client.force_login(self.staff)
@@ -194,7 +246,7 @@ class EmailTestViewTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         mock_get_connection.assert_called_once_with(
-            username="sender@greenacres.info",
+            username="jacob@greenacresoutdoor.com",
             password="temporary-app-password",
             fail_silently=False,
         )

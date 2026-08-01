@@ -48,6 +48,37 @@
         {% if error_message %}
           <div class="alert alert-danger" role="alert">{{ error_message }}</div>
         {% endif %}
+        {% if not backend_status.username_configured %}
+          <div class="alert alert-warning" role="alert">
+            <div class="fw-semibold">SMTP Username missing</div>
+            {% if backend_status.runtime_username_allowed %}
+              <div>For Google SMTP, use the full email address for the mailbox that owns the app password.</div>
+            {% else %}
+              <div>Set <code>EMAIL_HOST_USER</code> in the CrossCut server environment, then restart the server.</div>
+            {% endif %}
+          </div>
+          {% if backend_status.runtime_username_allowed %}
+            <form method="post" class="mb-3">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="set_username">
+              <div class="mb-2">
+                <label for="smtp-runtime-username" class="form-label">SMTP Username</label>
+                <input
+                  type="email"
+                  class="form-control"
+                  id="smtp-runtime-username"
+                  name="username"
+                  placeholder="you@example.com"
+                  required>
+              </div>
+              <button type="submit" class="btn btn-sm btn-primary">Set Username for Test Session</button>
+            </form>
+          {% endif %}
+        {% elif backend_status.runtime_username_configured %}
+          <div class="alert alert-info" role="alert">
+            SMTP username is set for this dev server session. It will be lost when the server restarts.
+          </div>
+        {% endif %}
         {% if not backend_status.password_configured %}
           <div class="alert alert-warning" role="alert">
             <div class="fw-semibold">Google App Password missing</div>
