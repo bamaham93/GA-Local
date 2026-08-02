@@ -1044,6 +1044,7 @@ class ExtraLoadItem(models.Model):
         help_text="Checklist workflow variant for this extra load item.",
     )
     serial = models.CharField(max_length=30, blank=True, db_index=True)
+    customer_code = models.CharField(max_length=30, blank=True, db_index=True)
     width = models.CharField(max_length=10, db_index=True, blank=True)
     length = models.CharField(max_length=10, db_index=True, blank=True)
     notes = models.TextField(blank=True, null=True)
@@ -1071,6 +1072,11 @@ class ExtraLoadItem(models.Model):
     @property
     def on_deck(self) -> bool:
         return self.contained_in_sheds.count() == 0
+
+    def save(self, *args, **kwargs):
+        if self.customer_code:
+            self.customer_code = self.customer_code.strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.serial or self.name

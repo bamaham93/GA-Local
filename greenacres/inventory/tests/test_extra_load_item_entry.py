@@ -16,11 +16,15 @@ class ExtraLoadItemFormTests(TestCase):
         form = ExtraLoadItemForm()
 
         self.assertIn("name", form.fields)
+        self.assertIn("customer_code", form.fields)
         self.assertIn("contained_in_sheds", form.fields)
         self.assertEqual(
             form.fields["checklist_type"].initial, ChecklistVariant.ORDERED_SHED
         )
         self.assertEqual(form.fields["name"].widget.attrs.get("class"), "form-control")
+        self.assertEqual(
+            form.fields["customer_code"].widget.attrs.get("class"), "form-control"
+        )
 
 
 class AddExtraLoadItemViewTests(TestCase):
@@ -34,12 +38,13 @@ class AddExtraLoadItemViewTests(TestCase):
     def test_get_prefills_default_store_and_selected_load(self):
         response = self.client.get(
             reverse("add_extra_load_item"),
-            {"load": self.load.id},
+            {"load": self.load.id, "customer_code": "cust001"},
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["form"].initial["store"], self.store)
         self.assertEqual(response.context["form"].initial["load"], self.load.id)
+        self.assertEqual(response.context["form"].initial["customer_code"], "cust001")
         self.assertContains(response, "Save Extra Load Item")
 
     def test_get_without_default_store_keeps_store_unset(self):
@@ -59,6 +64,7 @@ class AddExtraLoadItemViewTests(TestCase):
                 "category": ExtraLoadItem.Category.FURNITURE,
                 "checklist_type": ChecklistVariant.ORDERED_SHED,
                 "serial": "ELI-100",
+                "customer_code": "cust001",
                 "width": "8",
                 "length": "10",
                 "store": self.store.id,
@@ -70,6 +76,7 @@ class AddExtraLoadItemViewTests(TestCase):
         self.assertRedirects(response, reverse("review_load", args=[self.load.id]))
         item = ExtraLoadItem.objects.get()
         self.assertEqual(item.name, "Patio Chairs")
+        self.assertEqual(item.customer_code, "CUST001")
         self.assertEqual(item.store, self.store)
         self.assertEqual(item.load, self.load)
 

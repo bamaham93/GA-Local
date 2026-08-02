@@ -17,7 +17,11 @@ from django.views.decorators.http import require_GET, require_POST
 from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet
-from .calendar_utils import assign_load_calendar_dates, build_google_calendar_event_link
+from .calendar_utils import (
+    assign_load_calendar_dates,
+    build_google_calendar_event_link,
+    build_shed_calendar_details,
+)
 from .forms import (
     ExtraLoadItemForm,
     POShippingPdfImportForm,
@@ -67,9 +71,115 @@ def _build_sold_gmail_compose_url(shed):
     return f"https://mail.google.com/mail/?{params}"
 
 
-def _append_shed_door_location_detail(detail_lines, shed):
-    if shed.door_location:
-        detail_lines.append(f"Door: {shed.get_door_location_display()}")
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
+        "name": comparison.row.title,
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    if comparison.row.primary_customer_code:
+        initial["customer_code"] = comparison.row.primary_customer_code
+        initial["notes"] = (
+            f"{initial['notes']} Customer code: "
+            f"{comparison.row.customer_code_summary}."
+        )
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
+    if comparison.row.shipping_date:
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
+    if len(comparison.matching_loads) == 1:
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        note = f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+        if row.unmatched_vendor_product_summary:
+            note = (
+                f"{note} Raw vendor/product code: "
+                f"{row.unmatched_vendor_product_summary}."
+            )
+        return note
+    return ""
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.customer_code:
+            details.append(f"Customer Code: {line.customer_code}")
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        if line.vendor_product_code and not line.vendor_name:
+            details.append(
+                "Raw Vendor/Product Code: "
+                f"{''.join(line.vendor_product_code.split())}"
+            )
+        elif line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "customer_code": item.customer_code,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
 
 
 def _build_po_extra_load_item_initial(comparison, user):
@@ -668,20 +778,15 @@ def loads(request):
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
-                shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
-                _append_shed_door_location_detail(shed_detail_lines, shed)
-
-                if shed.contained_in_shed_id:
-                    shed_detail_lines.insert(
-                        0, f"Contained inside of {shed.contained_in_shed.serial}"
-                    )
-
-                if load.notes:
-                    shed_detail_lines.append(f"Load Notes: {load.notes}")
-                if shed.notes:
-                    shed_detail_lines.append(f"Shed Notes: {shed.notes}")
-
-                shed_details = "\n".join(shed_detail_lines)
+                shed_details = build_shed_calendar_details(
+                    shed,
+                    load=load,
+                    contained_in_serial=(
+                        shed.contained_in_shed.serial
+                        if shed.contained_in_shed_id
+                        else None
+                    ),
+                )
 
                 # Build Elk calendar title
                 ned_str = "NED" if shed.NED else ""
@@ -741,20 +846,11 @@ def loads(request):
             for contained_shed in shed.contained_items.all():
                 contained_shed_date = contained_shed.pickup_date or load.pickup_date
                 if contained_shed_date:
-                    contained_shed_detail_lines = [
-                        f"Contained inside of {shed.serial}",
-                        f"Customer: {contained_shed.customer_code or 'N/A'}",
-                    ]
-                    _append_shed_door_location_detail(
-                        contained_shed_detail_lines, contained_shed
+                    contained_shed_details = build_shed_calendar_details(
+                        contained_shed,
+                        load=load,
+                        contained_in_serial=shed.serial,
                     )
-                    if load.notes:
-                        contained_shed_detail_lines.append(f"Load Notes: {load.notes}")
-                    if contained_shed.notes:
-                        contained_shed_detail_lines.append(
-                            f"Shed Notes: {contained_shed.notes}"
-                        )
-                    contained_shed_details = "\n".join(contained_shed_detail_lines)
 
                     contained_ned_str = "NED" if contained_shed.NED else ""
                     contained_paint_str = "P" if contained_shed.siding_painted else "V"
@@ -1926,7 +2022,14 @@ def add_extra_load_item(request):
         initial["store"] = default_store
 
     if request.method != "POST":
-        for field_name in ("name", "serial", "width", "length", "notes"):
+        for field_name in (
+            "name",
+            "serial",
+            "customer_code",
+            "width",
+            "length",
+            "notes",
+        ):
             value = request.GET.get(field_name)
             if value is not None:
                 initial[field_name] = value

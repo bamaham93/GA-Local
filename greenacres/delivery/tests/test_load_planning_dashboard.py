@@ -44,7 +44,15 @@ class LoadPlanningDashboardViewTests(TestCase):
             year=year, load_number=num, pickup_date=pickup, received_date=received
         )
 
-    def _shed(self, serial, load=None, status="ordd", width="10", length="12"):
+    def _shed(
+        self,
+        serial,
+        load=None,
+        status="ordd",
+        width="10",
+        length="12",
+        **kwargs,
+    ):
         return Shed.objects.create(
             serial=serial,
             width=width,
@@ -56,6 +64,7 @@ class LoadPlanningDashboardViewTests(TestCase):
             roofing_color="DBla",
             status=status,
             load=load,
+            **kwargs,
         )
 
     # ── basic rendering ─────────────────────────────────────────────────────
@@ -402,6 +411,28 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(load2_event["backgroundColor"], "#1e3a8a")
         self.assertEqual(shed2_event["backgroundColor"], "#dbeafe")
         self.assertEqual(shed2_event["extendedProps"]["load"], "2025-2")
+
+    def test_calendar_shed_notes_include_door_location(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))
+        shed = self._shed(
+            "SH-DOOR",
+            load=load,
+            customer_code="CUST",
+            door_location=Shed.DoorLocation.SIDE,
+        )
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"), {"types": ["shed"]}
+        )
+        self.assertEqual(resp.status_code, 200)
+        event = next(
+            event
+            for event in resp.json()["events"]
+            if event["id"] == f"shed-{shed.id}"
+        )
+
+        self.assertIn("Customer: CUST", event["extendedProps"]["notes"])
+        self.assertIn("Door: Side", event["extendedProps"]["notes"])
 
     def test_calendar_events_endpoint_can_use_delivery_dates(self):
         load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))

@@ -51,6 +51,29 @@ def assign_load_calendar_dates(loads) -> dict[int, date]:
 GOOGLE_CALENDAR_TEMPLATE_URL = "https://calendar.google.com/calendar/render"
 
 
+def build_shed_calendar_details(
+    shed,
+    *,
+    load=None,
+    contained_in_serial: str | None = None,
+) -> str:
+    detail_lines = []
+    if contained_in_serial:
+        detail_lines.append(f"Contained inside of {contained_in_serial}")
+
+    detail_lines.append(f"Customer: {shed.customer_code or 'N/A'}")
+
+    if shed.door_location:
+        detail_lines.append(f"Door: {shed.get_door_location_display()}")
+
+    if load and load.notes:
+        detail_lines.append(f"Load Notes: {load.notes}")
+    if shed.notes:
+        detail_lines.append(f"Shed Notes: {shed.notes}")
+
+    return "\n".join(detail_lines)
+
+
 def _format_google_datetime(d: date | datetime) -> str:
     """Format a date or datetime for Google Calendar API.
 

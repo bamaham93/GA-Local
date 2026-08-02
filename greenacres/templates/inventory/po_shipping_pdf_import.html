@@ -144,6 +144,14 @@
               <tr id="po-comparison-row-{{ forloop.counter }}">
                 <td>
                   <div class="fw-semibold po-cell-clip">{{ comparison.row.title }}</div>
+                  {% if comparison.row.customer_code_summary %}
+                    <div class="small text-muted po-cell-clip">
+                      Customer {{ comparison.row.customer_code_summary }}
+                      {% if comparison.row.primary_customer_code %}
+                        <a href="{% url 'search_sheds' %}?q={{ comparison.row.primary_customer_code|urlencode }}">Search CrossCut</a>
+                      {% endif %}
+                    </div>
+                  {% endif %}
                   {% if comparison.row.vendor_name %}
                     <div class="small text-muted po-cell-clip">Vendor {{ comparison.row.vendor_name }} ({{ comparison.row.vendor_code }})</div>
                   {% elif comparison.row.vendor_code %}
@@ -151,6 +159,11 @@
                       Vendor not matched: {{ comparison.row.vendor_code }}
                       <a href="{% url 'admin:leadtime_manufacturer_add' %}" target="_blank" rel="noopener">Add Vendor</a>
                     </div>
+                    {% if comparison.row.unmatched_vendor_product_summary %}
+                      <div class="small text-muted po-cell-scroll">
+                        Raw vendor/product: {{ comparison.row.unmatched_vendor_product_summary }}
+                      </div>
+                    {% endif %}
                   {% endif %}
                   <div class="small text-muted po-cell-scroll po-source-text">{{ comparison.row.source_text }}</div>
                 </td>
@@ -214,6 +227,7 @@
                       data-row-id="po-comparison-row-{{ forloop.counter }}"
                       data-name="{{ comparison.create_initial.name }}"
                       data-category="{{ comparison.create_initial.category }}"
+                      data-customer-code="{{ comparison.create_initial.customer_code|default:'' }}"
                       data-load="{{ comparison.create_initial.load|default:'' }}"
                       data-store="{{ comparison.create_initial.store|default:'' }}"
                       data-notes="{{ comparison.create_initial.notes }}"
@@ -259,15 +273,19 @@
               </div>
             </div>
             <div class="row">
-              <div class="col-md-4 mb-3">
+              <div class="col-md-3 mb-3">
                 <label for="{{ modal_create_form.serial.id_for_label }}" class="form-label">Serial Number</label>
                 {{ modal_create_form.serial }}
               </div>
-              <div class="col-md-4 mb-3">
+              <div class="col-md-3 mb-3">
+                <label for="{{ modal_create_form.customer_code.id_for_label }}" class="form-label">Customer Code</label>
+                {{ modal_create_form.customer_code }}
+              </div>
+              <div class="col-md-3 mb-3">
                 <label for="{{ modal_create_form.width.id_for_label }}" class="form-label">Width</label>
                 {{ modal_create_form.width }}
               </div>
-              <div class="col-md-4 mb-3">
+              <div class="col-md-3 mb-3">
                 <label for="{{ modal_create_form.length.id_for_label }}" class="form-label">Length</label>
                 {{ modal_create_form.length }}
               </div>
@@ -372,6 +390,7 @@
 
       setValue("name", button.dataset.name);
       setValue("category", button.dataset.category);
+      setValue("customer_code", button.dataset.customerCode);
       setValue("load", button.dataset.load);
       setValue("store", button.dataset.store);
       setValue("notes", button.dataset.notes);

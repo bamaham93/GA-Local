@@ -229,9 +229,20 @@ class AdminTruckLoad(admin.ModelAdmin):
 
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
-    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck", "store"]
+    list_display = [
+        "name",
+        "serial",
+        "customer_code",
+        "category",
+        "checklist_type",
+        "width",
+        "length",
+        "load",
+        "on_deck",
+        "store",
+    ]
     list_filter = ["store", "load", "category", "checklist_type"]
-    search_fields = ["name", "serial", "notes"]
+    search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
 
 

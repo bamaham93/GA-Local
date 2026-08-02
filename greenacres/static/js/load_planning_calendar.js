@@ -74,6 +74,12 @@ document.addEventListener('DOMContentLoaded', function () {
           failureCallback(error);
         });
     },
+    eventDidMount: function (info) {
+      const notes = info.event.extendedProps.notes;
+      if (notes) {
+        info.el.setAttribute('title', notes);
+      }
+    },
   });
 
   filters.forEach(function (checkbox) {
