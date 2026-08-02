@@ -182,6 +182,97 @@ def _extra_load_item_json(item):
     }
 
 
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
+        "name": comparison.row.title,
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
+    if comparison.row.shipping_date:
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
+    if len(comparison.matching_loads) == 1:
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        return f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+    return ""
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        elif line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
+
+
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
     copied_field_names = [
         field.name
@@ -1163,29 +1254,47 @@ def sell_shed(request, shed_id):
         shed._status_changed_by = request.user
         shed.save()
         gmail_compose_url = _build_sold_gmail_compose_url(shed)
-        from inventory.services.operational_notifications import track_sold_email
-
-        track_sold_email(
-            getattr(shed, "_sale_notification_event_key", None),
+        from inventory.services.operational_notifications import (
+            send_sold_shed_native_email,
+            should_open_sold_gmail_compose,
+            track_sold_email,
         )
 
+        event_key = getattr(shed, "_sale_notification_event_key", None)
+        track_sold_email(event_key)
+        native_email_result = send_sold_shed_native_email(event_key, shed)
+
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+        if native_email_result.get("attempted") and not native_email_result.get(
+            "accepted"
+        ):
+            messages.warning(
+                request,
+                (
+                    "Shed was marked sold, but the native SMTP email failed: "
+                    f"{native_email_result.get('message')}"
+                ),
+            )
+
+        open_gmail_compose = should_open_sold_gmail_compose()
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
             response["HX-Redirect"] = reverse("home")
-            response["HX-Trigger"] = json.dumps(
-                {"openSoldGmail": {"composeUrl": gmail_compose_url}}
-            )
+            if open_gmail_compose:
+                response["HX-Trigger"] = json.dumps(
+                    {"openSoldGmail": {"composeUrl": gmail_compose_url}}
+                )
             return response
 
-        return JsonResponse(
-            {
-                "success": True,
-                "redirect_url": request.build_absolute_uri(reverse("home")),
-                "compose_url": gmail_compose_url,
-            }
-        )
+        payload = {
+            "success": True,
+            "redirect_url": request.build_absolute_uri(reverse("home")),
+            "native_email": native_email_result,
+        }
+        if open_gmail_compose:
+            payload["compose_url"] = gmail_compose_url
+        return JsonResponse(payload)
 
     if request.headers.get("HX-Request"):
         return render(

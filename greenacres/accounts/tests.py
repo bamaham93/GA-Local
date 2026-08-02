@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
@@ -8,10 +10,12 @@ from django.urls import reverse
 
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount, SocialLogin
+from cryptography.fernet import Fernet
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
+from .models import UserEmailCredential
 
 
 GOOGLE_TEST_PROVIDER_SETTINGS = {
@@ -25,6 +29,7 @@ GOOGLE_TEST_PROVIDER_SETTINGS = {
         "OAUTH_PKCE_ENABLED": True,
     }
 }
+CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
 
 
 class LoginRequiredByDefaultTests(TestCase):
@@ -98,6 +103,131 @@ class LoginRequiredByDefaultTests(TestCase):
 
         self.assertContains(response, "Yes")
         self.assertContains(response, "profile@greenacres.info")
+
+
+@override_settings(
+    CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+)
+class UserEmailCredentialTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="smtp-user",
+            email="smtp-user@greenacres.info",
+            password="pass",
+        )
+        self.client.force_login(self.user)
+
+    def test_user_can_save_own_smtp_credential_encrypted(self):
+        response = self.client.post(
+            reverse("account_profile"),
+            {
+                "action": "save_email_credential",
+                "sender_email": "smtp-user@greenacres.info",
+                "app_password": "google-app-password",
+                "is_enabled": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        credential = UserEmailCredential.objects.get(user=self.user)
+        self.assertEqual(credential.sender_email, "smtp-user@greenacres.info")
+        self.assertTrue(credential.is_enabled)
+        self.assertNotIn("google-app-password", credential.encrypted_app_password)
+        self.assertEqual(credential.get_app_password(), "google-app-password")
+        self.assertNotContains(response, "google-app-password")
+
+    def test_user_can_replace_sender_without_reentering_password(self):
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="old@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("old-app-password")
+        credential.save()
+
+        response = self.client.post(
+            reverse("account_profile"),
+            {
+                "action": "save_email_credential",
+                "sender_email": "new@greenacres.info",
+                "app_password": "",
+                "is_enabled": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        credential.refresh_from_db()
+        self.assertEqual(credential.sender_email, "new@greenacres.info")
+        self.assertEqual(credential.get_app_password(), "old-app-password")
+
+    def test_missing_encryption_key_blocks_credential_save(self):
+        with override_settings(CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=""):
+            response = self.client.post(
+                reverse("account_profile"),
+                {
+                    "action": "save_email_credential",
+                    "sender_email": "smtp-user@greenacres.info",
+                    "app_password": "google-app-password",
+                    "is_enabled": "on",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UserEmailCredential.objects.filter(user=self.user).exists())
+        self.assertContains(response, "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY")
+
+    def test_encrypted_value_is_decryptable_with_configured_key(self):
+        credential = UserEmailCredential(
+            user=self.user,
+            sender_email="smtp-user@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("google-app-password")
+
+        decrypted = Fernet(CREDENTIAL_TEST_KEY.encode("utf-8")).decrypt(
+            credential.encrypted_app_password.encode("utf-8")
+        )
+
+        self.assertEqual(decrypted.decode("utf-8"), "google-app-password")
+
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_user_can_send_own_smtp_credential_test(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="smtp-user@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("google-app-password")
+        credential.save()
+        connection = mock_get_connection.return_value
+
+        response = self.client.post(
+            reverse("account_profile"),
+            {
+                "action": "test_email_credential",
+                "recipient": "monitor@greenacres.info",
+                "body": "Edited own credential test body.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_called_once_with(
+            username="smtp-user@greenacres.info",
+            password="google-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+        self.assertEqual(
+            mock_send_mail.call_args.args[1], "Edited own credential test body."
+        )
+        credential.refresh_from_db()
+        self.assertIsNotNone(credential.last_success_at)
+        self.assertEqual(credential.last_error, "")
 
 
 class APIDefaultAuthenticationTests(TestCase):

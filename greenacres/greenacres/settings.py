@@ -40,6 +40,7 @@ ALLOWED_HOSTS = [
     # "10.1.10.236",
     # "100.100.106.52",
     "0.0.0.0",
+    "100.100.106.62",
     "100.100.106.69",
     "100.100.80.15",
     # mDNS / .local hostname access (convenience option; IP-based fallback remains primary)
@@ -328,6 +329,37 @@ TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 SHED_NOTIFICATION_EMAIL = os.environ.get(
     "SHED_NOTIFICATION_EMAIL",
     "marietta-stock-sheds@greenacres.info",
+)
+
+# SMTP email configuration. Credentials must be supplied through the runtime
+# environment; do not store app passwords in source control or the database.
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "webmaster@localhost"
+)
+CROSSCUT_CREDENTIAL_ENCRYPTION_KEY = os.environ.get(
+    "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", ""
+)
+CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
+    "CROSSCUT_SMTP_TEST_RECIPIENT", SHED_NOTIFICATION_EMAIL
+)
+
+SOLD_SHED_SMTP_ENABLED = _env_bool("SOLD_SHED_SMTP_ENABLED", default=False)
+SOLD_SHED_SMTP_VALIDATION_MODE = _env_bool(
+    "SOLD_SHED_SMTP_VALIDATION_MODE", default=True
+)
+SOLD_SHED_SMTP_TEST_RECIPIENT = os.environ.get(
+    "SOLD_SHED_SMTP_TEST_RECIPIENT", "jacob@greenacresoutdoor.com"
+)
+SOLD_SHED_SMTP_FROM_EMAIL = os.environ.get(
+    "SOLD_SHED_SMTP_FROM_EMAIL", DEFAULT_FROM_EMAIL
 )
 
 # Operational ntfy notifications. Keep authentication material in environment

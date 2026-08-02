@@ -2,7 +2,7 @@
 
 {% block section1 %}
   <div class="row justify-content-center">
-    <div class="col-12 col-lg-7 col-xl-5">
+    <div class="col-12 col-lg-10 col-xl-8">
       <div class="border rounded-2 p-4 bg-body">
         <h2 class="h4 mb-3">Account</h2>
 
@@ -24,6 +24,66 @@
           <button class="btn btn-outline-primary" type="submit">
             {% if google_account %}Refresh Google Link{% else %}Link Google Account{% endif %}
           </button>
+        </form>
+      </div>
+
+      <div class="border rounded-2 p-4 bg-body mt-4">
+        <h2 class="h4 mb-3">SMTP Sender</h2>
+
+        <dl class="row mb-4">
+          <dt class="col-sm-5">Sender email</dt>
+          <dd class="col-sm-7">{{ email_credential.sender_email|default:"Not configured" }}</dd>
+          <dt class="col-sm-5">App password</dt>
+          <dd class="col-sm-7">
+            {% if email_credential.has_app_password %}Stored{% else %}Missing{% endif %}
+          </dd>
+          <dt class="col-sm-5">Enabled</dt>
+          <dd class="col-sm-7">{% if email_credential.is_enabled %}Yes{% else %}No{% endif %}</dd>
+          <dt class="col-sm-5">Last success</dt>
+          <dd class="col-sm-7">{{ email_credential.last_success_at|date:"M j, Y g:i A"|default:"Never" }}</dd>
+          <dt class="col-sm-5">Last failure</dt>
+          <dd class="col-sm-7">{{ email_credential.last_failure_at|date:"M j, Y g:i A"|default:"Never" }}</dd>
+        </dl>
+        {% if email_credential.last_error %}
+          <div class="alert alert-warning">{{ email_credential.last_error }}</div>
+        {% endif %}
+
+        <form method="post" class="mb-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_email_credential">
+          {{ email_credential_form.non_field_errors }}
+          <div class="mb-3">
+            <label class="form-label" for="{{ email_credential_form.sender_email.id_for_label }}">Sender email</label>
+            {{ email_credential_form.sender_email }}
+            {{ email_credential_form.sender_email.errors }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ email_credential_form.app_password.id_for_label }}">Google App Password</label>
+            {{ email_credential_form.app_password }}
+            {{ email_credential_form.app_password.errors }}
+            <div class="form-text">Leave blank to keep the stored password. It will never be displayed after save.</div>
+          </div>
+          <div class="form-check mb-3">
+            {{ email_credential_form.is_enabled }}
+            <label class="form-check-label" for="{{ email_credential_form.is_enabled.id_for_label }}">Enable SMTP sending</label>
+          </div>
+          <button type="submit" class="btn btn-primary">Save SMTP Credential</button>
+        </form>
+
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="test_email_credential">
+          <div class="mb-3">
+            <label class="form-label" for="{{ email_credential_test_form.recipient.id_for_label }}">Send test to</label>
+            {{ email_credential_test_form.recipient }}
+            {{ email_credential_test_form.recipient.errors }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ email_credential_test_form.body.id_for_label }}">Message</label>
+            {{ email_credential_test_form.body }}
+            {{ email_credential_test_form.body.errors }}
+          </div>
+          <button type="submit" class="btn btn-outline-primary">Send SMTP Test</button>
         </form>
       </div>
     </div>

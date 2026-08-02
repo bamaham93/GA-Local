@@ -85,6 +85,10 @@
           </a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'webtools_index' %}">Shed List Tool</a></li>
+            {% if user.is_staff %}
+              <li><a class="dropdown-item" href="{% url 'webtools_email_test' %}">SMTP Email Test</a></li>
+              <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
+            {% endif %}
             <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calc</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'index' %}">Conditions</a></li>

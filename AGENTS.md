@@ -13,7 +13,11 @@ Instructions for AI coding agents working in this repository.
 1. Make focused, minimal changes.
 2. Add/update tests when behavior changes.
 3. Run tests before finishing.
-4. Keep security hygiene: no secrets, no destructive DB actions.
+4. Deploy CrossCut changes to the local dev instance before treating them as
+   ready for production promotion. The standard target is
+   `C:\Users\Jacob\Documents\GA-Local-dev`; use the repo's dev deployment
+   workflow or `deploy-dev.ps1`, then verify the changed UI or endpoint there.
+5. Keep security hygiene: no secrets, no destructive DB actions.
 
 ## Testing Commands
 

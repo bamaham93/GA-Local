@@ -1,10 +1,16 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
+from django.core.exceptions import ImproperlyConfigured
 from django.shortcuts import render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView
 
 from allauth.socialaccount.models import SocialAccount
+
+from .forms import EmailCredentialTestForm, UserEmailCredentialForm
+from .models import UserEmailCredential
+from .services import build_user_smtp_test_email, send_user_email_credential_test
 
 
 class SignUpView(CreateView):
@@ -20,10 +26,60 @@ def account_profile(request):
         .order_by("-last_login")
         .first()
     )
+    credential = UserEmailCredential.objects.filter(user=request.user).first()
+    credential_form = UserEmailCredentialForm(instance=credential)
+    test_initial = {"recipient": request.user.email or request.user.username}
+    if credential:
+        _subject, test_initial["body"] = build_user_smtp_test_email(
+            credential=credential,
+            actor=request.user,
+            recipient=test_initial["recipient"],
+        )
+    test_form = EmailCredentialTestForm(initial=test_initial)
+    if request.method == "POST":
+        action = request.POST.get("action", "save_email_credential")
+        if action == "test_email_credential":
+            test_form = EmailCredentialTestForm(request.POST)
+            if not credential:
+                messages.error(
+                    request, "Save an SMTP credential before sending a test."
+                )
+            elif test_form.is_valid():
+                accepted, sent_count, error_message = send_user_email_credential_test(
+                    credential=credential,
+                    actor=request.user,
+                    recipient=test_form.cleaned_data["recipient"],
+                    body=test_form.cleaned_data["body"],
+                )
+                if accepted:
+                    messages.success(
+                        request,
+                        (
+                            "SMTP server accepted "
+                            f"{sent_count} test message(s) to "
+                            f"{test_form.cleaned_data['recipient']}."
+                        ),
+                    )
+                else:
+                    messages.error(request, error_message)
+        else:
+            credential_form = UserEmailCredentialForm(request.POST, instance=credential)
+            if credential_form.is_valid():
+                try:
+                    credential = credential_form.save_for_user(request.user)
+                except ImproperlyConfigured as exc:
+                    messages.error(request, str(exc))
+                else:
+                    messages.success(request, "SMTP credential saved.")
+                    credential_form = UserEmailCredentialForm(instance=credential)
+
     return render(
         request,
         "accounts/profile.html",
         {
             "google_account": google_account,
+            "email_credential": credential,
+            "email_credential_form": credential_form,
+            "email_credential_test_form": test_form,
         },
     )

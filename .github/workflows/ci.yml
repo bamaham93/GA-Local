@@ -3,9 +3,9 @@ run-name: CI for ${{ github.ref_name }}
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev ]
   workflow_dispatch:
     inputs:
       reason:
