@@ -69,7 +69,10 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "SMTP email HTML preview")
         self.assertContains(response, "SMTP Delivery Test")
         self.assertContains(response, "HTML Source")
+        self.assertContains(response, 'id="smtp-test-html-preview"')
         self.assertContains(response, 'id="smtp-test-html-source"')
+        self.assertContains(response, "renderHtmlWithMessage")
+        self.assertContains(response, "messageInput.addEventListener")
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",

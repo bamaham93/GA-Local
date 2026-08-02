@@ -44,6 +44,7 @@
           <div class="mt-3">
             <div class="form-label">HTML Preview</div>
             <iframe
+              id="smtp-test-html-preview"
               title="SMTP email HTML preview"
               class="w-100 border rounded"
               style="height: 520px; background: #eef2ef;"
@@ -156,4 +157,36 @@
     </div>
   </div>
 </div>
+<script>
+  (function () {
+    const messageInput = document.getElementById('smtp-test-body');
+    const previewFrame = document.getElementById('smtp-test-html-preview');
+    const htmlSource = document.getElementById('smtp-test-html-source');
+
+    if (!messageInput || !previewFrame || !htmlSource) {
+      return;
+    }
+
+    const baseHtml = htmlSource.value;
+
+    function renderHtmlWithMessage(message) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(baseHtml, 'text/html');
+      const messageNode = doc.querySelector('.message');
+      if (messageNode) {
+        messageNode.textContent = message;
+      }
+      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    }
+
+    function updateHtmlPreview() {
+      const updatedHtml = renderHtmlWithMessage(messageInput.value);
+      htmlSource.value = updatedHtml;
+      previewFrame.srcdoc = updatedHtml;
+    }
+
+    messageInput.addEventListener('input', updateHtmlPreview);
+    updateHtmlPreview();
+  })();
+</script>
 {% endblock %}
