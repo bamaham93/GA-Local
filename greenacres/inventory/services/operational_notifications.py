@@ -7,6 +7,7 @@ from urllib.parse import quote
 import requests
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
 
 from inventory.models import (
     NotificationDelivery,
@@ -172,12 +173,14 @@ def send_sold_shed_native_email(event_key: str | None, shed) -> dict[str, object
     context = build_sold_email_context(shed)
     subject = _sold_shed_email_subject(shed)
     body = build_sold_email_text(context)
+    html_body = render_to_string("emails/sold_shed.html", context)
     from_email = getattr(settings, "SOLD_SHED_SMTP_FROM_EMAIL", "") or getattr(
         settings, "DEFAULT_FROM_EMAIL", ""
     )
     accepted, sent_count, error_message, _details = send_operational_email(
         subject=subject,
         body=body,
+        html_body=html_body,
         from_email=from_email,
         recipient=target,
         log_label="CrossCut sold-shed SMTP email",

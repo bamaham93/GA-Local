@@ -14,6 +14,7 @@ from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.template.loader import render_to_string
 from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
 from accounts.forms import EmailCredentialTestForm, StaffUserEmailCredentialForm
@@ -82,9 +83,28 @@ def _build_smtp_test_email(request):
     )
     if request.method == "POST" and request.POST.get("action", "send") == "send":
         body = request.POST.get("body", body)
+    html_body = render_to_string(
+        "emails/smtp_test.html",
+        {
+            "preheader": "CrossCut SMTP delivery is working.",
+            "title": "SMTP Delivery Test",
+            "eyebrow": "CrossCut Webtools",
+            "lead": "CrossCut SMTP delivery is working.",
+            "body": body,
+            "details": [
+                ("Environment", environment),
+                ("User", request.user.get_username()),
+                ("Server timestamp", timestamp),
+                ("Sender", sender),
+                ("Recipient", recipient),
+            ],
+            "footer_year": sent_at.year,
+        },
+    )
     return {
         "subject": subject,
         "body": body,
+        "html_body": html_body,
         "from_email": sender,
         "recipient": recipient,
         "sent_at": sent_at,
@@ -156,6 +176,7 @@ def email_test(request):
                 accepted, sent_count, error_message, _details = send_operational_email(
                     subject=email["subject"],
                     body=email["body"],
+                    html_body=email["html_body"],
                     from_email=email["from_email"],
                     recipient=email["recipient"],
                     log_label="CrossCut SMTP test email",

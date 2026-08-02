@@ -66,6 +66,8 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, 'name="recipient"')
         self.assertContains(response, 'name="from_email"')
         self.assertContains(response, 'name="body"')
+        self.assertContains(response, "SMTP email HTML preview")
+        self.assertContains(response, "SMTP Delivery Test")
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",
@@ -215,6 +217,11 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(sent.from_email, "jacob@greenacresoutdoor.com")
         self.assertEqual(sent.to, ["custom-recipient@greenacres.info"])
         self.assertEqual(sent.body, "Edited CrossCut SMTP test body.")
+        self.assertEqual(len(sent.alternatives), 1)
+        html_body, mimetype = sent.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("CrossCut", html_body)
+        self.assertIn("Edited CrossCut SMTP test body.", html_body)
         self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
 

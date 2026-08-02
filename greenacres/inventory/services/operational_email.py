@@ -108,6 +108,7 @@ def send_operational_email(
     *,
     subject: str,
     body: str,
+    html_body: str | None = None,
     from_email: str,
     recipient: str,
     log_label: str,
@@ -158,6 +159,7 @@ def send_operational_email(
             [recipient],
             fail_silently=False,
             connection=connection,
+            html_message=html_body,
         )
     except Exception as exc:
         details = smtp_exception_details(exc)
