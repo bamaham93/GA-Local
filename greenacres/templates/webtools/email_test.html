@@ -50,6 +50,14 @@
               sandbox
               srcdoc="{{ email.html_body }}"></iframe>
           </div>
+          <div class="mt-3">
+            <label for="smtp-test-html-source" class="form-label">HTML Source</label>
+            <textarea
+              class="form-control font-monospace"
+              id="smtp-test-html-source"
+              rows="12"
+              readonly>{{ email.html_body }}</textarea>
+          </div>
         </div>
         <div class="card-footer">
           <button type="submit" class="btn btn-primary">Send Test Email</button>
