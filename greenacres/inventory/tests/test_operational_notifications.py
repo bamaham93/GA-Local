@@ -101,6 +101,7 @@ class ShedSoldNotificationTests(TestCase):
         self.assertIn("compose_url", response.json())
 
     @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         SOLD_SHED_SMTP_ENABLED=True,
         SOLD_SHED_SMTP_VALIDATION_MODE=True,
@@ -127,6 +128,7 @@ class ShedSoldNotificationTests(TestCase):
         sent = mail.outbox[0]
         self.assertEqual(sent.from_email, "sender@greenacres.info")
         self.assertEqual(sent.to, ["jacob@greenacresoutdoor.com"])
+        self.assertTrue(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
 
         delivery = NotificationDelivery.objects.get(
@@ -177,6 +179,7 @@ class ShedSoldNotificationTests(TestCase):
         )
 
     @override_settings(
+        CROSSCUT_DISCOVERY_ENV="production",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         SHED_NOTIFICATION_EMAIL="marietta-stock-sheds@greenacres.info",
         SOLD_SHED_SMTP_ENABLED=True,
@@ -201,6 +204,7 @@ class ShedSoldNotificationTests(TestCase):
         sent = mail.outbox[0]
         self.assertEqual(sent.to, ["marietta-stock-sheds@greenacres.info"])
         self.assertEqual(sent.from_email, "sender@greenacres.info")
+        self.assertFalse(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
 
         delivery = NotificationDelivery.objects.get(

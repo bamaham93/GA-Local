@@ -182,6 +182,23 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
 
+    @override_settings(CROSSCUT_DISCOVERY_ENV="development")
+    def test_post_appends_dev_to_subject_in_development(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "recipient": "custom-recipient@greenacres.info",
+                "from_email": "jacob@greenacresoutdoor.com",
+                "body": "Edited CrossCut SMTP test body.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(mail.outbox[0].subject.endswith(" DEV"))
+
     def test_post_requires_valid_recipient_email(self):
         self.client.force_login(self.staff)
 

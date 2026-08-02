@@ -11,6 +11,16 @@ logger = logging.getLogger(__name__)
 
 _RUNTIME_SMTP_USERNAME = ""
 _RUNTIME_SMTP_APP_PASSWORD = ""
+DEV_ENVIRONMENT_NAMES = {"dev", "development", "local"}
+
+
+def apply_environment_subject_suffix(subject: str) -> str:
+    environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "production")
+    if str(environment).strip().lower() not in DEV_ENVIRONMENT_NAMES:
+        return subject
+    if subject.rstrip().endswith(" DEV"):
+        return subject
+    return f"{subject} DEV"
 
 
 def set_runtime_smtp_username(username: str) -> None:
@@ -100,6 +110,7 @@ def send_operational_email(
     smtp_password: str | None = None,
 ) -> tuple[bool, int, str, dict[str, object]]:
     """Send one operational email and return structured SMTP-attempt details."""
+    subject = apply_environment_subject_suffix(subject)
     status = smtp_backend_status()
     connection = None
     if smtp_username and smtp_password:
