@@ -152,21 +152,22 @@ def send_sold_shed_native_email(event_key: str | None, shed) -> dict[str, object
     if not event_key:
         return {"attempted": False, "accepted": False, "message": ""}
 
-    target = _sold_shed_native_email_target()
     delivery, _created = _create_delivery_once(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
         channel=NotificationDelivery.Channel.EMAIL,
         status=NotificationDelivery.Status.PREPARED,
-        target=target,
+        target=settings.SHED_NOTIFICATION_EMAIL,
     )
-    delivery.target = target
 
     if not sold_shed_native_email_enabled():
         delivery.status = NotificationDelivery.Status.PREPARED
         delivery.error = ""
-        delivery.save(update_fields=["target", "status", "error", "updated_at"])
+        delivery.save(update_fields=["status", "error", "updated_at"])
         return {"attempted": False, "accepted": False, "message": ""}
+
+    target = _sold_shed_native_email_target()
+    delivery.target = target
 
     context = build_sold_email_context(shed)
     subject = _sold_shed_email_subject(shed)

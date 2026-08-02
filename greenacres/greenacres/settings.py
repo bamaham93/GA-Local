@@ -331,14 +331,16 @@ SHED_NOTIFICATION_EMAIL = os.environ.get(
     "marietta-stock-sheds@greenacres.info",
 )
 
-# SMTP email configuration. Credentials must be supplied through the runtime
-# environment; do not store app passwords in source control or the database.
+# SMTP email configuration. Shared credentials are supplied through the runtime
+# environment; per-user app passwords are stored encrypted with
+# CROSSCUT_CREDENTIAL_ENCRYPTION_KEY.
 EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
 )
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_TIMEOUT = float(os.environ.get("EMAIL_TIMEOUT", "10"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = os.environ.get(

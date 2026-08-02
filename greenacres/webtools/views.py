@@ -48,7 +48,7 @@ SMTP_TEST_DEFAULT_FROM_EMAIL = "jacob@greenacresoutdoor.com"
 
 def _smtp_test_recipient(request):
     default_recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
-    if request.method == "POST":
+    if request.method == "POST" and request.POST.get("action", "send") == "send":
         return request.POST.get("recipient", "").strip()
     return default_recipient
 

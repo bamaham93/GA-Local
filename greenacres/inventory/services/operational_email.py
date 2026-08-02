@@ -14,6 +14,11 @@ _RUNTIME_SMTP_APP_PASSWORD = ""
 DEV_ENVIRONMENT_NAMES = {"dev", "development", "local"}
 
 
+def runtime_smtp_credentials_allowed() -> bool:
+    environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "production")
+    return str(environment).strip().lower() in DEV_ENVIRONMENT_NAMES
+
+
 def apply_environment_subject_suffix(subject: str) -> str:
     environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "production")
     if str(environment).strip().lower() not in DEV_ENVIRONMENT_NAMES:
@@ -56,13 +61,13 @@ def smtp_backend_status() -> dict[str, object]:
         or runtime_username_configured,
         "settings_username_configured": settings_username_configured,
         "runtime_username_configured": runtime_username_configured,
-        "runtime_username_allowed": bool(settings.DEBUG)
+        "runtime_username_allowed": runtime_smtp_credentials_allowed()
         and not settings_username_configured,
         "password_configured": settings_password_configured
         or runtime_password_configured,
         "settings_password_configured": settings_password_configured,
         "runtime_password_configured": runtime_password_configured,
-        "runtime_password_allowed": bool(settings.DEBUG)
+        "runtime_password_allowed": runtime_smtp_credentials_allowed()
         and not settings_password_configured,
         "app_password_url": "https://myaccount.google.com/apppasswords",
     }
@@ -113,6 +118,7 @@ def send_operational_email(
     subject = apply_environment_subject_suffix(subject)
     status = smtp_backend_status()
     connection = None
+    effective_smtp_username = smtp_username or getattr(settings, "EMAIL_HOST_USER", "")
     if smtp_username and smtp_password:
         connection = get_connection(
             username=smtp_username,
@@ -130,6 +136,9 @@ def send_operational_email(
             password=_RUNTIME_SMTP_APP_PASSWORD,
             fail_silently=False,
         )
+        effective_smtp_username = (
+            getattr(settings, "EMAIL_HOST_USER", "") or _RUNTIME_SMTP_USERNAME
+        )
 
     context = {
         "from_email": from_email,
@@ -139,7 +148,7 @@ def send_operational_email(
         "use_tls": status["use_tls"],
         "username_configured": status["username_configured"] or bool(smtp_username),
         "password_configured": status["password_configured"] or bool(smtp_password),
-        "smtp_username": smtp_username or getattr(settings, "EMAIL_HOST_USER", ""),
+        "smtp_username": effective_smtp_username,
     }
     try:
         sent_count = send_mail(

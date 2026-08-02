@@ -229,6 +229,31 @@ class UserEmailCredentialTests(TestCase):
         self.assertIsNotNone(credential.last_success_at)
         self.assertEqual(credential.last_error, "")
 
+    def test_smtp_credential_test_handles_missing_encryption_key(self):
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="smtp-user@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("google-app-password")
+        credential.save()
+
+        with override_settings(CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=""):
+            response = self.client.post(
+                reverse("account_profile"),
+                {
+                    "action": "test_email_credential",
+                    "recipient": "monitor@greenacres.info",
+                    "body": "Credential test body.",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY")
+        credential.refresh_from_db()
+        self.assertIsNotNone(credential.last_failure_at)
+        self.assertIn("CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", credential.last_error)
+
 
 class APIDefaultAuthenticationTests(TestCase):
     def setUp(self):

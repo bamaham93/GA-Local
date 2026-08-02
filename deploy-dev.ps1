@@ -1,13 +1,33 @@
 param(
     [string]$AppDir = $env:CROSSCUT_DEV_APP_DIR,
     [string]$TargetSha = $env:GITHUB_SHA,
-    [string]$Branch = "dev"
+    [string]$Branch = "dev",
+    [string]$ServiceName = "CrossCutDev",
+    [string]$HealthUrl = $env:CROSSCUT_DEV_HEALTH_URL
 )
 
 $ErrorActionPreference = "Stop"
 
+function Invoke-NativeCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+        [Parameter(ValueFromRemainingArguments = $true)]
+        [string[]]$Arguments
+    )
+
+    & $FilePath @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $($Arguments -join ' ')"
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($AppDir)) {
     $AppDir = Join-Path $env:USERPROFILE "Documents\GA-Local-dev"
+}
+
+if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
+    $HealthUrl = "http://127.0.0.1:8000/api/health/"
 }
 
 $ProjectDir = Join-Path $AppDir "greenacres"
@@ -18,19 +38,21 @@ Write-Host "=== Dev deploy start: $(Get-Date -Format o) ==="
 Write-Host "AppDir: $AppDir"
 Write-Host "Branch: $Branch"
 Write-Host "TargetSha: $TargetSha"
+Write-Host "ServiceName: $ServiceName"
+Write-Host "HealthUrl: $HealthUrl"
 
 if (-not (Test-Path (Join-Path $AppDir ".git"))) {
     throw "Expected an existing Git checkout at $AppDir"
 }
 
-git -c "safe.directory=$AppDir" -C $AppDir fetch origin $Branch
+Invoke-NativeCommand git -c "safe.directory=$AppDir" -C $AppDir fetch origin $Branch
 
 if ([string]::IsNullOrWhiteSpace($TargetSha)) {
     $TargetSha = "origin/$Branch"
 }
 
-git -c "safe.directory=$AppDir" -C $AppDir checkout $Branch
-git -c "safe.directory=$AppDir" -C $AppDir reset --hard $TargetSha
+Invoke-NativeCommand git -c "safe.directory=$AppDir" -C $AppDir checkout $Branch
+Invoke-NativeCommand git -c "safe.directory=$AppDir" -C $AppDir reset --hard $TargetSha
 
 if (Test-Path $VenvPython) {
     $Python = $VenvPython
@@ -38,30 +60,39 @@ if (Test-Path $VenvPython) {
     $Python = $LegacyVenvPython
 } else {
     $PythonLauncher = Get-Command python -ErrorAction Stop
-    & $PythonLauncher.Source -m venv (Join-Path $AppDir ".venv")
+    Invoke-NativeCommand $PythonLauncher.Source -m venv (Join-Path $AppDir ".venv")
     $Python = $VenvPython
 }
 
 Write-Host "Python: $Python"
 
-& $Python -m pip install --upgrade pip
-& $Python -m pip install -r (Join-Path $AppDir "requirements.txt")
+Invoke-NativeCommand $Python -m pip install --upgrade pip
+Invoke-NativeCommand $Python -m pip install -r (Join-Path $AppDir "requirements.txt")
 
 Push-Location $ProjectDir
 try {
-    & $Python manage.py migrate --noinput
-    & $Python manage.py collectstatic --noinput
-    & $Python manage.py check
+    Invoke-NativeCommand $Python manage.py migrate --noinput
+    Invoke-NativeCommand $Python manage.py collectstatic --noinput
+    Invoke-NativeCommand $Python manage.py check
 } finally {
     Pop-Location
 }
 
-$Service = Get-Service -Name "CrossCutDev" -ErrorAction SilentlyContinue
-if ($Service) {
-    Write-Host "Restarting Windows service CrossCutDev"
-    Restart-Service -Name "CrossCutDev" -Force
-} else {
-    Write-Host "No Windows service named CrossCutDev found; start or restart the dev server manually if it is running interactively."
+$Service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if (-not $Service) {
+    throw "No Windows service named $ServiceName found; dev deployment cannot verify that CrossCut was restarted."
+}
+
+Write-Host "Restarting Windows service $ServiceName"
+Restart-Service -Name $ServiceName -Force
+
+$Service = Get-Service -Name $ServiceName -ErrorAction Stop
+$Service.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+
+Write-Host "Checking health endpoint $HealthUrl"
+$Response = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 15
+if ($Response.StatusCode -lt 200 -or $Response.StatusCode -ge 400) {
+    throw "Health check failed with HTTP $($Response.StatusCode): $HealthUrl"
 }
 
 Write-Host "=== Dev deploy complete: $(Get-Date -Format o) ==="

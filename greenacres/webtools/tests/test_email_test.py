@@ -67,7 +67,11 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, 'name="from_email"')
         self.assertContains(response, 'name="body"')
 
-    @override_settings(DEBUG=True, EMAIL_HOST_PASSWORD="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_PASSWORD="",
+    )
     def test_get_shows_app_password_link_when_missing(self):
         self.client.force_login(self.staff)
 
@@ -81,7 +85,11 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, 'name="app_password"')
         self.assertContains(response, "Set for Test Session")
 
-    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_USER="",
+    )
     def test_get_shows_username_form_when_missing(self):
         self.client.force_login(self.staff)
 
@@ -103,7 +111,11 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "EMAIL_HOST_USER")
         self.assertNotContains(response, 'name="username"')
 
-    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_USER="",
+    )
     def test_post_sets_runtime_username_for_dev_session(self):
         self.client.force_login(self.staff)
 
@@ -118,8 +130,13 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP username set for this dev server session.")
         self.assertContains(response, "SMTP username is set")
+        self.assertContains(response, "monitor@greenacres.info")
 
-    @override_settings(DEBUG=True, EMAIL_HOST_USER="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_USER="",
+    )
     def test_post_requires_valid_runtime_username(self):
         self.client.force_login(self.staff)
 
@@ -141,7 +158,11 @@ class EmailTestViewTest(TestCase):
         self.assertNotContains(response, 'name="app_password"')
         self.assertContains(response, "EMAIL_HOST_PASSWORD")
 
-    @override_settings(DEBUG=True, EMAIL_HOST_PASSWORD="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_PASSWORD="",
+    )
     def test_post_sets_runtime_app_password_for_dev_session(self):
         self.client.force_login(self.staff)
 
@@ -159,6 +180,21 @@ class EmailTestViewTest(TestCase):
         )
         self.assertContains(response, "Google App Password is set")
         self.assertNotContains(response, "temporary-app-password")
+        self.assertContains(response, "monitor@greenacres.info")
+
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="production",
+        DEBUG=True,
+        EMAIL_HOST_PASSWORD="",
+    )
+    def test_get_hides_runtime_app_password_form_outside_development(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'name="app_password"')
+        self.assertContains(response, "EMAIL_HOST_PASSWORD")
 
     def test_post_sends_preview_email(self):
         self.client.force_login(self.staff)
@@ -265,7 +301,12 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "5.7.8 Bad credentials")
         mock_send_mail.assert_called_once()
 
-    @override_settings(DEBUG=True, EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_USER="",
+        EMAIL_HOST_PASSWORD="",
+    )
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")
     def test_post_uses_runtime_app_password_when_settings_password_missing(
@@ -293,6 +334,41 @@ class EmailTestViewTest(TestCase):
             fail_silently=False,
         )
         self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+
+    @override_settings(
+        CROSSCUT_DISCOVERY_ENV="development",
+        DEBUG=True,
+        EMAIL_HOST_USER="",
+        EMAIL_HOST_PASSWORD="",
+    )
+    @patch("inventory.services.operational_email.logger.exception")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_runtime_username_is_recorded_in_failure_logs(
+        self, mock_send_mail, mock_logger_exception
+    ):
+        from inventory.services import operational_email
+
+        operational_email.set_runtime_smtp_username("runtime@greenacres.info")
+        operational_email.set_runtime_smtp_app_password("temporary-app-password")
+        mock_send_mail.side_effect = RuntimeError("SMTP unavailable")
+
+        accepted, _sent_count, _error_message, _details = (
+            operational_email.send_operational_email(
+                subject="Subject",
+                body="Body",
+                from_email="runtime@greenacres.info",
+                recipient="monitor@greenacres.info",
+                log_label="Runtime test",
+            )
+        )
+
+        self.assertFalse(accepted)
+        self.assertEqual(
+            mock_logger_exception.call_args.kwargs["extra"]["smtp_delivery"][
+                "smtp_username"
+            ],
+            "runtime@greenacres.info",
+        )
 
 
 @override_settings(

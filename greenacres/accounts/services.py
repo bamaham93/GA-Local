@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils import timezone
 
 from inventory.services.operational_email import send_operational_email
@@ -33,8 +33,11 @@ def send_user_email_credential_test(
 ) -> tuple[bool, int, str]:
     try:
         app_password = credential.get_app_password()
-    except ValidationError as exc:
-        error_message = "; ".join(exc.messages)
+    except (ImproperlyConfigured, ValidationError) as exc:
+        if isinstance(exc, ValidationError):
+            error_message = "; ".join(exc.messages)
+        else:
+            error_message = str(exc)
         credential.mark_test_failure(error_message)
         return False, 0, error_message
 

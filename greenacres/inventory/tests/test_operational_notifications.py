@@ -98,6 +98,10 @@ class ShedSoldNotificationTests(TestCase):
             deliveries[NotificationDelivery.Channel.EMAIL].status,
             NotificationDelivery.Status.PREPARED,
         )
+        self.assertEqual(
+            deliveries[NotificationDelivery.Channel.EMAIL].target,
+            "marietta-stock-sheds@greenacres.info",
+        )
         self.assertIn("compose_url", response.json())
 
     @override_settings(
