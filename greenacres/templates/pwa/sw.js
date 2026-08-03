@@ -5,6 +5,10 @@
 const VERSION = '{{ cache_version }}';
 const CACHE_NAME = `crosscut-v${VERSION}`;
 const OFFLINE_URL = '/offline/';
+const NETWORK_ONLY_PATH_PREFIXES = [
+  '/webtools/email-test/',
+  '/webtools/email-credentials/',
+];
 
 // ---------------------------------------------------------------------------
 // Precache list
@@ -78,7 +82,8 @@ self.addEventListener('fetch', (event) => {
   const isSensitive =
     url.pathname.startsWith('/admin/') ||
     url.pathname.startsWith('/api/') ||
-    url.pathname.includes('/auth/');
+    url.pathname.includes('/auth/') ||
+    NETWORK_ONLY_PATH_PREFIXES.some((path) => url.pathname.startsWith(path));
   if (isSensitive) return;
 
   event.respondWith(handleFetch(event.request));

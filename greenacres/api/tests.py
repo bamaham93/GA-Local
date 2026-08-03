@@ -1042,6 +1042,13 @@ class ServiceWorkerViewTestCase(TestCase):
         response = self.client.get("/sw.js")
         self.assertIn(b"/offline/", response.content)
 
+    def test_sw_bypasses_smtp_diagnostic_pages(self):
+        """SMTP diagnostic pages should not be served from stale PWA cache."""
+        response = self.client.get("/sw.js")
+        self.assertIn(b"/webtools/email-test/", response.content)
+        self.assertIn(b"/webtools/email-credentials/", response.content)
+        self.assertIn(b"NETWORK_ONLY_PATH_PREFIXES", response.content)
+
     @override_settings(BUILD_NUMBER="264001", DEBUG=False)
     def test_sw_versions_app_stylesheet_cache_url(self):
         """SW should cache the same versioned app stylesheet URL used by pages."""

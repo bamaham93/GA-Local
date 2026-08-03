@@ -98,6 +98,10 @@ class ShedSoldNotificationTests(TestCase):
             deliveries[NotificationDelivery.Channel.EMAIL].status,
             NotificationDelivery.Status.PREPARED,
         )
+        self.assertEqual(
+            deliveries[NotificationDelivery.Channel.EMAIL].target,
+            "marietta-stock-sheds@greenacres.info",
+        )
         self.assertIn("compose_url", response.json())
 
     @override_settings(
@@ -130,6 +134,11 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(sent.to, ["jacob@greenacresoutdoor.com"])
         self.assertTrue(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
+        self.assertEqual(len(sent.alternatives), 1)
+        html_body, mimetype = sent.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("Sold Shed Notification", html_body)
+        self.assertIn("We've sold shed NTFY-SHED-1", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
@@ -206,6 +215,10 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(sent.from_email, "sender@greenacres.info")
         self.assertFalse(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
+        self.assertEqual(len(sent.alternatives), 1)
+        html_body, mimetype = sent.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("Sold Shed Notification", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
