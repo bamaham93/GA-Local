@@ -1280,11 +1280,10 @@ def sell_shed(request, shed_id):
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
-            response["HX-Redirect"] = reverse("home")
+            trigger_payload = {"shedSold": {"redirectUrl": reverse("home")}}
             if open_gmail_compose:
-                response["HX-Trigger"] = json.dumps(
-                    {"openSoldGmail": {"composeUrl": gmail_compose_url}}
-                )
+                trigger_payload["openSoldGmail"] = {"composeUrl": gmail_compose_url}
+            response["HX-Trigger"] = json.dumps(trigger_payload)
             return response
 
         payload = {

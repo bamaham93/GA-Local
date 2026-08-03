@@ -41,3 +41,6 @@ class ModalIDTests(TestCase):
         # The form uses HTMX (hx-post is set dynamically by openSellModal).
         self.assertIn('id="sellShedForm"', content)
         self.assertIn('hx-target="#sellShedFormBody"', content)
+        self.assertIn('id="soldShedSound"', content)
+        self.assertIn("inventory/sounds/cash-register-kaching.mp3", content)
+        self.assertIn("soldShedSoundListenerInitialized", content)

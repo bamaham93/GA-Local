@@ -121,6 +121,10 @@
 
 {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
+<audio id="soldShedSound" preload="auto">
+    <source src="{% static 'inventory/sounds/cash-register-kaching.mp3' %}" type="audio/mpeg">
+</audio>
+
 <!-- Copy Shed List Modal -->
 <div class="modal fade" id="copyShedListModal" tabindex="-1" aria-labelledby="copyShedListModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -181,6 +185,26 @@ if (!window.soldGmailListenerInitialized) {
         }
     });
     window.soldGmailListenerInitialized = true;
+}
+
+if (!window.soldShedSoundListenerInitialized) {
+    document.body.addEventListener('shedSold', function (event) {
+        var redirectUrl = event && event.detail && event.detail.redirectUrl;
+        var sound = document.getElementById('soldShedSound');
+        if (sound) {
+            try {
+                sound.currentTime = 0;
+                var playPromise = sound.play();
+                if (playPromise && playPromise.catch) {
+                    playPromise.catch(function () {});
+                }
+            } catch (err) {}
+        }
+        window.setTimeout(function () {
+            window.location.href = redirectUrl || '/inventory/';
+        }, 700);
+    });
+    window.soldShedSoundListenerInitialized = true;
 }
 
 document.addEventListener('DOMContentLoaded', function () {

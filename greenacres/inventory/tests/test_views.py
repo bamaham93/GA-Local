@@ -423,18 +423,18 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
 
-    def test_sell_shed_htmx_success_returns_hx_redirect(self):
-        """HTMX sell shed POST returns 204 + HX-Redirect on success."""
+    def test_sell_shed_htmx_success_triggers_sold_event(self):
+        """HTMX sell shed POST returns 204 + a sold event on success."""
         resp = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "HTMX01"},
             HTTP_HX_REQUEST="true",
         )
         self.assertEqual(resp.status_code, 204)
-        self.assertIn("HX-Redirect", resp)
-        self.assertIn("/inventory", resp["HX-Redirect"])
         self.assertIn("HX-Trigger", resp)
         trigger_payload = json.loads(resp["HX-Trigger"])
+        self.assertIn("shedSold", trigger_payload)
+        self.assertIn("/inventory", trigger_payload["shedSold"]["redirectUrl"])
         self.assertIn("openSoldGmail", trigger_payload)
         compose_url = trigger_payload["openSoldGmail"]["composeUrl"]
         self.assertIn("mail.google.com", compose_url)
