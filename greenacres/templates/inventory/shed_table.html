@@ -188,11 +188,43 @@ if (!window.soldGmailListenerInitialized) {
 }
 
 if (!window.soldShedSoundListenerInitialized) {
+    var soldShedSoundUnlocked = false;
+    var unlockSoldShedSound = function () {
+        var sound = document.getElementById('soldShedSound');
+        if (!sound || soldShedSoundUnlocked) {
+            return;
+        }
+        try {
+            sound.muted = true;
+            var playPromise = sound.play();
+            if (playPromise && playPromise.then) {
+                playPromise.then(function () {
+                    sound.pause();
+                    sound.currentTime = 0;
+                    sound.muted = false;
+                    soldShedSoundUnlocked = true;
+                }).catch(function () {
+                    sound.muted = false;
+                });
+            } else {
+                sound.pause();
+                sound.currentTime = 0;
+                sound.muted = false;
+                soldShedSoundUnlocked = true;
+            }
+        } catch (err) {
+            sound.muted = false;
+        }
+    };
+
+    document.getElementById('sellShedForm').addEventListener('submit', unlockSoldShedSound);
+
     document.body.addEventListener('shedSold', function (event) {
         var redirectUrl = event && event.detail && event.detail.redirectUrl;
         var sound = document.getElementById('soldShedSound');
         if (sound) {
             try {
+                sound.muted = false;
                 sound.currentTime = 0;
                 var playPromise = sound.play();
                 if (playPromise && playPromise.catch) {
@@ -202,7 +234,7 @@ if (!window.soldShedSoundListenerInitialized) {
         }
         window.setTimeout(function () {
             window.location.href = redirectUrl || '/inventory/';
-        }, 700);
+        }, 1100);
     });
     window.soldShedSoundListenerInitialized = true;
 }
