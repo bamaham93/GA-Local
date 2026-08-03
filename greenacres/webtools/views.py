@@ -224,6 +224,9 @@ def email_credentials(request):
         selected_user = request.user
 
     credential = UserEmailCredential.objects.filter(user=selected_user).first()
+    credential_encryption_ready = bool(
+        getattr(settings, "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", "")
+    )
     credential_form = StaffUserEmailCredentialForm(instance=credential)
     credential_form.fields["user"].initial = selected_user
     test_initial = {"recipient": selected_user.email or request.user.email}
@@ -279,6 +282,11 @@ def email_credentials(request):
                     )
                     credential_form = StaffUserEmailCredentialForm(instance=credential)
                     credential_form.fields["user"].initial = selected_user
+            else:
+                messages.error(
+                    request,
+                    "SMTP credential was not saved. Check the highlighted fields.",
+                )
 
     credentials = (
         UserEmailCredential.objects.select_related("user").order_by("user__username")
@@ -293,6 +301,7 @@ def email_credentials(request):
             "email_credential_form": credential_form,
             "email_credential_test_form": test_form,
             "credentials": credentials,
+            "credential_encryption_ready": credential_encryption_ready,
         },
     )
 
