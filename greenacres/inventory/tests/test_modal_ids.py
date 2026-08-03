@@ -44,5 +44,5 @@ class ModalIDTests(TestCase):
         self.assertIn('id="soldShedSound"', content)
         self.assertIn("inventory/sounds/cash-register-kaching.mp3", content)
         self.assertIn("soldShedSoundListenerInitialized", content)
-        self.assertIn("unlockSoldShedSound", content)
-        self.assertIn("addEventListener('submit', unlockSoldShedSound)", content)
+        self.assertIn("playSoldShedSound", content)
+        self.assertIn("event.target.checkValidity()", content)
