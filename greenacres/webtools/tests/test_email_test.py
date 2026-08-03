@@ -72,6 +72,7 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, 'id="smtp-test-html-preview"')
         self.assertContains(response, 'id="smtp-test-html-source"')
         self.assertContains(response, "renderHtmlWithMessage")
+        self.assertContains(response, "attachShadow")
         self.assertContains(response, "messageInput.addEventListener")
 
     @override_settings(
