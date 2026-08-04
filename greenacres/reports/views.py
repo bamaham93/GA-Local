@@ -8,6 +8,7 @@ from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
 from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
 from reports.querying.inventory_explorer import build_queryset, parse_params
@@ -273,7 +274,9 @@ def inventory_explorer_data(request):
                     shed.pickup_date.isoformat() if shed.pickup_date else None
                 ),
                 "sold_date": (
-                    shed.sold_at.date().isoformat() if shed.sold_at else None
+                    timezone.localdate(shed.sold_at).isoformat()
+                    if shed.sold_at
+                    else None
                 ),
                 "pickup_year": (
                     shed.pickup_date.year if shed.pickup_date else None
