@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, IntegerField, Sum
+from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
 from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -234,6 +234,16 @@ def inventory_explorer_data(request):
         )
         .select_related("load")
         .prefetch_related("option_links")
+        .annotate(
+            sold_at=Subquery(
+                ShedStatusLog.objects.filter(
+                    shed_id=OuterRef("pk"),
+                    new_status=Shed.Status.SOLD,
+                )
+                .order_by("-timestamp")
+                .values("timestamp")[:1]
+            )
+        )
     )
 
     sheds = []
@@ -261,6 +271,9 @@ def inventory_explorer_data(request):
                 "website_url": shed.website_url or "",
                 "pickup_date": (
                     shed.pickup_date.isoformat() if shed.pickup_date else None
+                ),
+                "sold_date": (
+                    shed.sold_at.date().isoformat() if shed.sold_at else None
                 ),
                 "pickup_year": (
                     shed.pickup_date.year if shed.pickup_date else None
