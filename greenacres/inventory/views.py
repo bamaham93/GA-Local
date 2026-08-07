@@ -16,7 +16,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 from stores.helpers import get_default_store
 
-from .buildsheet_tool import Buildsheet
+from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
 from .calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -47,6 +47,7 @@ from .models import (
     FloorplanPlacement,
     ShadeStructure,
     Shed,
+    ShedOption,
     ShedOptionAssignment,
     TruckLoad,
     build_sold_email_context,
@@ -1280,11 +1281,10 @@ def sell_shed(request, shed_id):
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
-            response["HX-Redirect"] = reverse("home")
+            trigger_payload = {"shedSold": {"redirectUrl": reverse("home")}}
             if open_gmail_compose:
-                response["HX-Trigger"] = json.dumps(
-                    {"openSoldGmail": {"composeUrl": gmail_compose_url}}
-                )
+                trigger_payload["openSoldGmail"] = {"composeUrl": gmail_compose_url}
+            response["HX-Trigger"] = json.dumps(trigger_payload)
             return response
 
         payload = {
@@ -2154,6 +2154,55 @@ def _normalise_layout_data(raw: dict) -> dict:
     }
 
 
+def _hydrate_layout_option_selections(elements: dict, shed_options) -> dict:
+    """Expose legacy option mappings as direct selections in the editor."""
+    option_ids_by_element = {}
+    for option in shed_options:
+        element_name = legacy_element_key_for_option(option)
+        if element_name:
+            option_ids_by_element.setdefault(element_name, []).append(option.pk)
+
+    for name, elem in elements.items():
+        if "shed_option_ids" not in elem and name in option_ids_by_element:
+            elem["shed_option_ids"] = option_ids_by_element[name]
+    return elements
+
+
+def _validate_layout_option_selections(layout_data: dict) -> str | None:
+    """Return a user-facing error for invalid direct option assignments."""
+    option_elements = {}
+    for element_name, elem in layout_data.items():
+        option_ids = elem.get("shed_option_ids", [])
+        if option_ids and elem.get("type") == "text":
+            return "Text elements cannot be linked to shed options."
+        for option_id in option_ids:
+            option_elements.setdefault(option_id, []).append(element_name)
+
+    duplicate_ids = {
+        option_id
+        for option_id, element_names in option_elements.items()
+        if len(element_names) > 1
+    }
+    if duplicate_ids:
+        duplicate_names = list(
+            ShedOption.objects.filter(pk__in=duplicate_ids)
+            .order_by("name")
+            .values_list("name", flat=True)
+        )
+        return (
+            "Each shed option can only be assigned to one layout element. "
+            f"Remove the duplicate selection for: {', '.join(duplicate_names)}."
+        )
+
+    referenced_ids = set(option_elements)
+    existing_ids = set(
+        ShedOption.objects.filter(pk__in=referenced_ids).values_list("pk", flat=True)
+    )
+    if referenced_ids - existing_ids:
+        return "One or more selected shed options no longer exist. Refresh and try again."
+    return None
+
+
 @login_required
 def buildsheet_layout_list(request):
     """List all buildsheet layouts. Staff only."""
@@ -2231,6 +2280,9 @@ def buildsheet_layout_editor(request, pk):
     if not elements:
         elements = _default_layout_data()
 
+    shed_options = list(ShedOption.objects.order_by("name"))
+    elements = _hydrate_layout_option_selections(elements, shed_options)
+
     # Build background URL for the editor canvas. Serve PDFs through a view that
     # permits same-origin framing; the global X-Frame-Options setting is DENY.
     pdf_url = (
@@ -2248,7 +2300,10 @@ def buildsheet_layout_editor(request, pk):
         "inventory/buildsheet_layout_editor.html",
         {
             "layout": layout,
-            "elements_json": json.dumps(elements),
+            "elements": elements,
+            "shed_options": [
+                {"id": option.pk, "name": option.name} for option in shed_options
+            ],
             "audit_logs": audit_logs,
             "original_width": Buildsheet.ORIGINAL_WIDTH,
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
@@ -2304,6 +2359,12 @@ def buildsheet_layout_save(request, pk):
 
     # Normalise to ensure consistent schema before storing
     new_layout_data = _normalise_layout_data(new_layout_data)
+    for elem in new_layout_data.values():
+        if elem.get("type") != "text":
+            elem.setdefault("shed_option_ids", [])
+    option_selection_error = _validate_layout_option_selections(new_layout_data)
+    if option_selection_error:
+        return JsonResponse({"error": option_selection_error}, status=400)
 
     note = str(body.get("note", ""))[:500]
 

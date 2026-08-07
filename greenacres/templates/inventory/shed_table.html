@@ -121,6 +121,10 @@
 
 {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
+<audio id="soldShedSound" preload="auto">
+    <source src="{% static 'inventory/sounds/cash-register-kaching.mp3' %}" type="audio/mpeg">
+</audio>
+
 <!-- Copy Shed List Modal -->
 <div class="modal fade" id="copyShedListModal" tabindex="-1" aria-labelledby="copyShedListModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -181,6 +185,46 @@ if (!window.soldGmailListenerInitialized) {
         }
     });
     window.soldGmailListenerInitialized = true;
+}
+
+if (!window.soldShedSoundListenerInitialized) {
+    var soldShedSoundStartedAt = null;
+    var playSoldShedSound = function () {
+        var sound = document.getElementById('soldShedSound');
+        if (!sound) {
+            return;
+        }
+        try {
+            sound.muted = false;
+            sound.currentTime = 0;
+            var playPromise = sound.play();
+            soldShedSoundStartedAt = Date.now();
+            if (playPromise && playPromise.catch) {
+                playPromise.catch(function () {
+                    soldShedSoundStartedAt = null;
+                });
+            }
+        } catch (err) {}
+    };
+
+    document.getElementById('sellShedForm').addEventListener('submit', function (event) {
+        if (event.target.checkValidity()) {
+            playSoldShedSound();
+        }
+    });
+
+    document.body.addEventListener('shedSold', function (event) {
+        var redirectUrl = event && event.detail && event.detail.redirectUrl;
+        if (!soldShedSoundStartedAt) {
+            playSoldShedSound();
+        }
+        var elapsed = soldShedSoundStartedAt ? Date.now() - soldShedSoundStartedAt : 0;
+        var redirectDelay = Math.max(0, 1100 - elapsed);
+        window.setTimeout(function () {
+            window.location.href = redirectUrl || '/inventory/';
+        }, redirectDelay);
+    });
+    window.soldShedSoundListenerInitialized = true;
 }
 
 document.addEventListener('DOMContentLoaded', function () {
