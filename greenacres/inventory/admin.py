@@ -39,28 +39,16 @@ class ShedOptionAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "code",
-        "buildsheet_element_key",
         "default_note",
         "is_locatable",
         "floorplan_width_ft",
         "floorplan_depth_ft",
     )
     list_filter = ("is_locatable",)
-    search_fields = ("name", "code", "buildsheet_element_key", "default_note")
+    search_fields = ("name", "code", "default_note")
     ordering = ("name",)
     fieldsets = (
         (None, {"fields": ("name", "code", "default_note")}),
-        (
-            "Buildsheet",
-            {
-                "fields": ("buildsheet_element_key",),
-                "description": (
-                    "Set this to a buildsheet layout element name to mark that "
-                    "element whenever this option is selected on a shed. Leave "
-                    "blank for options that should only appear on the option list."
-                ),
-            },
-        ),
         (
             "Floorplan",
             {

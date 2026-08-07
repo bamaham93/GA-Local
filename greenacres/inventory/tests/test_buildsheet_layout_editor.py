@@ -21,7 +21,7 @@ from django.urls import reverse
 from reportlab.pdfgen import canvas
 
 from inventory.buildsheet_tool import Buildsheet
-from inventory.models import BuildsheetLayout, BuildsheetLayoutAuditLog
+from inventory.models import BuildsheetLayout, BuildsheetLayoutAuditLog, ShedOption
 
 
 def _pdf_bytes(label="PDF TEMPLATE"):
@@ -265,6 +265,41 @@ class BuildsheetLayoutEditorViewTests(TestCase):
         self.assertIn(b"serverData", resp.content)
         self.assertIn(b"NED", resp.content)
 
+    def test_editor_offers_direct_shed_option_selection(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="new-elem-options"')
+        self.assertContains(resp, 'id="props-options"')
+        self.assertContains(resp, f'<option value="{option.pk}">Ridge Vent</option>')
+        self.assertNotContains(resp, "EBMS product code")
+
+    def test_editor_hydrates_legacy_mapping_as_direct_option_selection(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        self.layout.layout_data = {
+            "Ridge Vent": {
+                "type": "circle",
+                "x": 240,
+                "y": 2000,
+                "w": 400,
+                "h": 125,
+                "text": "",
+            }
+        }
+        self.layout.save(update_fields=["layout_data"])
+
+        resp = self.client.get(
+            reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
+        )
+
+        content = resp.content.decode()
+        self.assertIn('shed_option_ids', content)
+        self.assertIn(str(option.pk), content)
+
     def test_editor_canvas_uses_final_pdf_aspect_ratio(self):
         resp = self.client.get(
             reverse("buildsheet_layout_editor", kwargs={"pk": self.layout.pk})
@@ -340,6 +375,7 @@ class BuildsheetLayoutSaveViewTests(TestCase):
         ned = self.layout.layout_data["NED"]
         self.assertEqual(ned["x"], 300)
         self.assertEqual(ned["y"], 2100)
+        self.assertEqual(ned["shed_option_ids"], [])
 
     def test_save_creates_audit_log(self):
         new_data = {"NED": {"type": "circle", "x": 350, "y": 2200, "w": 400, "h": 125, "text": ""}}
@@ -375,6 +411,55 @@ class BuildsheetLayoutSaveViewTests(TestCase):
             data=json.dumps({"layout_data": {}}),
         )
         self.assertEqual(resp.status_code, 404)
+
+    def test_save_persists_direct_shed_option_ids(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        new_data = {
+            "option_1": {
+                "type": "circle",
+                "x": 300,
+                "y": 2100,
+                "w": 400,
+                "h": 125,
+                "text": "",
+                "shed_option_ids": [option.pk],
+            }
+        }
+
+        resp = self._post_save(new_data)
+
+        self.assertEqual(resp.status_code, 200)
+        self.layout.refresh_from_db()
+        self.assertEqual(
+            self.layout.layout_data["option_1"]["shed_option_ids"],
+            [option.pk],
+        )
+
+    def test_save_rejects_option_assigned_to_two_elements(self):
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        elem = {
+            "type": "circle",
+            "x": 300,
+            "y": 2100,
+            "w": 400,
+            "h": 125,
+            "text": "",
+            "shed_option_ids": [option.pk],
+        }
+
+        resp = self._post_save({"first": elem, "second": elem})
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("Ridge Vent", resp.json()["error"])
+
+
+class ShedOptionAdminBuildsheetTests(TestCase):
+    def test_legacy_element_key_is_not_exposed_to_users(self):
+        from inventory.admin import ShedOptionAdmin
+
+        self.assertNotIn("buildsheet_element_key", ShedOptionAdmin.list_display)
+        self.assertNotIn("buildsheet_element_key", ShedOptionAdmin.search_fields)
+        self.assertNotIn("buildsheet_element_key", str(ShedOptionAdmin.fieldsets))
 
 
 class BuildsheetLayoutDeleteViewTests(TestCase):
@@ -472,6 +557,17 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertEqual(result["type"], "box")
         self.assertEqual(result["anchor"], "center")
         self.assertEqual(result["text"], "Hi")
+
+    def test_normalise_element_preserves_direct_option_ids(self):
+        result = Buildsheet._normalise_element(
+            {
+                "type": "circle",
+                "x": 10,
+                "y": 20,
+                "shed_option_ids": [9, "3", 9, "invalid"],
+            }
+        )
+        self.assertEqual(result["shed_option_ids"], [3, 9])
 
     def test_normalise_element_defaults_missing_fields(self):
         result = Buildsheet._normalise_element({"x": 5, "y": 6})
