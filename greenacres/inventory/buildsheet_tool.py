@@ -137,6 +137,22 @@ def validate_option_mapping_keys() -> list[str]:
     return sorted(key for key in mapped_keys if key not in valid_keys)
 
 
+def legacy_element_key_for_option(option) -> str | None:
+    """Resolve the pre-direct-selection buildsheet element for an option."""
+    configured_key = (getattr(option, "buildsheet_element_key", "") or "").strip()
+    if configured_key:
+        return configured_key
+
+    code = (getattr(option, "code", "") or "").strip().upper()
+    if code and code in OPTION_CODE_TO_FORM_KEY:
+        return OPTION_CODE_TO_FORM_KEY[code]
+
+    name = (
+        getattr(option, "name", None) or getattr(option, "title", None) or ""
+    ).strip().lower()
+    return OPTION_NAME_TO_FORM_KEY.get(name) if name else None
+
+
 def draw_color(color, item):
     """
     :param color: e.g. white, avocado, or black
@@ -216,6 +232,7 @@ class Buildsheet:
         "DWGar": (220, 2150, 250, 65),
         "stu": (),
         "NED": (240, 2000, 400, 125),
+        "New England Door": (240, 2000, 400, 125),
         "Std Floor": (220, 1585, 200, 75),
         "PT Floor": (220, 1510, 200, 75),
         # "Side": (390, 975, 80, 30),
@@ -334,13 +351,25 @@ class Buildsheet:
         # Elements in the layout override the defaults; new elements are added.
         if layout:
             merged = self.default_layout_elements()
+            self._uses_direct_option_selection = any(
+                isinstance(elem, dict) and "shed_option_ids" in elem
+                for elem in (layout.layout_data or {}).values()
+            )
             if layout.layout_data:
                 for name, elem in layout.layout_data.items():
                     if elem:
                         merged[name] = self._normalise_named_element(name, elem)
             self._effective_elements = merged
+            self._option_element_keys = {
+                option_id: name
+                for name, elem in merged.items()
+                if isinstance(elem, dict)
+                for option_id in elem.get("shed_option_ids", [])
+            }
         else:
             self._effective_elements = None  # use class attribute directly
+            self._option_element_keys = {}
+            self._uses_direct_option_selection = False
 
     def _resolve_anchor_xy(self, key: str, fallback_x: int, fallback_y: int):
         if self._effective_elements is not None:
@@ -481,7 +510,7 @@ class Buildsheet:
             h = coords[3] if len(coords) > 3 else cls.DEFAULT_ELEMENT_HEIGHT
             return {"type": "circle", "anchor": "center", "x": x, "y": y, "w": w, "h": h, "text": ""}
         if isinstance(raw, dict):
-            return {
+            result = {
                 "type": raw.get("type", "circle"),
                 "anchor": raw.get("anchor", "center"),
                 "x": raw.get("x", 0),
@@ -490,6 +519,18 @@ class Buildsheet:
                 "h": raw.get("h", cls.DEFAULT_ELEMENT_HEIGHT),
                 "text": raw.get("text", ""),
             }
+            if "shed_option_ids" in raw:
+                option_ids = raw.get("shed_option_ids")
+                if not isinstance(option_ids, (list, tuple)):
+                    option_ids = []
+                result["shed_option_ids"] = sorted(
+                    {
+                        int(option_id)
+                        for option_id in option_ids
+                        if str(option_id).isdigit() and int(option_id) > 0
+                    }
+                )
+            return result
         return {
             "type": "circle", "anchor": "center", "x": 0, "y": 0,
             "w": cls.DEFAULT_ELEMENT_WIDTH, "h": cls.DEFAULT_ELEMENT_HEIGHT, "text": "",
@@ -633,7 +674,8 @@ class Buildsheet:
     def circle_options_from_related(self, c):
         """
         Look at shed.options (QuerySet or iterable). For each option,
-        circle the matching bubble using code first, then name fallback.
+        circle the matching bubble using the admin-configured buildsheet element
+        first, then historical code/name fallbacks.
         """
         opts = getattr(self.shed, "options", None)
         if not opts:
@@ -645,27 +687,23 @@ class Buildsheet:
         except Exception:
             iterable = []
 
+        marked_keys = set()
         for opt in iterable:
             logger.debug("[Buildsheet] option row: %r %r", opt.code, opt.name)
-            code = getattr(opt, "code", None)
-            name = (
-                (getattr(opt, "name", None) or getattr(opt, "title", None) or "")
-                .strip()
-                .lower()
-            )
-            key = None
+            key = self._option_element_keys.get(opt.pk)
+            if not key and not self._uses_direct_option_selection:
+                key = legacy_element_key_for_option(opt)
 
-            if code:
-                key = OPTION_CODE_TO_FORM_KEY.get(str(code).upper())
-            if not key and name:
-                key = OPTION_NAME_TO_FORM_KEY.get(name)
-
-            if key:
+            if key and key not in marked_keys:
                 self.circle_option(c, key)
-            else:
-                # Helpful while wiring—remove later if noisy
+                marked_keys.add(key)
+            elif not key:
                 logger.debug(
-                    f"[Buildsheet] No bubble mapping for option: code={code!r}, name={name!r}"
+                    "[Buildsheet] No direct or legacy bubble mapping for option: "
+                    "id=%r, code=%r, name=%r",
+                    opt.pk,
+                    getattr(opt, "code", None),
+                    getattr(opt, "name", None),
                 )
 
     def draw_options_page(self, c):

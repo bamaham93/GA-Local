@@ -1,0 +1,134 @@
+{% extends "wiki/base.html" %}
+{% load wiki_tags wiki_tree i18n %}
+
+
+{% block wiki_pagetitle %}{{ article.current_revision.title }}{% endblock %}
+
+{% block wiki_breadcrumbs %}
+{% include "wiki/includes/breadcrumbs.html" %}
+{% endblock %}
+
+{% block wiki_contents %}
+  <style>
+    .wiki-article-layout {
+      align-items: flex-start;
+    }
+
+    .wiki-tree-panel {
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+      padding: 0.75rem;
+    }
+
+    .wiki-tree-heading {
+      color: #495057;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0;
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+    }
+
+    .wiki-tree-list {
+      list-style: none;
+      margin: 0;
+      padding-left: 0;
+    }
+
+    .wiki-tree-list .wiki-tree-list {
+      border-left: 1px solid #e9ecef;
+      margin-left: 0.55rem;
+      padding-left: 0.7rem;
+    }
+
+    .wiki-tree-link {
+      align-items: baseline;
+      border-radius: 4px;
+      color: #343a40;
+      display: flex;
+      gap: 0.35rem;
+      line-height: 1.25;
+      margin: 0.1rem 0;
+      padding: 0.35rem 0.4rem;
+    }
+
+    .wiki-tree-link:hover {
+      background: #f8f9fa;
+      color: #0056b3;
+      text-decoration: none;
+    }
+
+    .wiki-tree-item.is-current > .wiki-tree-link {
+      background: #e9f3ff;
+      color: #004085;
+      font-weight: 600;
+    }
+
+    .wiki-tree-caret,
+    .wiki-tree-spacer {
+      flex: 0 0 0.7rem;
+      font-size: 0.75rem;
+      line-height: inherit;
+    }
+
+    .wiki-tree-actions {
+      display: grid;
+      gap: 0.4rem;
+      margin-top: 0.75rem;
+    }
+  </style>
+
+  <div id="article-container">
+    <nav id="article-menu" class="navbar navbar-expand-md nav-pills">
+      <ul class="navbar-nav w-75">
+        <li class="float-left nav-item" id="article-title-li">
+          <h1 id="article-title">
+            {{ article.current_revision.title }}
+            <small style="font-size: 14px;">
+              {% if urlpath.parent %}
+              <a href="{% url 'wiki:get' path=urlpath.path %}" class="nav-link"><span class="fa fa-bookmark"></span> {{ urlpath.slug }}</a>
+              {% endif %}
+              {% if article.current_revision.locked %}
+                <span class="fa fa-lock"></span> {% trans "locked" %}
+              {% endif %}
+            </small>
+          </h1>
+        </li>
+      </ul>
+      <ul class="nav navbar-nav ml-auto w-100 justify-content-end">
+        {% include "wiki/includes/article_menu.html" %}
+      </ul>
+    </nav>
+
+    <div class="row wiki-article-layout">
+      <aside class="col-lg-3">
+        <div class="wiki-tree-panel">
+          {% wiki_article_tree urlpath 4 %}
+          <div class="wiki-tree-actions">
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'wiki:dir' path=urlpath.path %}">
+              <span class="fa fa-folder-open"></span>
+              {% trans "Browse This Level" %}
+            </a>
+            {% if article|can_write:user and not article.current_revision.locked %}
+              <a class="btn btn-outline-primary btn-sm" href="{% url 'wiki:create' path=urlpath.path %}">
+                <span class="fa fa-plus"></span>
+                {% trans "New Child Article" %}
+              </a>
+            {% endif %}
+          </div>
+        </div>
+      </aside>
+
+      <main class="col-lg-9">
+        {% block wiki_contents_tab %}
+        {% endblock %}
+      </main>
+    </div>
+  </div>
+
+{% endblock %}
+
+{% block wiki_footer_prepend %}
+  <p style="margin-bottom: 10px;"><em>{% trans "This article was last modified:" %} {{ article.current_revision.modified }}</em></p>
+{% endblock %}

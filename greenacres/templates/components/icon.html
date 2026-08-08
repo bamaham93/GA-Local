@@ -1,0 +1,7 @@
+{% load static %}<svg
+  class="cc-icon cc-icon-{{ tone }}{% if size %} cc-icon-{{ size }}{% endif %}"
+  focusable="false"
+  {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}
+>
+  <use href="{% static 'greenacres/icons/crosscut-icons.svg' %}#icon-{{ name }}"></use>
+</svg>

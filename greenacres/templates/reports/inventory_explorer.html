@@ -121,6 +121,32 @@
     letter-spacing: 0.04em;
     color: #d8e8d8;
   }
+
+  .xp-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: -0.35rem 0 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .xp-active-filters-label {
+    color: #6c757d;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .xp-filter-chip {
+    border: 1px solid #cdd5cd;
+    border-radius: 999px;
+    background: #f8faf8;
+    color: #233823;
+    padding: 0.14rem 0.5rem;
+    white-space: nowrap;
+  }
 </style>
 
 <div class="container my-4">
@@ -142,10 +168,39 @@
       <div class="flex-grow-1">
         <div class="xp-status-title">Inventory Explorer</div>
       </div>
+      <a class="btn btn-sm btn-outline-light" id="shed-signs-pdf-link"
+         href="{% url 'shed_signs_pdf' %}" target="_blank" rel="noopener"
+         style="font-size:0.72rem; letter-spacing:0.04em;">
+        Shed Signs PDF
+      </a>
+      <div class="dropdown" id="sold-json-download" style="display:none">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                style="font-size:0.72rem; letter-spacing:0.04em;">
+          Download JSON
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <a class="dropdown-item" href="{% url 'shed-sold-export' %}">
+              Last 6 Months
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item" href="{% url 'shed-sold-export' %}?include_old=true">
+              All Sold Sheds
+            </a>
+          </li>
+        </ul>
+      </div>
       <button type="button" class="btn btn-sm btn-outline-light" id="reset-btn"
               style="font-size:0.72rem; letter-spacing:0.07em;">
         &#8635; Reset
       </button>
+    </div>
+
+    <div class="xp-active-filters" id="active-filter-summary" aria-live="polite">
+      <span class="xp-active-filters-label">Comparison filters</span>
+      <span class="text-muted">None</span>
     </div>
 
     <form id="filter-form">
@@ -399,7 +454,7 @@
         </span>
       </div>
       <div style="overflow-x:auto">
-        <table class="table table-sm table-striped table-hover sortable hide-sold-cols mb-0"
+        <table class="table table-sm table-striped table-hover sortable hide-sold-cols mb-0 mobile-card-table"
                id="explorer-table">
           <thead class="table-dark">
             <tr>
@@ -415,6 +470,8 @@
               <th>Door</th>
               <th class="sold-col">Customer Code</th>
               <th class="sold-col">Pickup Date</th>
+              <th class="sold-col">Marked Sold</th>
+              <th>Website</th>
               <th>Load</th>
             </tr>
           </thead>
@@ -440,6 +497,7 @@
   'use strict';
 
   var DATA_URL = "{% url 'inventory_explorer_data' %}";
+  var SIGNS_URL = "{% url 'shed_signs_pdf' %}";
   var DEBOUNCE_DELAY = 300;  // ms to wait after last keystroke before filtering
   var EMPTY_CELL = '\u2013';  // en dash placeholder for missing values
   var PAGE_SIZE = 50;
@@ -499,6 +557,40 @@
     if (operator === 'gt') return actualInt > expectedInt;
     if (operator === 'lt') return actualInt < expectedInt;
     return actualInt === expectedInt;
+  }
+
+  function operatorLabel(operator) {
+    if (operator === 'gt') return 'more than';
+    if (operator === 'lt') return 'less than';
+    return 'exactly';
+  }
+
+  function selectedOptionText(id) {
+    var el = document.getElementById(id);
+    if (!el || el.selectedIndex < 0) return '';
+    return el.options[el.selectedIndex].text;
+  }
+
+  function activeFilterChip(label, value, operator) {
+    return '<span class="xp-filter-chip">' + esc(label) + ': ' +
+      esc(operatorLabel(operator)) + ' ' + esc(value) + '</span>';
+  }
+
+  function renderActiveFilterSummary(f) {
+    var chips = [];
+    if (f.width) {
+      chips.push(activeFilterChip('Width', selectedOptionText('f-width'), f.width_op));
+    }
+    if (f.length) {
+      chips.push(activeFilterChip('Length', selectedOptionText('f-length'), f.length_op));
+    }
+    if (f.scope === 'sold' && f.year) chips.push(activeFilterChip('Year', f.year, f.year_op));
+    if (f.scope === 'sold' && f.month) chips.push(activeFilterChip('Month', f.month, f.month_op));
+
+    var summary = document.getElementById('active-filter-summary');
+    var label = '<span class="xp-active-filters-label">Comparison filters</span>';
+    summary.innerHTML = chips.length ? label + chips.join('') :
+      label + '<span class="text-muted">None</span>';
   }
 
   // ---- Apply filters and re-render ----
@@ -578,9 +670,11 @@
     document.querySelectorAll('.sold-filter-field').forEach(function (el) {
       el.style.display = isSold ? '' : 'none';
     });
+    document.getElementById('sold-json-download').style.display = isSold ? '' : 'none';
 
     // Update count
     document.getElementById('count-display').textContent = filteredSheds.length;
+    renderActiveFilterSummary(f);
 
     var tbody = document.getElementById('explorer-tbody');
     var noResults = document.getElementById('no-results');
@@ -611,6 +705,8 @@
           '<td>' + (esc(shed.door_location_display) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + (esc(shed.customer_code) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + fmtDate(shed.pickup_date) + '</td>' +
+          '<td class="sold-col">' + fmtDate(shed.sold_date) + '</td>' +
+          '<td>' + websiteLink(shed.website_url) + '</td>' +
           '<td>' +
           (shed.load_number !== null ? esc(String(shed.load_number)) : EMPTY_CELL) +
           '</td>' +
@@ -619,6 +715,12 @@
 
       renderPagination(Math.ceil(filteredSheds.length / PAGE_SIZE));
     }
+  }
+
+  function websiteLink(url) {
+    if (!url) return EMPTY_CELL;
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener" ' +
+      'class="btn btn-sm btn-outline-primary">Website</a>';
   }
 
   function renderPagination(totalPages) {
@@ -647,8 +749,7 @@
     list.innerHTML = html;
   }
 
-  // ---- URL sync (shareable links) ----
-  function updateUrl(f) {
+  function filterParams(f) {
     var params = new URLSearchParams();
     if (f.scope && f.scope !== 'inventory') params.set('scope', f.scope);
     if (f.width_op !== 'eq') params.set('width_op', f.width_op);
@@ -670,7 +771,20 @@
     if (f.month) params.set('month', f.month);
     f.opt_all.forEach(function (id) { params.append('opt_all', id); });
     f.opt_exclude.forEach(function (id) { params.append('opt_exclude', id); });
+    return params;
+  }
+
+  function updateShedSignsLink(params) {
+    var link = document.getElementById('shed-signs-pdf-link');
     var qs = params.toString();
+    link.href = SIGNS_URL + (qs ? '?' + qs : '');
+  }
+
+  // ---- URL sync (shareable links) ----
+  function updateUrl(f) {
+    var params = filterParams(f);
+    var qs = params.toString();
+    updateShedSignsLink(params);
     history.replaceState(
       null, '', window.location.pathname + (qs ? '?' + qs : '')
     );

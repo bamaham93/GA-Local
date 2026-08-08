@@ -1,0 +1,580 @@
+from datetime import date
+from io import BytesIO
+
+from accounts.models import UserProfile
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from inventory.models import ExtraLoadItem, HistoricalInventoryItem, Shed, TruckLoad
+from inventory.services.po_shipping_pdf import (
+    POShippingLine,
+    POShippingRow,
+    compare_po_shipping_rows,
+    get_known_customer_codes,
+    get_nonstandard_vendor_codes,
+    parse_po_shipping_rows,
+)
+from leadtime.models import Manufacturer
+from reportlab.pdfgen import canvas
+from stores.models import Store
+
+User = get_user_model()
+
+
+class POShippingPdfParserTests(SimpleTestCase):
+    def test_parses_labeled_po_shipping_dates(self):
+        rows = parse_po_shipping_rows(
+            """
+            Purchase Order: 12345
+            Shipping Date: 08/12/2026
+
+            P.O. ABC-778 Ship Date 2026-08-15
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("12345", date(2026, 8, 12)),
+                ("ABC-778", date(2026, 8, 15)),
+            ],
+        )
+
+    def test_parses_table_rows_after_po_ship_header(self):
+        rows = parse_po_shipping_rows(
+            """
+            PO Number Ship Date
+            50001 08/17/2026
+            50002 08/20/2026
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("50001", date(2026, 8, 17)),
+                ("50002", date(2026, 8, 20)),
+            ],
+        )
+
+    def test_parses_purchase_orders_by_eta_report_rows(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            DescriptionOrderedOrder Date
+            4.00 PO#M179968BERGARBGESCC2131-BW 7/26/2026 - Comfo Back Poly Swivel COUNTER Chair7/5/2026
+            1.00 PO#M179968BERGARBGHRT0048C-BW 7/26/2026 - Harbor 48 Round Table7/5/2026
+            1.00 PO#179724ECWOODEC-CCLA0001-NT 7/27/2026 - Calistoga Chair Left Arm6/22/2026
+            4.00 PO#M179303WINV ALWV-GR-CH-CO-CG/BK10/4/2026 - Great Bay COUNTER Chair6/4/2026
+            """
+        )
+
+        self.assertEqual(
+            [(row.po_number, row.shipping_date) for row in rows],
+            [
+                ("M179968", date(2026, 7, 26)),
+                ("179724", date(2026, 7, 27)),
+                ("M179303", date(2026, 10, 4)),
+            ],
+        )
+        self.assertEqual(len(rows[0].lines), 2)
+        self.assertEqual(rows[0].lines[0].ordered, "4.00")
+        self.assertEqual(
+            rows[0].lines[0].vendor_product_code, "BERGARBGESCC2131-BW"
+        )
+        self.assertEqual(
+            rows[0].lines[1].vendor_product_code, "BERGARBGHRT0048C-BW"
+        )
+        self.assertEqual(rows[0].lines[1].description, "Harbor 48 Round Table")
+        self.assertEqual(rows[0].lines[1].order_date, date(2026, 7, 5))
+
+    def test_nonstandard_vendor_codes_are_checked_before_standard_shape(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#179725BEADAMOUTBD-8X12 8/3/2026 - Beaver Dam Shed7/18/2026
+            """,
+            nonstandard_vendor_codes={"BEADAMOUT"},
+        )
+
+        self.assertEqual(rows[0].po_number, "179725")
+        self.assertEqual(rows[0].lines[0].vendor_code, "BEADAMOUT")
+        self.assertEqual(rows[0].lines[0].product_code, "BD-8X12")
+        self.assertEqual(rows[0].shipping_date, date(2026, 8, 3))
+
+    def test_parses_known_customer_code_before_vendor_code(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M181111CUST001BERGARBGCHAIR 8/12/2026 - Customer Chair7/18/2026
+            """,
+            known_customer_codes={"CUST001"},
+        )
+
+        self.assertEqual(rows[0].primary_customer_code, "CUST001")
+        self.assertEqual(rows[0].lines[0].customer_code, "CUST001")
+        self.assertEqual(rows[0].lines[0].vendor_product_code, "BERGARBGCHAIR")
+
+    def test_parses_customer_code_before_known_vendor_code(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M181112ABC123BERGARBGCHAIR 8/12/2026 - Customer Chair7/18/2026
+            """,
+            known_vendor_codes={"BERGAR"},
+        )
+
+        self.assertEqual(rows[0].primary_customer_code, "ABC123")
+        self.assertEqual(rows[0].lines[0].vendor_product_code, "BERGARBGCHAIR")
+
+
+class POShippingComparisonTests(TestCase):
+    def test_customer_codes_are_loaded_from_crosscut_records(self):
+        Shed.objects.create(
+            serial="LS260001",
+            customer_code="  cust001  ",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+        ExtraLoadItem.objects.create(
+            name="PO M181111",
+            customer_code="furn123",
+        )
+
+        self.assertEqual(get_known_customer_codes(), {"CUST001", "FURN123"})
+
+    def test_nonstandard_vendor_codes_are_loaded_from_historical_inventory(self):
+        HistoricalInventoryItem.objects.create(
+            vendor_code="BEADAMOUT",
+            serial_number="BD-001",
+        )
+        HistoricalInventoryItem.objects.create(
+            vendor_code="ECWOOD",
+            serial_number="EC-001",
+        )
+
+        self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
+
+    def test_nonstandard_vendor_codes_are_loaded_from_manufacturers(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+
+        self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
+
+    def test_nonstandard_vendor_code_is_promoted_to_comparison_row(self):
+        HistoricalInventoryItem.objects.create(
+            vendor_code="BEADAMOUT",
+            serial_number="BD-001",
+        )
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#179725BEADAMOUTBD-8X12 8/3/2026 - Beaver Dam Shed7/18/2026
+            """,
+            nonstandard_vendor_codes=get_nonstandard_vendor_codes(),
+        )
+
+        comparisons = compare_po_shipping_rows(rows)
+
+        self.assertEqual(comparisons[0].row.vendor_code, "BEADAMOUT")
+        self.assertEqual(comparisons[0].row.title, "PO 179725 - BEADAMOUT")
+
+    def test_comparison_resolves_nonstandard_vendor_when_parser_did_not(self):
+        HistoricalInventoryItem.objects.create(
+            vendor_code="BEADAMOUT",
+            serial_number="BD-001",
+        )
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#179725BEADAMOUTBD-8X12 8/3/2026 - Beaver Dam Shed7/18/2026
+            """
+        )
+
+        comparisons = compare_po_shipping_rows(rows)
+
+        self.assertEqual(comparisons[0].row.vendor_code, "BEADAMOUT")
+        self.assertEqual(comparisons[0].row.lines[0].product_code, "BD-8X12")
+
+    def test_comparison_resolves_beaver_dam_outdoors_manufacturer(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            1.00 PO#M179693BEADAMOUTBD-CT-ET-AB 7/27/2026 - Casual Time End Table6/20/2026
+            """,
+            nonstandard_vendor_codes=get_nonstandard_vendor_codes(),
+        )
+
+        comparisons = compare_po_shipping_rows(rows)
+        row = comparisons[0].row
+
+        self.assertEqual(row.vendor_code, "BEADAMOUT")
+        self.assertEqual(row.vendor_name, "Beaver Dam Outdoors")
+        self.assertEqual(row.title, "PO M179693 - Beaver Dam Outdoors")
+        self.assertEqual(row.lines[0].product_code, "BD-CT-ET-AB")
+        self.assertEqual(row.unmatched_vendor_product_summary, "")
+
+    def test_compares_po_rows_to_extra_load_item_names_and_load_dates(self):
+        matching_load = TruckLoad.objects.create(
+            year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+        other_load = TruckLoad.objects.create(
+            year=2026, load_number=13, pickup_date=date(2026, 8, 19)
+        )
+        ExtraLoadItem.objects.create(
+            name="PO 12345 Patio Chairs",
+            load=matching_load,
+        )
+        ExtraLoadItem.objects.create(
+            name="PO 99999 Fire Table",
+            load=other_load,
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow("12345", date(2026, 8, 12), "PO 12345"),
+                POShippingRow("99999", date(2026, 8, 12), "PO 99999"),
+                POShippingRow("55555", date(2026, 8, 12), "PO 55555"),
+            ]
+        )
+
+        self.assertEqual([comparison.status for comparison in comparisons], [
+            "matched",
+            "date_mismatch",
+            "missing",
+        ])
+        self.assertEqual(comparisons[0].matched_items[0].name, "PO 12345 Patio Chairs")
+        self.assertEqual(comparisons[2].matching_loads, [matching_load])
+
+    def test_missing_po_without_shipping_date_still_needs_creation(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow("55555", None, "PO 55555"),
+            ]
+        )
+
+        self.assertEqual(comparisons[0].status, "missing")
+
+    def test_resolves_vendor_from_manufacturer_codes(self):
+        Manufacturer.objects.update_or_create(
+            code="BERGAR",
+            defaults={"name": "Berlin Gardens"},
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M777777",
+                    date(2026, 8, 12),
+                    "PO M777777",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="BERGARBGESCC2131-BW",
+                        )
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "BERGAR")
+        self.assertEqual(row.vendor_name, "Berlin Gardens")
+        self.assertEqual(row.title, "PO M777777 - Berlin Gardens")
+        self.assertEqual(row.lines[0].product_code, "BGESCC2131-BW")
+
+    def test_infers_vendor_code_when_manufacturer_is_missing(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M888888",
+                    date(2026, 8, 12),
+                    "PO M888888",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="NEWMFRABC-123",
+                        )
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "NEWMFR")
+        self.assertEqual(row.vendor_name, "")
+        self.assertEqual(row.title, "PO M888888 - NEWMFR")
+        self.assertEqual(row.lines[0].product_code, "ABC-123")
+        self.assertEqual(row.unmatched_vendor_product_summary, "NEWMFRABC-123")
+
+    def test_unknown_vendor_keeps_raw_vendor_product_code_visible(self):
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "M179693",
+                    date(2026, 7, 27),
+                    "PO M179693",
+                    lines=[
+                        POShippingLine(
+                            vendor_product_code="BEADAMOUTBD-CT-ET-AB",
+                        ),
+                        POShippingLine(
+                            vendor_product_code="BEADAMOUTBD-CT-ET-LMG",
+                        ),
+                    ],
+                ),
+            ]
+        )
+
+        row = comparisons[0].row
+        self.assertEqual(row.vendor_code, "BEADAM")
+        self.assertEqual(row.vendor_name, "")
+        self.assertEqual(row.title, "PO M179693 - BEADAM")
+        self.assertEqual(row.lines[0].product_code, "OUTBD-CT-ET-AB")
+        self.assertEqual(
+            row.unmatched_vendor_product_summary,
+            "BEADAMOUTBD-CT-ET-AB (+1 more)",
+        )
+
+
+class POShippingPdfImportViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="poimporter")
+        self.client.force_login(self.user)
+        self.store, _ = Store.objects.get_or_create(name="Marietta", code="marietta")
+        UserProfile.objects.create(user=self.user, default_store=self.store)
+        self.load = TruckLoad.objects.create(
+            year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+        Manufacturer.objects.update_or_create(
+            code="BERGAR",
+            defaults={"name": "Berlin Gardens"},
+        )
+
+    def test_loads_page_links_to_po_shipping_pdf_import(self):
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, reverse("po_shipping_pdf_import"))
+        self.assertContains(response, "PO Shipping PDF")
+
+    def test_post_compares_uploaded_pdf_without_creating_extra_load_items(self):
+        ExtraLoadItem.objects.create(
+            name="PO 12345 Patio Chairs",
+            load=self.load,
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "PO Number Ship Date",
+                    "12345 08/12/2026",
+                    "55555 08/12/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PO 12345")
+        self.assertContains(response, "Matched")
+        self.assertContains(response, "PO 55555")
+        self.assertContains(response, "Missing")
+        self.assertContains(response, "Create Extra Load Item")
+        self.assertContains(response, 'data-bs-target="#po-extra-load-item-modal"')
+        self.assertContains(response, 'data-name="PO 55555"')
+        self.assertContains(response, f'data-load="{self.load.id}"')
+        self.assertContains(response, "po-import-container")
+        self.assertContains(response, "po-comparison-table-wrap")
+        self.assertContains(response, "po-comparison-table")
+        self.assertContains(response, "po-cell-scroll")
+        self.assertContains(response, "po-source-text")
+        self.assertNotContains(response, "table-responsive")
+        self.assertEqual(ExtraLoadItem.objects.count(), 1)
+
+    def test_missing_po_modal_notes_include_each_report_line(self):
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "4.00 PO#M777777BERGARBGESCC2131-BW 08/12/2026 - Comfo Chair07/05/2026",
+                    "1.00 PO#M777777BERGARBGHRT0048C-BW 08/12/2026 - Harbor Table07/05/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, "PO report lines")
+        self.assertContains(response, 'data-name="PO M777777 - Berlin Gardens"')
+        self.assertContains(response, "Vendor: Berlin Gardens (BERGAR)")
+        self.assertContains(response, "Product Code: BGESCC2131-BW")
+        self.assertContains(response, "Description: Comfo Chair")
+        self.assertContains(response, "Product Code: BGHRT0048C-BW")
+        self.assertContains(response, "Description: Harbor Table")
+
+    def test_missing_po_with_unknown_vendor_links_to_add_vendor(self):
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M888888NEWMFRABC-123 08/12/2026 - New Chair07/05/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, 'data-name="PO M888888 - NEWMFR"')
+        self.assertContains(response, "Vendor not matched: NEWMFR")
+        self.assertContains(response, "Raw vendor/product: NEWMFRABC-123")
+        self.assertContains(response, "Add Vendor")
+        self.assertContains(response, "Unmatched Vendor Code: NEWMFR")
+        self.assertContains(response, "Product Code: ABC-123")
+        self.assertContains(response, "Raw Vendor/Product Code: NEWMFRABC-123")
+
+    def test_missing_po_with_beaver_dam_manufacturer_uses_vendor_name(self):
+        Manufacturer.objects.create(
+            code="BEADAMOUT",
+            name="Beaver Dam Outdoors",
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M179693BEADAMOUTBD-CT-ET-AB 07/27/2026 - Casual Time End Table06/20/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(
+            response,
+            'data-name="PO M179693 - Beaver Dam Outdoors"',
+        )
+        self.assertContains(response, "Vendor Beaver Dam Outdoors (BEADAMOUT)")
+        self.assertContains(response, "Vendor: Beaver Dam Outdoors (BEADAMOUT)")
+        self.assertContains(response, "Product Code: BD-CT-ET-AB")
+        self.assertNotContains(response, "Vendor not matched: BEADAM")
+
+    def test_missing_po_with_customer_code_prefills_modal_and_links_search(self):
+        Shed.objects.create(
+            serial="LS260001",
+            customer_code="CUST001",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+            load=self.load,
+        )
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "1.00 PO#M181111CUST001BERGARBGCHAIR 08/12/2026 - Customer Chair07/18/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertContains(response, "Customer CUST001")
+        self.assertContains(
+            response,
+            f'href="{reverse("search_sheds")}?q=CUST001"',
+        )
+        self.assertContains(response, 'data-customer-code="CUST001"')
+        self.assertContains(response, "Customer code: CUST001.")
+        self.assertContains(response, "Customer Code: CUST001")
+
+    def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
+        response = self.client.post(
+            reverse("po_extra_load_item_create"),
+            data={
+                "name": "PO 55555",
+                "category": ExtraLoadItem.Category.FURNITURE,
+                "checklist_type": "ordered_shed",
+                "customer_code": "cust001",
+                "load": self.load.id,
+                "store": self.store.id,
+                "notes": "Imported from PO shipping PDF. Shipping date: 08/12/2026.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        item = ExtraLoadItem.objects.get(name="PO 55555")
+        self.assertEqual(item.load, self.load)
+        self.assertEqual(item.store, self.store)
+        self.assertEqual(item.customer_code, "CUST001")
+        self.assertEqual(payload["item"]["display_name"], "PO 55555")
+        self.assertEqual(payload["item"]["customer_code"], "CUST001")
+        self.assertEqual(payload["item"]["load_url"], reverse("review_load", args=[self.load.id]))
+
+    def test_modal_create_endpoint_returns_validation_errors(self):
+        response = self.client.post(
+            reverse("po_extra_load_item_create"),
+            data={
+                "name": "",
+                "category": ExtraLoadItem.Category.FURNITURE,
+                "checklist_type": "ordered_shed",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertFalse(payload["ok"])
+        self.assertIn("name", payload["errors"])
+
+
+def _build_pdf(lines: list[str]) -> bytes:
+    buffer = BytesIO()
+    pdf_canvas = canvas.Canvas(buffer)
+    y = 750
+    for line in lines:
+        pdf_canvas.drawString(72, y, line)
+        y -= 18
+    pdf_canvas.save()
+    return buffer.getvalue()

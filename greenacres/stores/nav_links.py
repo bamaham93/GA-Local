@@ -52,6 +52,11 @@ NAV_LINKS: list[dict] = [
         "url_name": "management:dashboard",
         "management_only": True,
     },
+    {
+        "label": "Revenue Dashboard",
+        "url_name": "management:revenue_dashboard",
+        "management_only": True,
+    },
 ]
 
 

@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 from django.test import TestCase
 from inventory.calendar_utils import (
     _format_google_datetime,
+    assign_load_calendar_dates,
     build_google_calendar_event_link,
     following_monday,
 )
@@ -51,6 +52,31 @@ class TestFollowingMonday(TestCase):
         """Works across a year boundary."""
         # 2025-12-29 is a Monday; following Monday = 2026-01-05
         self.assertEqual(following_monday(date(2025, 12, 29)), date(2026, 1, 5))
+
+
+class TestAssignLoadCalendarDates(TestCase):
+    """Tests for Marietta load calendar date assignment."""
+
+    def test_same_pickup_week_offsets_by_load_order(self):
+        class Load:
+            def __init__(self, id, year, load_number, pickup_date):
+                self.id = id
+                self.year = year
+                self.load_number = load_number
+                self.pickup_date = pickup_date
+
+        loads = [
+            Load(3, 2025, 3, date(2025, 9, 3)),
+            Load(1, 2025, 1, date(2025, 9, 1)),
+            Load(2, 2025, 2, date(2025, 9, 2)),
+        ]
+
+        dates_by_id = assign_load_calendar_dates(loads)
+
+        self.assertEqual(dates_by_id[1], date(2025, 9, 8))
+        self.assertEqual(dates_by_id[2], date(2025, 9, 9))
+        self.assertEqual(dates_by_id[3], date(2025, 9, 10))
+        self.assertEqual(loads[1]._calendar_date, date(2025, 9, 8))
 
 
 class TestFormatGoogleDatetime(TestCase):

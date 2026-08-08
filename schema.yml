@@ -7,9 +7,9 @@ info:
 paths:
   /api/auth/token/:
     post:
-      operationId: auth_token_create
+      operationId: api_auth_token_create
       tags:
-      - auth
+      - api
       requestBody:
         content:
           application/x-www-form-urlencoded:
@@ -34,7 +34,7 @@ paths:
           description: ''
   /api/events/:
     get:
-      operationId: events_list
+      operationId: api_events_list
       description: |-
         API endpoint for viewing Calendar Events.
 
@@ -94,7 +94,7 @@ paths:
         schema:
           type: integer
       tags:
-      - events
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -107,7 +107,7 @@ paths:
           description: ''
   /api/events/{id}/:
     get:
-      operationId: events_retrieve
+      operationId: api_events_retrieve
       description: |-
         API endpoint for viewing Calendar Events.
 
@@ -121,7 +121,7 @@ paths:
         description: A unique integer value identifying this calendar event.
         required: true
       tags:
-      - events
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -132,9 +132,234 @@ paths:
               schema:
                 $ref: '#/components/schemas/CalendarEvent'
           description: ''
+  /api/historical-inventory/:
+    get:
+      operationId: api_historical_inventory_list
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      parameters:
+      - in: query
+        name: date_purchased_from_vendor
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: material
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: product_category
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: vendor_code
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedHistoricalInventoryItemList'
+          description: ''
+    post:
+      operationId: api_historical_inventory_create
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalInventoryItem'
+          description: ''
+  /api/historical-inventory/{id}/:
+    get:
+      operationId: api_historical_inventory_retrieve
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this historical inventory
+          item.
+        required: true
+      tags:
+      - api
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalInventoryItem'
+          description: ''
+    put:
+      operationId: api_historical_inventory_update
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this historical inventory
+          item.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HistoricalInventoryItem'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalInventoryItem'
+          description: ''
+    patch:
+      operationId: api_historical_inventory_partial_update
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this historical inventory
+          item.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHistoricalInventoryItem'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedHistoricalInventoryItem'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedHistoricalInventoryItem'
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalInventoryItem'
+          description: ''
+    delete:
+      operationId: api_historical_inventory_destroy
+      description: |-
+        API endpoint for historical-only inventory reference data.
+
+        These records preserve legacy inventory rows without creating live Shed,
+        ShadeStructure, load-planning, checklist, or calendar workflow records.
+        Serial numbers are unique within this historical table.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this historical inventory
+          item.
+        required: true
+      tags:
+      - api
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/leadtimes/:
     get:
-      operationId: leadtimes_list
+      operationId: api_leadtimes_list
       description: |-
         API endpoint for viewing Lead Time data.
 
@@ -184,7 +409,7 @@ paths:
         schema:
           type: string
       tags:
-      - leadtimes
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -197,7 +422,7 @@ paths:
           description: ''
   /api/leadtimes/{id}/:
     get:
-      operationId: leadtimes_retrieve
+      operationId: api_leadtimes_retrieve
       description: |-
         API endpoint for viewing Lead Time data.
 
@@ -211,7 +436,7 @@ paths:
         description: A unique integer value identifying this lead time.
         required: true
       tags:
-      - leadtimes
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -224,13 +449,13 @@ paths:
           description: ''
   /api/offline/sync/:
     get:
-      operationId: offline_sync_retrieve
+      operationId: api_offline_sync_retrieve
       description: Returns an aggregated payload used by the PWA for offline cache
         priming. Includes sheds, truck loads, lead times, calendar events, and serial
         alias mappings.
       summary: Get offline sync snapshot
       tags:
-      - offline
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -243,7 +468,7 @@ paths:
           description: ''
   /api/serialaliases/:
     get:
-      operationId: serialaliases_list
+      operationId: api_serialaliases_list
       description: |-
         API endpoint for viewing Serial Alias data.
 
@@ -269,7 +494,7 @@ paths:
         schema:
           type: string
       tags:
-      - serialaliases
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -282,7 +507,7 @@ paths:
           description: ''
   /api/serialaliases/{id}/:
     get:
-      operationId: serialaliases_retrieve
+      operationId: api_serialaliases_retrieve
       description: |-
         API endpoint for viewing Serial Alias data.
 
@@ -296,7 +521,7 @@ paths:
         description: A unique integer value identifying this Serial Alias.
         required: true
       tags:
-      - serialaliases
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -309,10 +534,10 @@ paths:
           description: ''
   /api/shed-field-choices/:
     get:
-      operationId: shed_field_choices_retrieve
+      operationId: api_shed_field_choices_retrieve
       description: API endpoint for viewing allowed choices for Shed basic fields.
       tags:
-      - shed-field-choices
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -325,7 +550,7 @@ paths:
           description: ''
   /api/shedoptions/:
     get:
-      operationId: shedoptions_list
+      operationId: api_shedoptions_list
       description: API endpoint for viewing ShedOption catalog entries.
       parameters:
       - name: ordering
@@ -347,7 +572,7 @@ paths:
         schema:
           type: string
       tags:
-      - shedoptions
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -360,7 +585,7 @@ paths:
           description: ''
   /api/shedoptions/{id}/:
     get:
-      operationId: shedoptions_retrieve
+      operationId: api_shedoptions_retrieve
       description: API endpoint for viewing ShedOption catalog entries.
       parameters:
       - in: path
@@ -370,7 +595,7 @@ paths:
         description: A unique integer value identifying this shed option.
         required: true
       tags:
-      - shedoptions
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -383,7 +608,7 @@ paths:
           description: ''
   /api/sheds/:
     get:
-      operationId: sheds_list
+      operationId: api_sheds_list
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -529,7 +754,7 @@ paths:
           * `20` - 20
           * `24` - 24
       tags:
-      - sheds
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -541,7 +766,7 @@ paths:
                 $ref: '#/components/schemas/PaginatedShedList'
           description: ''
     post:
-      operationId: sheds_create
+      operationId: api_sheds_create
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -553,7 +778,7 @@ paths:
             include_old (bool): Set to 'true' to include all historical data.
                                Default is false (6-month filter applied).
       tags:
-      - sheds
+      - api
       requestBody:
         content:
           application/json:
@@ -578,7 +803,7 @@ paths:
           description: ''
   /api/sheds/{id}/:
     get:
-      operationId: sheds_retrieve
+      operationId: api_sheds_retrieve
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -597,7 +822,7 @@ paths:
         description: A unique integer value identifying this shed.
         required: true
       tags:
-      - sheds
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -609,7 +834,7 @@ paths:
                 $ref: '#/components/schemas/Shed'
           description: ''
     put:
-      operationId: sheds_update
+      operationId: api_sheds_update
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -628,7 +853,7 @@ paths:
         description: A unique integer value identifying this shed.
         required: true
       tags:
-      - sheds
+      - api
       requestBody:
         content:
           application/json:
@@ -652,7 +877,7 @@ paths:
                 $ref: '#/components/schemas/Shed'
           description: ''
     patch:
-      operationId: sheds_partial_update
+      operationId: api_sheds_partial_update
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -671,7 +896,7 @@ paths:
         description: A unique integer value identifying this shed.
         required: true
       tags:
-      - sheds
+      - api
       requestBody:
         content:
           application/json:
@@ -694,7 +919,7 @@ paths:
                 $ref: '#/components/schemas/Shed'
           description: ''
     delete:
-      operationId: sheds_destroy
+      operationId: api_sheds_destroy
       description: |-
         API endpoint for viewing and creating Shed data.
 
@@ -713,7 +938,7 @@ paths:
         description: A unique integer value identifying this shed.
         required: true
       tags:
-      - sheds
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -722,7 +947,7 @@ paths:
           description: No response body
   /api/truckloads/:
     get:
-      operationId: truckloads_list
+      operationId: api_truckloads_list
       description: |-
         API endpoint for viewing TruckLoad data.
 
@@ -760,7 +985,7 @@ paths:
         schema:
           type: string
       tags:
-      - truckloads
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -773,7 +998,7 @@ paths:
           description: ''
   /api/truckloads/{id}/:
     get:
-      operationId: truckloads_retrieve
+      operationId: api_truckloads_retrieve
       description: |-
         API endpoint for viewing TruckLoad data.
 
@@ -792,7 +1017,7 @@ paths:
         description: A unique integer value identifying this truck load.
         required: true
       tags:
-      - truckloads
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -805,7 +1030,7 @@ paths:
           description: ''
   /api/truckloads/{id}/sheds/:
     get:
-      operationId: truckloads_sheds_list
+      operationId: api_truckloads_sheds_list
       description: Returns all shed records assigned to the selected truck load.
       summary: List sheds in a truck load
       parameters:
@@ -834,7 +1059,7 @@ paths:
         schema:
           type: string
       tags:
-      - truckloads
+      - api
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -1006,6 +1231,75 @@ components:
         * `gable` - Gable
         * `side` - Side
         * `both` - Both
+    HistoricalInventoryItem:
+      type: object
+      description: Serializer for historical-only inventory reference records.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vendor_code:
+          type: string
+          maxLength: 30
+        serial_number:
+          type: string
+          maxLength: 30
+        raw_description:
+          type: string
+        date_purchased_from_vendor:
+          type: string
+          format: date
+          nullable: true
+        customer_code:
+          type: string
+          maxLength: 30
+        status:
+          type: string
+          maxLength: 30
+        product_category:
+          type: string
+          maxLength: 50
+        material:
+          type: string
+          maxLength: 50
+        width:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        length:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        parsed_attributes: {}
+        duplicate_key:
+          type: string
+          maxLength: 64
+        source_row_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        source_name:
+          type: string
+          maxLength: 120
+        imported_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - imported_at
+      - serial_number
+      - updated_at
     KindEnum:
       enum:
       - LOAD_PICKUP
@@ -1143,6 +1437,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CalendarEvent'
+    PaginatedHistoricalInventoryItemList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoricalInventoryItem'
     PaginatedLeadTimeList:
       type: object
       required:
@@ -1258,6 +1575,70 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TruckLoad'
+    PatchedHistoricalInventoryItem:
+      type: object
+      description: Serializer for historical-only inventory reference records.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vendor_code:
+          type: string
+          maxLength: 30
+        serial_number:
+          type: string
+          maxLength: 30
+        raw_description:
+          type: string
+        date_purchased_from_vendor:
+          type: string
+          format: date
+          nullable: true
+        customer_code:
+          type: string
+          maxLength: 30
+        status:
+          type: string
+          maxLength: 30
+        product_category:
+          type: string
+          maxLength: 50
+        material:
+          type: string
+          maxLength: 50
+        width:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        length:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        parsed_attributes: {}
+        duplicate_key:
+          type: string
+          maxLength: 64
+        source_row_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        source_name:
+          type: string
+          maxLength: 120
+        imported_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
     PatchedShed:
       type: object
       description: Serializer for Shed model with nested options support.
@@ -1604,7 +1985,9 @@ components:
         code:
           type: string
           nullable: true
-          description: (Optional) EBMS or internal code. Stub for now.
+          title: EBMS product code
+          description: Optional EBMS product code for this option. Keep this matched
+            to the product code used in EBMS.
           maxLength: 64
       required:
       - id
@@ -1649,7 +2032,9 @@ components:
         code:
           type: string
           nullable: true
-          description: (Optional) EBMS or internal code. Stub for now.
+          title: EBMS product code
+          description: Optional EBMS product code for this option. Keep this matched
+            to the product code used in EBMS.
           maxLength: 64
         default_note:
           type: string

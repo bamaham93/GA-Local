@@ -178,17 +178,18 @@ class AddShedFormIntegrationTests(TestCase):
             shed.id for shed in resp.context["audit_not_ordered_sheds"]
         }
         self.assertIn(wl_shed.id, audit_not_ordered_ids)
-        self.assertIn(to_order_shed.id, audit_not_ordered_ids)
+        self.assertNotIn(to_order_shed.id, audit_not_ordered_ids)
         self.assertNotIn(ordered_not_loaded.id, audit_not_ordered_ids)
         self.assertNotIn(ordered_loaded.id, audit_not_ordered_ids)
 
         audit_not_loaded_ids = {shed.id for shed in resp.context["audit_not_loaded_sheds"]}
+        self.assertIn(to_order_shed.id, audit_not_loaded_ids)
         self.assertIn(ordered_not_loaded.id, audit_not_loaded_ids)
         self.assertNotIn(ordered_loaded.id, audit_not_loaded_ids)
         self.assertNotIn(wl_shed.id, audit_not_loaded_ids)
 
-        self.assertEqual(resp.context["audit_not_ordered_count"], 2)
-        self.assertEqual(resp.context["audit_not_loaded_count"], 1)
+        self.assertEqual(resp.context["audit_not_ordered_count"], 1)
+        self.assertEqual(resp.context["audit_not_loaded_count"], 2)
         self.assertEqual(resp.context["load_audit_total"], 3)
 
     def test_post_valid_creates_shed_and_redirects(self):

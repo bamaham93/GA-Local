@@ -18,6 +18,7 @@ try:
     from . import compat  # noqa: F401
 except Exception:
     pass
+from . import wiki_permissions
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -39,6 +40,7 @@ ALLOWED_HOSTS = [
     # "10.1.10.236",
     # "100.100.106.52",
     "0.0.0.0",
+    "100.100.106.62",
     "100.100.106.69",
     "100.100.80.15",
     # mDNS / .local hostname access (convenience option; IP-based fallback remains primary)
@@ -78,21 +80,39 @@ INSTALLED_APPS = [
     "conditions",
     "webtools",
     "api",
+    "integrations",
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
     "pos",
+    "lot",  # Lot move requests
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "django.contrib.sites",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
     "django_filters",
     "django_celery_beat",
+    "mptt",
+    "sekizai",
+    "django_nyt",
+    "sorl.thumbnail",
+    "wiki.apps.WikiConfig",
+    "wiki.plugins.attachments.apps.AttachmentsConfig",
+    "wiki.plugins.images.apps.ImagesConfig",
+    "wiki.plugins.links.apps.LinksConfig",
+    "wiki.plugins.macros.apps.MacrosConfig",
+    "wiki.plugins.notifications.apps.NotificationsConfig",
 ]
 
 MIDDLEWARE = [
@@ -101,6 +121,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "greenacres.middleware.LoginRequiredByDefaultMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -122,10 +143,16 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "sekizai.context_processors.sekizai",
                 "greenacres.context_processors.build_info",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
+                "greenacres.context_processors.operational_process",
             ],
+            "libraries": {
+                "icons": "greenacres.templatetags.icons",
+                "wiki_tree": "greenacres.templatetags.wiki_tree",
+            },
         },
     },
 ]
@@ -195,10 +222,79 @@ CACHES = {
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SITE_ID = 1
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+ACCOUNT_LOGIN_METHODS = {"username", "email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
+ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_UNIQUE_EMAIL = True
+
+SOCIALACCOUNT_ADAPTER = "accounts.adapters.CrossCutGoogleWorkspaceSocialAccountAdapter"
+SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
+
+GOOGLE_WORKSPACE_ALLOWED_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.environ.get(
+        "GOOGLE_WORKSPACE_ALLOWED_DOMAINS",
+        "greenacres.info",
+    ).split(",")
+    if domain.strip()
+]
+
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
+
+_GOOGLE_PROVIDER_SETTINGS = {
+    "SCOPE": ["openid", "email", "profile"],
+    "AUTH_PARAMS": {
+        "access_type": "online",
+        "hd": GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
+        if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
+        else "",
+    },
+    "OAUTH_PKCE_ENABLED": True,
+}
+
+if GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET:
+    _GOOGLE_PROVIDER_SETTINGS["APP"] = {
+        "client_id": GOOGLE_OAUTH_CLIENT_ID,
+        "secret": GOOGLE_OAUTH_CLIENT_SECRET,
+        "key": "",
+    }
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": _GOOGLE_PROVIDER_SETTINGS,
+}
+
+# ---------------------------------------------------------------------------
+# Internal wiki experiment
+# ---------------------------------------------------------------------------
+
+WIKI_ACCOUNT_HANDLING = False
+WIKI_ACCOUNT_SIGNUP_ALLOWED = False
+WIKI_ANONYMOUS = False
+WIKI_ANONYMOUS_WRITE = False
+WIKI_ANONYMOUS_CREATE = False
+WIKI_ANONYMOUS_UPLOAD = False
+WIKI_MARKDOWN_SANITIZE_HTML = True
+WIKI_CAN_READ = wiki_permissions.can_read
+WIKI_CAN_WRITE = wiki_permissions.can_write
+WIKI_CAN_DELETE = wiki_permissions.can_delete
+WIKI_CAN_MODERATE = wiki_permissions.can_moderate
+WIKI_CAN_CHANGE_PERMISSIONS = wiki_permissions.can_change_permissions
+WIKI_CAN_ADMIN = wiki_permissions.can_admin
 
 BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
@@ -233,6 +329,61 @@ TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
 SHED_NOTIFICATION_EMAIL = os.environ.get(
     "SHED_NOTIFICATION_EMAIL",
     "marietta-stock-sheds@greenacres.info",
+)
+
+# SMTP email configuration. Shared credentials are supplied through the runtime
+# environment; per-user app passwords are stored encrypted with
+# CROSSCUT_CREDENTIAL_ENCRYPTION_KEY.
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_TIMEOUT = float(os.environ.get("EMAIL_TIMEOUT", "10"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "webmaster@localhost"
+)
+CROSSCUT_CREDENTIAL_ENCRYPTION_KEY = os.environ.get(
+    "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", ""
+)
+CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
+    "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
+)
+
+SOLD_SHED_SMTP_ENABLED = _env_bool("SOLD_SHED_SMTP_ENABLED", default=False)
+SOLD_SHED_SMTP_VALIDATION_MODE = _env_bool(
+    "SOLD_SHED_SMTP_VALIDATION_MODE", default=True
+)
+SOLD_SHED_SMTP_TEST_RECIPIENT = os.environ.get(
+    "SOLD_SHED_SMTP_TEST_RECIPIENT", "jacob@greenacresoutdoor.com"
+)
+SOLD_SHED_SMTP_FROM_EMAIL = os.environ.get(
+    "SOLD_SHED_SMTP_FROM_EMAIL", DEFAULT_FROM_EMAIL
+)
+
+# Operational ntfy notifications. Keep authentication material in environment
+# variables; the secure default is disabled until a deployment opts in.
+NTFY_ENABLED = _env_bool("NTFY_ENABLED", default=False)
+NTFY_SERVER_URL = os.environ.get("NTFY_SERVER_URL", "https://ntfy.sh")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "crosscut_shed_notify")
+NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
+NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
+
+# Twenty CRM sync. Queueing stays enabled by default so local changes are not
+# missed while the laptop-hosted Twenty container is unavailable. Delivery only
+# starts once TWENTY_SYNC_WEBHOOK_URL is configured and sync_twenty is running.
+TWENTY_SYNC_ENABLED = _env_bool("TWENTY_SYNC_ENABLED", default=True)
+TWENTY_SYNC_WEBHOOK_URL = os.environ.get("TWENTY_SYNC_WEBHOOK_URL", "")
+TWENTY_SYNC_WEBHOOK_SECRET = os.environ.get("TWENTY_SYNC_WEBHOOK_SECRET", "")
+TWENTY_SYNC_TIMEOUT_SECONDS = float(os.environ.get("TWENTY_SYNC_TIMEOUT_SECONDS", "5"))
+TWENTY_SYNC_RETRY_BASE_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_RETRY_BASE_SECONDS", "60")
+)
+TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS", "3600")
 )
 
 # Django REST Framework configuration

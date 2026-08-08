@@ -1,17 +1,23 @@
 # file: delivery/views.py
+from calendar import monthrange
 from decimal import Decimal
 
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
+from delivery.services.logistics_graph import available_logistics_stores, build_logistics_graph
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
 from django.contrib.auth.decorators import login_required
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from inventory.calendar_utils import (
+    assign_load_calendar_dates,
+    build_shed_calendar_details,
+)
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
 
 # Constants
@@ -19,8 +25,35 @@ TOP_DECK_LENGTH = Decimal(10)
 TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (with overhang)
 LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
-STANDARD_MARGIN = Decimal("0.5")
-NED_MARGIN = Decimal("0.25")
+LOAD_PALETTE_COUNT = 8
+LOAD_PLANNING_HISTORY_MONTHS = 6
+LOAD_CALENDAR_PALETTE = [
+    {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
+    {"dark": "#1e3a8a", "light": "#dbeafe", "border": "#93c5fd", "text": "#172554"},
+    {"dark": "#7c2d12", "light": "#ffedd5", "border": "#fdba74", "text": "#431407"},
+    {"dark": "#581c87", "light": "#f3e8ff", "border": "#d8b4fe", "text": "#3b0764"},
+    {"dark": "#0f766e", "light": "#ccfbf1", "border": "#5eead4", "text": "#042f2e"},
+    {"dark": "#991b1b", "light": "#fee2e2", "border": "#fca5a5", "text": "#450a0a"},
+    {"dark": "#374151", "light": "#f3f4f6", "border": "#d1d5db", "text": "#111827"},
+    {"dark": "#854d0e", "light": "#fef3c7", "border": "#fcd34d", "text": "#422006"},
+]
+
+
+def _subtract_months(d, months):
+    month_index = d.month - months - 1
+    year = d.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(d.day, monthrange(year, month)[1])
+    return d.replace(year=year, month=month, day=day)
+
+
+def load_planning_history_start():
+    return _subtract_months(timezone.localdate(), LOAD_PLANNING_HISTORY_MONTHS)
+
+
+def load_planning_window_filter():
+    history_start = load_planning_history_start()
+    return Q(pickup_date__isnull=True) | Q(pickup_date__gte=history_start)
 
 
 def index(request):
@@ -65,22 +98,19 @@ def get_item_effective_length(item):
     if isinstance(item, Shed):
         # Use kit dimensions if available, otherwise use shed dimensions
         if item.is_kit and item.kit_length:
-            length = Decimal(item.kit_length)
-        else:
-            length = Decimal(item.length)
-        margin = STANDARD_MARGIN + (NED_MARGIN if item.NED else Decimal(0))
-        return length + margin
+            return Decimal(item.kit_length)
+        return Decimal(item.length)
     elif isinstance(item, ShadeStructure):
         # Use kit dimensions if available, otherwise use structure dimensions
         if item.kit and item.kit_length:
             length = Decimal(item.kit_length)
         else:
             length = Decimal(item.length)
-        return length + STANDARD_MARGIN
+        return length
     elif isinstance(item, (ExtraLoadItem, ShedShipmentPart)):
         if not item.length:
             return Decimal(0)
-        return Decimal(item.length) + STANDARD_MARGIN
+        return Decimal(item.length)
     return Decimal(0)
 
 
@@ -110,27 +140,29 @@ def review_load(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
     dates_form = TruckLoadDatesForm(instance=load)
 
-    # Build validation warnings for the modal on the detail page.
-    validator = LoadValidator()
-    results = validator.validate_load(load)
-    validation_warnings = [
-        {"level": "warning" if r.severity == "warning" else "danger", "message": r.message}
-        for r in results
-    ]
-
     # Exclude items that are contained within other sheds from the main lists
-    assigned_sheds = Shed.objects.filter(load=load, contained_in_shed__isnull=True).prefetch_related('contained_items', 'contained_shade_structures')
-    assigned_shade_structures = ShadeStructure.objects.filter(load=load, contained_in_shed__isnull=True)
-    assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related("contained_in_sheds")
-    assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related("contained_in_sheds", "shed")
+    assigned_sheds = Shed.objects.filter(
+        load=load, contained_in_shed__isnull=True
+    ).prefetch_related("contained_items", "contained_shade_structures")
+    assigned_shade_structures = ShadeStructure.objects.filter(
+        load=load, contained_in_shed__isnull=True
+    )
+    assigned_extra_items = ExtraLoadItem.objects.filter(load=load).prefetch_related(
+        "contained_in_sheds"
+    )
+    assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related(
+        "contained_in_sheds", "shed"
+    )
 
     unassigned_sheds = Shed.objects.filter(
-        status="ordd",
+        status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
         load__isnull=True,
         contained_in_shed__isnull=True,
     ).prefetch_related("options", "option_links__option")
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
-    unassigned_shade_structures = ShadeStructure.objects.filter(load__isnull=True, contained_in_shed__isnull=True)
+    unassigned_shade_structures = ShadeStructure.objects.filter(
+        load__isnull=True, contained_in_shed__isnull=True
+    )
     unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
 
@@ -173,6 +205,18 @@ def review_load(request, load_id):
     if sheds_to_update:
         Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
 
+    # Build validation warnings after deck auto-assignment so alerts match the
+    # load layout shown on the page.
+    validator = LoadValidator()
+    results = validator.validate_load(load)
+    validation_warnings = [
+        {
+            "level": "warning" if r.severity == "warning" else "danger",
+            "message": r.message,
+        }
+        for r in results
+    ]
+
     # Process assigned shade structures (they don't have planner_assigned_deck, so auto-assign)
     for structure in assigned_shade_structures:
         effective_length = get_item_effective_length(structure)
@@ -214,12 +258,14 @@ def review_load(request, load_id):
     top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
     top_overhang_warning = top_used > TOP_DECK_LENGTH
     top_overhang_critical = top_used > TOP_DECK_OVERHANG_MAX
+    top_remaining = TOP_DECK_LENGTH - top_used
 
     # Any top-deck overhang physically encroaches on the lower deck space
     top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
     effective_lower_used = lower_used + top_overflow
     lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
+    lower_remaining = LOWER_DECK_LENGTH - effective_lower_used
 
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
@@ -236,6 +282,7 @@ def review_load(request, load_id):
     total_used = top_used + lower_used
     total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
     total_over_capacity = total_used > TRAILER_LENGTH
+    total_remaining = TRAILER_LENGTH - total_used
 
     return render(
         request,
@@ -249,12 +296,15 @@ def review_load(request, load_id):
             "top_used": top_used,
             "lower_used": lower_used,
             "effective_lower_used": effective_lower_used,
+            "top_remaining": top_remaining,
+            "lower_remaining": lower_remaining,
             "top_capacity_percent": top_capacity_percent,
             "lower_capacity_percent": lower_capacity_percent,
             "top_overhang_warning": top_overhang_warning,
             "top_overhang_critical": top_overhang_critical,
             "lower_over_capacity": lower_over_capacity,
             "total_used": total_used,
+            "total_remaining": total_remaining,
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
@@ -361,7 +411,9 @@ def load_planning_dashboard(request):
     if scope not in ("all", "no_date", "scheduled", "received"):
         scope = "all"
 
-    qs = TruckLoad.objects.order_by("-year", "-load_number").prefetch_related(
+    qs = TruckLoad.objects.filter(load_planning_window_filter()).order_by(
+        "-year", "-load_number"
+    ).prefetch_related(
         "shed_set",
         "shade_structures",
         "extra_load_items",
@@ -375,6 +427,8 @@ def load_planning_dashboard(request):
     elif scope == "received":
         qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
     # "all" keeps the full queryset
+    loads = list(qs)
+    calendar_dates_by_load_id = assign_load_calendar_dates(loads)
 
     validator = LoadValidator()
 
@@ -383,7 +437,7 @@ def load_planning_dashboard(request):
     total_scheduled = 0
     total_received = 0
 
-    for load in qs:
+    for index, load in enumerate(loads):
         warnings = []
 
         if not load.pickup_date:
@@ -418,6 +472,10 @@ def load_planning_dashboard(request):
         # Move them to historical_warnings so the dashboard hides them inline,
         # and they can be surfaced behind a modal on the detail/history view.
         is_received = bool(load.received_date)
+        estimated_delivery_date = (
+            load.received_date
+            or calendar_dates_by_load_id.get(load.id)
+        )
         if is_received:
             historical_warnings = warnings
             active_warnings = []
@@ -444,11 +502,13 @@ def load_planning_dashboard(request):
                     instance=load, auto_id=f"id_load_{load.id}_%s"
                 ),
                 "total_items": total_items,
+                "palette_class": f"load-palette-{index % LOAD_PALETTE_COUNT}",
+                "estimated_delivery_date": estimated_delivery_date,
             }
         )
 
-    # Summary counts across ALL loads (for the stats bar)
-    all_loads_qs = TruckLoad.objects.all()
+    # Summary counts across the visible planning window.
+    all_loads_qs = TruckLoad.objects.filter(load_planning_window_filter())
     summary = {
         "total": all_loads_qs.count(),
         "no_date": all_loads_qs.filter(pickup_date__isnull=True).count(),
@@ -473,26 +533,79 @@ def load_planning_dashboard(request):
 
 
 @login_required
+def logistics_graph_dashboard(request):
+    return render(
+        request,
+        "delivery/logistics_graph_dashboard.html",
+        {
+            "title": "Logistics Graph",
+            "data_url": reverse("logistics_graph_data"),
+            "stores": available_logistics_stores(request.user),
+        },
+    )
+
+
+@login_required
+def logistics_graph_data(request):
+    return JsonResponse(build_logistics_graph(request.user, request.GET))
+
+
+@login_required
 def load_planning_calendar_events(request):
     allowed_types = {"truck_load", "shed", "shade_structure"}
     selected_types = [t for t in request.GET.getlist("types") if t in allowed_types]
     include_all_types = not selected_types
+    date_mode = request.GET.get("date_mode", "pickup")
+    if date_mode not in {"pickup", "delivery"}:
+        date_mode = "pickup"
+
+    planning_window_filter = load_planning_window_filter()
+    loads_for_calendar = list(
+        TruckLoad.objects.filter(
+            planning_window_filter, pickup_date__isnull=False
+        ).order_by("pickup_date", "year", "load_number")
+    )
+    load_ids_for_calendar = [load.id for load in loads_for_calendar]
+    calendar_dates_by_load_id = assign_load_calendar_dates(loads_for_calendar)
+    palette_by_load_id = {
+        load.id: LOAD_CALENDAR_PALETTE[index % len(LOAD_CALENDAR_PALETTE)]
+        for index, load in enumerate(loads_for_calendar)
+    }
+    default_load_palette = LOAD_CALENDAR_PALETTE[0]
+
+    def delivery_date_for_load(load):
+        if load.received_date:
+            return load.received_date
+        return calendar_dates_by_load_id.get(load.id)
+
+    def planning_date_for_load(load):
+        if date_mode == "delivery":
+            return delivery_date_for_load(load)
+        return load.pickup_date
+
+    def palette_for_load(load):
+        if not load:
+            return default_load_palette
+        return palette_by_load_id.get(load.id, default_load_palette)
 
     events = []
 
     if include_all_types or "truck_load" in selected_types:
-        loads = TruckLoad.objects.filter(pickup_date__isnull=False).order_by(
-            "pickup_date", "year", "load_number"
-        )
+        loads = loads_for_calendar
         for load in loads:
+            event_date = planning_date_for_load(load)
+            if not event_date:
+                continue
+            palette = palette_for_load(load)
             events.append(
                 {
                     "id": f"truck-load-{load.id}",
                     "title": f"Truck Load #{load.load_number}",
-                    "start": load.pickup_date.isoformat(),
+                    "start": event_date.isoformat(),
                     "url": reverse("review_load", args=[load.id]),
-                    "backgroundColor": "#2563eb",
-                    "borderColor": "#2563eb",
+                    "backgroundColor": palette["dark"],
+                    "borderColor": palette["dark"],
+                    "textColor": "#ffffff",
                     "extendedProps": {
                         "eventType": "truck_load",
                         "load": f"{load.year}-{load.load_number}",
@@ -502,55 +615,86 @@ def load_planning_calendar_events(request):
 
     if include_all_types or "shed" in selected_types:
         sheds = (
-            Shed.objects.filter(contained_in_shed__isnull=True)
+            Shed.objects.filter(
+                Q(load_id__in=load_ids_for_calendar)
+                | Q(load__isnull=True, pickup_date__gte=load_planning_history_start()),
+                contained_in_shed__isnull=True,
+            )
             .select_related("load")
             .order_by("pickup_date", "serial", "id")
         )
         for shed in sheds:
-            event_date = shed.pickup_date or (
-                shed.load.pickup_date if shed.load and shed.load.pickup_date else None
-            )
+            event_date = None
+            if date_mode == "delivery" and shed.load:
+                event_date = delivery_date_for_load(shed.load)
+            if not event_date:
+                event_date = shed.pickup_date or (
+                    shed.load.pickup_date if shed.load and shed.load.pickup_date else None
+                )
             if not event_date:
                 continue
+            palette = palette_for_load(shed.load)
             events.append(
                 {
                     "id": f"shed-{shed.id}",
                     "title": f"Shed {shed.serial or shed.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shed", args=[shed.id]),
-                    "backgroundColor": "#16a34a",
-                    "borderColor": "#16a34a",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shed",
+                        "load": (
+                            f"{shed.load.year}-{shed.load.load_number}"
+                            if shed.load
+                            else ""
+                        ),
                         "customer_code": shed.customer_code or "",
+                        "notes": build_shed_calendar_details(shed, load=shed.load),
                     },
                 }
             )
 
     if include_all_types or "shade_structure" in selected_types:
         structures = (
-            ShadeStructure.objects.filter(contained_in_shed__isnull=True)
+            ShadeStructure.objects.filter(
+                Q(load_id__in=load_ids_for_calendar)
+                | Q(load__isnull=True, order_date__gte=load_planning_history_start()),
+                contained_in_shed__isnull=True,
+            )
             .select_related("load")
             .order_by("order_date", "serial", "id")
         )
         for structure in structures:
-            event_date = structure.order_date or (
-                structure.load.pickup_date
-                if structure.load and structure.load.pickup_date
-                else None
-            )
+            event_date = None
+            if date_mode == "delivery" and structure.load:
+                event_date = delivery_date_for_load(structure.load)
+            if not event_date:
+                event_date = structure.order_date or (
+                    structure.load.pickup_date
+                    if structure.load and structure.load.pickup_date
+                    else None
+                )
             if not event_date:
                 continue
+            palette = palette_for_load(structure.load)
             events.append(
                 {
                     "id": f"shade-structure-{structure.id}",
                     "title": f"Shade {structure.serial or structure.id}",
                     "start": event_date.isoformat(),
                     "url": reverse("edit_shade_structure", args=[structure.id]),
-                    "backgroundColor": "#f97316",
-                    "borderColor": "#f97316",
+                    "backgroundColor": palette["light"],
+                    "borderColor": palette["border"],
+                    "textColor": palette["text"],
                     "extendedProps": {
                         "eventType": "shade_structure",
+                        "load": (
+                            f"{structure.load.year}-{structure.load.load_number}"
+                            if structure.load
+                            else ""
+                        ),
                         "customer_code": structure.customer_code or "",
                     },
                 }

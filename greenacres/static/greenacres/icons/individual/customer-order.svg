@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-customer-order">
+  <title id="title-customer-order">Customer Order</title>
+  <path d="M6 3.5h8l4 4v12A1.5 1.5 0 0 1 16.5 21H7.5A1.5 1.5 0 0 1 6 19.5z"/>
+  <path d="M14 3.5V8h4"/>
+  <circle cx="11" cy="10" r="1.6"/>
+  <path d="M8.5 15c.5-2.2 4.5-2.2 5 0M8.5 17.5h4"/>
+  <circle cx="17" cy="16.8" r="3.5"/>
+  <path d="M15.4 15.3h.8l.8 2.4h2M16.8 18.7h.1M18.8 18.7h.1"/>
+</svg>

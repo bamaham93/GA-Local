@@ -11,6 +11,29 @@
     line-height: 1;
   }
 
+  .exec-kpi-pair {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .exec-kpi-divider {
+    color: #6c757d;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  .exec-kpi-label-row {
+    display: grid;
+    gap: 0.35rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .exec-kpi-label-row span {
+    min-width: 0;
+  }
+
   .exec-chart-card {
     height: 100%;
   }
@@ -92,23 +115,53 @@
   .exec-months-muted {
     color: #6c757d;
   }
+
+  .exec-tooltip-trigger {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: #6c757d;
+    display: inline-flex;
+    font-size: 0.95rem;
+    line-height: 1;
+    padding: 0;
+  }
 </style>
 {% endblock %}
 
 {% block section1 %}
 <div class="container my-4 my-lg-5">
-  <p class="text-muted mb-4">Current inventory snapshot for leadership review.</p>
+  <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+    <p class="text-muted mb-0">Current inventory snapshot for leadership review.</p>
+    <a class="btn btn-sm btn-outline-primary align-self-start" href="{% url 'executive_report_pdf' %}">
+      Download PDF
+    </a>
+  </div>
 
   <div class="row g-3 mb-4">
-    <div class="col-6 col-xl-3">
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
-          <div class="text-muted small text-uppercase">In Stock</div>
-          <div class="exec-kpi-value fw-bold text-success mt-2">{{ inv_count }}</div>
+          <div class="text-muted small text-uppercase">Inventory / Target</div>
+          <div class="exec-kpi-pair mt-2">
+            <div class="exec-kpi-value fw-bold text-success">{{ inv_count }}</div>
+            <div class="exec-kpi-divider">/</div>
+            <div class="exec-kpi-value fw-bold text-primary">
+              {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+            </div>
+          </div>
+          <div class="exec-kpi-label-row text-muted small mt-2">
+            <span>In Stock</span>
+            <span></span>
+            <span>Stock Target</span>
+          </div>
+          {% if stock_shed_gap %}
+            <div class="text-muted small mt-2">{{ stock_shed_gap }} below target in stock</div>
+          {% endif %}
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">On Order</div>
@@ -116,15 +169,44 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
-          <div class="text-muted small text-uppercase">Inventory + Pipeline</div>
-          <div class="exec-kpi-value fw-bold text-primary mt-2">{{ total }}</div>
+          <div class="text-muted small text-uppercase">Inventory + Pipeline / Target</div>
+          <div class="exec-kpi-pair mt-2">
+            <div class="exec-kpi-value fw-bold text-primary">{{ total }}</div>
+            <div class="exec-kpi-divider">/</div>
+            <div class="exec-kpi-value fw-bold text-primary">
+              {% if stock_shed_target %}{{ stock_shed_target }}{% else %}<span class="fs-5">Not Set</span>{% endif %}
+            </div>
+          </div>
+          <div class="exec-kpi-label-row text-muted small mt-2">
+            <span>Current + On Order</span>
+            <span></span>
+            <span>Stock Target</span>
+          </div>
+          <div class="d-inline-flex align-items-center gap-2 mt-2">
+            {% if stock_shed_gap_after_pipeline > 0 %}
+              <span class="text-success small fw-semibold">+{{ stock_shed_gap_after_pipeline }}</span>
+            {% elif stock_shed_gap_after_pipeline < 0 %}
+              <span class="text-danger small fw-semibold">{{ stock_shed_gap_after_pipeline }}</span>
+            {% else %}
+              <span class="text-success small fw-semibold">On target</span>
+            {% endif %}
+            <button
+              type="button"
+              class="exec-tooltip-trigger"
+              data-bs-toggle="tooltip"
+              data-bs-title="Current + on order minus stock target. Positive means above target after pipeline; negative means still short."
+              aria-label="How after-pipeline target status is calculated"
+            >
+              &#9432;
+            </button>
+          </div>
         </div>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
           <div class="text-muted small text-uppercase">Sold Last 30 Days</div>
@@ -161,7 +243,7 @@
               {% endfor %}
             </div>
 
-            <table class="table table-bordered table-striped table-hover mb-0">
+            <table class="table table-bordered table-striped table-hover mb-0 mobile-card-table">
               <thead class="table-dark">
                 <tr>
                   <th>Width</th>
@@ -216,7 +298,7 @@
             </div>
 
             {% if sold_last_month_width_rows %}
-              <table class="table table-bordered table-striped table-hover mb-0">
+              <table class="table table-bordered table-striped table-hover mb-0 mobile-card-table">
                 <thead class="table-dark">
                   <tr>
                     <th>Width</th>
@@ -257,7 +339,7 @@
           <p class="exec-chart-subtitle mb-4">Directional coverage based on current inventory plus pipeline divided by sales in the last 30 days.</p>
 
           {% if months_of_supply_rows %}
-            <table class="table table-bordered table-striped table-hover mb-0">
+            <table class="table table-bordered table-striped table-hover mb-0 mobile-card-table">
               <thead class="table-dark">
                 <tr>
                   <th>Width</th>

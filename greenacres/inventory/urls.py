@@ -1,4 +1,5 @@
 from django.urls import path
+from reports import views as report_views
 
 from . import views
 from .views_search import search_sheds
@@ -9,6 +10,17 @@ urlpatterns = [
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
     path("loads", views.loads, name="loads"),
+    path(
+        "po_shipping_pdf_import/",
+        views.po_shipping_pdf_import,
+        name="po_shipping_pdf_import",
+    ),
+    path(
+        "po_shipping_pdf_import/create-extra-load-item/",
+        views.po_extra_load_item_create,
+        name="po_extra_load_item_create",
+    ),
+    path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),
     path(
         "config-validation-lab/",
         views.config_validation_lab,
@@ -69,12 +81,23 @@ urlpatterns = [
     path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),
     path("to_order/<int:shed_id>", views.to_order, name="to_order"),
     path("ordered_shed/<int:shed_id>", views.ordered_shed, name="ordered_shed"),
+    path(
+        "copy_shed_to_order/<int:shed_id>",
+        views.copy_shed_to_order,
+        name="copy_shed_to_order",
+    ),
     path("sold_sheds", views.sold_sheds, name="sold_sheds"),
     path("sell_shed/<int:shed_id>", views.sell_shed, name="sell_shed"),
     # path('create_buildsheet/<int:shed_id>', views.create_shed_buildsheet, name='create_buildsheet'),
     path("filled_form/<int:shed_id>", views.filled_form, name="filled_form"),
     # path('filled_form', views.filled_form, name='filled_form')
     path("shed_report", views.shed_report, name="shed_report"),
+    path(
+        "shed_signs/pdf",
+        report_views.shed_signs_pdf,
+        name="inventory_shed_signs_pdf",
+    ),
+    path("shed_signs/pdf/", report_views.shed_signs_pdf),
     path(
         "inventory/review/<int:shed_id>/",
         views.mark_shed_reviewed,

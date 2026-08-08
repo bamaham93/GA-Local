@@ -16,6 +16,10 @@ class StoreModelTest(TestCase):
         store = Store.objects.create(name="Alpharetta", code="alpharetta")
         self.assertTrue(store.active)
 
+    def test_stock_shed_target_default(self):
+        store = Store.objects.create(name="Alpharetta", code="alpharetta")
+        self.assertEqual(store.stock_shed_target, 0)
+
     def test_unique_name(self):
         Store.objects.create(name="Kennesaw", code="kennesaw")
         from django.db import IntegrityError
@@ -100,6 +104,20 @@ class GetUserStoresTest(TestCase):
 
     def test_returns_stores_matching_group_membership(self):
         self._add_to_group("Test-Alpha")
+        result = get_user_stores(self.user)
+        self.assertIn(self.store_a, result)
+        self.assertNotIn(self.store_b, result)
+
+    def test_returns_store_matching_plain_group_name(self):
+        group, _ = Group.objects.get_or_create(name="Test-Alpha")
+        self.user.groups.add(group)
+        result = get_user_stores(self.user)
+        self.assertIn(self.store_a, result)
+        self.assertNotIn(self.store_b, result)
+
+    def test_returns_store_matching_plain_group_with_state_suffix(self):
+        group, _ = Group.objects.get_or_create(name="Test-Alpha, GA")
+        self.user.groups.add(group)
         result = get_user_stores(self.user)
         self.assertIn(self.store_a, result)
         self.assertNotIn(self.store_b, result)

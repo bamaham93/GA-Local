@@ -12,6 +12,17 @@ class LoginRequiredByDefaultMiddleware:
         "password_reset_done",
         "password_reset_confirm",
         "password_reset_complete",
+        "account_login",
+        "account_reset_password",
+        "account_reset_password_done",
+        "account_reset_password_from_key",
+        "account_reset_password_from_key_done",
+        "google_login",
+        "google_callback",
+        "google_login_by_token",
+        "socialaccount_login_cancelled",
+        "socialaccount_login_error",
+        "socialaccount_signup",
     }
 
     def __init__(self, get_response):

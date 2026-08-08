@@ -11,7 +11,9 @@ required so that:
 """
 
 from datetime import timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -87,8 +89,10 @@ def service_worker_view(request):
     (which can confuse the Django template parser when the tag syntax appears
     in comments).
     """
+    asset_version = _static_asset_version()
     context = {
-        "css_url": static("css/stylesheet.css"),
+        "cache_version": asset_version,
+        "css_url": f"{static('css/stylesheet.css')}?v={asset_version}",
         "icon_192_url": static("icons/icon-192x192.png"),
         "icon_512_url": static("icons/icon-512x512.png"),
     }
@@ -98,6 +102,19 @@ def service_worker_view(request):
     response["Service-Worker-Allowed"] = "/"
     response["Cache-Control"] = "no-store"
     return response
+
+
+def _static_asset_version() -> str:
+    build_number = str(getattr(settings, "BUILD_NUMBER", "000000")).strip()
+    if build_number.isdigit():
+        build_number = build_number.zfill(6)
+    if getattr(settings, "DEBUG", False):
+        stylesheet_path = Path(settings.BASE_DIR) / "static" / "css" / "stylesheet.css"
+        try:
+            return str(int(stylesheet_path.stat().st_mtime))
+        except OSError:
+            pass
+    return build_number
 
 
 def _six_months_ago():

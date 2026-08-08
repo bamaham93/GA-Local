@@ -113,7 +113,7 @@
         {{ option_formset.management_form }}
         {{ option_formset.non_form_errors }}
         <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0">
+          <table class="table table-sm align-middle mb-0 mobile-card-table">
             <thead class="table-light">
               <tr>
                 <th>Option</th>
@@ -166,9 +166,23 @@
         <a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary">
           Buildsheet
         </a>
+        {% if shed.website_url %}
+          <a href="{{ shed.website_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-info">
+            Website
+          </a>
+        {% else %}
+          <a class="btn btn-soft-info disabled" aria-disabled="true" tabindex="-1">
+            Website
+          </a>
+        {% endif %}
+        <button type="button" class="btn btn-soft-info" onclick="openCopyToOrderModal('{{ shed.id }}', '{{ shed.serial }}');">
+          Order Copy
+        </button>
       </div>
     </div>
   </form>
+
+  {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 
   {% if user.is_authenticated %}
     <div class="xp-panel mb-3">
@@ -248,7 +262,7 @@
   <div class="card mb-4">
     <div class="card-header bg-light"><strong>Main Structure</strong></div>
     <div class="card-body p-0">
-      <table class="table table-striped mb-0 small">
+      <table class="table table-striped mb-0 small mobile-card-table">
         <thead class="table-light">
           <tr>
             <th scope="col">Code</th>
@@ -279,7 +293,7 @@
     <div class="card mb-4">
       <div class="card-header bg-light"><strong>Options & Add-ons</strong></div>
       <div class="card-body p-0">
-        <table class="table table-striped mb-0 small">
+        <table class="table table-striped mb-0 small mobile-card-table">
           <thead class="table-light">
             <tr>
               <th scope="col">Code</th>

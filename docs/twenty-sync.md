@@ -1,0 +1,88 @@
+# CrossCut to Twenty Sync
+
+CrossCut queues CRUD changes for these models and can replay them to Twenty when
+the laptop-hosted Twenty container is available:
+
+- `Shed`
+- `TruckLoad`
+- `ShadeStructure`
+- `ExtraLoadItem`
+
+The queue is stored in `integrations.TwentySyncEvent`. Normal CrossCut saves and
+deletes only add rows to this local outbox; a separate worker sends the queued
+events to Twenty. If Twenty is offline, events stay in the queue and are retried.
+
+## Twenty Setup
+
+Create a Twenty workflow with a webhook trigger. In Twenty:
+
+1. Go to Workflows.
+2. Create a workflow with an external webhook trigger.
+3. Define an expected JSON body using this shape:
+
+```json
+{
+  "eventId": "uuid",
+  "source": "crosscut",
+  "action": "created",
+  "sourceModel": "inventory.Shed",
+  "sourceObjectType": "shed",
+  "sourceObjectId": "123",
+  "externalId": "crosscut:inventory.Shed:123",
+  "label": "LS260001",
+  "occurredAt": "2026-07-27T12:00:00-04:00",
+  "data": {
+    "serial": "LS260001",
+    "status": "Inventory",
+    "loadId": "7"
+  }
+}
+```
+
+Use `externalId` as the stable unique identifier in Twenty. The workflow can then
+branch on `sourceObjectType` and `action` to upsert or delete the corresponding
+Twenty record.
+
+## CrossCut Settings
+
+Set these environment variables where CrossCut runs:
+
+```powershell
+$env:TWENTY_SYNC_ENABLED = "true"
+$env:TWENTY_SYNC_WEBHOOK_URL = "http://YOUR-LAPTOP:3000/webhooks/workflow/YOUR-ID"
+```
+
+Optional settings:
+
+```powershell
+$env:TWENTY_SYNC_WEBHOOK_SECRET = "shared-secret"
+$env:TWENTY_SYNC_TIMEOUT_SECONDS = "5"
+$env:TWENTY_SYNC_RETRY_BASE_SECONDS = "60"
+$env:TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = "3600"
+```
+
+Queueing defaults to enabled so changes made while Twenty is absent are not
+missed. Delivery only starts when `TWENTY_SYNC_WEBHOOK_URL` is configured and the
+worker command is running.
+
+## Worker Commands
+
+Run one delivery pass:
+
+```powershell
+C:\Users\Jacob\AppData\Local\Python\bin\python.exe manage.py sync_twenty
+```
+
+Run continuously:
+
+```powershell
+C:\Users\Jacob\AppData\Local\Python\bin\python.exe manage.py sync_twenty --watch --interval 30
+```
+
+Preview due events without sending:
+
+```powershell
+C:\Users\Jacob\AppData\Local\Python\bin\python.exe manage.py sync_twenty --dry-run
+```
+
+Run these from the inner `greenacres` directory.

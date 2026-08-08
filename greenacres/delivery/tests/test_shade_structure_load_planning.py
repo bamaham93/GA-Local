@@ -109,7 +109,7 @@ class ShadeStructureLoadPlanningTests(TestCase):
             "Shade structure with kit dimensions should be assigned to a deck",
         )
 
-        # Check that the used length reflects kit dimensions (16 + 0.5 margin = 16.5)
+        # Check that the used length reflects exact kit dimensions.
         # Since it's smaller, it should fit on top deck
         self.assertIn(structure, top_deck + lower_deck)
 

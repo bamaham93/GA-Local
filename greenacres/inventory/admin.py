@@ -4,14 +4,46 @@ from django.contrib import admin
 from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
-                     ExtraLoadItem, ShadeStructure, Shed, ShedOption,
-                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
-                     TruckLoad)
+                     ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
+                     NotificationDelivery, ShedHeightProfile, ShedOptionAssignment,
+                     ShedShipmentPart, ShedStatusLog, TruckLoad)
+
+
+@admin.register(NotificationDelivery)
+class NotificationDeliveryAdmin(admin.ModelAdmin):
+    list_display = (
+        "event_type",
+        "channel",
+        "status",
+        "priority",
+        "target",
+        "created_at",
+    )
+    list_filter = ("event_type", "channel", "status", "priority")
+    search_fields = ("event_key", "target", "error")
+    readonly_fields = (
+        "event_key",
+        "event_type",
+        "channel",
+        "status",
+        "target",
+        "priority",
+        "error",
+        "created_at",
+        "updated_at",
+    )
 
 
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "default_note", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
+    list_display = (
+        "name",
+        "code",
+        "default_note",
+        "is_locatable",
+        "floorplan_width_ft",
+        "floorplan_depth_ft",
+    )
     list_filter = ("is_locatable",)
     search_fields = ("name", "code", "default_note")
     ordering = ("name",)
@@ -36,6 +68,28 @@ class ShedOptionAssignmentInline(admin.TabularInline):
     autocomplete_fields = ("option",)
     fields = ("option", "quantity", "note")
     verbose_name_plural = "Applied Options"
+
+
+@admin.register(HistoricalInventoryItem)
+class HistoricalInventoryItemAdmin(admin.ModelAdmin):
+    list_display = [
+        "serial_number",
+        "vendor_code",
+        "customer_code",
+        "status",
+        "product_category",
+        "material",
+        "date_purchased_from_vendor",
+    ]
+    search_fields = [
+        "serial_number",
+        "customer_code",
+        "vendor_code",
+        "raw_description",
+    ]
+    list_filter = ["vendor_code", "status", "product_category", "material"]
+    readonly_fields = ["imported_at", "updated_at"]
+    ordering = ["serial_number"]
 
 
 # Register your models here.
@@ -163,9 +217,20 @@ class AdminTruckLoad(admin.ModelAdmin):
 
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
-    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck", "store"]
+    list_display = [
+        "name",
+        "serial",
+        "customer_code",
+        "category",
+        "checklist_type",
+        "width",
+        "length",
+        "load",
+        "on_deck",
+        "store",
+    ]
     list_filter = ["store", "load", "category", "checklist_type"]
-    search_fields = ["name", "serial", "notes"]
+    search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
 
 

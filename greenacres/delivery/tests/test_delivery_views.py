@@ -8,7 +8,7 @@ from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedHeightProfile, TruckLoad
 
 
 class ShedReviewViewTest(TestCase):
@@ -351,6 +351,32 @@ class ReviewLoadViewTests(TestCase):
         self.assertIsNotNone(s2.planner_assigned_deck)
         self.assertIsNotNone(s3.planner_assigned_deck)
 
+    def test_review_load_treats_to_order_sheds_as_unassigned_ready_to_load(self):
+        to_order_shed = self._create_shed(
+            "TOORD-001",
+            status=Shed.Status.TO_ORDER,
+            load=None,
+        )
+        ordered_shed = self._create_shed(
+            "ORD-001",
+            status=Shed.Status.ORDERED,
+            load=None,
+        )
+        wishlist_shed = self._create_shed(
+            "WISH-001",
+            status=Shed.Status.WISH_LIST,
+            load=None,
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        unassigned_sheds = set(resp.context["unassigned_sheds"])
+        self.assertIn(to_order_shed, unassigned_sheds)
+        self.assertIn(ordered_shed, unassigned_sheds)
+        self.assertNotIn(wishlist_shed, unassigned_sheds)
+        self.assertContains(resp, "To Order")
+
     def test_review_load_respects_manual_assignments(self):
         """Sheds with manual deck assignments should not be changed."""
         s1 = self._create_shed("TEST-004", length="8", load=self.load, deck="lower")
@@ -401,7 +427,10 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="assignment-alert"')
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, 'id="lower-deck-progress"')
-        self.assertContains(resp, 'style="width: 85.00%"')
+        self.assertContains(resp, 'style="width: 80.00%"')
+        self.assertContains(resp, "Remaining: 45 ft")
+        self.assertContains(resp, "Remaining: 2 ft")
+        self.assertContains(resp, "Remaining: 43 ft")
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, "Customer: CUST900")
 
@@ -430,6 +459,36 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPNEDAF1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
+    def test_review_load_shows_contained_kit_with_checklist_panel(self):
+        container = self._create_shed(
+            "TEST-920",
+            length="12",
+            width="10",
+            load=self.load,
+            deck="lower",
+            customer_code="CUST920",
+        )
+        contained_kit = self._create_shed(
+            "TEST-921",
+            length="8",
+            width="8",
+            load=None,
+            kit_length="8",
+            contained_in_shed=container,
+            customer_code="KIT921",
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, contained_kit.serial)
+        self.assertContains(resp, "Contained Kit")
+        self.assertContains(
+            resp,
+            reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
+        )
+        self.assertEqual(resp.context["total_used"], Decimal("12"))
+
     def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
@@ -444,13 +503,13 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_critical_over_16ft(self):
         """A shed over 16 ft effective on the top deck should show bg-danger."""
-        self._create_shed("TEST-902", length="16", load=self.load, deck="top")
+        self._create_shed("TEST-902", length="17", load=self.load, deck="top")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
         self.assertContains(resp, 'id="top-deck-progress"')
-        # 16.5 ft > 16 ft → critical (red)
+        # 17 ft > 16 ft -> critical (red)
         self.assertContains(resp, "bg-danger")
 
     def test_review_load_top_deck_normal_is_blue(self):
@@ -460,7 +519,7 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 8.5 ft ≤ 10 ft → normal blue on the top-deck progress bar specifically
+        # 8 ft <= 10 ft -> normal blue on the top-deck progress bar specifically
         self.assertRegex(
             resp.content.decode(),
             r'id="top-deck-progress"[^>]*class="[^"]*\bbg-primary\b"',
@@ -468,19 +527,22 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_overflow_applied_to_lower(self):
         """Top deck overhang should increase effective_lower_used in context."""
-        # 12 ft shed → effective = 12.5 ft → overflow = 2.5 ft beyond 10 ft
+        # 12 ft shed -> overflow = 2 ft beyond 10 ft
         self._create_shed("TOP-001", length="12", load=self.load, deck="top")
-        # 10 ft shed on lower deck → effective = 10.5 ft
+        # 10 ft shed on lower deck
         self._create_shed("LOW-001", length="10", load=self.load, deck="lower")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # top_used = 12.5, lower_used = 10.5, top_overflow = 2.5
-        # effective_lower_used = 10.5 + 2.5 = 13.0
-        self.assertEqual(resp.context["top_used"], Decimal("12.5"))
-        self.assertEqual(resp.context["lower_used"], Decimal("10.5"))
-        self.assertEqual(resp.context["effective_lower_used"], Decimal("13.0"))
+        # top_used = 12, lower_used = 10, top_overflow = 2
+        # effective_lower_used = 10 + 2 = 12
+        self.assertEqual(resp.context["top_used"], Decimal("12"))
+        self.assertEqual(resp.context["lower_used"], Decimal("10"))
+        self.assertEqual(resp.context["effective_lower_used"], Decimal("12"))
+        self.assertEqual(resp.context["top_remaining"], Decimal("-2"))
+        self.assertEqual(resp.context["lower_remaining"], Decimal("31"))
+        self.assertEqual(resp.context["total_remaining"], Decimal("31"))
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""
@@ -513,6 +575,21 @@ class ReviewLoadViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "View Load Alerts")
         self.assertContains(resp, "validation-alerts-modal")
+
+    def test_review_load_shows_modal_trigger_when_shed_exceeds_height(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        self._create_shed("HEIGHT-ALERT", length="8", load=self.load, deck="lower")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "View Load Alerts")
+        self.assertContains(resp, "HEIGHT-ALERT")
+        self.assertContains(resp, "14.0 feet")
 
     def test_review_load_no_modal_trigger_when_no_warnings(self):
         """When there are no validation warnings, no modal trigger button should appear."""

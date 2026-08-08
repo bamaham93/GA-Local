@@ -1,4 +1,5 @@
 {% block section1 %}
+    {% load icons %}
     <style>
         /* Kit shed row styling - distinctive color to make it clear */
         /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -10,7 +11,7 @@
             background-color: #fff3cd !important; /* Light yellow background */
             --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
         }
-        
+
         .table-hover > tbody > tr.kit-shed-row:hover,
         .table-hover > tbody > tr.kit-shed-row:hover > *,
         tr.kit-shed-row:hover,
@@ -20,9 +21,9 @@
             --bs-table-bg-type: #ffe69c !important; /* Bootstrap 5 variable override */
         }
     </style>
-    
+
     <div>
-        <table class="table table-striped table-hover sortable">
+        <table class="table table-striped table-hover sortable mobile-card-table">
             <thead>
             <tr>
                 <th>Serial</th>
@@ -30,11 +31,7 @@
                 <th>Length</th>
                 <th>Style</th>
                 <th>Customer</th>
-                <th></th>
-                <th></th>
-                <th></th>
-                <th></th>
-                <th></th>
+                <th class="table-actions-heading">Actions</th>
             </tr>
             </thead>
             <tbody>
@@ -45,15 +42,19 @@
                         <td>{{ shed.length }}</td>
                         <td>{{ shed.get_style_display }}</td>
                         <td>{{ shed.customer_code }}</td>
-                        <td><button class="btn btn-soft-purple btn-sm"
-                                    data-bs-toggle="modal" data-bs-target="#checklistModal"
-                                    hx-get="{% url 'checklist_row' 'shed' shed.id %}"
-                                    hx-target="#checklistModalBody"
-                                    hx-trigger="click">Checklist</button></td>
-                        <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
-                        <td><a href="{% url 'ordered_shed' shed.id %}"><button class="btn btn-soft-info" >Ordered</button></a></td>
-                        <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
-                        <td><button class="btn btn-soft-danger" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button></td>
+                        <td class="table-actions-cell">
+                            <div class="table-actions">
+                                <button class="btn btn-soft-purple btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#checklistModal"
+                                        hx-get="{% url 'checklist_row' 'shed' shed.id %}"
+                                        hx-target="#checklistModalBody"
+                                        hx-trigger="click">Checklist</button>
+                                <a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary btn-sm">Buildsheet</a>
+                                <a href="{% url 'ordered_shed' shed.id %}" class="btn btn-soft-info btn-sm">{% cc_icon "ordered" "brand" %} Ordered</a>
+                                <a href="{% url 'edit_shed' shed.id %}" class="btn btn-soft-warning btn-sm">Edit</a>
+                                <button class="btn btn-soft-danger btn-sm" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button>
+                            </div>
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -70,7 +71,7 @@
           </div>
           <div class="modal-body">
             <p class="mb-3">Are you sure you want to delete shed <strong id="deleteShedSerial"></strong>?</p>
-            <p class="text-danger mb-0"><strong>Warning:</strong> This action cannot be undone and will permanently remove all shed data.</p>
+            <p class="text-danger mb-0 cc-icon-label">{% cc_icon "warning" "warning" %}<span><strong>Warning:</strong> This action cannot be undone and will permanently remove all shed data.</span></p>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

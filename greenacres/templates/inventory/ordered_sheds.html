@@ -9,7 +9,7 @@
         background-color: #fff3cd !important; /* Light yellow background */
         --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
     }
-    
+
     .table-hover > tbody > tr.kit-shed-row:hover,
     .table-hover > tbody > tr.kit-shed-row:hover > *,
     tr.kit-shed-row:hover,
@@ -20,7 +20,7 @@
     }
 </style>
 
-<table class="table table-striped table-hover sortable">
+<table class="table table-striped table-hover sortable mobile-card-table">
     <thead>
     <tr>
         <th>Serial</th>
@@ -31,11 +31,7 @@
         <th>Status</th>
         <th>Load</th>
         <th>Load Pickup</th>
-        <th></th>
-        <th></th>
-        <th></th>
-        <th></th>
-        <th></th>
+        <th class="table-actions-heading">Actions</th>
     </tr>
     </thead>
     <tbody>
@@ -55,22 +51,24 @@
                     —
                   {% endif %}
                 </td>
-                <td><button class="btn btn-soft-purple btn-sm"
+                <td class="table-actions-cell">
+                  <div class="table-actions">
+                    <button class="btn btn-soft-purple btn-sm"
                             data-bs-toggle="modal" data-bs-target="#checklistModal"
                             hx-get="{% url 'checklist_row' 'shed' shed.id %}"
                             hx-target="#checklistModalBody"
-                            hx-trigger="click">Checklist</button></td>
-                <td><a href="{% url 'filled_form' shed.id %}"><button class="btn btn-soft-primary">Buildsheet</button></a></td>
-                                <td>
-                  {% if shed.status == "ordd" %}
-                    <form method="post" action="{% url 'receive_shed' shed.id %}" class="d-inline">
-                      {% csrf_token %}
-                      <button type="submit" class="btn  btn-soft-info">Receive</button>
-                    </form>
-                  {% endif %}
+                            hx-trigger="click">Checklist</button>
+                    <a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary btn-sm">Buildsheet</a>
+                    {% if shed.status == "ordd" %}
+                      <form method="post" action="{% url 'receive_shed' shed.id %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-soft-info btn-sm">Receive</button>
+                      </form>
+                    {% endif %}
+                    <a href="{% url 'edit_shed' shed.id %}" class="btn btn-soft-warning btn-sm">Edit</a>
+                    <button class="btn btn-soft-danger btn-sm" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button>
+                  </div>
                 </td>
-                <td><a href="{% url 'edit_shed' shed.id %}"><button class="btn btn-soft-warning">Edit</button></a></td>
-                <td><button class="btn btn-soft-danger" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button></td>
             </tr>
         {% endfor %}
     </tbody>

@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
 
 User = get_user_model()
 
@@ -75,10 +75,52 @@ class InventoryAuthAndParamsTests(TestCase):
         self.assertEqual(resp.context["scope"], "scheduled")
 
 
+class InventoryHomeWebsiteLinkTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(username="inventory-user"))
+
+    def _create_shed(self, serial, website_url=None):
+        return Shed.objects.create(
+            serial=serial,
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.INVENTORY,
+            website_url=website_url,
+        )
+
+    def test_website_button_links_when_url_exists_and_disables_without_url(self):
+        self._create_shed(
+            "LS000101",
+            website_url="https://www.greenacresoutdoor.com/sheds/ls000101/",
+        )
+        self._create_shed("LS000102")
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(
+            response,
+            'href="https://www.greenacresoutdoor.com/sheds/ls000101/"',
+        )
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
+        self.assertContains(response, "Website")
+        self.assertContains(response, 'class="btn btn-soft-info btn-sm disabled"')
+        self.assertContains(response, 'aria-disabled="true"')
+        self.assertContains(response, 'tabindex="-1"')
+
+
 class InventoryLoadsViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="vis", password="pw")
         self.client.force_login(self.user)
+
+    def _calendar_details(self, calendar_url):
+        return parse_qs(urlparse(calendar_url).query)["details"][0]
 
     def test_default_shows_only_pickup_set_and_not_received(self):
         scheduled = TruckLoad.objects.create(
@@ -150,6 +192,38 @@ class InventoryLoadsViewTests(TestCase):
         self.assertIn(no_sheds, loads)
         self.assertIn(with_shed, loads)
 
+    def test_shed_calendar_details_include_door_location(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=12, pickup_date=date(2025, 8, 12)
+        )
+        shed = Shed.objects.create(
+            serial="S-DOOR",
+            customer_code="CUST",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            door_location=Shed.DoorLocation.GABLE,
+            status="ordd",
+            load=load,
+        )
+
+        resp = self.client.get(reverse("loads"))
+        load_ctx = list(resp.context["truck_loads"])[0]
+        shed_ctx = next(
+            context_shed
+            for context_shed in load_ctx.shed_set.all()
+            if context_shed.pk == shed.pk
+        )
+
+        self.assertIn("Door: Gable", self._calendar_details(shed_ctx.elk_calendar_url))
+        self.assertIn(
+            "Door: Gable", self._calendar_details(shed_ctx.marietta_calendar_url)
+        )
+
 
 class InventoryLoadLengthCalculationTests(TestCase):
     def setUp(self):
@@ -220,6 +294,7 @@ class InventoryLoadLengthCalculationTests(TestCase):
             siding_color="Whi",
             trim_color="Black",
             roofing_color="DBla",
+            door_location=Shed.DoorLocation.SIDE,
             status="ordd",
             load=load,
             contained_in_shed=container_shed,
@@ -231,6 +306,10 @@ class InventoryLoadLengthCalculationTests(TestCase):
 
         self.assertIsNotNone(sheds[contained_shed.serial].elk_calendar_url)
         self.assertIsNotNone(sheds[contained_shed.serial].marietta_calendar_url)
+        details = parse_qs(
+            urlparse(sheds[contained_shed.serial].elk_calendar_url).query
+        )["details"][0]
+        self.assertIn("Door: Side", details)
 
 
 class SellShedViewTests(TestCase):
@@ -280,6 +359,7 @@ class SellShedViewTests(TestCase):
         self.assertIn("- Siding: White", query["body"][0])
         self.assertIn("- Trim: Black", query["body"][0])
         self.assertIn("- Roof: Dual Black", query["body"][0])
+        self.assertIn("Website Listing: Not on website", query["body"][0])
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -343,18 +423,18 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/accounts/login", resp["Location"])
 
-    def test_sell_shed_htmx_success_returns_hx_redirect(self):
-        """HTMX sell shed POST returns 204 + HX-Redirect on success."""
+    def test_sell_shed_htmx_success_triggers_sold_event(self):
+        """HTMX sell shed POST returns 204 + a sold event on success."""
         resp = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "HTMX01"},
             HTTP_HX_REQUEST="true",
         )
         self.assertEqual(resp.status_code, 204)
-        self.assertIn("HX-Redirect", resp)
-        self.assertIn("/inventory", resp["HX-Redirect"])
         self.assertIn("HX-Trigger", resp)
         trigger_payload = json.loads(resp["HX-Trigger"])
+        self.assertIn("shedSold", trigger_payload)
+        self.assertIn("/inventory", trigger_payload["shedSold"]["redirectUrl"])
         self.assertIn("openSoldGmail", trigger_payload)
         compose_url = trigger_payload["openSoldGmail"]["composeUrl"]
         self.assertIn("mail.google.com", compose_url)
@@ -390,6 +470,96 @@ class SellShedViewTests(TestCase):
         # Shed should remain in inventory.
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, "inv")
+
+
+class CopyShedToOrderViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="testuser", password="testpass")
+        self.client.force_login(self.user)
+        self.shed = Shed.objects.create(
+            serial="LS264001",
+            customer_code="GAGA",
+            width="12",
+            length="20",
+            style="M",
+            siding_painted=True,
+            lp_smart_siding=False,
+            siding_color="Whi",
+            trim_color="Black",
+            window_trim_color="Whi",
+            shutter_color="Black",
+            door_color="BRed",
+            roofing_color="DBla",
+            door_location="gable",
+            status=Shed.Status.INVENTORY,
+            notes="Stock shed note",
+            website_url="https://example.com/shed",
+            website_image_url="https://example.com/shed.jpg",
+        )
+        self.option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed,
+            option=self.option,
+            quantity=2,
+            note="Centered",
+        )
+
+    def test_copy_shed_to_order_creates_new_shed_with_options(self):
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": "  cust9  "},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        new_shed = Shed.objects.exclude(pk=self.shed.pk).get()
+        self.assertEqual(resp["Location"], reverse("edit_shed", args=[new_shed.pk]))
+        self.assertEqual(new_shed.serial, "LS264002")
+        self.assertEqual(new_shed.customer_code, "CUST9")
+        self.assertEqual(new_shed.status, Shed.Status.TO_ORDER)
+        self.assertEqual(new_shed.width, self.shed.width)
+        self.assertEqual(new_shed.length, self.shed.length)
+        self.assertEqual(new_shed.style, self.shed.style)
+        self.assertEqual(new_shed.siding_color, self.shed.siding_color)
+        self.assertEqual(new_shed.trim_color, self.shed.trim_color)
+        self.assertEqual(new_shed.roofing_color, self.shed.roofing_color)
+        self.assertEqual(new_shed.notes, self.shed.notes)
+        self.assertIsNone(new_shed.website_url)
+        self.assertIsNone(new_shed.website_image_url)
+        self.assertIsNone(new_shed.load)
+        self.assertIsNotNone(new_shed.order_date)
+
+        assignment = new_shed.option_links.get()
+        self.assertEqual(assignment.option, self.option)
+        self.assertEqual(assignment.quantity, 2)
+        self.assertEqual(assignment.note, "Centered")
+
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.status, Shed.Status.INVENTORY)
+        self.assertEqual(self.shed.customer_code, "GAGA")
+
+    def test_copy_shed_to_order_requires_customer_code(self):
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": ""},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Shed.objects.count(), 1)
+
+    def test_copy_shed_to_order_requires_post(self):
+        resp = self.client.get(reverse("copy_shed_to_order", args=[self.shed.pk]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_copy_shed_to_order_requires_login(self):
+        self.client.logout()
+        resp = self.client.post(
+            reverse("copy_shed_to_order", args=[self.shed.pk]),
+            {"customer_code": "CUST9"},
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login", resp["Location"])
+        self.assertEqual(Shed.objects.count(), 1)
 
 
 class DeleteShedViewTests(TestCase):
@@ -503,3 +673,27 @@ class EditShedDateRegressionTests(TestCase):
         self.assertContains(response, 'value="2025-06-10"')
         self.assertContains(response, 'name="pickup_date"')
         self.assertContains(response, 'value="2025-06-15"')
+
+    def test_edit_shed_website_button_links_when_url_exists(self):
+        self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000300/"
+        self.shed.save(update_fields=["website_url"])
+
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(
+            response,
+            'href="https://www.greenacresoutdoor.com/sheds/ls000300/"',
+        )
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
+
+    def test_edit_shed_website_button_disables_without_url(self):
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, 'class="btn btn-soft-info disabled"')
+        self.assertContains(response, 'aria-disabled="true"')
+        self.assertContains(response, 'tabindex="-1"')

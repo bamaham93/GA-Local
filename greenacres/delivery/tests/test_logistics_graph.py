@@ -1,0 +1,298 @@
+from datetime import date
+
+from django.contrib.auth.models import Group, User
+from django.test import TestCase
+from django.urls import reverse
+from django.contrib.contenttypes.models import ContentType
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    TruckLoad,
+)
+from lot.models import LotMoveTask, LotZone
+from stores.models import Store
+
+
+class LogisticsGraphAuthTests(TestCase):
+    def test_dashboard_requires_login(self):
+        response = self.client.get(reverse("logistics_graph_dashboard"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login", response["Location"])
+
+    def test_data_requires_login(self):
+        response = self.client.get(reverse("logistics_graph_data"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login", response["Location"])
+
+
+class LogisticsGraphTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner", password="pw")
+        self.client.force_login(self.user)
+
+    def _load(self, num=1, pickup=None, received=None):
+        return TruckLoad.objects.create(
+            year=2026,
+            load_number=num,
+            pickup_date=pickup,
+            received_date=received,
+        )
+
+    def _store(self, name="Logistics Test Marietta"):
+        return Store.objects.create(
+            name=name,
+            code=f"logistics-{name.lower().replace(' ', '-')}",
+        )
+
+    def _shed(self, serial, **overrides):
+        defaults = {
+            "width": "10",
+            "length": "12",
+            "style": "M",
+            "siding_painted": True,
+            "siding_color": "Black",
+            "trim_color": "Black",
+            "roofing_color": "DBla",
+            "status": Shed.Status.ORDERED,
+        }
+        defaults.update(overrides)
+        return Shed.objects.create(serial=serial, **defaults)
+
+    def _node_ids(self, payload):
+        return {node["id"] for node in payload["nodes"]}
+
+    def _edge_types(self, payload):
+        return {edge["type"] for edge in payload["edges"]}
+
+    def test_dashboard_renders_with_graph_endpoint(self):
+        response = self.client.get(reverse("logistics_graph_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="logistics-graph"')
+        self.assertContains(response, reverse("logistics_graph_data"))
+        self.assertContains(response, "Bottlenecks")
+        self.assertContains(response, "Bottleneck Timeline")
+        self.assertContains(response, "Checklist Burndown by Load")
+        self.assertContains(response, "Critical Path First Pass")
+        self.assertContains(response, "Logistics data will load in the background.")
+        self.assertContains(response, "data-logistics-status")
+        self.assertContains(response, "Location Flow")
+        self.assertContains(response, "Workload Planning")
+        content = response.content.decode()
+        self.assertLess(content.index('id="logistics-graph"'), content.index("Bottleneck Timeline"))
+
+    def test_data_includes_stable_shape_for_load_and_shed(self):
+        load = self._load(pickup=date(2026, 7, 1))
+        shed = self._shed("S100", load=load, customer_code="CUST1")
+
+        response = self.client.get(reverse("logistics_graph_data"))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+
+        self.assertIn(f"load:{load.id}", self._node_ids(payload))
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertIn("assigned_to_load", self._edge_types(payload))
+        self.assertIn("pending_customer_delivery", self._edge_types(payload))
+        self.assertIn("summary", payload)
+        self.assertIn("burndown", payload)
+        self.assertIn("critical_path", payload)
+        self.assertEqual(
+            set(payload["nodes"][0].keys()),
+            {"id", "type", "label", "status", "url", "severity", "metadata"},
+        )
+        self.assertEqual(
+            set(payload["edges"][0].keys()),
+            {"id", "source", "target", "type", "label", "severity"},
+        )
+
+    def test_unassigned_ordered_shed_is_warning_and_counted(self):
+        shed = self._shed("S200")
+        response = self.client.get(reverse("logistics_graph_data"), {"unassigned_only": "1"})
+        payload = response.json()
+
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertGreaterEqual(payload["summary"]["unassigned"], 1)
+        self.assertGreaterEqual(payload["summary"]["warnings"], 1)
+
+    def test_unassigned_to_order_shed_is_load_ready_warning(self):
+        shed = self._shed("S201", status=Shed.Status.TO_ORDER)
+        response = self.client.get(reverse("logistics_graph_data"), {"unassigned_only": "1"})
+        payload = response.json()
+
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertTrue(
+            any(
+                row["id"] == f"shed:{shed.id}"
+                and row["reason"] == "Load-ready shed is not assigned to a load"
+                for row in payload["critical_path"]
+            )
+        )
+        self.assertFalse(
+            any(
+                row["id"] == f"shed:{shed.id}"
+                and "needs to be ordered" in row["reason"]
+                for row in payload["critical_path"]
+            )
+        )
+
+    def test_inventory_shed_missing_load_is_not_unassigned_warning(self):
+        shed = self._shed("INVNOLOAD", status=Shed.Status.INVENTORY)
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        warning_targets = {
+            edge["target"]
+            for edge in payload["edges"]
+            if edge["type"] == "warning"
+        }
+
+        self.assertIn(f"shed:{shed.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{shed.id}", warning_targets)
+        self.assertEqual(payload["summary"]["unassigned"], 0)
+
+        unassigned_payload = self.client.get(reverse("logistics_graph_data"), {"unassigned_only": "1"}).json()
+        self.assertNotIn(f"shed:{shed.id}", self._node_ids(unassigned_payload))
+
+    def test_mixed_item_types_are_represented(self):
+        load = self._load(pickup=date(2026, 7, 1))
+        shed = self._shed("S300", load=load)
+        structure = ShadeStructure.objects.create(
+            serial="CL26001",
+            customer_code="CUST2",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=load,
+        )
+        extra = ExtraLoadItem.objects.create(
+            name="Berlin Gardens set",
+            category=ExtraLoadItem.Category.FURNITURE,
+            load=load,
+        )
+        part = ShedShipmentPart.objects.create(
+            shed=shed,
+            part_name="porch",
+            width="4",
+            length="10",
+            load=load,
+        )
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        node_ids = self._node_ids(payload)
+
+        self.assertIn(f"shed:{shed.id}", node_ids)
+        self.assertIn(f"shade_structure:{structure.id}", node_ids)
+        self.assertIn(f"extra_load_item:{extra.id}", node_ids)
+        self.assertIn(f"shed_shipment_part:{part.id}", node_ids)
+
+    def test_blocked_lot_move_adds_danger_warning(self):
+        shed = self._shed("S400")
+        from_zone = LotZone.objects.create(name="Logistics Graph Front Row")
+        to_zone = LotZone.objects.create(name="Logistics Graph Delivery Staging")
+        LotMoveTask.objects.create(
+            shed=shed,
+            from_zone=from_zone,
+            to_zone=to_zone,
+            status=LotMoveTask.Status.BLOCKED,
+            reason="Access blocked",
+            requested_by=self.user,
+        )
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        danger_nodes = [node for node in payload["nodes"] if node["severity"] == "danger"]
+
+        self.assertTrue(any("Blocked lot move" in node["label"] for node in danger_nodes))
+        self.assertGreaterEqual(payload["summary"]["stuck"], 1)
+
+    def test_load_validation_warning_is_included(self):
+        load = self._load(pickup=date(2026, 7, 1))
+        self._shed("LONG1", load=load, width="14", length="36")
+        self._shed("LONG2", load=load, width="14", length="36")
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+
+        self.assertGreaterEqual(payload["summary"]["warnings"], 1)
+        self.assertTrue(
+            any(node["type"] == "warning" and "total length" in node["label"] for node in payload["nodes"])
+        )
+
+    def test_store_group_user_only_sees_their_store_items(self):
+        marietta = self._store("Logistics Test Marietta")
+        canton = self._store("Logistics Test Canton")
+        group = Group.objects.create(name="Store: Logistics Test Marietta")
+        self.user.groups.add(group)
+        visible = self._shed("VISIBLE", store=marietta)
+        hidden = self._shed("HIDDEN", store=canton)
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        node_ids = self._node_ids(payload)
+
+        self.assertIn(f"shed:{visible.id}", node_ids)
+        self.assertNotIn(f"shed:{hidden.id}", node_ids)
+        self.assertIn(f"store:{marietta.id}", node_ids)
+        self.assertNotIn(f"store:{canton.id}", node_ids)
+
+    def test_filters_by_status_customer_and_date(self):
+        matching_load = self._load(num=1, pickup=date(2026, 7, 1))
+        other_load = self._load(num=2, pickup=date(2026, 8, 1))
+        matching = self._shed("MATCH", load=matching_load, customer_code="ABC123", status=Shed.Status.ORDERED)
+        other = self._shed("OTHER", load=other_load, customer_code="XYZ999", status=Shed.Status.INVENTORY)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {
+                "status": Shed.Status.ORDERED,
+                "customer": "ABC",
+                "date_from": "2026-07-01",
+                "date_to": "2026-07-31",
+            },
+        ).json()
+        node_ids = self._node_ids(payload)
+
+        self.assertIn(f"shed:{matching.id}", node_ids)
+        self.assertNotIn(f"shed:{other.id}", node_ids)
+
+    def test_checklist_burndown_and_critical_path_are_reported(self):
+        load = self._load(num=1, pickup=date(2026, 7, 1))
+        shed = self._shed("CPM1", load=load, status=Shed.Status.ORDERED)
+        template = ChecklistTemplate.objects.create(
+            name="Logistics CPM Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=shed.style,
+            checklist_type=shed.checklist_type,
+        )
+        item_done = ChecklistTemplateItem.objects.create(
+            template=template,
+            label="Done task",
+            sort_order=1,
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template,
+            label="Open task",
+            sort_order=2,
+        )
+        ChecklistItemState.objects.create(
+            template_item=item_done,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        shed_node = next(node for node in payload["nodes"] if node["id"] == f"shed:{shed.id}")
+        load_burndown = next(row for row in payload["burndown"] if row["load_id"] == load.id)
+
+        self.assertEqual(shed_node["metadata"]["checklist"]["total"], 2)
+        self.assertEqual(shed_node["metadata"]["checklist"]["completed"], 1)
+        self.assertEqual(shed_node["metadata"]["checklist"]["open"], 1)
+        self.assertEqual(load_burndown["total"], 2)
+        self.assertEqual(load_burndown["completed"], 1)
+        self.assertEqual(load_burndown["open"], 1)
+        self.assertGreaterEqual(payload["summary"]["critical_path_open"], 1)
+        self.assertTrue(
+            any(row["id"] == f"shed:{shed.id}" and row["checklist_open"] == 1 for row in payload["critical_path"])
+        )

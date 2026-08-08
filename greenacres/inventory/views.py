@@ -14,10 +14,28 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
+from stores.helpers import get_default_store
 
-from .buildsheet_tool import Buildsheet
-from .calendar_utils import build_google_calendar_event_link, following_monday
-from .forms import ShadeStructureForm, ShedForm, ShedOptionFormSet, ShedSoldForm
+from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
+from .calendar_utils import (
+    assign_load_calendar_dates,
+    build_google_calendar_event_link,
+    build_shed_calendar_details,
+)
+from .forms import (
+    ExtraLoadItemForm,
+    POShippingPdfImportForm,
+    ShadeStructureForm,
+    ShedCopyToOrderForm,
+    ShedForm,
+    ShedOptionFormSet,
+    ShedSoldForm,
+)
+from .services.po_shipping_pdf import (
+    POShippingPdfParseError,
+    compare_po_shipping_rows,
+    extract_po_shipping_rows_from_pdf,
+)
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -29,6 +47,7 @@ from .models import (
     FloorplanPlacement,
     ShadeStructure,
     Shed,
+    ShedOption,
     ShedOptionAssignment,
     TruckLoad,
     build_sold_email_context,
@@ -51,6 +70,258 @@ def _build_sold_gmail_compose_url(shed):
         }
     )
     return f"https://mail.google.com/mail/?{params}"
+
+
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
+        "name": comparison.row.title,
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    if comparison.row.primary_customer_code:
+        initial["customer_code"] = comparison.row.primary_customer_code
+        initial["notes"] = (
+            f"{initial['notes']} Customer code: "
+            f"{comparison.row.customer_code_summary}."
+        )
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
+    if comparison.row.shipping_date:
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
+    if len(comparison.matching_loads) == 1:
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        note = f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+        if row.unmatched_vendor_product_summary:
+            note = (
+                f"{note} Raw vendor/product code: "
+                f"{row.unmatched_vendor_product_summary}."
+            )
+        return note
+    return ""
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.customer_code:
+            details.append(f"Customer Code: {line.customer_code}")
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        if line.vendor_product_code and not line.vendor_name:
+            details.append(
+                "Raw Vendor/Product Code: "
+                f"{''.join(line.vendor_product_code.split())}"
+            )
+        elif line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "customer_code": item.customer_code,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
+
+
+def _build_po_extra_load_item_initial(comparison, user):
+    initial = {
+        "name": comparison.row.title,
+        "category": ExtraLoadItem.Category.FURNITURE,
+        "notes": "Imported from PO shipping PDF.",
+    }
+    vendor_note = _po_vendor_note(comparison.row)
+    if vendor_note:
+        initial["notes"] = f"{initial['notes']} {vendor_note}"
+    if comparison.row.shipping_date:
+        initial["notes"] = (
+            f"{initial['notes']} Shipping date: "
+            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
+        )
+    line_notes = _po_report_line_notes(comparison.row)
+    if line_notes:
+        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
+    if len(comparison.matching_loads) == 1:
+        initial["load"] = comparison.matching_loads[0].id
+
+    default_store = get_default_store(user)
+    if default_store is not None:
+        initial["store"] = default_store.id
+    return initial
+
+
+def _po_vendor_note(row):
+    if row.vendor_name and row.vendor_code:
+        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
+    if row.vendor_code:
+        return f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
+    return ""
+
+
+def _po_report_line_notes(row):
+    line_notes = []
+    for index, line in enumerate(row.lines, start=1):
+        details = []
+        if line.ordered:
+            details.append(f"Qty: {line.ordered}")
+        if line.vendor_name and line.vendor_code:
+            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
+        elif line.vendor_code:
+            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
+        if line.product_code:
+            details.append(f"Product Code: {line.product_code}")
+        elif line.vendor_product_code:
+            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
+        if line.shipping_date:
+            details.append(f"ETA: {_date_short(line.shipping_date)}")
+        if line.order_date:
+            details.append(f"Order Date: {_date_short(line.order_date)}")
+        if line.description:
+            details.append(f"Description: {line.description}")
+        if not details and line.source_text:
+            details.append(f"Source: {line.source_text}")
+        if details:
+            line_notes.append(f"{index}. " + "; ".join(details))
+
+    if not line_notes and row.source_text:
+        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
+            line_notes.append(f"{index}. Source: {source_line}")
+    return "\n".join(line_notes)
+
+
+def _form_error_messages(form):
+    return {
+        field: [str(error) for error in errors]
+        for field, errors in form.errors.items()
+    }
+
+
+def _date_short(value):
+    if not value:
+        return ""
+    return f"{value.month}/{value.day}/{value.year}"
+
+
+def _extra_load_item_json(item):
+    load = item.load
+    return {
+        "id": item.id,
+        "name": item.name,
+        "serial": item.serial,
+        "display_name": item.serial or item.name,
+        "load": str(load) if load else "",
+        "load_url": reverse("review_load", args=[load.id]) if load else "",
+        "load_pickup_date": _date_short(load.pickup_date) if load else "",
+    }
+
+
+def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
+    copied_field_names = [
+        field.name
+        for field in Shed._meta.concrete_fields
+        if field.name
+        not in {
+            "id",
+            "serial",
+            "customer_code",
+            "status",
+            "load",
+            "order_date",
+            "pickup_date",
+            "reviewed_by_1",
+            "reviewed_at_1",
+            "reviewed_by_2",
+            "reviewed_at_2",
+            "planner_assigned_deck",
+            "website_url",
+            "website_image_url",
+            "contained_in_shed",
+            "current_lot_zone",
+            "current_lot_position",
+        }
+    ]
+    copied_values = {name: getattr(source_shed, name) for name in copied_field_names}
+    copied_values.update(
+        {
+            "serial": "",
+            "customer_code": customer_code,
+            "status": Shed.Status.TO_ORDER,
+            "order_date": timezone.localdate(),
+        }
+    )
+
+    new_shed = Shed.objects.create(**copied_values)
+    ShedOptionAssignment.objects.bulk_create(
+        [
+            ShedOptionAssignment(
+                shed=new_shed,
+                option=assignment.option,
+                quantity=assignment.quantity,
+                note=assignment.note,
+            )
+            for assignment in source_shed.option_links.all()
+        ]
+    )
+    return new_shed
 
 
 def _checklist_target_and_category(obj):
@@ -389,12 +660,15 @@ def wishlist(request):
         formset = ShedOptionFormSet(instance=Shed())
 
     audit_not_ordered_sheds = (
-        Shed.objects.filter(status__in=[Shed.Status.WISH_LIST, Shed.Status.TO_ORDER])
+        Shed.objects.filter(status=Shed.Status.WISH_LIST)
         .order_by("status", "serial")
         .prefetch_related("options")
     )
     audit_not_loaded_sheds = (
-        Shed.objects.filter(status=Shed.Status.ORDERED, load__isnull=True)
+        Shed.objects.filter(
+            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+            load__isnull=True,
+        )
         .order_by("serial")
         .prefetch_related("options")
     )
@@ -455,7 +729,10 @@ def loads(request):
 
     # Order newest first; prefetch sheds and shade structures for template loop
     qs = qs.order_by("-year", "-load_number").prefetch_related(
-        Prefetch("shed_set", queryset=Shed.objects.prefetch_related("options")),
+        Prefetch(
+            "shed_set",
+            queryset=Shed.objects.prefetch_related("options", "contained_items"),
+        ),
         "shade_structures",
         "extra_load_items__contained_in_sheds",
         "shed_shipment_parts__contained_in_sheds",
@@ -472,21 +749,7 @@ def loads(request):
     # Evaluate the queryset once so we can iterate it twice.
     truck_loads = list(qs)
 
-    # Group loads by their following-Monday, sorted by (year, load_number) ascending
-    # within each group so we can assign a stable 0-based position.
-    from collections import defaultdict
-    from datetime import timedelta as _td
-
-    _week_groups: dict = defaultdict(list)
-    for _load in truck_loads:
-        if _load.pickup_date:
-            _key = following_monday(_load.pickup_date)
-            _week_groups[_key].append(_load)
-
-    for _monday, _group in _week_groups.items():
-        _group.sort(key=lambda load: (load.year, load.load_number))
-        for _pos, _load in enumerate(_group):
-            _load._calendar_date = _monday + _td(days=_pos)
+    assign_load_calendar_dates(truck_loads)
 
     def _parse_dimension(value):
         try:
@@ -516,19 +779,15 @@ def loads(request):
             # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
             shed_date = shed.pickup_date or load.pickup_date
             if shed_date:
-                shed_detail_lines = [f"Customer: {shed.customer_code or 'N/A'}"]
-
-                if shed.contained_in_shed_id:
-                    shed_detail_lines.insert(
-                        0, f"Contained inside of {shed.contained_in_shed.serial}"
-                    )
-
-                if load.notes:
-                    shed_detail_lines.append(f"Load Notes: {load.notes}")
-                if shed.notes:
-                    shed_detail_lines.append(f"Shed Notes: {shed.notes}")
-
-                shed_details = "\n".join(shed_detail_lines)
+                shed_details = build_shed_calendar_details(
+                    shed,
+                    load=load,
+                    contained_in_serial=(
+                        shed.contained_in_shed.serial
+                        if shed.contained_in_shed_id
+                        else None
+                    ),
+                )
 
                 # Build Elk calendar title
                 ned_str = "NED" if shed.NED else ""
@@ -584,6 +843,66 @@ def loads(request):
                 continue
             widest_width = max(widest_width, width)
             total_length += length
+
+            for contained_shed in shed.contained_items.all():
+                contained_shed_date = contained_shed.pickup_date or load.pickup_date
+                if contained_shed_date:
+                    contained_shed_details = build_shed_calendar_details(
+                        contained_shed,
+                        load=load,
+                        contained_in_serial=shed.serial,
+                    )
+
+                    contained_ned_str = "NED" if contained_shed.NED else ""
+                    contained_paint_str = "P" if contained_shed.siding_painted else "V"
+                    contained_pickup_str = (
+                        contained_shed.pickup_date.strftime("%m/%d/%Y")
+                        if contained_shed.pickup_date
+                        else "TBD"
+                    )
+                    contained_elk_title = (
+                        f"{contained_shed.serial}~{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~"
+                        f"{contained_shed.customer_code or 'N/A'}~f/d {contained_pickup_str}~JMM"
+                    )
+                    contained_marietta_title = (
+                        f"Shed~{contained_shed.customer_code or 'N/A'}~"
+                        f"{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~JMM"
+                    )
+                    try:
+                        contained_shed.elk_calendar_url = build_google_calendar_event_link(
+                            title=contained_elk_title,
+                            start=cal_date,
+                            end=cal_date,
+                            details=contained_shed_details,
+                            location="",
+                            all_day=True,
+                        )
+                        contained_shed.marietta_calendar_url = (
+                            build_google_calendar_event_link(
+                                title=contained_marietta_title,
+                                start=cal_date,
+                                end=cal_date,
+                                details=contained_shed_details,
+                                location="",
+                                all_day=True,
+                            )
+                        )
+                    except (ValueError, TypeError):
+                        contained_shed.elk_calendar_url = None
+                        contained_shed.marietta_calendar_url = None
+                else:
+                    contained_shed.elk_calendar_url = None
+                    contained_shed.marietta_calendar_url = None
+                if contained_shed.load_id == load.id:
+                    continue
+                total_items += 1
+                incomplete_checklist_tasks += _count_incomplete_checklist_tasks(
+                    contained_shed
+                )
 
         # Process shade structures
         for structure in load.shade_structures.all():
@@ -873,6 +1192,35 @@ def ordered_shed(request, shed_id):
 
 
 @login_required()
+@require_POST
+@transaction.atomic
+def copy_shed_to_order(request, shed_id):
+    """
+    Create a new To Order shed from an existing shed's structure and options.
+    """
+    source_shed = get_object_or_404(
+        Shed.objects.prefetch_related("option_links__option"), pk=shed_id
+    )
+    form = ShedCopyToOrderForm(request.POST)
+
+    if form.is_valid():
+        new_shed = _copy_shed_to_order(
+            source_shed, form.cleaned_data["customer_code"]
+        )
+        messages.success(
+            request,
+            (
+                f"Created {new_shed.serial} as a copy of {source_shed.serial} "
+                "and marked it To Order."
+            ),
+        )
+        return redirect("edit_shed", shed_id=new_shed.pk)
+
+    messages.error(request, "Customer code is required to order a copy.")
+    return redirect("edit_shed", shed_id=source_shed.pk)
+
+
+@login_required()
 def sold_sheds(request):
     context = {
         "sheds": Shed.objects.all()
@@ -907,24 +1255,46 @@ def sell_shed(request, shed_id):
         shed._status_changed_by = request.user
         shed.save()
         gmail_compose_url = _build_sold_gmail_compose_url(shed)
+        from inventory.services.operational_notifications import (
+            send_sold_shed_native_email,
+            should_open_sold_gmail_compose,
+            track_sold_email,
+        )
+
+        event_key = getattr(shed, "_sale_notification_event_key", None)
+        track_sold_email(event_key)
+        native_email_result = send_sold_shed_native_email(event_key, shed)
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+        if native_email_result.get("attempted") and not native_email_result.get(
+            "accepted"
+        ):
+            messages.warning(
+                request,
+                (
+                    "Shed was marked sold, but the native SMTP email failed: "
+                    f"{native_email_result.get('message')}"
+                ),
+            )
+
+        open_gmail_compose = should_open_sold_gmail_compose()
 
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
-            response["HX-Redirect"] = reverse("home")
-            response["HX-Trigger"] = json.dumps(
-                {"openSoldGmail": {"composeUrl": gmail_compose_url}}
-            )
+            trigger_payload = {"shedSold": {"redirectUrl": reverse("home")}}
+            if open_gmail_compose:
+                trigger_payload["openSoldGmail"] = {"composeUrl": gmail_compose_url}
+            response["HX-Trigger"] = json.dumps(trigger_payload)
             return response
 
-        return JsonResponse(
-            {
-                "success": True,
-                "redirect_url": request.build_absolute_uri(reverse("home")),
-                "compose_url": gmail_compose_url,
-            }
-        )
+        payload = {
+            "success": True,
+            "redirect_url": request.build_absolute_uri(reverse("home")),
+            "native_email": native_email_result,
+        }
+        if open_gmail_compose:
+            payload["compose_url"] = gmail_compose_url
+        return JsonResponse(payload)
 
     if request.headers.get("HX-Request"):
         return render(
@@ -1556,6 +1926,148 @@ def add_shade_structure(request):
 
 
 @login_required
+def po_shipping_pdf_import(request):
+    form = POShippingPdfImportForm(
+        request.POST or None,
+        request.FILES or None,
+    )
+    comparisons = None
+    summary = {}
+
+    if request.method == "POST" and form.is_valid():
+        pdf_file = form.cleaned_data["pdf"]
+        try:
+            rows = extract_po_shipping_rows_from_pdf(pdf_file)
+        except POShippingPdfParseError as exc:
+            form.add_error("pdf", str(exc))
+        else:
+            comparisons = compare_po_shipping_rows(rows)
+            for comparison in comparisons:
+                if comparison.status == "missing":
+                    comparison.create_initial = _build_po_extra_load_item_initial(
+                        comparison, request.user
+                    )
+                summary[comparison.status] = summary.get(comparison.status, 0) + 1
+
+            if not rows:
+                messages.warning(
+                    request,
+                    "No PO shipping rows were found in that PDF.",
+                )
+            summary["needs_review_total"] = summary.get(
+                "date_mismatch", 0
+            ) + summary.get("needs_review", 0)
+
+    return render(
+        request,
+        "inventory/po_shipping_pdf_import.html",
+        {
+            "comparisons": comparisons,
+            "form": form,
+            "modal_create_form": ExtraLoadItemForm(
+                initial={
+                    "category": ExtraLoadItem.Category.FURNITURE,
+                    "store": (
+                        get_default_store(request.user).id
+                        if get_default_store(request.user)
+                        else None
+                    ),
+                }
+            ),
+            "summary": summary,
+            "title": "PO Shipping PDF Import",
+        },
+    )
+
+
+@login_required
+@require_POST
+def po_extra_load_item_create(request):
+    form = ExtraLoadItemForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse(
+            {
+                "ok": False,
+                "errors": _form_error_messages(form),
+            },
+            status=400,
+        )
+
+    item = form.save()
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _extra_load_item_json(item),
+        }
+    )
+
+
+@login_required
+def add_extra_load_item(request):
+    default_store = get_default_store(request.user)
+    initial = {}
+
+    load_id = (
+        request.POST.get("load")
+        if request.method == "POST"
+        else request.GET.get("load")
+    )
+    if load_id:
+        try:
+            initial["load"] = int(load_id)
+        except (TypeError, ValueError):
+            pass
+
+    if default_store is not None:
+        initial["store"] = default_store
+
+    if request.method != "POST":
+        for field_name in (
+            "name",
+            "serial",
+            "customer_code",
+            "width",
+            "length",
+            "notes",
+        ):
+            value = request.GET.get(field_name)
+            if value is not None:
+                initial[field_name] = value
+
+        category = request.GET.get("category")
+        if category in ExtraLoadItem.Category.values:
+            initial["category"] = category
+
+    if request.method == "POST":
+        form = ExtraLoadItemForm(request.POST)
+        if form.is_valid():
+            item = form.save()
+            messages.success(
+                request,
+                f"You have successfully created extra load item {item.serial or item.name}!",
+            )
+            if item.load_id:
+                return redirect("review_load", load_id=item.load_id)
+            return redirect("loads")
+    else:
+        form = ExtraLoadItemForm(initial=initial)
+
+    return render(
+        request,
+        "inventory/add_extra_load_item.html",
+        {
+            "cancel_url": (
+                reverse("review_load", args=[initial.get("load")])
+                if initial.get("load")
+                else reverse("loads")
+            ),
+            "form": form,
+            "title": "Add Extra Load Item",
+        },
+    )
+
+
+@login_required
 def edit_shade_structure(request, structure_id):
     """
     Edit an existing shade structure.
@@ -1642,6 +2154,55 @@ def _normalise_layout_data(raw: dict) -> dict:
     }
 
 
+def _hydrate_layout_option_selections(elements: dict, shed_options) -> dict:
+    """Expose legacy option mappings as direct selections in the editor."""
+    option_ids_by_element = {}
+    for option in shed_options:
+        element_name = legacy_element_key_for_option(option)
+        if element_name:
+            option_ids_by_element.setdefault(element_name, []).append(option.pk)
+
+    for name, elem in elements.items():
+        if "shed_option_ids" not in elem and name in option_ids_by_element:
+            elem["shed_option_ids"] = option_ids_by_element[name]
+    return elements
+
+
+def _validate_layout_option_selections(layout_data: dict) -> str | None:
+    """Return a user-facing error for invalid direct option assignments."""
+    option_elements = {}
+    for element_name, elem in layout_data.items():
+        option_ids = elem.get("shed_option_ids", [])
+        if option_ids and elem.get("type") == "text":
+            return "Text elements cannot be linked to shed options."
+        for option_id in option_ids:
+            option_elements.setdefault(option_id, []).append(element_name)
+
+    duplicate_ids = {
+        option_id
+        for option_id, element_names in option_elements.items()
+        if len(element_names) > 1
+    }
+    if duplicate_ids:
+        duplicate_names = list(
+            ShedOption.objects.filter(pk__in=duplicate_ids)
+            .order_by("name")
+            .values_list("name", flat=True)
+        )
+        return (
+            "Each shed option can only be assigned to one layout element. "
+            f"Remove the duplicate selection for: {', '.join(duplicate_names)}."
+        )
+
+    referenced_ids = set(option_elements)
+    existing_ids = set(
+        ShedOption.objects.filter(pk__in=referenced_ids).values_list("pk", flat=True)
+    )
+    if referenced_ids - existing_ids:
+        return "One or more selected shed options no longer exist. Refresh and try again."
+    return None
+
+
 @login_required
 def buildsheet_layout_list(request):
     """List all buildsheet layouts. Staff only."""
@@ -1719,6 +2280,9 @@ def buildsheet_layout_editor(request, pk):
     if not elements:
         elements = _default_layout_data()
 
+    shed_options = list(ShedOption.objects.order_by("name"))
+    elements = _hydrate_layout_option_selections(elements, shed_options)
+
     # Build background URL for the editor canvas. Serve PDFs through a view that
     # permits same-origin framing; the global X-Frame-Options setting is DENY.
     pdf_url = (
@@ -1736,7 +2300,10 @@ def buildsheet_layout_editor(request, pk):
         "inventory/buildsheet_layout_editor.html",
         {
             "layout": layout,
-            "elements_json": json.dumps(elements),
+            "elements": elements,
+            "shed_options": [
+                {"id": option.pk, "name": option.name} for option in shed_options
+            ],
             "audit_logs": audit_logs,
             "original_width": Buildsheet.ORIGINAL_WIDTH,
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
@@ -1792,6 +2359,12 @@ def buildsheet_layout_save(request, pk):
 
     # Normalise to ensure consistent schema before storing
     new_layout_data = _normalise_layout_data(new_layout_data)
+    for elem in new_layout_data.values():
+        if elem.get("type") != "text":
+            elem.setdefault("shed_option_ids", [])
+    option_selection_error = _validate_layout_option_selections(new_layout_data)
+    if option_selection_error:
+        return JsonResponse({"error": option_selection_error}, status=400)
 
     note = str(body.get("note", ""))[:500]
 

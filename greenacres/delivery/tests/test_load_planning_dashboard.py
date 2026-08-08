@@ -6,11 +6,13 @@ pickup/arrival dates, assigned sheds, and quick-action buttons.
 """
 
 from datetime import date
+from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed, ShadeStructure, TruckLoad
+from inventory.models import Shed, ShadeStructure, ShedHeightProfile, TruckLoad
 
 
 class LoadPlanningDashboardAuthTests(TestCase):
@@ -31,13 +33,26 @@ class LoadPlanningDashboardViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="planner", password="pw")
         self.client.force_login(self.user)
+        self.localdate_patcher = patch(
+            "delivery.views.timezone.localdate", return_value=date(2025, 9, 15)
+        )
+        self.localdate_patcher.start()
+        self.addCleanup(self.localdate_patcher.stop)
 
     def _load(self, year=2025, num=1, pickup=None, received=None):
         return TruckLoad.objects.create(
             year=year, load_number=num, pickup_date=pickup, received_date=received
         )
 
-    def _shed(self, serial, load=None, status="ordd", width="10", length="12"):
+    def _shed(
+        self,
+        serial,
+        load=None,
+        status="ordd",
+        width="10",
+        length="12",
+        **kwargs,
+    ):
         return Shed.objects.create(
             serial=serial,
             width=width,
@@ -49,6 +64,7 @@ class LoadPlanningDashboardViewTests(TestCase):
             roofing_color="DBla",
             status=status,
             load=load,
+            **kwargs,
         )
 
     # ── basic rendering ─────────────────────────────────────────────────────
@@ -58,6 +74,7 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'id="load-planning-calendar"')
         self.assertContains(resp, reverse("load_planning_calendar_events"))
+        self.assertContains(resp, 'id="calendar-date-mode"')
         self.assertContains(resp, "Truck Loads")
         self.assertContains(resp, "Sheds")
         self.assertContains(resp, "Shade Structures")
@@ -69,6 +86,24 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, str(load_with_date.load_number))
         self.assertContains(resp, str(load_no_date.load_number))
+
+    def test_dashboard_excludes_loads_older_than_six_months(self):
+        old_load = self._load(
+            num=1, pickup=date(2025, 3, 14), received=date(2025, 3, 15)
+        )
+        recent_load = self._load(
+            num=2, pickup=date(2025, 3, 15), received=date(2025, 3, 16)
+        )
+        future_load = self._load(num=3, pickup=date(2025, 12, 1))
+        no_date_load = self._load(num=4)
+
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        ids_shown = [m["load"].id for m in resp.context["loads_with_meta"]]
+
+        self.assertNotIn(old_load.id, ids_shown)
+        self.assertIn(recent_load.id, ids_shown)
+        self.assertIn(future_load.id, ids_shown)
+        self.assertIn(no_date_load.id, ids_shown)
 
     # ── scope filters ────────────────────────────────────────────────────────
 
@@ -140,6 +175,7 @@ class LoadPlanningDashboardViewTests(TestCase):
         self._load(num=1)  # no_date
         self._load(num=2, pickup=date(2025, 8, 1))  # scheduled
         self._load(num=3, pickup=date(2025, 7, 1), received=date(2025, 7, 5))  # received
+        self._load(num=4, pickup=date(2025, 3, 14), received=date(2025, 3, 15))
         resp = self.client.get(reverse("load_planning_dashboard"))
         summary = resp.context["summary"]
         self.assertEqual(summary["total"], 3)
@@ -154,6 +190,18 @@ class LoadPlanningDashboardViewTests(TestCase):
         self._shed("SH-001", load=load)
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "SH-001")
+        self.assertContains(resp, "load-item-row")
+        self.assertContains(resp, "load-palette-0")
+
+    def test_estimated_delivery_date_uses_received_or_pickup_estimate(self):
+        received = self._load(
+            num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 4)
+        )
+        estimated = self._load(num=2, pickup=date(2025, 8, 10))
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta_by_id = {meta["load"].id: meta for meta in resp.context["loads_with_meta"]}
+        self.assertEqual(meta_by_id[received.id]["estimated_delivery_date"], date(2025, 8, 4))
+        self.assertEqual(meta_by_id[estimated.id]["estimated_delivery_date"], date(2025, 8, 11))
 
     def test_assigned_shade_structure_appears(self):
         load = self._load(num=1, pickup=date(2025, 8, 1))
@@ -231,6 +279,23 @@ class LoadPlanningDashboardViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, "exceeds the maximum")
 
+    def test_shed_height_failure_appears_as_warning_badge(self):
+        """Loads with overheight sheds should surface a validation warning."""
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+        self._shed("HEIGHT-DASH", load=load, length="8")
+
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        meta = resp.context["loads_with_meta"][0]
+
+        self.assertEqual(meta["max_warning_level"], "danger")
+        self.assertContains(resp, "HEIGHT-DASH")
+        self.assertContains(resp, "14.0 feet")
+
     # ── received loads: alert suppression ───────────────────────────────────
 
     def test_received_load_warnings_not_shown_inline(self):
@@ -243,7 +308,11 @@ class LoadPlanningDashboardViewTests(TestCase):
         # Warning text should not appear as an inline badge in the card header.
         # It may appear inside the modal HTML, but NOT as a badge outside of a modal.
         meta = resp.context["loads_with_meta"][0]
-        self.assertEqual(meta["warnings"], [], "Active (inline) warnings should be empty for received loads")
+        self.assertEqual(
+            meta["warnings"],
+            [],
+            "Active (inline) warnings should be empty for received loads",
+        )
 
     def test_received_load_has_historical_warnings_in_context(self):
         """Received loads with violations must carry historical_warnings in context."""
@@ -319,6 +388,117 @@ class LoadPlanningDashboardViewTests(TestCase):
         self.assertEqual(
             {event["extendedProps"]["eventType"] for event in payload["events"]}, {"shed"}
         )
+
+    def test_calendar_events_color_code_items_by_load(self):
+        load1 = self._load(num=1, pickup=date(2025, 8, 1))
+        load2 = self._load(num=2, pickup=date(2025, 8, 1))
+        shed1 = self._shed("SH-COLOR-1", load=load1)
+        shed2 = self._shed("SH-COLOR-2", load=load2)
+
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 200)
+        events_by_id = {event["id"]: event for event in resp.json()["events"]}
+
+        load1_event = events_by_id[f"truck-load-{load1.id}"]
+        load2_event = events_by_id[f"truck-load-{load2.id}"]
+        shed1_event = events_by_id[f"shed-{shed1.id}"]
+        shed2_event = events_by_id[f"shed-{shed2.id}"]
+
+        self.assertEqual(load1_event["backgroundColor"], "#14532d")
+        self.assertEqual(shed1_event["backgroundColor"], "#dcfce7")
+        self.assertEqual(shed1_event["borderColor"], "#86efac")
+        self.assertEqual(shed1_event["extendedProps"]["load"], "2025-1")
+        self.assertEqual(load2_event["backgroundColor"], "#1e3a8a")
+        self.assertEqual(shed2_event["backgroundColor"], "#dbeafe")
+        self.assertEqual(shed2_event["extendedProps"]["load"], "2025-2")
+
+    def test_calendar_shed_notes_include_door_location(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))
+        shed = self._shed(
+            "SH-DOOR",
+            load=load,
+            customer_code="CUST",
+            door_location=Shed.DoorLocation.SIDE,
+        )
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"), {"types": ["shed"]}
+        )
+        self.assertEqual(resp.status_code, 200)
+        event = next(
+            event
+            for event in resp.json()["events"]
+            if event["id"] == f"shed-{shed.id}"
+        )
+
+        self.assertIn("Customer: CUST", event["extendedProps"]["notes"])
+        self.assertIn("Door: Side", event["extendedProps"]["notes"])
+
+    def test_calendar_events_endpoint_can_use_delivery_dates(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1), received=date(2025, 8, 5))
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        load_event = next(
+            event for event in payload["events"] if event["id"] == f"truck-load-{load.id}"
+        )
+        self.assertEqual(load_event["start"], "2025-08-05")
+
+    def test_calendar_delivery_mode_estimates_unreceived_loads(self):
+        load = self._load(num=1, pickup=date(2025, 8, 1))
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        load_event = next(
+            event for event in payload["events"] if event["id"] == f"truck-load-{load.id}"
+        )
+        self.assertEqual(load_event["start"], "2025-08-04")
+
+    def test_calendar_delivery_mode_offsets_loads_in_same_week(self):
+        loads = [
+            self._load(num=1, pickup=date(2025, 9, 1)),
+            self._load(num=2, pickup=date(2025, 9, 3)),
+            self._load(num=3, pickup=date(2025, 9, 5)),
+        ]
+
+        resp = self.client.get(
+            reverse("load_planning_calendar_events"),
+            {"date_mode": "delivery", "types": ["truck_load"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        starts_by_id = {event["id"]: event["start"] for event in payload["events"]}
+
+        self.assertEqual(starts_by_id[f"truck-load-{loads[0].id}"], "2025-09-08")
+        self.assertEqual(starts_by_id[f"truck-load-{loads[1].id}"], "2025-09-09")
+        self.assertEqual(starts_by_id[f"truck-load-{loads[2].id}"], "2025-09-10")
+
+    def test_calendar_events_endpoint_excludes_old_loads(self):
+        old_load = self._load(
+            num=1, pickup=date(2025, 3, 14), received=date(2025, 3, 15)
+        )
+        recent_load = self._load(
+            num=2, pickup=date(2025, 3, 15), received=date(2025, 3, 16)
+        )
+        old_shed = self._shed("SH-OLD", load=old_load)
+        recent_shed = self._shed("SH-RECENT", load=recent_load)
+
+        resp = self.client.get(reverse("load_planning_calendar_events"))
+        self.assertEqual(resp.status_code, 200)
+        event_ids = {event["id"] for event in resp.json()["events"]}
+
+        self.assertNotIn(f"truck-load-{old_load.id}", event_ids)
+        self.assertNotIn(f"shed-{old_shed.id}", event_ids)
+        self.assertIn(f"truck-load-{recent_load.id}", event_ids)
+        self.assertIn(f"shed-{recent_shed.id}", event_ids)
 
 
 class CreateNextLoadViewTests(TestCase):

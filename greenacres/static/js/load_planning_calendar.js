@@ -7,10 +7,20 @@ document.addEventListener('DOMContentLoaded', function () {
   const filters = Array.from(
     document.querySelectorAll('.js-calendar-event-filter')
   );
+  const dateModeToggle = document.getElementById('calendar-date-mode');
   const eventsUrl = calendarEl.dataset.eventsUrl;
+
+  function getDateMode() {
+    return dateModeToggle && dateModeToggle.checked ? 'delivery' : 'pickup';
+  }
+
+  function syncDateModeClass() {
+    document.body.classList.toggle('date-mode-delivery', getDateMode() === 'delivery');
+  }
 
   function getEventsUrl() {
     const params = new URLSearchParams();
+    params.set('date_mode', getDateMode());
     filters.forEach(function (checkbox) {
       if (checkbox.checked) {
         params.append('types', checkbox.value);
@@ -64,6 +74,12 @@ document.addEventListener('DOMContentLoaded', function () {
           failureCallback(error);
         });
     },
+    eventDidMount: function (info) {
+      const notes = info.event.extendedProps.notes;
+      if (notes) {
+        info.el.setAttribute('title', notes);
+      }
+    },
   });
 
   filters.forEach(function (checkbox) {
@@ -72,5 +88,13 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  if (dateModeToggle) {
+    dateModeToggle.addEventListener('change', function () {
+      syncDateModeClass();
+      calendar.refetchEvents();
+    });
+  }
+
+  syncDateModeClass();
   calendar.render();
 });
