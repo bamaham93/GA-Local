@@ -3,21 +3,30 @@ from io import BytesIO
 
 from accounts.models import UserProfile
 from django.contrib.auth import get_user_model
+from django.core import signing
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
-from inventory.models import ExtraLoadItem, HistoricalInventoryItem, Shed, TruckLoad
+from inventory.models import (
+    ExtraLoadItem,
+    HistoricalInventoryItem,
+    POShippingShedLink,
+    Shed,
+    TruckLoad,
+)
 from inventory.services.po_shipping_pdf import (
     POShippingLine,
     POShippingRow,
     compare_po_shipping_rows,
     get_known_customer_codes,
     get_nonstandard_vendor_codes,
+    po_shipping_row_snapshot,
     parse_po_shipping_rows,
 )
 from leadtime.models import Manufacturer
 from reportlab.pdfgen import canvas
 from stores.models import Store
+from inventory.views import PO_SHED_LINK_SIGNING_SALT
 
 User = get_user_model()
 
@@ -134,6 +143,19 @@ class POShippingPdfParserTests(SimpleTestCase):
 
 
 class POShippingComparisonTests(TestCase):
+    def _create_shed(self, serial="LS260001"):
+        return Shed.objects.create(
+            serial=serial,
+            customer_code="GAGA",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+
     def test_customer_codes_are_loaded_from_crosscut_records(self):
         Shed.objects.create(
             serial="LS260001",
@@ -265,6 +287,70 @@ class POShippingComparisonTests(TestCase):
         self.assertEqual(comparisons[0].matched_items[0].name, "PO 12345 Patio Chairs")
         self.assertEqual(comparisons[2].matching_loads, [matching_load])
 
+    def test_ls_po_exact_match_targets_crosscut_shed_not_load(self):
+        shed = self._create_shed("LS260001")
+        TruckLoad.objects.create(
+            year=2026, load_number=12, pickup_date=date(2026, 8, 12)
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [POShippingRow("LS260001", date(2026, 8, 12), "LS260001 08/12/2026")]
+        )
+
+        self.assertEqual(comparisons[0].status, "shed_ready")
+        self.assertEqual(comparisons[0].matched_sheds, [shed])
+        self.assertEqual(comparisons[0].matching_loads, [])
+        self.assertEqual(comparisons[0].matched_items, [])
+
+    def test_ls_po_without_matching_shed_needs_review(self):
+        comparisons = compare_po_shipping_rows(
+            [POShippingRow("LS260099", None, "PO LS260099")]
+        )
+
+        self.assertEqual(comparisons[0].status, "shed_not_found")
+        self.assertEqual(comparisons[0].matched_sheds, [])
+
+    def test_ls_po_with_multiple_matching_sheds_is_ambiguous(self):
+        first = self._create_shed("LS260001")
+        second = self._create_shed("LS260001")
+
+        comparisons = compare_po_shipping_rows(
+            [POShippingRow("LS260001", None, "PO LS260001")]
+        )
+
+        self.assertEqual(comparisons[0].status, "shed_ambiguous")
+        self.assertEqual(comparisons[0].matched_sheds, [first, second])
+
+    def test_ls_po_already_linked_is_reported(self):
+        shed = self._create_shed("LS260001")
+        link = POShippingShedLink.objects.create(
+            shed=shed,
+            po_number="LS260001",
+            normalized_po_number="LS260001",
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [POShippingRow("LS260001", None, "PO LS260001")]
+        )
+
+        self.assertEqual(comparisons[0].status, "shed_linked")
+        self.assertEqual(comparisons[0].shed_link, link)
+
+    def test_ls_po_conflicts_when_matching_shed_already_has_different_link(self):
+        shed = self._create_shed("LS260001")
+        POShippingShedLink.objects.create(
+            shed=shed,
+            po_number="LS260099",
+            normalized_po_number="LS260099",
+        )
+
+        comparisons = compare_po_shipping_rows(
+            [POShippingRow("LS260001", None, "PO LS260001")]
+        )
+
+        self.assertEqual(comparisons[0].status, "shed_conflict")
+        self.assertIn("already linked", comparisons[0].note)
+
     def test_missing_po_without_shipping_date_still_needs_creation(self):
         comparisons = compare_po_shipping_rows(
             [
@@ -366,6 +452,25 @@ class POShippingPdfImportViewTests(TestCase):
         Manufacturer.objects.update_or_create(
             code="BERGAR",
             defaults={"name": "Berlin Gardens"},
+        )
+
+    def _create_shed(self, serial="LS260001"):
+        return Shed.objects.create(
+            serial=serial,
+            customer_code="GAGA",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.ORDERED,
+        )
+
+    def _signed_link_payload(self, row):
+        return signing.dumps(
+            po_shipping_row_snapshot(row),
+            salt=PO_SHED_LINK_SIGNING_SALT,
         )
 
     def test_loads_page_links_to_po_shipping_pdf_import(self):
@@ -527,6 +632,154 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, 'data-customer-code="CUST001"')
         self.assertContains(response, "Customer code: CUST001.")
         self.assertContains(response, "Customer Code: CUST001")
+
+    def test_ls_po_match_shows_shed_link_action_not_extra_load_item_action(self):
+        shed = self._create_shed("LS260001")
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "PO Number Ship Date",
+                    "LS260001 08/12/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Shed Match")
+        self.assertContains(response, f'href="{reverse("edit_shed", args=[shed.id])}"')
+        self.assertContains(response, "Link PO to Shed")
+        self.assertContains(response, "data-po-shed-link-button")
+        self.assertNotContains(response, 'data-name="PO LS260001"')
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_shed_link_endpoint_creates_reviewed_link_from_signed_payload(self):
+        shed = self._create_shed("LS260001")
+        row = POShippingRow(
+            "LS260001",
+            date(2026, 8, 12),
+            "LS260001 08/12/2026",
+            lines=[
+                POShippingLine(
+                    ordered="1.00",
+                    product_code="SOW1827",
+                    description="Window",
+                )
+            ],
+        )
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        link = POShippingShedLink.objects.get()
+        self.assertEqual(link.shed, shed)
+        self.assertEqual(link.po_number, "LS260001")
+        self.assertEqual(link.normalized_po_number, "LS260001")
+        self.assertEqual(link.shipping_date, date(2026, 8, 12))
+        self.assertEqual(link.created_by, self.user)
+        self.assertEqual(link.source_text, "LS260001 08/12/2026")
+        self.assertEqual(link.parsed_lines[0]["product_code"], "SOW1827")
+        self.assertEqual(payload["link"]["shed_url"], reverse("edit_shed", args=[shed.id]))
+
+    def test_shed_link_endpoint_requires_login(self):
+        shed = self._create_shed("LS260001")
+        row = POShippingRow("LS260001", None, "PO LS260001")
+        self.client.logout()
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_shed_link_endpoint_rejects_invalid_payload(self):
+        shed = self._create_shed("LS260001")
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={"shed_id": shed.id, "payload": "bad"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_shed_link_endpoint_rejects_nonmatching_shed(self):
+        shed = self._create_shed("LS260002")
+        row = POShippingRow("LS260001", None, "PO LS260001")
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_shed_link_endpoint_is_idempotent_for_same_link(self):
+        shed = self._create_shed("LS260001")
+        link = POShippingShedLink.objects.create(
+            shed=shed,
+            po_number="LS260001",
+            normalized_po_number="LS260001",
+            created_by=self.user,
+        )
+        row = POShippingRow("LS260001", None, "PO LS260001")
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["link"]["id"], link.id)
+        self.assertEqual(POShippingShedLink.objects.count(), 1)
+
+    def test_shed_link_endpoint_rejects_existing_shed_conflict(self):
+        shed = self._create_shed("LS260001")
+        POShippingShedLink.objects.create(
+            shed=shed,
+            po_number="LS260099",
+            normalized_po_number="LS260099",
+            created_by=self.user,
+        )
+        row = POShippingRow("LS260001", None, "PO LS260001")
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("already linked", response.json()["errors"]["__all__"][0])
 
     def test_modal_create_endpoint_creates_extra_load_item_without_redirect(self):
         response = self.client.post(

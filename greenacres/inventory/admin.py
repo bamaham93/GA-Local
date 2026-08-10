@@ -5,7 +5,7 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
                      ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
-                     NotificationDelivery, ShedHeightProfile, ShedOptionAssignment,
+                     NotificationDelivery, POShippingShedLink, ShedHeightProfile, ShedOptionAssignment,
                      ShedShipmentPart, ShedStatusLog, TruckLoad)
 
 
@@ -244,6 +244,21 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
     list_filter = ["store", "load", "category", "checklist_type"]
     search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
+
+
+@admin.register(POShippingShedLink)
+class POShippingShedLinkAdmin(admin.ModelAdmin):
+    list_display = [
+        "po_number",
+        "shed",
+        "shipping_date",
+        "created_by",
+        "created_at",
+        "updated_at",
+    ]
+    list_filter = ["shipping_date", "created_at"]
+    search_fields = ["po_number", "normalized_po_number", "shed__serial", "source_text"]
+    readonly_fields = ["created_at", "updated_at"]
 
 
 @admin.register(ShedShipmentPart)
