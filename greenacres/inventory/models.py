@@ -1281,6 +1281,43 @@ class NotificationDelivery(models.Model):
         return f"{self.event_type} via {self.channel}: {self.status}"
 
 
+class POShippingShedLink(models.Model):
+    """Reviewed link from a PO shipping PDF row to a CrossCut shed."""
+
+    shed = models.OneToOneField(
+        Shed,
+        on_delete=models.CASCADE,
+        related_name="po_shipping_link",
+    )
+    po_number = models.CharField(max_length=30)
+    normalized_po_number = models.CharField(max_length=30, db_index=True)
+    shipping_date = models.DateField(null=True, blank=True)
+    source_text = models.TextField(blank=True)
+    parsed_lines = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["normalized_po_number"],
+                name="uniq_po_shipping_shed_link_po",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.po_number:
+            self.po_number = self.po_number.strip().upper()
+        if self.normalized_po_number:
+            self.normalized_po_number = self.normalized_po_number.strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.po_number} -> {self.shed}"
+
+
 class ShedOption(models.Model):
     """
     Global catalog of shed options. Reused across many sheds.
