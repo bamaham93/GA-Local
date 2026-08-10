@@ -12,6 +12,8 @@ from inventory.models import (
     HistoricalInventoryItem,
     POShippingShedLink,
     Shed,
+    ShedOption,
+    ShedOptionAssignment,
     TruckLoad,
 )
 from inventory.services.po_shipping_pdf import (
@@ -351,6 +353,92 @@ class POShippingComparisonTests(TestCase):
         self.assertEqual(comparisons[0].status, "shed_conflict")
         self.assertIn("already linked", comparisons[0].note)
 
+    def test_ls_po_product_code_matches_option_assigned_to_shed(self):
+        shed = self._create_shed("LS260001")
+        option = ShedOption.objects.create(name="Window", code="SOW1827")
+        assignment = ShedOptionAssignment.objects.create(shed=shed, option=option)
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "LS260001",
+                    None,
+                    "PO LS260001",
+                    lines=[
+                        POShippingLine(
+                            ordered="2.00",
+                            product_code="SOW1827",
+                            description="18x27 Window",
+                        )
+                    ],
+                )
+            ]
+        )
+
+        option_match = comparisons[0].option_matches[0]
+        self.assertEqual(option_match.product_code, "SOW1827")
+        self.assertEqual(option_match.option, option)
+        self.assertEqual(option_match.assignment, assignment)
+        self.assertEqual(option_match.status, "matched")
+        self.assertEqual(comparisons[0].option_match_counts["matched"], 1)
+
+    def test_ls_po_product_code_known_but_missing_from_shed(self):
+        shed = self._create_shed("LS260001")
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "LS260001",
+                    None,
+                    "PO LS260001",
+                    lines=[POShippingLine(product_code="SO-RV")],
+                )
+            ]
+        )
+
+        option_match = comparisons[0].option_matches[0]
+        self.assertEqual(option_match.option, option)
+        self.assertIsNone(option_match.assignment)
+        self.assertEqual(option_match.status, "missing_on_shed")
+        self.assertEqual(shed.option_links.count(), 0)
+
+    def test_ls_po_product_code_without_matching_option_is_unknown(self):
+        self._create_shed("LS260001")
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "LS260001",
+                    None,
+                    "PO LS260001",
+                    lines=[POShippingLine(product_code="SOZZ999")],
+                )
+            ]
+        )
+
+        option_match = comparisons[0].option_matches[0]
+        self.assertIsNone(option_match.option)
+        self.assertEqual(option_match.status, "unknown_option")
+
+    def test_ls_po_product_code_with_duplicate_option_codes_needs_review(self):
+        self._create_shed("LS260001")
+        ShedOption.objects.create(name="Window", code="SOW1827")
+        ShedOption.objects.create(name="Window Alt", code="SO-W1827")
+
+        comparisons = compare_po_shipping_rows(
+            [
+                POShippingRow(
+                    "LS260001",
+                    None,
+                    "PO LS260001",
+                    lines=[POShippingLine(product_code="SO W1827")],
+                )
+            ]
+        )
+
+        option_match = comparisons[0].option_matches[0]
+        self.assertIsNone(option_match.option)
+        self.assertEqual(option_match.status, "ambiguous_option")
+
     def test_missing_po_without_shipping_date_still_needs_creation(self):
         comparisons = compare_po_shipping_rows(
             [
@@ -657,6 +745,42 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "Link PO to Shed")
         self.assertContains(response, "data-po-shed-link-button")
         self.assertNotContains(response, 'data-name="PO LS260001"')
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_ls_po_match_shows_product_id_option_comparison(self):
+        shed = self._create_shed("LS260001")
+        window = ShedOption.objects.create(name="Window", code="SOW1827")
+        ShedOptionAssignment.objects.create(shed=shed, option=window)
+        ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "Product ID PO NumberVendor IDReceivedETA Date",
+                    "Purchase Orders by ETA",
+                    "1.00 PO#LS260001BERGARSOW1827 08/12/2026 - 18x27 Window07/18/2026",
+                    "1.00 PO#LS260001BERGARSORV 08/12/2026 - Ridge Vent07/18/2026",
+                    "1.00 PO#LS260001BERGARUNKNOWN 08/12/2026 - Mystery Option07/18/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PO Options")
+        self.assertContains(response, "SOW1827")
+        self.assertContains(response, "Window")
+        self.assertContains(response, "On Shed")
+        self.assertContains(response, "SORV")
+        self.assertContains(response, "Ridge Vent")
+        self.assertContains(response, "Missing From Shed")
+        self.assertContains(response, "UNKNOWN")
+        self.assertContains(response, "No Option Code Match")
         self.assertEqual(POShippingShedLink.objects.count(), 0)
 
     def test_shed_link_endpoint_creates_reviewed_link_from_signed_payload(self):
