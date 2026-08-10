@@ -17,6 +17,8 @@ from inventory.models import (
     POShippingShedLink,
     ShadeStructure,
     Shed,
+    ShedOption,
+    ShedOptionAssignment,
     TruckLoad,
 )
 
@@ -114,6 +116,40 @@ class POShippingComparison:
     shed_link: POShippingShedLink | None = None
     conflicting_shed_link: POShippingShedLink | None = None
     shed_link_payload: str = ""
+    option_matches: list[POShippingOptionMatch] = field(default_factory=list)
+
+    @property
+    def option_match_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {
+            "matched": 0,
+            "missing_on_shed": 0,
+            "unknown_option": 0,
+            "ambiguous_option": 0,
+        }
+        for option_match in self.option_matches:
+            counts[option_match.status] = counts.get(option_match.status, 0) + 1
+        return counts
+
+
+@dataclass
+class POShippingOptionMatch:
+    product_code: str
+    ordered: str = ""
+    description: str = ""
+    source_text: str = ""
+    option: ShedOption | None = None
+    assignment: ShedOptionAssignment | None = None
+    status: str = "unknown_option"
+
+    @property
+    def status_label(self) -> str:
+        labels = {
+            "matched": "On Shed",
+            "missing_on_shed": "Missing From Shed",
+            "unknown_option": "No Option Code Match",
+            "ambiguous_option": "Duplicate Option Code",
+        }
+        return labels.get(self.status, "Needs Review")
 
 
 DATE_PATTERN = (
@@ -355,6 +391,7 @@ def compare_po_shipping_rows(
     rows = list(rows)
     _resolve_vendor_details(rows)
     shed_matches_by_po, shed_links_by_po, shed_links_by_shed = _resolve_shed_matches(rows)
+    option_lookup = _resolve_option_lookup(rows)
     shipping_dates = {row.shipping_date for row in rows if row.shipping_date}
     loads_by_date: dict[date, list[TruckLoad]] = defaultdict(list)
     for load in TruckLoad.objects.filter(pickup_date__in=shipping_dates).order_by(
@@ -382,18 +419,22 @@ def compare_po_shipping_rows(
                 shed_links_by_po.get(po_key),
                 shed_links_by_shed,
             )
-            comparisons.append(
-                POShippingComparison(
-                    row=row,
-                    matched_items=[],
-                    matching_loads=[],
-                    status=status,
-                    note=note,
-                    matched_sheds=matched_sheds,
-                    shed_link=shed_link,
-                    conflicting_shed_link=conflicting_shed_link,
-                )
+            comparison = POShippingComparison(
+                row=row,
+                matched_items=[],
+                matching_loads=[],
+                status=status,
+                note=note,
+                matched_sheds=matched_sheds,
+                shed_link=shed_link,
+                conflicting_shed_link=conflicting_shed_link,
             )
+            comparison.option_matches = _compare_row_options_to_shed(
+                row,
+                matched_sheds[0] if len(matched_sheds) == 1 else None,
+                option_lookup,
+            )
+            comparisons.append(comparison)
             continue
 
         matched_items = [
@@ -418,6 +459,10 @@ def is_ls_po_number(value: str) -> bool:
 
 
 def normalize_po_number(value: str) -> str:
+    return _normalize_match_text(value)
+
+
+def normalize_product_code(value: str) -> str:
     return _normalize_match_text(value)
 
 
@@ -534,6 +579,74 @@ def _shed_comparison_status(
         None,
         None,
     )
+
+
+def _resolve_option_lookup(
+    rows: list[POShippingRow],
+) -> dict[str, list[ShedOption]]:
+    product_codes = {
+        normalize_product_code(line.product_code or line.vendor_product_code)
+        for row in rows
+        if is_ls_po_number(row.po_number)
+        for line in row.lines
+        if normalize_product_code(line.product_code or line.vendor_product_code)
+    }
+    if not product_codes:
+        return {}
+
+    lookup: dict[str, list[ShedOption]] = defaultdict(list)
+    for option in ShedOption.objects.exclude(code__isnull=True).exclude(code=""):
+        normalized_code = normalize_product_code(option.code or "")
+        if normalized_code in product_codes:
+            lookup[normalized_code].append(option)
+    return lookup
+
+
+def _compare_row_options_to_shed(
+    row: POShippingRow,
+    shed: Shed | None,
+    option_lookup: dict[str, list[ShedOption]],
+) -> list[POShippingOptionMatch]:
+    if not row.lines:
+        return []
+
+    assignment_by_option_id: dict[int, ShedOptionAssignment] = {}
+    if shed is not None:
+        assignment_by_option_id = {
+            assignment.option_id: assignment
+            for assignment in ShedOptionAssignment.objects.select_related("option").filter(
+                shed=shed
+            )
+        }
+
+    matches: list[POShippingOptionMatch] = []
+    seen_codes: set[str] = set()
+    for line in row.lines:
+        product_code = line.product_code or line.vendor_product_code
+        normalized_code = normalize_product_code(product_code)
+        if not normalized_code or normalized_code in seen_codes:
+            continue
+        seen_codes.add(normalized_code)
+
+        options = option_lookup.get(normalized_code, [])
+        option_match = POShippingOptionMatch(
+            product_code=product_code,
+            ordered=line.ordered,
+            description=line.description,
+            source_text=line.source_text,
+        )
+        if len(options) > 1:
+            option_match.status = "ambiguous_option"
+        elif not options:
+            option_match.status = "unknown_option"
+        else:
+            option_match.option = options[0]
+            option_match.assignment = assignment_by_option_id.get(options[0].id)
+            option_match.status = (
+                "matched" if option_match.assignment else "missing_on_shed"
+            )
+        matches.append(option_match)
+    return matches
 
 
 def _resolve_vendor_details(rows: Iterable[POShippingRow]) -> None:
