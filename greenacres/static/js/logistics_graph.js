@@ -266,22 +266,48 @@
   }
 
   function renderFallback(message) {
+    setLoadingState(false);
     graphEl.innerHTML = `<div class="logistics-empty">${message}</div>`;
   }
 
+  function skeletonRows(count) {
+    return Array.from({ length: count }, (_, index) => `
+      <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+        <span class="logistics-skeleton logistics-skeleton-text ${index % 2 ? "short" : "medium"}"></span>
+        <span class="logistics-skeleton logistics-skeleton-text"></span>
+      </div>
+    `).join("");
+  }
+
+  function renderPanelSkeletons() {
+    const warningList = root.querySelector("[data-warning-list]");
+    const burndownList = root.querySelector("[data-burndown-list]");
+    const criticalPathList = root.querySelector("[data-critical-path-list]");
+    if (warningList) warningList.innerHTML = skeletonRows(2);
+    if (burndownList) burndownList.innerHTML = skeletonRows(2);
+    if (criticalPathList) criticalPathList.innerHTML = skeletonRows(2);
+  }
+
+  function setLoadingState(isLoading) {
+    root.classList.toggle("is-loading", isLoading);
+  }
+
   function renderLoading() {
+    setLoadingState(true);
     if (cy) {
       cy.destroy();
       cy = null;
     }
     graphEl.innerHTML = `
-      <div class="logistics-empty">
-        <div class="text-center">
-          <div class="spinner-border text-primary mb-3" role="status" aria-hidden="true"></div>
-          <div>Loading logistics graph in the background...</div>
+      <div class="logistics-skeleton-map" data-logistics-skeleton>
+        <div class="logistics-skeleton-map-panel">
+          <div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div>
+          <div class="logistics-skeleton logistics-skeleton-text"></div>
+          <span class="visually-hidden">Logistics data is loading in the background.</span>
         </div>
       </div>
     `;
+    renderPanelSkeletons();
   }
 
   function setStatus(message, state) {
@@ -383,6 +409,7 @@
   }
 
   function renderGraph(payload) {
+    setLoadingState(false);
     lastPayload = payload;
     updateSummary(payload.summary || {});
     renderWarningList(payload);
