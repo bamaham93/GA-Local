@@ -144,12 +144,6 @@
               </li>
             {% else %}
               <li><a class="dropdown-item" href="{% url 'login' %}">Login</a></li>
-              <li>
-                <form method="post" action="{% url 'google_login' %}" class="dropdown-item p-0">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-link dropdown-item">Sign in with Google</button>
-                </form>
-              </li>
               <li><a class="dropdown-item" href="{% url 'signup' %}">Signup</a></li>
             {% endif %}
           </ul>
