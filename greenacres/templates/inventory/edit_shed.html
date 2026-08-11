@@ -107,6 +107,78 @@
     <div class="xp-panel mb-3">
       <div class="xp-panel-hdr xp-hdr-opts">
         <span class="xp-dot"></span>
+        PO Option Check
+        {% if po_shipping_link %}
+          <span class="ms-auto">{{ po_shipping_link.po_number }}</span>
+        {% endif %}
+      </div>
+      <div class="xp-panel-body">
+        {% if po_shipping_link %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+            <span><strong>Linked PO:</strong> {{ po_shipping_link.po_number }}</span>
+            {% if po_shipping_link.shipping_date %}
+              <span class="text-muted">Imported ETA {{ po_shipping_link.shipping_date|date:"n/j/Y" }}</span>
+            {% endif %}
+          </div>
+          {% if po_shipping_option_matches %}
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0 mobile-card-table">
+                <thead class="table-light">
+                  <tr>
+                    <th>Product ID</th>
+                    <th>PO Description</th>
+                    <th>Matched CrossCut Option</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for option_match in po_shipping_option_matches %}
+                    <tr>
+                      <td>
+                        <span class="fw-semibold">{{ option_match.product_code }}</span>
+                        {% if option_match.ordered %}
+                          <div class="small text-muted">Qty {{ option_match.ordered }}</div>
+                        {% endif %}
+                      </td>
+                      <td>{{ option_match.description|default:"-" }}</td>
+                      <td>
+                        {% if option_match.option %}
+                          {{ option_match.option.name }}
+                          {% if option_match.option.code %}
+                            <div class="small text-muted">{{ option_match.option.code }}</div>
+                          {% endif %}
+                        {% else %}
+                          <span class="text-muted">No matching option</span>
+                        {% endif %}
+                      </td>
+                      <td>
+                        {% if option_match.status == "matched" %}
+                          <span class="badge text-bg-success">On Shed</span>
+                        {% elif option_match.status == "missing_on_shed" %}
+                          <span class="badge text-bg-warning">Missing From Shed</span>
+                        {% elif option_match.status == "ambiguous_option" %}
+                          <span class="badge text-bg-secondary">Duplicate Option Code</span>
+                        {% else %}
+                          <span class="badge text-bg-light text-dark">No Option Code Match</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="text-muted small">This linked PO did not save any Product IDs for option matching.</div>
+          {% endif %}
+        {% else %}
+          <div class="text-muted small">No PO shipping PDF has been linked to this shed yet.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="xp-panel mb-3">
+      <div class="xp-panel-hdr xp-hdr-opts">
+        <span class="xp-dot"></span>
         Applied Options
       </div>
       <div class="xp-panel-body">

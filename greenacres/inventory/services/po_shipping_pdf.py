@@ -497,6 +497,33 @@ def parse_snapshot_shipping_date(snapshot: dict[str, object]) -> date | None:
     return _parse_date_token(value) if value else None
 
 
+def compare_po_shipping_link_options(
+    link: POShippingShedLink,
+) -> list[POShippingOptionMatch]:
+    row = POShippingRow(
+        po_number=link.po_number,
+        shipping_date=link.shipping_date,
+        source_text=link.source_text,
+        lines=[
+            POShippingLine(
+                ordered=str(line.get("ordered") or ""),
+                vendor_product_code=str(line.get("vendor_product_code") or ""),
+                vendor_code=str(line.get("vendor_code") or ""),
+                vendor_name=str(line.get("vendor_name") or ""),
+                product_code=str(line.get("product_code") or ""),
+                customer_code=str(line.get("customer_code") or ""),
+                shipping_date=_parse_date_token(str(line.get("shipping_date") or "")),
+                description=str(line.get("description") or ""),
+                order_date=_parse_date_token(str(line.get("order_date") or "")),
+                source_text=str(line.get("source_text") or ""),
+            )
+            for line in link.parsed_lines
+            if isinstance(line, dict)
+        ],
+    )
+    return _compare_row_options_to_shed(row, link.shed, _resolve_option_lookup([row]))
+
+
 def _resolve_shed_matches(
     rows: list[POShippingRow],
 ) -> tuple[
