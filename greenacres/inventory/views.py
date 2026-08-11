@@ -35,6 +35,7 @@ from .forms import (
 )
 from .services.po_shipping_pdf import (
     POShippingPdfParseError,
+    compare_po_shipping_link_options,
     compare_po_shipping_rows,
     extract_po_shipping_rows_from_pdf,
     is_ls_po_number,
@@ -1069,6 +1070,10 @@ def edit_shed(request, shed_id):
     shed = get_object_or_404(
         Shed.objects.prefetch_related("option_links__option"), pk=shed_id
     )
+    po_shipping_link = POShippingShedLink.objects.filter(shed=shed).first()
+    po_shipping_option_matches = (
+        compare_po_shipping_link_options(po_shipping_link) if po_shipping_link else []
+    )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
         formset = ShedOptionFormSet(request.POST, instance=shed, parent_form=form)
@@ -1097,6 +1102,8 @@ def edit_shed(request, shed_id):
             "shed_form": form,
             "option_formset": formset,
             "shed": shed,
+            "po_shipping_link": po_shipping_link,
+            "po_shipping_option_matches": po_shipping_option_matches,
             "title": "Edit Shed",
         },
     )
