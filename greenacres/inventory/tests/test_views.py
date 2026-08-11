@@ -7,7 +7,13 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
-from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from inventory.models import (
+    POShippingShedLink,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    TruckLoad,
+)
 
 User = get_user_model()
 
@@ -697,3 +703,57 @@ class EditShedDateRegressionTests(TestCase):
         self.assertContains(response, 'class="btn btn-soft-info disabled"')
         self.assertContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'tabindex="-1"')
+
+    def test_edit_shed_shows_saved_po_product_id_option_comparison(self):
+        window = ShedOption.objects.create(name="Window", code="SOW1827")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=window)
+        ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        POShippingShedLink.objects.create(
+            shed=self.shed,
+            po_number="LS000300",
+            normalized_po_number="LS000300",
+            parsed_lines=[
+                {
+                    "ordered": "1.00",
+                    "product_code": "SOW1827",
+                    "description": "18x27 Window",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "SORV",
+                    "description": "Ridge Vent",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "UNKNOWN",
+                    "description": "Mystery Option",
+                },
+            ],
+        )
+
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(response, "Linked PO:")
+        self.assertContains(response, "LS000300")
+        self.assertContains(response, "SOW1827")
+        self.assertContains(response, "Window")
+        self.assertContains(response, "On Shed")
+        self.assertContains(response, "SORV")
+        self.assertContains(response, "Ridge Vent")
+        self.assertContains(response, "Missing From Shed")
+        self.assertContains(response, "UNKNOWN")
+        self.assertContains(response, "No Option Code Match")
+
+    def test_edit_shed_without_po_link_shows_empty_po_option_state(self):
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(
+            response,
+            "No PO shipping PDF has been linked to this shed yet.",
+        )
