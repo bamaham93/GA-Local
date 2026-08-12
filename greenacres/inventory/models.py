@@ -104,6 +104,7 @@ class ChecklistVariant(models.TextChoices):
 class TruckLoad(LifecycleModelMixin, models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
+    order_date = models.DateField(null=True, blank=True)
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
@@ -132,6 +133,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             ),
         ]
         indexes = [
+            models.Index(fields=["order_date"], name="inventory_t_order__20fa7b_idx"),
             models.Index(fields=["pickup_date"]),
             models.Index(fields=["received_date"]),
         ]
@@ -156,6 +158,11 @@ class TruckLoad(LifecycleModelMixin, models.Model):
                 .values_list("pickup_date", flat=True)
                 .get()
             )
+            self._pre_update_order_date = (
+                TruckLoad.objects.filter(pk=self.pk)
+                .values_list("order_date", flat=True)
+                .get()
+            )
             self._pre_update_received_date = (
                 TruckLoad.objects.filter(pk=self.pk)
                 .values_list("received_date", flat=True)
@@ -163,6 +170,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             )
         except TruckLoad.DoesNotExist:
             self._pre_update_pickup_date = None
+            self._pre_update_order_date = None
             self._pre_update_received_date = None
 
     @hook(AFTER_UPDATE)
@@ -187,6 +195,43 @@ class TruckLoad(LifecycleModelMixin, models.Model):
         elif new_date is None and old_date is not None:
             Shed.objects.filter(load=self, pickup_date=old_date).update(
                 pickup_date=None
+            )
+
+    @hook(AFTER_UPDATE)
+    def _propagate_order_date(self) -> None:
+        """
+        When the load's order_date is set or changed, push it to structures:
+        - Set/changed: update structures whose order_date is NULL or matches the old date.
+        - Cleared: clear order_date only on structures that exactly matched the old date.
+
+        ExtraLoadItem records intentionally do not receive this date.
+        """
+        new_date = self.order_date
+        old_date = getattr(self, "_pre_update_order_date", None)
+
+        if new_date == old_date:
+            return
+
+        shed_scope = Q(load=self) | Q(contained_in_shed__load=self)
+        shade_scope = Q(load=self) | Q(contained_in_shed__load=self)
+
+        if new_date and new_date != old_date:
+            (
+                Shed.objects.filter(shed_scope)
+                .filter(Q(order_date__isnull=True) | Q(order_date=old_date))
+                .update(order_date=new_date)
+            )
+            (
+                ShadeStructure.objects.filter(shade_scope)
+                .filter(Q(order_date__isnull=True) | Q(order_date=old_date))
+                .update(order_date=new_date)
+            )
+        elif new_date is None and old_date is not None:
+            Shed.objects.filter(shed_scope, order_date=old_date).update(
+                order_date=None
+            )
+            ShadeStructure.objects.filter(shade_scope, order_date=old_date).update(
+                order_date=None
             )
 
     @hook(AFTER_UPDATE)

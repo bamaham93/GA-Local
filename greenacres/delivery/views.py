@@ -5,8 +5,10 @@ from decimal import Decimal
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
 from delivery.services.logistics_graph import available_logistics_stores, build_logistics_graph
 from delivery.services.load_lifecycle import validate_assignment
+from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Max, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
@@ -378,18 +380,37 @@ def reassign_shed(request, shed_id, deck):
 
 @require_POST
 def update_load_dates(request, load_id):
-    from django.contrib import messages
-
     load = get_object_or_404(TruckLoad, id=load_id)
+    old_order_date = load.order_date
     form = TruckLoadDatesForm(request.POST, instance=load)
     if form.is_valid():
-        form.save()
+        load = form.save()
+        if load.order_date and load.order_date != old_order_date:
+            mark_load_ordered_service(
+                load, ordered_date=load.order_date, user=request.user
+            )
     else:
         for error in form.non_field_errors():
             messages.error(request, error)
         for field in form:
             for error in field.errors:
                 messages.error(request, f"{field.label}: {error}")
+    return redirect("review_load", load_id=load_id)
+
+
+@require_POST
+def mark_load_ordered(request, load_id):
+    load = get_object_or_404(TruckLoad, id=load_id)
+    result = mark_load_ordered_service(load, user=request.user)
+    messages.success(
+        request,
+        (
+            f"Load marked ordered for {result.order_date:%b %d, %Y}. "
+            f"{result.sheds_marked_ordered} sheds moved to Ordered; "
+            f"{result.shade_structures_dated} shade structures dated. "
+            "Extra Load Items were not changed."
+        ),
+    )
     return redirect("review_load", load_id=load_id)
 
 

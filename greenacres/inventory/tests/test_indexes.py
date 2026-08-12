@@ -97,9 +97,11 @@ class TruckLoadIndexTest(TestCase):
         meta = TruckLoad._meta
         indexes = meta.indexes
 
-        self.assertEqual(len(indexes), 2, "Expected 2 indexes in Meta.indexes")
+        self.assertEqual(len(indexes), 3, "Expected 3 indexes in Meta.indexes")
 
         index_fields = [tuple(idx.fields) for idx in indexes]
+        self.assertIn(("order_date",), index_fields,
+                      "Missing index on order_date")
         self.assertIn(("pickup_date",), index_fields,
                       "Missing index on pickup_date")
         self.assertIn(("received_date",), index_fields,

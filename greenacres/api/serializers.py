@@ -40,6 +40,7 @@ class TruckLoadSerializer(serializers.ModelSerializer):
             "id",
             "year",
             "load_number",
+            "order_date",
             "pickup_date",
             "received_date",
             "notes",
