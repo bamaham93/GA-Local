@@ -202,6 +202,7 @@ class AdminTruckLoad(admin.ModelAdmin):
         "__str__",
         "year",
         "load_number",
+        "ordered",
         "order_date",
         "pickup_date",
         "received_date",

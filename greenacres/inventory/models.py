@@ -104,6 +104,7 @@ class ChecklistVariant(models.TextChoices):
 class TruckLoad(LifecycleModelMixin, models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
+    ordered = models.BooleanField(default=False)
     order_date = models.DateField(null=True, blank=True)
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
@@ -206,6 +207,9 @@ class TruckLoad(LifecycleModelMixin, models.Model):
 
         ExtraLoadItem records intentionally do not receive this date.
         """
+        if not self.ordered:
+            return
+
         new_date = self.order_date
         old_date = getattr(self, "_pre_update_order_date", None)
 

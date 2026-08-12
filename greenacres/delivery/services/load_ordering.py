@@ -18,8 +18,9 @@ def mark_load_ordered(
 ) -> LoadOrderingResult:
     ordered_date = ordered_date or timezone.localdate()
 
+    load.ordered = True
     load.order_date = ordered_date
-    load.save(update_fields=["order_date"])
+    load.save(update_fields=["ordered", "order_date"])
 
     shed_scope = Q(load=load) | Q(contained_in_shed__load=load)
     Shed.objects.filter(shed_scope, order_date__isnull=True).update(

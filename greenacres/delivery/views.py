@@ -382,10 +382,11 @@ def reassign_shed(request, shed_id, deck):
 def update_load_dates(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
     old_order_date = load.order_date
+    old_ordered = load.ordered
     form = TruckLoadDatesForm(request.POST, instance=load)
     if form.is_valid():
         load = form.save()
-        if load.order_date and load.order_date != old_order_date:
+        if load.ordered and (not old_ordered or load.order_date != old_order_date):
             mark_load_ordered_service(
                 load, ordered_date=load.order_date, user=request.user
             )

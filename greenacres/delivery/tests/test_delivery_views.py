@@ -692,6 +692,7 @@ class MarkLoadOrderedViewTests(TestCase):
         contained_shade.refresh_from_db()
         extra_item.refresh_from_db()
 
+        self.assertTrue(self.load.ordered)
         self.assertEqual(self.load.order_date, ordered_date)
         for item in (shed, already_ordered, container, contained_shed):
             self.assertEqual(item.status, Shed.Status.ORDERED)
@@ -820,9 +821,73 @@ class UpdateLoadDatesViewTests(TestCase):
         )
         self.assertEqual(resp.status_code, 404)
 
-    def test_setting_order_date_marks_to_order_sheds_ordered(self):
+    def test_setting_ordered_with_order_date_marks_to_order_sheds_ordered(self):
         shed = Shed.objects.create(
             serial="FORM-ORDER-1",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+            load=self.load,
+        )
+
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "ordered": "on",
+                "order_date": "2025-07-01",
+                "pickup_date": "2025-07-15",
+                "received_date": "",
+            },
+        )
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, date(2025, 7, 1))
+        self.assertEqual(shed.order_date, date(2025, 7, 1))
+        self.assertEqual(shed.status, Shed.Status.ORDERED)
+
+    def test_setting_ordered_without_order_date_autofills_today(self):
+        shed = Shed.objects.create(
+            serial="FORM-ORDER-2",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+            load=self.load,
+        )
+
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "ordered": "on",
+                "order_date": "",
+                "pickup_date": "",
+                "received_date": "",
+            },
+        )
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, timezone.localdate())
+        self.assertEqual(shed.order_date, timezone.localdate())
+        self.assertEqual(shed.status, Shed.Status.ORDERED)
+
+    def test_order_date_without_ordered_flag_does_not_mark_structures_ordered(self):
+        shed = Shed.objects.create(
+            serial="FORM-ORDER-3",
             width="10",
             length="16",
             style="M",
@@ -846,9 +911,10 @@ class UpdateLoadDatesViewTests(TestCase):
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
         shed.refresh_from_db()
+        self.assertFalse(self.load.ordered)
         self.assertEqual(self.load.order_date, date(2025, 7, 1))
-        self.assertEqual(shed.order_date, date(2025, 7, 1))
-        self.assertEqual(shed.status, Shed.Status.ORDERED)
+        self.assertIsNone(shed.order_date)
+        self.assertEqual(shed.status, Shed.Status.TO_ORDER)
 
 
 class MakeLoadViewTests(TestCase):
