@@ -572,12 +572,20 @@ class POShippingPdfImportViewTests(TestCase):
             name="PO 12345 Patio Chairs",
             load=self.load,
         )
+        other_load = TruckLoad.objects.create(
+            year=2026, load_number=13, pickup_date=date(2026, 8, 19)
+        )
+        ExtraLoadItem.objects.create(
+            name="PO 99999 Fire Table",
+            load=other_load,
+        )
         upload = SimpleUploadedFile(
             "po-shipping.pdf",
             _build_pdf(
                 [
                     "PO Number Ship Date",
                     "12345 08/12/2026",
+                    "99999 08/12/2026",
                     "55555 08/12/2026",
                 ]
             ),
@@ -592,9 +600,19 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "PO 12345")
         self.assertContains(response, "Matched")
+        self.assertContains(
+            response,
+            '<span class="badge text-bg-primary">Date Mismatch</span>',
+            html=True,
+        )
         self.assertContains(response, "PO 55555")
-        self.assertContains(response, "Missing")
+        self.assertContains(
+            response,
+            '<span class="badge text-bg-danger">Missing</span>',
+            html=True,
+        )
         self.assertContains(response, "Create Extra Load Item")
+        self.assertContains(response, 'class="btn btn-sm btn-danger"')
         self.assertContains(response, 'data-bs-target="#po-extra-load-item-modal"')
         self.assertContains(response, 'data-name="PO 55555"')
         self.assertContains(response, f'data-load="{self.load.id}"')
@@ -604,7 +622,7 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "po-cell-scroll")
         self.assertContains(response, "po-source-text")
         self.assertNotContains(response, "table-responsive")
-        self.assertEqual(ExtraLoadItem.objects.count(), 1)
+        self.assertEqual(ExtraLoadItem.objects.count(), 2)
 
     def test_missing_po_modal_notes_include_each_report_line(self):
         upload = SimpleUploadedFile(
