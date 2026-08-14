@@ -423,6 +423,8 @@ def _get_checklist_payload(obj):
             )
         }
 
+    _auto_complete_photo_checklist_states(obj, template_items, existing_states)
+
     items = []
     for template in templates:
         for item in template.items.all():
@@ -444,6 +446,27 @@ def _get_checklist_payload(obj):
             )
 
     return {"templates": templates, "items": items}
+
+
+def _auto_complete_photo_checklist_states(obj, template_items, existing_states):
+    if not isinstance(obj, Shed):
+        return
+    if obj.status != Shed.Status.INVENTORY or not obj.website_url:
+        return
+
+    auto_completed_at = timezone.now()
+    for item in template_items:
+        if "photo" not in item.label.lower():
+            continue
+
+        state = existing_states.get(item.id)
+        if not state or state.is_completed:
+            continue
+
+        state.is_completed = True
+        state.completed_at = auto_completed_at
+        state.completed_by = None
+        state.save(update_fields=["is_completed", "completed_at", "completed_by"])
 
 
 def _checklist_model_map():
