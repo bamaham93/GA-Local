@@ -78,4 +78,3 @@ class Command(BaseCommand):
                 f"Twenty backfill: {queued} {verb}, {skipped} skipped."
             )
         )
-
