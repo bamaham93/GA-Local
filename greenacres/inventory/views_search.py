@@ -52,6 +52,15 @@ def _result(label, obj, title, details, url=None, actions=None, sort_date=None):
     }
 
 
+def _buildsheet_action(shed):
+    return {
+        "label": "Buildsheet",
+        "url": reverse("filled_form", args=[shed.id]),
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+    }
+
+
 def _estimated_arrival_date(obj):
     pickup_date = getattr(obj, "pickup_date", None)
     if pickup_date:
@@ -180,10 +189,7 @@ def search_sheds(request):
             reverse("edit_shed", args=[shed.id]),
             [
                 {"label": "Edit", "url": reverse("edit_shed", args=[shed.id])},
-                {
-                    "label": "Buildsheet",
-                    "url": reverse("filled_form", args=[shed.id]),
-                },
+                _buildsheet_action(shed),
             ],
             _estimated_arrival_date(shed),
         )
@@ -274,10 +280,7 @@ def search_sheds(request):
                                 "label": "Edit",
                                 "url": reverse("edit_shed", args=[shed.id]),
                             },
-                            {
-                                "label": "Buildsheet",
-                                "url": reverse("filled_form", args=[shed.id]),
-                            },
+                            _buildsheet_action(shed),
                         ],
                     )
                     for shed in sheds[:50]
