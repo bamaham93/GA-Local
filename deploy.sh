@@ -21,7 +21,7 @@ require_twenty_sync_config() {
     exit 1
   fi
 
-  if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_WEBHOOK_URL[[:space:]]*=[[:space:]]*https?://[^[:space:]]+/webhooks/workflow/[^[:space:]]+[[:space:]]*$' "$ENV_FILE"; then
+  if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_WEBHOOK_URL[[:space:]]*=[[:space:]]*https?://[^[:space:]]+(/webhooks/workflow/[^/[:space:]]+|/webhooks/workflows/[^/[:space:]]+/[^/[:space:]]+)[[:space:]]*$' "$ENV_FILE"; then
     echo "A valid TWENTY_SYNC_WEBHOOK_URL is required in $ENV_FILE"
     echo "The deployed CrossCut host must use the network address of the Twenty host, not localhost."
     exit 1
