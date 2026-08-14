@@ -81,6 +81,19 @@ sudo systemctl status crosscut-twenty-sync --no-pager -l
 sudo journalctl -u crosscut-twenty-sync -n 100 --no-pager
 ```
 
+Queue the current records that predate the integration:
+
+```bash
+cd /home/bamaham93/Documents/GA-Local/greenacres
+../venv/bin/python manage.py backfill_twenty_sync --dry-run
+../venv/bin/python manage.py backfill_twenty_sync
+```
+
+The command skips any object that already has a sync event, regardless of that
+event's current status. This makes the initial backfill safe to rerun while the
+normal worker drains the queue. Use `--force` only when every current object
+must be deliberately re-queued.
+
 ## Worker Commands
 
 Run one delivery pass:
