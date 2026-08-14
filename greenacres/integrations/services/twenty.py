@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import timedelta
 from typing import Any
@@ -113,8 +114,12 @@ def _extra_load_item_fields(item) -> dict[str, Any]:
         "loadLabel": _label(item.load),
         "storeId": str(item.store_id or ""),
         "storeLabel": _label(item.store),
-        "containedInShedIds": [str(shed.pk) for shed in contained_sheds],
-        "containedInShedLabels": [_label(shed) for shed in contained_sheds],
+        "containedInShedIds": json.dumps(
+            [str(shed.pk) for shed in contained_sheds]
+        ),
+        "containedInShedLabels": json.dumps(
+            [_label(shed) for shed in contained_sheds]
+        ),
         "onDeck": item.on_deck,
     }
 
@@ -305,3 +310,4 @@ def deliver_due_twenty_sync_events(
         stats["sent"] += 1
 
     return stats
+
