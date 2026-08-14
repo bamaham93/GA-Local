@@ -6,6 +6,48 @@ PROJECT_DIR="$APP_DIR/greenacres"
 VENV_BIN="$APP_DIR/venv/bin"
 BRANCH="main"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
+ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
+TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+
+require_twenty_sync_config() {
+  if ! sudo test -r "$ENV_FILE"; then
+    echo "CrossCut environment file is missing or unreadable: $ENV_FILE"
+    echo "Create it and set TWENTY_SYNC_WEBHOOK_URL before deploying."
+    exit 1
+  fi
+
+  if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_ENABLED[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$ENV_FILE"; then
+    echo "TWENTY_SYNC_ENABLED=true is required in $ENV_FILE"
+    exit 1
+  fi
+
+  if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_WEBHOOK_URL[[:space:]]*=[[:space:]]*https?://[^[:space:]]+/webhooks/workflow/[^[:space:]]+[[:space:]]*$' "$ENV_FILE"; then
+    echo "A valid TWENTY_SYNC_WEBHOOK_URL is required in $ENV_FILE"
+    echo "The deployed CrossCut host must use the network address of the Twenty host, not localhost."
+    exit 1
+  fi
+}
+
+install_twenty_sync_service() {
+  local service_user service_group
+
+  service_user="$(stat -c '%U' "$APP_DIR")"
+  service_group="$(stat -c '%G' "$APP_DIR")"
+
+  sed \
+    -e "s|__SERVICE_USER__|$service_user|g" \
+    -e "s|__SERVICE_GROUP__|$service_group|g" \
+    -e "s|__PROJECT_DIR__|$PROJECT_DIR|g" \
+    -e "s|__VENV_BIN__|$VENV_BIN|g" \
+    -e "s|__ENV_FILE__|$ENV_FILE|g" \
+    "$APP_DIR/deploy/systemd/crosscut-twenty-sync.service" \
+    | sudo tee "/etc/systemd/system/$TWENTY_SYNC_SERVICE.service" >/dev/null
+
+  sudo systemctl daemon-reload
+  sudo systemctl enable "$TWENTY_SYNC_SERVICE"
+  sudo systemctl restart "$TWENTY_SYNC_SERVICE"
+  sudo systemctl is-active --quiet "$TWENTY_SYNC_SERVICE"
+}
 
 resolve_nginx_bin() {
   if [ -x "$NGINX_BIN" ]; then
@@ -69,6 +111,7 @@ echo "=== Deploy start: $(date -Iseconds) ==="
 
 cd "$APP_DIR"
 ensure_nginx_ready
+require_twenty_sync_config
 
 # Ensure scripts stay runnable even if git flips perms / CRLF
 sed -i 's/\r$//' "$APP_DIR/deploy.sh" "$APP_DIR/run_prod.sh" 2>/dev/null || true
@@ -101,6 +144,9 @@ echo "Restart crosscut (Gunicorn)"
 sudo systemctl restart crosscut
 sudo systemctl is-active --quiet crosscut
 
+echo "Install/restart Twenty sync worker"
+install_twenty_sync_service
+
 echo "Test and reload NGINX"
 if ! sudo "$NGINX_BIN" -t; then
   echo "NGINX config test failed"
@@ -110,6 +156,7 @@ sudo systemctl reload nginx
 
 echo "Status"
 sudo systemctl status crosscut --no-pager -l
+sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 
 echo "=== Deploy complete: $(date -Iseconds) ==="
