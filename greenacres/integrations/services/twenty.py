@@ -310,4 +310,3 @@ def deliver_due_twenty_sync_events(
         stats["sent"] += 1
 
     return stats
-
