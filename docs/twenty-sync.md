@@ -47,23 +47,36 @@ Twenty record.
 
 Set these environment variables where CrossCut runs:
 
-```powershell
-$env:TWENTY_SYNC_ENABLED = "true"
-$env:TWENTY_SYNC_WEBHOOK_URL = "http://YOUR-LAPTOP:3000/webhooks/workflow/YOUR-ID"
+```ini
+TWENTY_SYNC_ENABLED=true
+TWENTY_SYNC_WEBHOOK_URL=http://100.100.106.63:3000/webhooks/workflow/YOUR-ID
 ```
 
-Optional settings:
+Production reads these values from `/etc/ga-local/env`. CrossCut and Twenty run
+on different hosts, so the URL must use the Twenty host's network address. Do
+not use `localhost:3000`; from the deployed CrossCut server that would refer to
+the CrossCut host itself.
 
-```powershell
-$env:TWENTY_SYNC_WEBHOOK_SECRET = "shared-secret"
-$env:TWENTY_SYNC_TIMEOUT_SECONDS = "5"
-$env:TWENTY_SYNC_RETRY_BASE_SECONDS = "60"
-$env:TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = "3600"
+Optional settings in the same environment file:
+
+```ini
+TWENTY_SYNC_WEBHOOK_SECRET=shared-secret
+TWENTY_SYNC_TIMEOUT_SECONDS=5
+TWENTY_SYNC_RETRY_BASE_SECONDS=60
+TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS=3600
 ```
 
 Queueing defaults to enabled so changes made while Twenty is absent are not
 missed. Delivery only starts when `TWENTY_SYNC_WEBHOOK_URL` is configured and the
-worker command is running.
+worker command is running. `deploy.sh` validates this configuration, installs
+the `crosscut-twenty-sync` systemd unit, and restarts the worker on each deploy.
+
+Check the production worker with:
+
+```bash
+sudo systemctl status crosscut-twenty-sync --no-pager -l
+sudo journalctl -u crosscut-twenty-sync -n 100 --no-pager
+```
 
 ## Worker Commands
 
