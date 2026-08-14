@@ -112,6 +112,39 @@ class TwentySyncQueueTests(TestCase):
 
         self.assertEqual(TwentySyncEvent.objects.count(), 0)
 
+    def test_backfill_queues_only_records_without_prior_events(self):
+        load = TruckLoad.objects.create(year=2026, load_number=15)
+        shed = create_shed(serial="LS260015", load=load)
+        TwentySyncEvent.objects.all().delete()
+        TwentySyncEvent.objects.create(
+            source_content_type=ContentType.objects.get_for_model(load),
+            source_model=load._meta.label,
+            source_object_id=str(load.pk),
+            source_label=str(load),
+            action=TwentySyncEvent.Action.CREATED,
+            payload={"externalId": f"crosscut:{load._meta.label}:{load.pk}"},
+        )
+
+        out = StringIO()
+        call_command("backfill_twenty_sync", stdout=out)
+
+        events = TwentySyncEvent.objects.order_by("source_model")
+        self.assertEqual(events.count(), 2)
+        shed_event = events.get(source_model=shed._meta.label)
+        self.assertEqual(shed_event.source_object_id, str(shed.pk))
+        self.assertEqual(shed_event.action, TwentySyncEvent.Action.CREATED)
+        self.assertIn("1 queued, 1 skipped", out.getvalue())
+
+    def test_backfill_dry_run_does_not_create_events(self):
+        TruckLoad.objects.create(year=2026, load_number=16)
+        TwentySyncEvent.objects.all().delete()
+        out = StringIO()
+
+        call_command("backfill_twenty_sync", "--dry-run", stdout=out)
+
+        self.assertEqual(TwentySyncEvent.objects.count(), 0)
+        self.assertIn("1 would queue, 0 skipped", out.getvalue())
+
 
 @override_settings(
     TWENTY_SYNC_WEBHOOK_URL="http://twenty.local/webhooks/workflow/test",
