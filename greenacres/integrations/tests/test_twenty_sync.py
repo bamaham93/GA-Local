@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from io import StringIO
 from unittest.mock import Mock, patch
@@ -103,7 +104,12 @@ class TwentySyncQueueTests(TestCase):
         event = TwentySyncEvent.objects.get()
         self.assertEqual(event.action, TwentySyncEvent.Action.UPDATED)
         self.assertEqual(event.source_model, "inventory.ExtraLoadItem")
-        self.assertEqual(event.payload["data"]["containedInShedIds"], [str(shed.pk)])
+        contained_ids = event.payload["data"]["containedInShedIds"]
+        contained_labels = event.payload["data"]["containedInShedLabels"]
+        self.assertIsInstance(contained_ids, str)
+        self.assertIsInstance(contained_labels, str)
+        self.assertEqual(json.loads(contained_ids), [str(shed.pk)])
+        self.assertEqual(json.loads(contained_labels), [str(shed)])
 
     @override_settings(TWENTY_SYNC_ENABLED=False)
     def test_disabled_sync_does_not_queue_events(self):
@@ -144,6 +150,27 @@ class TwentySyncQueueTests(TestCase):
 
         self.assertEqual(TwentySyncEvent.objects.count(), 0)
         self.assertIn("1 would queue, 0 skipped", out.getvalue())
+
+    def test_backfill_can_force_one_model(self):
+        load = TruckLoad.objects.create(year=2026, load_number=17)
+        item = ExtraLoadItem.objects.create(name="Patio Chairs", load=load)
+        TwentySyncEvent.objects.all().delete()
+        out = StringIO()
+
+        call_command(
+            "backfill_twenty_sync",
+            "--model",
+            "extraLoadItem",
+            "--force",
+            stdout=out,
+        )
+
+        event = TwentySyncEvent.objects.get()
+        self.assertEqual(event.source_model, item._meta.label)
+        self.assertEqual(event.source_object_id, str(item.pk))
+        self.assertEqual(event.payload["data"]["containedInShedIds"], "[]")
+        self.assertEqual(event.payload["data"]["containedInShedLabels"], "[]")
+        self.assertIn("1 queued, 0 skipped", out.getvalue())
 
 
 @override_settings(
@@ -227,3 +254,4 @@ class TwentySyncDeliveryTests(TestCase):
         call_command("sync_twenty", "--dry-run", stdout=out)
 
         self.assertIn("0 sent, 0 failed, 1 skipped", out.getvalue())
+
