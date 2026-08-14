@@ -125,4 +125,3 @@ C:\Users\Jacob\AppData\Local\Python\bin\python.exe manage.py sync_twenty --dry-r
 ```
 
 Run these from the inner `greenacres` directory.
-
