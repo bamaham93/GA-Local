@@ -7,6 +7,12 @@ from inventory.models import ExtraLoadItem, ShadeStructure, Shed, TruckLoad
 
 
 TRACKED_MODELS = (TruckLoad, Shed, ShadeStructure, ExtraLoadItem)
+MODEL_CHOICES = {
+    "truckLoad": TruckLoad,
+    "shed": Shed,
+    "shadeStructure": ShadeStructure,
+    "extraLoadItem": ExtraLoadItem,
+}
 
 
 class Command(BaseCommand):
@@ -23,6 +29,15 @@ class Command(BaseCommand):
             action="store_true",
             help="Queue every current record, including records with prior events.",
         )
+        parser.add_argument(
+            "--model",
+            action="append",
+            choices=MODEL_CHOICES,
+            help=(
+                "Limit the backfill to a model. May be supplied more than once. "
+                "Defaults to all tracked models."
+            ),
+        )
 
     def handle(self, *args, **options):
         if not settings.TWENTY_SYNC_ENABLED:
@@ -32,8 +47,13 @@ class Command(BaseCommand):
         skipped = 0
         dry_run = options["dry_run"]
         force = options["force"]
+        models = (
+            tuple(MODEL_CHOICES[name] for name in dict.fromkeys(options["model"]))
+            if options["model"]
+            else TRACKED_MODELS
+        )
 
-        for model in TRACKED_MODELS:
+        for model in models:
             source_model = model._meta.label
             previously_queued_ids = set()
             if not force:

@@ -94,6 +94,16 @@ event's current status. This makes the initial backfill safe to rerun while the
 normal worker drains the queue. Use `--force` only when every current object
 must be deliberately re-queued.
 
+Limit a repair backfill to one model when only that destination needs replaying:
+
+```bash
+../venv/bin/python manage.py backfill_twenty_sync --model extraLoadItem --force
+```
+
+Extra load item containment IDs and labels are JSON arrays encoded as text
+(for example, `[]` or `["315"]`) because their Twenty destination fields are
+text fields.
+
 ## Worker Commands
 
 Run one delivery pass:
