@@ -254,4 +254,3 @@ class TwentySyncDeliveryTests(TestCase):
         call_command("sync_twenty", "--dry-run", stdout=out)
 
         self.assertIn("0 sent, 0 failed, 1 skipped", out.getvalue())
-
