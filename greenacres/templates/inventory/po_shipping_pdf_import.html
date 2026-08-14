@@ -265,9 +265,9 @@
                   {% elif comparison.status == "shed_ambiguous" %}
                     <span class="badge text-bg-secondary">Needs Review</span>
                   {% elif comparison.status == "missing" %}
-                    <span class="badge text-bg-warning">Missing</span>
+                    <span class="badge text-bg-danger">Missing</span>
                   {% elif comparison.status == "date_mismatch" %}
-                    <span class="badge text-bg-danger">Date Mismatch</span>
+                    <span class="badge text-bg-primary">Date Mismatch</span>
                   {% else %}
                     <span class="badge text-bg-secondary">Needs Review</span>
                   {% endif %}
@@ -294,7 +294,7 @@
                   {% elif comparison.create_initial %}
                     <button
                       type="button"
-                      class="btn btn-sm btn-primary"
+                      class="btn btn-sm btn-danger"
                       data-bs-toggle="modal"
                       data-bs-target="#po-extra-load-item-modal"
                       data-row-id="po-comparison-row-{{ forloop.counter }}"
