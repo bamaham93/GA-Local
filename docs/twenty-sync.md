@@ -49,13 +49,16 @@ Set these environment variables where CrossCut runs:
 
 ```ini
 TWENTY_SYNC_ENABLED=true
-TWENTY_SYNC_WEBHOOK_URL=http://100.100.106.63:3000/webhooks/workflow/YOUR-ID
+TWENTY_SYNC_WEBHOOK_URL=http://100.100.106.63:3000/webhooks/workflows/YOUR-WORKSPACE-ID/YOUR-WORKFLOW-ID
 ```
 
 Production reads these values from `/etc/ga-local/env`. CrossCut and Twenty run
 on different hosts, so the URL must use the Twenty host's network address. Do
 not use `localhost:3000`; from the deployed CrossCut server that would refer to
-the CrossCut host itself.
+the CrossCut host itself. Copy the full URL from Twenty's webhook trigger rather
+than constructing it from the workflow page URL. The deploy validator accepts
+both Twenty's hosted `/webhooks/workflow/<id>` form and the self-hosted
+`/webhooks/workflows/<workspace-id>/<workflow-id>` form.
 
 Optional settings in the same environment file:
 

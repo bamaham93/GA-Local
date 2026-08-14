@@ -17,6 +17,12 @@ class TwentySyncDeploymentTests(unittest.TestCase):
             'systemctl is-active --quiet "$TWENTY_SYNC_SERVICE"', deploy_script
         )
 
+    def test_deploy_accepts_self_hosted_twenty_webhook_url(self):
+        deploy_script = (REPO_ROOT / "deploy.sh").read_text(encoding="utf-8")
+
+        self.assertIn("/webhooks/workflows/", deploy_script)
+        self.assertIn("/webhooks/workflow/", deploy_script)
+
     def test_worker_service_runs_continuous_sync_command(self):
         service = (
             REPO_ROOT / "deploy" / "systemd" / "crosscut-twenty-sync.service"
