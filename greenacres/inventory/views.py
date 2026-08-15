@@ -43,6 +43,7 @@ from .services.po_shipping_pdf import (
     parse_snapshot_shipping_date,
     po_shipping_row_snapshot,
 )
+from .services.checklist_summaries import annotate_shed_checklist_summaries
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -566,13 +567,16 @@ def home(request):
 
     Inventory Page.
     """
+    shed_list = annotate_shed_checklist_summaries(
+        Shed.objects.all()
+        .filter(status="inv")
+        .order_by("serial")
+        .prefetch_related("options")
+    )
     context = {
         "title": "Inventory",
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
-        "shed_list": Shed.objects.all()
-        .filter(status="inv")
-        .order_by("serial")
-        .prefetch_related("options"),
+        "shed_list": shed_list,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "form": ShedForm(),
         "option_formset": ShedOptionFormSet(instance=Shed()),

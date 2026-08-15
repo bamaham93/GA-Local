@@ -29,6 +29,7 @@ from inventory.services.operational_email import (
     set_runtime_smtp_username,
     smtp_backend_status,
 )
+from inventory.services.checklist_summaries import annotate_shed_checklist_summaries
 from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -322,6 +323,16 @@ def _annotate_aliases(items, alias_map):
     return out
 
 
+def _attach_checklist_summaries(web_items, alias_map, summary_by_serial):
+    for item in web_items:
+        raw = (item.get("resolved_serial") or item.get("serial") or "").strip()
+        serial = alias_map.get(raw, raw)
+        summary = summary_by_serial.get(serial)
+        if summary:
+            item["checklist_summary"] = summary
+    return web_items
+
+
 def _build_gmail_compose_url(*, subject, body):
     """Return a Gmail compose URL with the recipient, subject, and body filled in."""
     return f"{GMAIL_COMPOSE_URL}?" + urlencode(
@@ -526,8 +537,13 @@ def webtools_index(request):
 
     # 2) Inventory from DB — evaluate queryset to a list once so we can use
     # len() for the integrity check and avoid re-querying for clearance serials.
-    inventory = list(get_inventory())
+    inventory = annotate_shed_checklist_summaries(list(get_inventory()))
     cc_total = len(inventory)
+    checklist_summary_by_serial = {
+        shed.serial: shed.checklist_summary
+        for shed in inventory
+        if isinstance(shed, Shed) and hasattr(shed, "checklist_summary")
+    }
 
     # 3) Build alias map safely
     try:
@@ -553,6 +569,9 @@ def webtools_index(request):
     # 6) Annotate (adds display hint for alias matches)
     inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
     web_only = _annotate_aliases(web_only, alias_map)
+    inventory_and_web = _attach_checklist_summaries(
+        inventory_and_web, alias_map, checklist_summary_by_serial
+    )
 
     # -- Sold-status discrepancy detection --
     web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (

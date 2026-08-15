@@ -32,6 +32,7 @@
             <th>Siding</th>
             <th>Trim</th>
             <th>Roof</th>
+            <th>Checklist</th>
             <th class="table-actions-heading">Actions</th>
         </tr>
     </thead>
@@ -45,6 +46,9 @@
                     <td data-label="Siding">{{ shed.get_siding_color_display }}</td>
                     <td data-label="Trim">{{ shed.get_trim_color_display }}</td>
                     <td data-label="Roof">{{ shed.get_roofing_color_display }}</td>
+                    <td data-label="Checklist">
+                        {% include 'inventory/partials/shed_checklist_summary.html' with summary=shed.checklist_summary %}
+                    </td>
                     <td class="table-actions-cell" data-label="Actions">
                         <div class="table-actions">
                             {% if shed.website_url %}
