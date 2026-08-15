@@ -6,11 +6,14 @@ from urllib.parse import quote
 
 import requests
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 
+from accounts.models import UserEmailCredential
 from inventory.models import (
     NotificationDelivery,
+    SoldShedEmailRecipient,
     build_sold_email_context,
     build_sold_email_text,
 )
@@ -106,7 +109,7 @@ def notify_load_received(load) -> str:
 
 
 def track_sold_email(event_key: str | None) -> None:
-    """Track the existing Gmail compose hand-off separately from ntfy."""
+    """Track the sold-shed email channel before the SMTP attempt is made."""
     if not event_key:
         return
     _create_delivery_once(
@@ -114,23 +117,7 @@ def track_sold_email(event_key: str | None) -> None:
         event_type=NotificationDelivery.EventType.SHED_SOLD,
         channel=NotificationDelivery.Channel.EMAIL,
         status=NotificationDelivery.Status.PREPARED,
-        target=settings.SHED_NOTIFICATION_EMAIL,
-    )
-
-
-def sold_shed_native_email_enabled() -> bool:
-    return bool(getattr(settings, "SOLD_SHED_SMTP_ENABLED", False))
-
-
-def sold_shed_native_email_validation_mode() -> bool:
-    return bool(getattr(settings, "SOLD_SHED_SMTP_VALIDATION_MODE", True))
-
-
-def should_open_sold_gmail_compose() -> bool:
-    """Keep Gmail compose until SMTP is the final notification path."""
-    return (
-        not sold_shed_native_email_enabled()
-        or sold_shed_native_email_validation_mode()
+        target=_format_targets(_sold_shed_native_email_targets()),
     )
 
 
@@ -138,17 +125,69 @@ def _sold_shed_email_subject(shed) -> str:
     return f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
 
 
-def _sold_shed_native_email_target() -> str:
-    if sold_shed_native_email_validation_mode():
-        return getattr(
-            settings,
-            "SOLD_SHED_SMTP_TEST_RECIPIENT",
-            "jacob@greenacresoutdoor.com",
+def _sold_shed_native_email_targets() -> list[str]:
+    return list(
+        SoldShedEmailRecipient.objects.order_by("email").values_list(
+            "email", flat=True
         )
-    return settings.SHED_NOTIFICATION_EMAIL
+    )
 
 
-def send_sold_shed_native_email(event_key: str | None, shed) -> dict[str, object]:
+def _format_targets(targets: list[str]) -> str:
+    return ", ".join(targets)
+
+
+def _enabled_user_smtp_credential(user) -> UserEmailCredential | None:
+    if not user or not getattr(user, "is_authenticated", False):
+        return None
+    credential = (
+        UserEmailCredential.objects.filter(user=user, is_enabled=True)
+        .select_related("user")
+        .first()
+    )
+    if credential and credential.has_app_password:
+        return credential
+    return None
+
+
+def _credential_password(credential: UserEmailCredential) -> tuple[bool, str, str]:
+    try:
+        return True, credential.get_app_password(), ""
+    except (ImproperlyConfigured, ValidationError) as exc:
+        return False, "", str(exc)
+
+
+def _sold_shed_smtp_sender(user) -> dict[str, object]:
+    credential = _enabled_user_smtp_credential(user)
+    if credential:
+        ok, password, error_message = _credential_password(credential)
+        if not ok:
+            return {
+                "configured": False,
+                "error": error_message,
+                "sender_source": "user",
+            }
+        return {
+            "configured": True,
+            "from_email": credential.sender_email,
+            "smtp_username": credential.sender_email,
+            "smtp_password": password,
+            "sender_source": "user",
+        }
+
+    return {
+        "configured": True,
+        "from_email": getattr(settings, "DEFAULT_FROM_EMAIL", "")
+        or getattr(settings, "EMAIL_HOST_USER", ""),
+        "smtp_username": None,
+        "smtp_password": None,
+        "sender_source": "settings",
+    }
+
+
+def send_sold_shed_native_email(
+    event_key: str | None, shed, *, user=None
+) -> dict[str, object]:
     """Send and track the native SMTP sold-shed email without blocking the sale."""
     if not event_key:
         return {"attempted": False, "accepted": False, "message": ""}
@@ -158,54 +197,87 @@ def send_sold_shed_native_email(event_key: str | None, shed) -> dict[str, object
         event_type=NotificationDelivery.EventType.SHED_SOLD,
         channel=NotificationDelivery.Channel.EMAIL,
         status=NotificationDelivery.Status.PREPARED,
-        target=settings.SHED_NOTIFICATION_EMAIL,
+        target=_format_targets(_sold_shed_native_email_targets()),
     )
 
-    if not sold_shed_native_email_enabled():
-        delivery.status = NotificationDelivery.Status.PREPARED
-        delivery.error = ""
-        delivery.save(update_fields=["status", "error", "updated_at"])
-        return {"attempted": False, "accepted": False, "message": ""}
-
-    target = _sold_shed_native_email_target()
-    delivery.target = target
+    targets = _sold_shed_native_email_targets()
+    target_label = _format_targets(targets)
+    delivery.target = target_label
+    if not targets:
+        message = "No sold-shed email recipients are configured in Django Admin."
+        delivery.status = NotificationDelivery.Status.FAILED
+        delivery.error = message
+        delivery.save(update_fields=["target", "status", "error", "updated_at"])
+        return {
+            "attempted": True,
+            "accepted": False,
+            "target": target_label,
+            "targets": targets,
+            "message": message,
+        }
 
     context = build_sold_email_context(shed)
     subject = _sold_shed_email_subject(shed)
     body = build_sold_email_text(context)
     html_body = render_to_string("emails/sold_shed.html", context)
-    from_email = getattr(settings, "SOLD_SHED_SMTP_FROM_EMAIL", "") or getattr(
-        settings, "DEFAULT_FROM_EMAIL", ""
-    )
-    accepted, sent_count, error_message, _details = send_operational_email(
-        subject=subject,
-        body=body,
-        html_body=html_body,
-        from_email=from_email,
-        recipient=target,
-        log_label="CrossCut sold-shed SMTP email",
-    )
-    if accepted:
+    smtp_sender = _sold_shed_smtp_sender(user)
+    if not smtp_sender["configured"]:
+        delivery.status = NotificationDelivery.Status.FAILED
+        delivery.error = str(smtp_sender["error"])[:500]
+        delivery.save(update_fields=["target", "status", "error", "updated_at"])
+        return {
+            "attempted": True,
+            "accepted": False,
+            "target": target_label,
+            "targets": targets,
+            "sender_source": smtp_sender["sender_source"],
+            "message": smtp_sender["error"],
+        }
+
+    total_sent = 0
+    failures = []
+    for recipient in targets:
+        accepted, sent_count, error_message, _details = send_operational_email(
+            subject=subject,
+            body=body,
+            html_body=html_body,
+            from_email=smtp_sender["from_email"],
+            recipient=recipient,
+            log_label="CrossCut sold-shed SMTP email",
+            smtp_username=smtp_sender["smtp_username"],
+            smtp_password=smtp_sender["smtp_password"],
+        )
+        if accepted:
+            total_sent += sent_count
+        else:
+            failures.append(f"{recipient}: {error_message}")
+
+    if not failures:
         delivery.status = NotificationDelivery.Status.SENT
         delivery.error = ""
         delivery.save(update_fields=["target", "status", "error", "updated_at"])
         return {
             "attempted": True,
             "accepted": True,
-            "sent_count": sent_count,
-            "target": target,
+            "sent_count": total_sent,
+            "target": target_label,
+            "targets": targets,
+            "sender_source": smtp_sender["sender_source"],
             "message": (
-                f"SMTP server accepted {sent_count} sold-shed email(s) "
-                f"to {target}."
+                f"SMTP server accepted {total_sent} sold-shed email(s) "
+                f"to {target_label}."
             ),
         }
 
+    error_message = "; ".join(failures)
     delivery.status = NotificationDelivery.Status.FAILED
     delivery.error = error_message[:500]
     delivery.save(update_fields=["target", "status", "error", "updated_at"])
     return {
         "attempted": True,
         "accepted": False,
-        "target": target,
+        "target": target_label,
+        "targets": targets,
+        "sender_source": smtp_sender["sender_source"],
         "message": error_message,
     }

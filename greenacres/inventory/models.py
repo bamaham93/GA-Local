@@ -1281,6 +1281,25 @@ class NotificationDelivery(models.Model):
         return f"{self.event_type} via {self.channel}: {self.status}"
 
 
+class SoldShedEmailRecipient(models.Model):
+    """Admin-managed recipient for sold-shed notification emails."""
+
+    email = models.EmailField(unique=True)
+    name = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["email"]
+        verbose_name = "Sold Shed Email Recipient"
+        verbose_name_plural = "Sold Shed Email Recipients"
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        if self.name:
+            return f"{self.name} <{self.email}>"
+        return self.email
+
+
 class ShedOption(models.Model):
     """
     Global catalog of shed options. Reused across many sheds.
