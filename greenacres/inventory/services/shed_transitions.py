@@ -9,16 +9,45 @@ on Shed/TruckLoad in models.py.
 """
 from __future__ import annotations
 
+from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.utils import timezone
 
-from inventory.models import Shed, TruckLoad
+from inventory.models import (
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistVariant,
+    Shed,
+    TruckLoad,
+)
 
 
 def _determine_receive_status(shed: Shed) -> str:
     """GAGA customer code → Inventory; anything else → Sold."""
     code = (shed.customer_code or "").strip().upper()
     return Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+
+def _assign_stock_shed_checklist_if_missing(shed: Shed, user) -> None:
+    if shed.status != Shed.Status.INVENTORY or not shed.style:
+        return
+
+    template = ChecklistTemplate.objects.filter(
+        target_type=ChecklistTemplate.TargetType.SHED,
+        category_key=shed.style,
+        checklist_type=ChecklistVariant.STOCK_SHED,
+        is_active=True,
+    ).first()
+    if not template:
+        return
+
+    content_type = ContentType.objects.get_for_model(Shed)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=shed.id,
+        defaults={"created_by": user},
+    )
 
 
 def receive_shed(shed: Shed, user) -> None:
@@ -32,6 +61,7 @@ def receive_shed(shed: Shed, user) -> None:
     shed.status = _determine_receive_status(shed)
     shed._status_changed_by = user
     shed.save(update_fields=["status"])
+    _assign_stock_shed_checklist_if_missing(shed, user)
 
 
 def receive_load(load: TruckLoad, user) -> tuple[int, str]:

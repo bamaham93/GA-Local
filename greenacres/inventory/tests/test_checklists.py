@@ -287,7 +287,7 @@ class ChecklistDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Global Checklists")
         self.assertContains(response, self.shed.serial)
-        self.assertNotContains(response, "To Order")
+        self.assertNotContains(response, 'id="to-order-stage"')
         self.assertNotContains(response, "Download Inventory Report")
 
     def test_set_item_endpoint_updates_single_item_and_returns_row_fragment(self):

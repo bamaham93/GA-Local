@@ -2,9 +2,17 @@
 from datetime import date
 
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed, ShedStatusLog, TruckLoad
+from inventory.models import (
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistVariant,
+    Shed,
+    ShedStatusLog,
+    TruckLoad,
+)
 
 
 class ReceiveShedViewTests(TestCase):
@@ -209,6 +217,86 @@ class ReceiveLoadViewTests(TestCase):
         return self.client.post(url, HTTP_REFERER=reverse("loads"))
 
     # ---------- tests ----------
+    def test_receive_load_assigns_stock_checklist_to_inventory_sheds(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=12, pickup_date=date.today()
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        inventory_shed = self.make_shed(
+            serial="LOAD012A",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        sold_shed = self.make_shed(
+            serial="LOAD012B",
+            customer_code="ACME",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        inventory_shed.refresh_from_db()
+        sold_shed.refresh_from_db()
+        self.assertEqual(inventory_shed.status, Shed.Status.INVENTORY)
+        self.assertEqual(sold_shed.status, Shed.Status.SOLD)
+
+        assignment = ChecklistTemplateAssignment.objects.get(
+            template=template,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=inventory_shed.id,
+        )
+        self.assertEqual(assignment.created_by, self.user)
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(
+                template=template,
+                content_type=ContentType.objects.get_for_model(Shed),
+                object_id=sold_shed.id,
+            ).exists()
+        )
+
+    def test_receive_load_does_not_duplicate_existing_stock_checklist_assignment(self):
+        load = TruckLoad.objects.create(
+            year=2025, load_number=13, pickup_date=date.today()
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        shed = self.make_shed(
+            serial="LOAD013A",
+            customer_code="GAGA",
+            status=Shed.Status.ORDERED,
+            load=load,
+        )
+        ChecklistTemplateAssignment.objects.create(
+            template=template,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            created_by=self.user,
+        )
+
+        resp = self.post_receive_load(load.id)
+        self.assertIn(resp.status_code, (301, 302))
+
+        self.assertEqual(
+            ChecklistTemplateAssignment.objects.filter(
+                template=template,
+                content_type=ContentType.objects.get_for_model(Shed),
+                object_id=shed.id,
+            ).count(),
+            1,
+        )
+
     def test_receive_load_marks_load_and_all_sheds(self):
         """Test that receiving a load marks the load and all ordered sheds."""
         load = TruckLoad.objects.create(
