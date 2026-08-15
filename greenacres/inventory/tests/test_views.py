@@ -4,12 +4,19 @@ from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
 from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistTemplateItem,
+    ChecklistVariant,
     NotificationDelivery,
+    POShippingShedLink,
     Shed,
     ShedOption,
     ShedOptionAssignment,
@@ -101,6 +108,24 @@ class InventoryHomeWebsiteLinkTests(TestCase):
             website_url=website_url,
         )
 
+    def _create_stock_checklist_template(self):
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        take = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Take", sort_order=1
+        )
+        upload = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=2
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Price Tag", sort_order=3
+        )
+        return template, take, upload
+
     def test_website_button_links_when_url_exists_and_disables_without_url(self):
         self._create_shed(
             "LS000101",
@@ -120,6 +145,39 @@ class InventoryHomeWebsiteLinkTests(TestCase):
         self.assertContains(response, 'class="btn btn-soft-info btn-sm disabled"')
         self.assertContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'tabindex="-1"')
+
+    def test_home_shows_photo_checklist_statuses_for_inventory_sheds(self):
+        shed = self._create_shed("LS000103")
+        shed.customer_code = "GAGA"
+        shed.save(update_fields=["customer_code"])
+        _template, take, _upload = self._create_stock_checklist_template()
+        ChecklistItemState.objects.create(
+            template_item=take,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "1/3 done")
+        self.assertContains(response, "Photos - Take")
+        self.assertContains(response, "Photos - Upload")
+        self.assertContains(response, "Done")
+        self.assertContains(response, "Open")
+
+    def test_home_checklist_summary_is_read_only(self):
+        shed = self._create_shed("LS000104")
+        shed.customer_code = "GAGA"
+        shed.save(update_fields=["customer_code"])
+        self._create_stock_checklist_template()
+
+        self.client.get(reverse("home"))
+
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(object_id=shed.id).exists()
+        )
+        self.assertEqual(ChecklistItemState.objects.count(), 0)
 
 
 class InventoryLoadsViewTests(TestCase):
@@ -706,3 +764,57 @@ class EditShedDateRegressionTests(TestCase):
         self.assertContains(response, 'class="btn btn-soft-info disabled"')
         self.assertContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'tabindex="-1"')
+
+    def test_edit_shed_shows_saved_po_product_id_option_comparison(self):
+        window = ShedOption.objects.create(name="Window", code="SOW1827")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=window)
+        ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        POShippingShedLink.objects.create(
+            shed=self.shed,
+            po_number="LS000300",
+            normalized_po_number="LS000300",
+            parsed_lines=[
+                {
+                    "ordered": "1.00",
+                    "product_code": "SOW1827",
+                    "description": "18x27 Window",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "SORV",
+                    "description": "Ridge Vent",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "UNKNOWN",
+                    "description": "Mystery Option",
+                },
+            ],
+        )
+
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(response, "Linked PO:")
+        self.assertContains(response, "LS000300")
+        self.assertContains(response, "SOW1827")
+        self.assertContains(response, "Window")
+        self.assertContains(response, "On Shed")
+        self.assertContains(response, "SORV")
+        self.assertContains(response, "Ridge Vent")
+        self.assertContains(response, "Missing From Shed")
+        self.assertContains(response, "UNKNOWN")
+        self.assertContains(response, "No Option Code Match")
+
+    def test_edit_shed_without_po_link_shows_empty_po_option_state(self):
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(
+            response,
+            "No PO shipping PDF has been linked to this shed yet.",
+        )

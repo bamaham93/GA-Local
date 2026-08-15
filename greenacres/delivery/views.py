@@ -533,6 +533,42 @@ def load_planning_dashboard(request):
 
 
 @login_required
+def extra_load_items_dashboard(request):
+    """
+    Dashboard focused on Extra Load Items with dates inherited from their load.
+    """
+    extra_items = list(
+        ExtraLoadItem.objects.filter(load__isnull=False)
+        .select_related("load", "store")
+        .prefetch_related("contained_in_sheds")
+        .order_by("-load__year", "-load__load_number", "name", "id")
+    )
+
+    rows = []
+    for item in extra_items:
+        load = item.load
+        rows.append(
+            {
+                "item": item,
+                "load": load,
+                "pickup_date": load.pickup_date,
+                "delivery_date": load.received_date,
+                "contained_in": list(item.contained_in_sheds.all()),
+            }
+        )
+
+    return render(
+        request,
+        "delivery/extra_load_items_dashboard.html",
+        {
+            "rows": rows,
+            "item_count": len(rows),
+            "title": "Extra Load Items Dashboard",
+        },
+    )
+
+
+@login_required
 def logistics_graph_dashboard(request):
     return render(
         request,

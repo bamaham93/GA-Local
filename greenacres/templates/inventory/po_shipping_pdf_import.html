@@ -134,7 +134,7 @@
               <th>PO Number</th>
               <th>PDF Shipping Date</th>
               <th>Matching Load</th>
-              <th>Existing Extra Load Items</th>
+              <th>CrossCut Match / Existing Items</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
@@ -188,7 +188,53 @@
                   {% endif %}
                 </td>
                 <td data-po-existing-items>
-                  {% if comparison.matched_items %}
+                  {% if comparison.matched_sheds %}
+                    {% for shed in comparison.matched_sheds %}
+                      <div class="po-cell-clip">
+                        Shed
+                        <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>
+                        <span class="text-muted">
+                          {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
+                          {% if shed.customer_code %} - {{ shed.customer_code }}{% endif %}
+                        </span>
+                      </div>
+                    {% endfor %}
+                    {% if comparison.option_matches %}
+                      <div class="mt-2 small">
+                        <div class="fw-semibold text-muted">PO Options</div>
+                        {% for option_match in comparison.option_matches %}
+                          <div class="po-cell-scroll">
+                            <span class="fw-semibold">{{ option_match.product_code }}</span>
+                            {% if option_match.ordered %}<span class="text-muted">qty {{ option_match.ordered }}</span>{% endif %}
+                            {% if option_match.option %}
+                              <span class="text-muted">- {{ option_match.option.name }}</span>
+                            {% endif %}
+                            {% if option_match.status == "matched" %}
+                              <span class="badge text-bg-success">On Shed</span>
+                            {% elif option_match.status == "missing_on_shed" %}
+                              <span class="badge text-bg-warning">Missing From Shed</span>
+                            {% elif option_match.status == "ambiguous_option" %}
+                              <span class="badge text-bg-secondary">Duplicate Option Code</span>
+                            {% else %}
+                              <span class="badge text-bg-light text-dark">No Option Code Match</span>
+                            {% endif %}
+                            {% if option_match.description %}
+                              <span class="text-muted">- {{ option_match.description }}</span>
+                            {% endif %}
+                          </div>
+                        {% endfor %}
+                      </div>
+                    {% elif comparison.row.lines %}
+                      <div class="small text-muted mt-2">No Product IDs found for option matching.</div>
+                    {% endif %}
+                  {% elif comparison.conflicting_shed_link %}
+                    <div class="po-cell-clip">
+                      Linked shed
+                      <a href="{% url 'edit_shed' comparison.conflicting_shed_link.shed.id %}">
+                        {{ comparison.conflicting_shed_link.shed.serial }}
+                      </a>
+                    </div>
+                  {% elif comparison.matched_items %}
                     {% for item in comparison.matched_items %}
                       <div class="po-cell-scroll">
                         {{ item.name }}
@@ -208,20 +254,47 @@
                 <td data-po-status-cell>
                   {% if comparison.status == "matched" %}
                     <span class="badge text-bg-success">Matched</span>
+                  {% elif comparison.status == "shed_ready" %}
+                    <span class="badge text-bg-primary">Shed Match</span>
+                  {% elif comparison.status == "shed_linked" %}
+                    <span class="badge text-bg-success">Shed Linked</span>
+                  {% elif comparison.status == "shed_conflict" %}
+                    <span class="badge text-bg-danger">Shed Conflict</span>
+                  {% elif comparison.status == "shed_not_found" %}
+                    <span class="badge text-bg-warning">Shed Not Found</span>
+                  {% elif comparison.status == "shed_ambiguous" %}
+                    <span class="badge text-bg-secondary">Needs Review</span>
                   {% elif comparison.status == "missing" %}
-                    <span class="badge text-bg-warning">Missing</span>
+                    <span class="badge text-bg-danger">Missing</span>
                   {% elif comparison.status == "date_mismatch" %}
-                    <span class="badge text-bg-danger">Date Mismatch</span>
+                    <span class="badge text-bg-primary">Date Mismatch</span>
                   {% else %}
                     <span class="badge text-bg-secondary">Needs Review</span>
                   {% endif %}
                   <div class="small text-muted mt-1 po-cell-scroll">{{ comparison.note }}</div>
                 </td>
                 <td class="po-action-cell" data-po-action-cell>
-                  {% if comparison.create_initial %}
+                  {% if comparison.status == "shed_ready" and comparison.matched_sheds %}
+                    {% with shed=comparison.matched_sheds.0 %}
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-primary"
+                        data-po-shed-link-button
+                        data-row-id="po-comparison-row-{{ forloop.counter }}"
+                        data-shed-id="{{ shed.id }}"
+                        data-payload="{{ comparison.shed_link_payload }}"
+                      >
+                        Link PO to Shed
+                      </button>
+                    {% endwith %}
+                  {% elif comparison.status == "shed_linked" %}
+                    <span class="text-muted">Linked to shed</span>
+                  {% elif comparison.matched_sheds or comparison.conflicting_shed_link %}
+                    <span class="text-muted">Review shed link</span>
+                  {% elif comparison.create_initial %}
                     <button
                       type="button"
-                      class="btn btn-sm btn-primary"
+                      class="btn btn-sm btn-danger"
                       data-bs-toggle="modal"
                       data-bs-target="#po-extra-load-item-modal"
                       data-row-id="po-comparison-row-{{ forloop.counter }}"
@@ -376,6 +449,65 @@
         actionCell.innerHTML = '<span class="text-muted">Created in this comparison</span>';
       }
     }
+
+    function updateShedLinkRow(rowId, link) {
+      const row = document.getElementById(rowId);
+      if (!row) {
+        return;
+      }
+
+      const statusCell = row.querySelector("[data-po-status-cell]");
+      const actionCell = row.querySelector("[data-po-action-cell]");
+
+      if (statusCell) {
+        statusCell.innerHTML = '<span class="badge text-bg-success">Shed Linked</span><div class="small text-muted mt-1">PO link recorded after approval.</div>';
+      }
+      if (actionCell) {
+        actionCell.innerHTML = '<span class="text-muted">Linked to shed</span>';
+      }
+    }
+
+    async function linkShed(button) {
+      const submitLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = "Linking...";
+
+      const data = new FormData();
+      data.set("shed_id", button.dataset.shedId || "");
+      data.set("payload", button.dataset.payload || "");
+      data.set("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+
+      try {
+        const response = await fetch("{% url 'po_shed_link_create' %}", {
+          method: "POST",
+          body: data,
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) {
+          const message = Object.values(payload.errors || {})
+            .flat()
+            .join(" ") || "The shed link could not be saved.";
+          button.closest("[data-po-action-cell]").innerHTML = '<span class="text-danger small">' + escapeHtml(message) + "</span>";
+          return;
+        }
+
+        updateShedLinkRow(button.dataset.rowId || "", payload.link);
+      } catch (error) {
+        button.closest("[data-po-action-cell]").innerHTML = '<span class="text-danger small">The shed link could not be saved.</span>';
+      } finally {
+        button.disabled = false;
+        button.textContent = submitLabel;
+      }
+    }
+
+    document.querySelectorAll("[data-po-shed-link-button]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        linkShed(button);
+      });
+    });
 
     modal.addEventListener("show.bs.modal", function (event) {
       const button = event.relatedTarget;

@@ -1,0 +1,19 @@
+{% if summary.total_count %}
+  <div class="d-flex flex-column gap-1">
+    <div class="fw-semibold text-nowrap">{{ summary.completed_count }}/{{ summary.total_count }} done</div>
+    {% if summary.photo_items %}
+      <div class="d-flex flex-wrap gap-1">
+        {% for item in summary.photo_items %}
+          <span class="badge d-inline-flex align-items-center gap-1 {% if item.is_completed %}text-bg-success{% else %}text-bg-warning{% endif %}">
+            {{ item.label }}:
+            {% if item.is_completed %}Done{% else %}Open{% endif %}
+          </span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <span class="text-muted small">No photo steps</span>
+    {% endif %}
+  </div>
+{% else %}
+  <span class="text-muted small">No checklist configured</span>
+{% endif %}

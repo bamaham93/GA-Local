@@ -202,6 +202,12 @@ class SearchViewTests(TestCase):
         self.assertContains(response, "10x12")  # Size
         self.assertContains(response, "Edit")  # Action button
         self.assertContains(response, "Buildsheet")  # Action button
+        self.assertContains(
+            response,
+            f'href="{reverse("filled_form", args=[self.shed1.id])}"',
+        )
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
 
     def test_search_by_load_number(self):
         """Search by load number should find all sheds on that load."""

@@ -32,6 +32,7 @@
             <th>Siding</th>
             <th>Trim</th>
             <th>Roof</th>
+            <th>Checklist</th>
             <th class="table-actions-heading">Actions</th>
         </tr>
     </thead>
@@ -45,6 +46,9 @@
                     <td data-label="Siding">{{ shed.get_siding_color_display }}</td>
                     <td data-label="Trim">{{ shed.get_trim_color_display }}</td>
                     <td data-label="Roof">{{ shed.get_roofing_color_display }}</td>
+                    <td data-label="Checklist">
+                        {% include 'inventory/partials/shed_checklist_summary.html' with summary=shed.checklist_summary %}
+                    </td>
                     <td class="table-actions-cell" data-label="Actions">
                         <div class="table-actions">
                             {% if shed.website_url %}
@@ -57,7 +61,7 @@
                                     hx-get="{% url 'checklist_row' 'shed' shed.id %}"
                                     hx-target="#checklistModalBody"
                                     hx-trigger="click">Checklist</button>
-                            <a href="{% url 'filled_form' shed.id %}" class="btn btn-soft-primary btn-sm">Buildsheet</a>
+                            <a href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-primary btn-sm">Buildsheet</a>
                             <a href="{% url 'edit_shed' shed.id %}" class="btn btn-soft-warning btn-sm">Edit</a>
                             <button class="btn btn-soft-info btn-sm" onclick="openCopyToOrderModal('{{ shed.id }}', '{{ shed.serial }}');">Order Copy</button>
                             <button class="btn btn-soft-danger btn-sm" onclick="openSellModal('{{ shed.id }}');">{% cc_icon "sold" "workflow" %} Sold</button>

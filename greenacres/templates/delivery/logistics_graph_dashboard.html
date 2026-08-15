@@ -103,6 +103,86 @@
     height: 2rem;
   }
 
+  .logistics-skeleton {
+    position: relative;
+    overflow: hidden;
+    color: transparent !important;
+    background: #e2e8f0;
+    border-radius: .35rem;
+  }
+
+  .logistics-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .62), transparent);
+    animation: logistics-skeleton-shimmer 1.35s infinite;
+  }
+
+  .logistics-skeleton-text {
+    display: inline-block;
+    height: .85rem;
+    width: 100%;
+  }
+
+  .logistics-skeleton-text.short {
+    width: 42%;
+  }
+
+  .logistics-skeleton-text.medium {
+    width: 68%;
+  }
+
+  .logistics-skeleton-row {
+    display: grid;
+    gap: .55rem;
+    min-height: 3.25rem;
+    align-content: center;
+  }
+
+  .logistics-skeleton-map {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(circle at 22% 28%, #cbd5e1 0 .75rem, transparent .8rem),
+      radial-gradient(circle at 58% 22%, #cbd5e1 0 .95rem, transparent 1rem),
+      radial-gradient(circle at 78% 48%, #cbd5e1 0 .72rem, transparent .77rem),
+      radial-gradient(circle at 36% 68%, #cbd5e1 0 .9rem, transparent .95rem),
+      linear-gradient(30deg, transparent 28%, rgba(148, 163, 184, .38) 29%, rgba(148, 163, 184, .38) 30%, transparent 31%),
+      linear-gradient(145deg, transparent 42%, rgba(148, 163, 184, .34) 43%, rgba(148, 163, 184, .34) 44%, transparent 45%),
+      #f3f6f9;
+  }
+
+  .logistics-skeleton-map-panel {
+    width: min(20rem, 72%);
+    padding: 1rem;
+    text-align: center;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid #d7dee8;
+    border-radius: 8px;
+  }
+
+  .logistics-dashboard.is-loading .logistics-stat [data-summary] {
+    display: inline-block;
+    width: 2.5ch;
+    color: transparent;
+    background: #e2e8f0;
+    border-radius: .35rem;
+  }
+
+  .logistics-dashboard.is-loading .logistics-stat [data-summary]::after {
+    content: "\00a0";
+  }
+
+  @keyframes logistics-skeleton-shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
   .logistics-warning-list {
     max-height: 260px;
     overflow: auto;
@@ -176,7 +256,7 @@
 
 {% block section1 %}
 <div
-  class="logistics-dashboard"
+  class="logistics-dashboard is-loading"
   data-logistics-graph
   data-data-url="{{ data_url }}"
 >
@@ -272,7 +352,13 @@
     <div class="logistics-graph-shell">
       <div class="logistics-graph-status" data-logistics-status aria-live="polite"></div>
       <div id="logistics-graph" role="img" aria-label="Logistics network graph">
-        <div class="logistics-empty">Logistics data will load in the background.</div>
+        <div class="logistics-skeleton-map" data-logistics-skeleton>
+          <div class="logistics-skeleton-map-panel">
+            <div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div>
+            <div class="logistics-skeleton logistics-skeleton-text"></div>
+            <span class="visually-hidden">Logistics data is loading in the background.</span>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -291,7 +377,14 @@
   <div class="card mb-3" data-bottleneck-panel>
     <div class="card-header fw-semibold">Bottleneck Timeline</div>
     <div class="list-group list-group-flush logistics-warning-list" data-warning-list>
-      <div class="list-group-item text-muted">No bottlenecks loaded.</div>
+      <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+        <span class="logistics-skeleton logistics-skeleton-text medium"></span>
+        <span class="logistics-skeleton logistics-skeleton-text"></span>
+      </div>
+      <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+        <span class="logistics-skeleton logistics-skeleton-text short"></span>
+        <span class="logistics-skeleton logistics-skeleton-text medium"></span>
+      </div>
     </div>
   </div>
 
@@ -300,7 +393,14 @@
       <div class="card h-100">
         <div class="card-header fw-semibold">Checklist Burndown by Load</div>
         <div class="list-group list-group-flush" data-burndown-list>
-          <div class="list-group-item text-muted">No checklist burndown loaded.</div>
+          <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+            <span class="logistics-skeleton logistics-skeleton-text short"></span>
+            <span class="logistics-skeleton logistics-skeleton-text"></span>
+          </div>
+          <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+            <span class="logistics-skeleton logistics-skeleton-text medium"></span>
+            <span class="logistics-skeleton logistics-skeleton-text"></span>
+          </div>
         </div>
       </div>
     </div>
@@ -308,7 +408,14 @@
       <div class="card h-100">
         <div class="card-header fw-semibold">Critical Path First Pass</div>
         <div class="list-group list-group-flush" data-critical-path-list>
-          <div class="list-group-item text-muted">No critical path work loaded.</div>
+          <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+            <span class="logistics-skeleton logistics-skeleton-text medium"></span>
+            <span class="logistics-skeleton logistics-skeleton-text"></span>
+          </div>
+          <div class="list-group-item logistics-skeleton-row" data-logistics-skeleton>
+            <span class="logistics-skeleton logistics-skeleton-text short"></span>
+            <span class="logistics-skeleton logistics-skeleton-text medium"></span>
+          </div>
         </div>
       </div>
     </div>

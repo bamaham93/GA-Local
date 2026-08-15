@@ -15,7 +15,7 @@ def remove_jacob_recipient(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("inventory", "0071_extraloaditem_customer_code")]
+    dependencies = [("inventory", "0073_pallet_estimation")]
 
     operations = [
         migrations.CreateModel(
