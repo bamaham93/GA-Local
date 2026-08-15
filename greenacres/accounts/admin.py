@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
@@ -5,6 +6,52 @@ from django.contrib.auth.models import User
 from allauth.socialaccount.models import SocialAccount
 
 from .models import UserEmailCredential, UserProfile
+
+
+class UserEmailCredentialAdminForm(forms.ModelForm):
+    app_password = forms.CharField(
+        label="Google App Password",
+        required=False,
+        help_text="Leave blank to keep the currently stored app password.",
+        widget=forms.PasswordInput(
+            attrs={
+                "autocomplete": "new-password",
+                "placeholder": "Leave blank to keep current password",
+            }
+        ),
+    )
+
+    class Meta:
+        model = UserEmailCredential
+        fields = "__all__"
+
+    def clean_app_password(self):
+        app_password = self.cleaned_data.get("app_password", "")
+        return "".join(app_password.split())
+
+    def clean(self):
+        cleaned = super().clean()
+        app_password = cleaned.get("app_password", "")
+        enabled = cleaned.get("is_enabled")
+        has_existing_password = bool(
+            self.instance and self.instance.pk and self.instance.has_app_password
+        )
+        if enabled and not has_existing_password and not app_password:
+            self.add_error(
+                "app_password",
+                "Enter the Google App Password before enabling SMTP sending.",
+            )
+        return cleaned
+
+    def save(self, commit=True):
+        credential = super().save(commit=False)
+        app_password = self.cleaned_data.get("app_password", "")
+        if app_password:
+            credential.set_app_password(app_password)
+        if commit:
+            credential.save()
+            self.save_m2m()
+        return credential
 
 
 class UserProfileInline(admin.StackedInline):
@@ -24,10 +71,12 @@ class SocialAccountInline(admin.TabularInline):
 
 class UserEmailCredentialInline(admin.StackedInline):
     model = UserEmailCredential
+    form = UserEmailCredentialAdminForm
     can_delete = True
     extra = 0
     fields = (
         "sender_email",
+        "app_password",
         "is_enabled",
         "has_app_password",
         "last_tested_at",
@@ -56,6 +105,7 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(UserEmailCredential)
 class UserEmailCredentialAdmin(admin.ModelAdmin):
+    form = UserEmailCredentialAdminForm
     list_display = (
         "user",
         "sender_email",
@@ -78,6 +128,7 @@ class UserEmailCredentialAdmin(admin.ModelAdmin):
     fields = (
         "user",
         "sender_email",
+        "app_password",
         "is_enabled",
         "has_app_password",
         "last_tested_at",

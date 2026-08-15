@@ -6,7 +6,8 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      FloorplanPlacement,
                      ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
                      NotificationDelivery, PalletEstimate, POLineItem, POShippingShedLink,
-                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog, TruckLoad)
+                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
+                     SoldShedEmailRecipient, TruckLoad)
 
 
 @admin.register(NotificationDelivery)
@@ -32,6 +33,14 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+
+@admin.register(SoldShedEmailRecipient)
+class SoldShedEmailRecipientAdmin(admin.ModelAdmin):
+    list_display = ("email", "name", "updated_at")
+    search_fields = ("email", "name")
+    fields = ("email", "name", "created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(ShedOption)
