@@ -372,6 +372,7 @@ class ChecklistDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Global Checklists")
         self.assertContains(response, self.shed.serial)
+        self.assertContains(response, 'hx-include="this"', count=2)
         checklist_content = response.content.decode().split(
             '<div class="container py-4">', 1
         )[1]
@@ -394,6 +395,30 @@ class ChecklistDashboardTests(TestCase):
             template_item=self.item_one, object_id=self.shed.id
         )
         self.assertTrue(state.is_completed)
+
+    def test_set_item_endpoint_clears_item_when_checkbox_is_unchecked(self):
+        self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
+        ChecklistItemState.objects.update_or_create(
+            template_item=self.item_one,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=self.shed.id,
+            defaults={"is_completed": True},
+        )
+
+        response = self.client.post(
+            reverse(
+                "checklist_set_item", args=["shed", self.shed.id, self.item_one.id]
+            ),
+            {},
+            HTTP_HX_REQUEST="true",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "0/2")
+        state = ChecklistItemState.objects.get(
+            template_item=self.item_one, object_id=self.shed.id
+        )
+        self.assertFalse(state.is_completed)
 
     def test_bulk_update_updates_only_selected_items(self):
         self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
