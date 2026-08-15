@@ -1,16 +1,25 @@
 from datetime import date
 import smtplib
 from unittest.mock import Mock, patch
-from urllib.parse import parse_qs, urlparse
 
+from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from inventory.models import NotificationDelivery, Shed, TruckLoad
+from accounts.models import UserEmailCredential
+from inventory.models import (
+    NotificationDelivery,
+    Shed,
+    SoldShedEmailRecipient,
+    TruckLoad,
+)
 
+
+CREDENTIAL_TEST_KEY = Fernet.generate_key().decode("utf-8")
+SOLD_SHED_RECIPIENT = "Jacob@greenacres.info"
 
 NTFY_SETTINGS = {
     "NTFY_ENABLED": True,
@@ -38,6 +47,10 @@ class ShedSoldNotificationTests(TestCase):
             style=Shed.Style.MONTEREY,
             siding_painted=True,
             status=Shed.Status.INVENTORY,
+        )
+        SoldShedEmailRecipient.objects.update_or_create(
+            email=SOLD_SHED_RECIPIENT,
+            defaults={"name": "Jacob"},
         )
 
     @override_settings(**NTFY_SETTINGS)
@@ -71,7 +84,10 @@ class ShedSoldNotificationTests(TestCase):
             1,
         )
 
-    @override_settings(**NTFY_SETTINGS)
+    @override_settings(
+        **NTFY_SETTINGS,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_ntfy_failure_does_not_block_sale_or_email_channel(self, post):
         post.side_effect = RuntimeError("ntfy unavailable")
@@ -96,23 +112,20 @@ class ShedSoldNotificationTests(TestCase):
         )
         self.assertEqual(
             deliveries[NotificationDelivery.Channel.EMAIL].status,
-            NotificationDelivery.Status.PREPARED,
+            NotificationDelivery.Status.SENT,
         )
         self.assertEqual(
             deliveries[NotificationDelivery.Channel.EMAIL].target,
-            "marietta-stock-sheds@greenacres.info",
+            SOLD_SHED_RECIPIENT,
         )
-        self.assertIn("compose_url", response.json())
+        self.assertNotIn("compose_url", response.json())
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        SOLD_SHED_SMTP_ENABLED=True,
-        SOLD_SHED_SMTP_VALIDATION_MODE=True,
-        SOLD_SHED_SMTP_TEST_RECIPIENT="jacob@greenacresoutdoor.com",
-        SOLD_SHED_SMTP_FROM_EMAIL="sender@greenacres.info",
+        DEFAULT_FROM_EMAIL="sender@greenacres.info",
     )
-    def test_sold_shed_native_validation_email_sends_only_to_jacob(self):
+    def test_sold_shed_native_email_sends_to_admin_recipients(self):
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "ABC123"},
@@ -122,16 +135,15 @@ class ShedSoldNotificationTests(TestCase):
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         data = response.json()
-        self.assertIn("compose_url", data)
-        compose_query = parse_qs(urlparse(data["compose_url"]).query)
-        self.assertEqual(compose_query["to"], ["marietta-stock-sheds@greenacres.info"])
-        self.assertEqual(data["native_email"]["target"], "jacob@greenacresoutdoor.com")
+        self.assertNotIn("compose_url", data)
+        self.assertEqual(data["native_email"]["target"], SOLD_SHED_RECIPIENT)
+        self.assertEqual(data["native_email"]["targets"], [SOLD_SHED_RECIPIENT])
         self.assertTrue(data["native_email"]["accepted"])
 
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
         self.assertEqual(sent.from_email, "sender@greenacres.info")
-        self.assertEqual(sent.to, ["jacob@greenacresoutdoor.com"])
+        self.assertEqual(sent.to, [SOLD_SHED_RECIPIENT])
         self.assertTrue(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
         self.assertEqual(len(sent.alternatives), 1)
@@ -145,14 +157,88 @@ class ShedSoldNotificationTests(TestCase):
             channel=NotificationDelivery.Channel.EMAIL,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
-        self.assertEqual(delivery.target, "jacob@greenacresoutdoor.com")
+        self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
     @override_settings(
-        SOLD_SHED_SMTP_ENABLED=True,
-        SOLD_SHED_SMTP_VALIDATION_MODE=True,
-        SOLD_SHED_SMTP_TEST_RECIPIENT="jacob@greenacresoutdoor.com",
-        SOLD_SHED_SMTP_FROM_EMAIL="sender@greenacres.info",
+        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
+        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
     )
+    def test_sold_shed_native_email_uses_actor_smtp_credential(self):
+        credential = UserEmailCredential(
+            user=self.user,
+            sender_email="user-sender@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("user app password")
+        credential.save()
+        connection = object()
+
+        with (
+            patch(
+                "inventory.services.operational_email.get_connection",
+                return_value=connection,
+            ) as get_connection,
+            patch(
+                "inventory.services.operational_email.send_mail", return_value=1
+            ) as send_mail,
+        ):
+            response = self.client.post(
+                reverse("sell_shed", args=[self.shed.pk]),
+                {"customer_code": "ABC123"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["native_email"]["sender_source"], "user")
+        self.assertTrue(data["native_email"]["accepted"])
+        get_connection.assert_called_once_with(
+            username="user-sender@greenacres.info",
+            password="user app password",
+            fail_silently=False,
+        )
+        send_mail.assert_called_once()
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args.args[3], [SOLD_SHED_RECIPIENT])
+        self.assertIs(send_mail.call_args.kwargs["connection"], connection)
+
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.EMAIL,
+        )
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
+        self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
+
+    @override_settings(
+        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
+        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
+    )
+    def test_sold_shed_native_email_uses_settings_when_actor_credential_disabled(self):
+        credential = UserEmailCredential(
+            user=self.user,
+            sender_email="user-sender@greenacres.info",
+            is_enabled=False,
+        )
+        credential.set_app_password("user app password")
+        credential.save()
+
+        with patch(
+            "inventory.services.operational_email.send_mail", return_value=1
+        ) as send_mail:
+            response = self.client.post(
+                reverse("sell_shed", args=[self.shed.pk]),
+                {"customer_code": "ABC123"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["native_email"]["sender_source"], "settings")
+        self.assertTrue(data["native_email"]["accepted"])
+        send_mail.assert_called_once()
+        self.assertEqual(
+            send_mail.call_args.args[2], "settings-sender@greenacres.info"
+        )
+
+    @override_settings(DEFAULT_FROM_EMAIL="sender@greenacres.info")
     @patch(
         "inventory.services.operational_email.send_mail",
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
@@ -167,7 +253,7 @@ class ShedSoldNotificationTests(TestCase):
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         data = response.json()
-        self.assertIn("compose_url", data)
+        self.assertNotIn("compose_url", data)
         self.assertFalse(data["native_email"]["accepted"])
         self.assertIn("SMTP 535", data["native_email"]["message"])
         send_mail.assert_called_once()
@@ -177,7 +263,7 @@ class ShedSoldNotificationTests(TestCase):
             channel=NotificationDelivery.Channel.EMAIL,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.FAILED)
-        self.assertEqual(delivery.target, "jacob@greenacresoutdoor.com")
+        self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
         self.assertIn("SMTP 535", delivery.error)
         messages = [str(message) for message in get_messages(response.wsgi_request)]
         self.assertTrue(
@@ -190,12 +276,9 @@ class ShedSoldNotificationTests(TestCase):
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        SHED_NOTIFICATION_EMAIL="marietta-stock-sheds@greenacres.info",
-        SOLD_SHED_SMTP_ENABLED=True,
-        SOLD_SHED_SMTP_VALIDATION_MODE=False,
-        SOLD_SHED_SMTP_FROM_EMAIL="sender@greenacres.info",
+        DEFAULT_FROM_EMAIL="sender@greenacres.info",
     )
-    def test_sold_shed_final_mode_sends_to_team_without_gmail_compose(self):
+    def test_sold_shed_email_sends_without_gmail_compose(self):
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "ABC123"},
@@ -204,14 +287,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertNotIn("compose_url", data)
-        self.assertEqual(
-            data["native_email"]["target"], "marietta-stock-sheds@greenacres.info"
-        )
+        self.assertEqual(data["native_email"]["target"], SOLD_SHED_RECIPIENT)
         self.assertTrue(data["native_email"]["accepted"])
 
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
-        self.assertEqual(sent.to, ["marietta-stock-sheds@greenacres.info"])
+        self.assertEqual(sent.to, [SOLD_SHED_RECIPIENT])
         self.assertEqual(sent.from_email, "sender@greenacres.info")
         self.assertFalse(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
@@ -225,7 +306,7 @@ class ShedSoldNotificationTests(TestCase):
             channel=NotificationDelivery.Channel.EMAIL,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
-        self.assertEqual(delivery.target, "marietta-stock-sheds@greenacres.info")
+        self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
 
 class LoadReceivedNotificationTests(TestCase):

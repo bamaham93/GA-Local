@@ -4,10 +4,18 @@ from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
-from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from inventory.models import (
+    NotificationDelivery,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    SoldShedEmailRecipient,
+    TruckLoad,
+)
 
 User = get_user_model()
 
@@ -312,10 +320,19 @@ class InventoryLoadLengthCalculationTests(TestCase):
         self.assertIn("Door: Side", details)
 
 
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="sender@greenacres.info",
+)
 class SellShedViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="testuser", password="testpass")
         self.client.force_login(self.user)
+        self.recipient = "Jacob@greenacres.info"
+        SoldShedEmailRecipient.objects.update_or_create(
+            email=self.recipient,
+            defaults={"name": "Jacob"},
+        )
         self.shed = Shed.objects.create(
             serial="LS000100",
             width="12",
@@ -342,30 +359,29 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data["success"])
-        self.assertIn("compose_url", data)
-        self.assertIn("mail.google.com", data["compose_url"])
-        self.assertIn("marietta-stock-sheds%40greenacres.info", data["compose_url"])
-        self.assertIn("LS000100", data["compose_url"])
-        query = parse_qs(urlparse(data["compose_url"]).query)
-        self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
+        self.assertNotIn("compose_url", data)
+        self.assertEqual(data["native_email"]["target"], self.recipient)
+        self.assertTrue(data["native_email"]["accepted"])
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.recipient])
         self.assertEqual(
-            query["su"],
-            [
-                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
-            ],
+            sent.subject,
+            f"{self.shed.serial} {self.shed.get_style_display()} "
+            f"{self.shed.width}x{self.shed.length}",
         )
-        self.assertIn("body", query)
-        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
-        self.assertIn("- Siding: White", query["body"][0])
-        self.assertIn("- Trim: Black", query["body"][0])
-        self.assertIn("- Roof: Dual Black", query["body"][0])
-        self.assertIn("Website Listing: Not on website", query["body"][0])
+        self.assertIn("Size / Style: 12x20 Monterey", sent.body)
+        self.assertIn("- Siding: White", sent.body)
+        self.assertIn("- Trim: Black", sent.body)
+        self.assertIn("- Roof: Dual Black", sent.body)
+        self.assertIn("Website Listing: Not on website", sent.body)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
 
-    def test_sell_shed_compose_url_includes_website_metadata_when_available(self):
+    def test_sell_shed_email_includes_website_metadata_when_available(self):
         self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000100/"
         self.shed.website_image_url = (
             "https://www.greenacresoutdoor.com/images/ls000100.jpg"
@@ -377,14 +393,15 @@ class SellShedViewTests(TestCase):
         )
 
         self.assertEqual(resp.status_code, 200)
-        query = parse_qs(urlparse(resp.json()["compose_url"]).query)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
         self.assertIn(
             "Website Listing: https://www.greenacresoutdoor.com/sheds/ls000100/",
-            query["body"][0],
+            sent.body,
         )
         self.assertIn(
             "Thumbnail: https://www.greenacresoutdoor.com/images/ls000100.jpg",
-            query["body"][0],
+            sent.body,
         )
 
     def test_sell_shed_normalizes_customer_code_to_uppercase(self):
@@ -435,23 +452,15 @@ class SellShedViewTests(TestCase):
         trigger_payload = json.loads(resp["HX-Trigger"])
         self.assertIn("shedSold", trigger_payload)
         self.assertIn("/inventory", trigger_payload["shedSold"]["redirectUrl"])
-        self.assertIn("openSoldGmail", trigger_payload)
-        compose_url = trigger_payload["openSoldGmail"]["composeUrl"]
-        self.assertIn("mail.google.com", compose_url)
-        self.assertIn("marietta-stock-sheds%40greenacres.info", compose_url)
-        self.assertIn("LS000100", compose_url)
-        query = parse_qs(urlparse(compose_url).query)
-        self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
-        self.assertEqual(
-            query["su"],
-            [
-                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
-            ],
+        self.assertNotIn("openSoldGmail", trigger_payload)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.recipient])
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.EMAIL,
         )
-        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
-        self.assertIn("- Siding: White", query["body"][0])
-        self.assertIn("- Trim: Black", query["body"][0])
-        self.assertIn("- Roof: Dual Black", query["body"][0])
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
+        self.assertEqual(delivery.target, self.recipient)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)

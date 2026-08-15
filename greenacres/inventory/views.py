@@ -1,6 +1,5 @@
 import json
 import logging
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -49,26 +48,9 @@ from .models import (
     Shed,
     ShedOptionAssignment,
     TruckLoad,
-    build_sold_email_context,
-    build_sold_email_text,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _build_sold_gmail_compose_url(shed):
-    context = build_sold_email_context(shed)
-    subject = f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
-    params = urlencode(
-        {
-            "view": "cm",
-            "fs": "1",
-            "to": settings.SHED_NOTIFICATION_EMAIL,
-            "su": subject,
-            "body": build_sold_email_text(context),
-        }
-    )
-    return f"https://mail.google.com/mail/?{params}"
 
 
 def _build_po_extra_load_item_initial(comparison, user):
@@ -1253,16 +1235,16 @@ def sell_shed(request, shed_id):
         shed.status = Shed.Status.SOLD
         shed._status_changed_by = request.user
         shed.save()
-        gmail_compose_url = _build_sold_gmail_compose_url(shed)
         from inventory.services.operational_notifications import (
             send_sold_shed_native_email,
-            should_open_sold_gmail_compose,
             track_sold_email,
         )
 
         event_key = getattr(shed, "_sale_notification_event_key", None)
         track_sold_email(event_key)
-        native_email_result = send_sold_shed_native_email(event_key, shed)
+        native_email_result = send_sold_shed_native_email(
+            event_key, shed, user=request.user
+        )
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
         if native_email_result.get("attempted") and not native_email_result.get(
@@ -1276,13 +1258,9 @@ def sell_shed(request, shed_id):
                 ),
             )
 
-        open_gmail_compose = should_open_sold_gmail_compose()
-
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
             trigger_payload = {"shedSold": {"redirectUrl": reverse("home")}}
-            if open_gmail_compose:
-                trigger_payload["openSoldGmail"] = {"composeUrl": gmail_compose_url}
             response["HX-Trigger"] = json.dumps(trigger_payload)
             return response
 
@@ -1291,8 +1269,6 @@ def sell_shed(request, shed_id):
             "redirect_url": request.build_absolute_uri(reverse("home")),
             "native_email": native_email_result,
         }
-        if open_gmail_compose:
-            payload["compose_url"] = gmail_compose_url
         return JsonResponse(payload)
 
     if request.headers.get("HX-Request"):

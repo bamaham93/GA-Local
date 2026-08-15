@@ -15,6 +15,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
+from .admin import UserEmailCredentialAdminForm
 from .models import UserEmailCredential
 
 
@@ -136,6 +137,24 @@ class UserEmailCredentialTests(TestCase):
         self.assertNotIn("google-app-password", credential.encrypted_app_password)
         self.assertEqual(credential.get_app_password(), "google-app-password")
         self.assertNotContains(response, "google-app-password")
+
+    def test_admin_form_stores_write_only_app_password(self):
+        form = UserEmailCredentialAdminForm(
+            data={
+                "user": self.user.pk,
+                "sender_email": "smtp-user@greenacres.info",
+                "app_password": "admin app password",
+                "is_enabled": "on",
+            }
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        credential = form.save()
+
+        self.assertEqual(credential.sender_email, "smtp-user@greenacres.info")
+        self.assertTrue(credential.has_app_password)
+        self.assertNotEqual(credential.encrypted_app_password, "admin app password")
+        self.assertEqual(credential.get_app_password(), "adminapppassword")
 
     def test_user_can_replace_sender_without_reentering_password(self):
         credential = UserEmailCredential.objects.create(
