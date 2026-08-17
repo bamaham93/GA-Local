@@ -8,12 +8,25 @@ from .models import ZipDeliveryRate
 
 
 class PosDashboardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="pos-staff", password="pw", is_staff=True
+        )
+        self.client.force_login(self.user)
+
     def test_dashboard_ok(self):
         response = self.client.get(reverse("pos:dashboard"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Shed Calculator")
         self.assertContains(response, "Delivery Calculator")
         self.assertContains(response, "Calculator")
+
+    def test_dashboard_vendor_links_button_uses_reference_page(self):
+        response = self.client.get(reverse("pos:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Vendor Links")
+        self.assertContains(response, 'href="/reference/vendor-links/"')
 
     def test_calculator_ok(self):
         response = self.client.get(reverse("pos:calculator"))
@@ -39,6 +52,8 @@ class PosDashboardTests(TestCase):
 
 class ZipLookupViewTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="zip-user", password="pw")
+        self.client.force_login(self.user)
         ZipDeliveryRate.objects.create(
             zip_code="30008",
             furniture_no_setup="97.00",

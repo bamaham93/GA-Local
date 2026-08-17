@@ -55,7 +55,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Wiki", content)
         self.assertIn("Vendor Links", content)
         self.assertIn('href="/wiki/"', content)
-        self.assertIn('href="/wiki/vendor-links/"', content)
+        self.assertIn('href="/reference/vendor-links/"', content)
 
     def test_staff_web_tools_contains_wiki_links(self):
         staff_user = User.objects.create_user(
@@ -70,7 +70,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Wiki", content)
         self.assertIn("Vendor Links", content)
         self.assertIn('href="/wiki/"', content)
-        self.assertIn('href="/wiki/vendor-links/"', content)
+        self.assertIn('href="/reference/vendor-links/"', content)
         self.assertNotIn("Reference", content)
 
     def test_checklist_menu_links_to_checklists_page(self):
