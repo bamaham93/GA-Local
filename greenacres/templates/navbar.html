@@ -102,7 +102,7 @@
             {% if user.is_authenticated %}
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="/wiki/">Wiki</a></li>
-            <li><a class="dropdown-item" href="/wiki/vendor-links/">Vendor Links</a></li>
+            <li><a class="dropdown-item" href="{% url 'reference:vendor_links' %}">Vendor Links</a></li>
             {% endif %}
           </ul>
         </li>
