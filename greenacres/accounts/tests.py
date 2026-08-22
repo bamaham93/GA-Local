@@ -294,22 +294,28 @@ class UserEmailCredentialTests(TestCase):
             password="google-app-password",
             fail_silently=False,
         )
-        self.assertEqual(mock_get_connection.call_count, 2)
-        self.assertEqual(mock_send_mail.call_count, 2)
-        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
-        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
-        sent_subject = mock_send_mail.call_args_list[0].args[0]
-        sent_body = mock_send_mail.call_args_list[0].args[1]
+        mock_get_connection.assert_called_once_with(
+            username="smtp-user@greenacres.info",
+            password="google-app-password",
+            fail_silently=False,
+        )
+        mock_send_mail.assert_called_once()
+        self.assertEqual(
+            mock_send_mail.call_args.args[3],
+            ["jacob@greenacres.info", "monitor@greenacres.info"],
+        )
+        sent_subject = mock_send_mail.call_args.args[0]
+        sent_body = mock_send_mail.call_args.args[1]
         self.assertIn("TEST-SOLD", sent_subject)
         self.assertIn("TEST EMAIL - do not update", sent_body)
         self.assertIn("We've sold shed TEST-SOLD", sent_body)
         self.assertIn("Customer Code: TEST", sent_body)
-        self.assertIs(mock_send_mail.call_args_list[0].kwargs["connection"], connection)
+        self.assertIs(mock_send_mail.call_args.kwargs["connection"], connection)
         self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
         self.assertContains(
             response,
             (
-                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "SMTP server accepted the sold-shed workflow test email to "
                 "jacob@greenacres.info, monitor@greenacres.info."
             ),
         )

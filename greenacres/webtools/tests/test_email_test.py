@@ -503,22 +503,24 @@ class EmailCredentialManagementViewTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        mock_get_connection.assert_any_call(
+        mock_get_connection.assert_called_once_with(
             username="operator@greenacres.info",
             password="operator-app-password",
             fail_silently=False,
         )
-        self.assertEqual(mock_send_mail.call_count, 2)
-        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
-        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
-        self.assertEqual(mock_send_mail.call_args_list[0].args[2], "operator@greenacres.info")
-        self.assertIn("TEST-SOLD", mock_send_mail.call_args_list[0].args[0])
-        self.assertIn("TEST EMAIL - do not update", mock_send_mail.call_args_list[0].args[1])
-        self.assertIn("We've sold shed TEST-SOLD", mock_send_mail.call_args_list[0].args[1])
+        mock_send_mail.assert_called_once()
+        self.assertEqual(
+            mock_send_mail.call_args.args[3],
+            ["jacob@greenacres.info", "monitor@greenacres.info"],
+        )
+        self.assertEqual(mock_send_mail.call_args.args[2], "operator@greenacres.info")
+        self.assertIn("TEST-SOLD", mock_send_mail.call_args.args[0])
+        self.assertIn("TEST EMAIL - do not update", mock_send_mail.call_args.args[1])
+        self.assertIn("We've sold shed TEST-SOLD", mock_send_mail.call_args.args[1])
         self.assertContains(
             response,
             (
-                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "SMTP server accepted the sold-shed workflow test email to "
                 "jacob@greenacres.info, monitor@greenacres.info."
             ),
         )
@@ -557,22 +559,21 @@ class EmailCredentialManagementViewTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        mock_get_connection.assert_any_call(
+        mock_get_connection.assert_called_once_with(
             username="global-smtp@greenacres.info",
             password="global-app-password",
             fail_silently=False,
         )
-        self.assertEqual(mock_send_mail.call_count, 2)
+        mock_send_mail.assert_called_once()
+        self.assertEqual(mock_send_mail.call_args.args[2], "global-smtp@greenacres.info")
         self.assertEqual(
-            mock_send_mail.call_args_list[0].args[2],
-            "global-smtp@greenacres.info",
+            mock_send_mail.call_args.args[3],
+            ["jacob@greenacres.info", "monitor@greenacres.info"],
         )
-        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
-        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
         self.assertContains(
             response,
             (
-                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "SMTP server accepted the sold-shed workflow test email to "
                 "jacob@greenacres.info, monitor@greenacres.info."
             ),
         )
