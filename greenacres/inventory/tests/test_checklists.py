@@ -373,6 +373,7 @@ class ChecklistDashboardTests(TestCase):
         self.assertContains(response, "Global Checklists")
         self.assertContains(response, self.shed.serial)
         self.assertContains(response, 'hx-include="this"', count=2)
+        self.assertNotContains(response, 'id="to-order-stage"')
         checklist_content = response.content.decode().split(
             '<div class="container py-4">', 1
         )[1]
