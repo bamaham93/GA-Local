@@ -26,6 +26,13 @@ urlpatterns = [
     path("loads/next-number/", views.next_load_number, name="next_load_number"),
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
-    path("loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"),
+    path(
+        "loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"
+    ),
+    path(
+        "loads/<int:load_id>/mark-ordered/",
+        views.mark_load_ordered,
+        name="mark_load_ordered",
+    ),
     path("assign/<int:shed_id>/<str:deck>/", views.reassign_shed, name="reassign_shed"),
 ]

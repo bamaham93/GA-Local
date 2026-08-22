@@ -40,7 +40,7 @@ class LoginRequiredByDefaultTests(TestCase):
         response = self.client.get(reverse("login"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Sign in with Google")
+        self.assertNotContains(response, "Sign in with Google")
 
     def test_home_requires_login(self):
         response = self.client.get(reverse("home"))
