@@ -9,7 +9,7 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from accounts.models import UserEmailCredential
+from accounts.models import UserEmailCredential, UserEmailCredentialSettings
 from inventory.models import (
     NotificationDelivery,
     Shed,
@@ -39,6 +39,7 @@ def successful_response():
     return response
 
 
+@override_settings(CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY)
 class ShedSoldNotificationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="notify-user", password="test")
@@ -55,6 +56,29 @@ class ShedSoldNotificationTests(TestCase):
             email=SOLD_SHED_RECIPIENT,
             defaults={"name": "Jacob"},
         )
+
+    def _create_smtp_credential(
+        self,
+        user,
+        *,
+        sender_email="user-sender@greenacres.info",
+        app_password="user app password",
+        is_enabled=True,
+    ):
+        credential = UserEmailCredential(
+            user=user,
+            sender_email=sender_email,
+            is_enabled=is_enabled,
+        )
+        credential.set_app_password(app_password)
+        credential.save()
+        return credential
+
+    def _set_global_smtp_user(self, user):
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = user
+        settings_obj.save()
+        return settings_obj
 
     @override_settings(**NTFY_SETTINGS)
     @patch("inventory.services.operational_notifications.requests.post")
@@ -94,6 +118,7 @@ class ShedSoldNotificationTests(TestCase):
     @patch("inventory.services.operational_notifications.requests.post")
     def test_ntfy_failure_does_not_block_sale_or_email_channel(self, post):
         post.side_effect = RuntimeError("ntfy unavailable")
+        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
 
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
@@ -126,9 +151,10 @@ class ShedSoldNotificationTests(TestCase):
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        DEFAULT_FROM_EMAIL="sender@greenacres.info",
     )
     def test_sold_shed_native_email_sends_to_admin_recipients(self):
+        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "ABC123"},
@@ -145,7 +171,7 @@ class ShedSoldNotificationTests(TestCase):
 
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
-        self.assertEqual(sent.from_email, "sender@greenacres.info")
+        self.assertEqual(sent.from_email, "notify-user@greenacres.info")
         self.assertEqual(sent.to, [SOLD_SHED_RECIPIENT])
         self.assertTrue(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
@@ -162,18 +188,10 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
-    @override_settings(
-        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
-        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
-    )
     def test_sold_shed_native_email_uses_actor_smtp_credential(self):
-        credential = UserEmailCredential(
-            user=self.user,
-            sender_email="user-sender@greenacres.info",
-            is_enabled=True,
+        self._create_smtp_credential(
+            self.user, sender_email="user-sender@greenacres.info"
         )
-        credential.set_app_password("user app password")
-        credential.save()
         connection = object()
 
         with (
@@ -211,22 +229,32 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
-    @override_settings(
-        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
-        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
-    )
-    def test_sold_shed_native_email_uses_settings_when_actor_credential_disabled(self):
-        credential = UserEmailCredential(
-            user=self.user,
+    def test_sold_shed_native_email_uses_global_user_when_actor_credential_disabled(
+        self,
+    ):
+        self._create_smtp_credential(
+            self.user,
             sender_email="user-sender@greenacres.info",
             is_enabled=False,
         )
-        credential.set_app_password("user app password")
-        credential.save()
+        global_user = User.objects.create_user(username="global-smtp", password="test")
+        self._create_smtp_credential(
+            global_user,
+            sender_email="global-sender@greenacres.info",
+            app_password="global app password",
+        )
+        self._set_global_smtp_user(global_user)
+        connection = object()
 
-        with patch(
-            "inventory.services.operational_email.send_mail", return_value=1
-        ) as send_mail:
+        with (
+            patch(
+                "inventory.services.operational_email.get_connection",
+                return_value=connection,
+            ) as get_connection,
+            patch(
+                "inventory.services.operational_email.send_mail", return_value=1
+            ) as send_mail,
+        ):
             response = self.client.post(
                 reverse("sell_shed", args=[self.shed.pk]),
                 {"customer_code": "ABC123"},
@@ -234,19 +262,23 @@ class ShedSoldNotificationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["native_email"]["sender_source"], "settings")
+        self.assertEqual(data["native_email"]["sender_source"], "global")
         self.assertTrue(data["native_email"]["accepted"])
-        send_mail.assert_called_once()
-        self.assertEqual(
-            send_mail.call_args.args[2], "settings-sender@greenacres.info"
+        get_connection.assert_called_once_with(
+            username="global-sender@greenacres.info",
+            password="global app password",
+            fail_silently=False,
         )
+        send_mail.assert_called_once()
+        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
 
-    @override_settings(DEFAULT_FROM_EMAIL="sender@greenacres.info")
     @patch(
         "inventory.services.operational_email.send_mail",
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
     )
     def test_sold_shed_native_failure_warns_and_does_not_block_sale(self, send_mail):
+        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "ABC123"},
@@ -276,12 +308,39 @@ class ShedSoldNotificationTests(TestCase):
             )
         )
 
+    @patch("inventory.services.operational_email.send_mail")
+    def test_sold_shed_native_email_fails_without_user_or_global_credential(
+        self, send_mail
+    ):
+        response = self.client.post(
+            reverse("sell_shed", args=[self.shed.pk]),
+            {"customer_code": "ABC123"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.status, Shed.Status.SOLD)
+        data = response.json()
+        self.assertFalse(data["native_email"]["accepted"])
+        self.assertEqual(data["native_email"]["sender_source"], "global")
+        self.assertIn("No SMTP credential is saved", data["native_email"]["message"])
+        self.assertIn("No global SMTP fallback user", data["native_email"]["message"])
+        send_mail.assert_not_called()
+
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.EMAIL,
+        )
+        self.assertEqual(delivery.status, NotificationDelivery.Status.FAILED)
+        self.assertIn("No SMTP credential is saved", delivery.error)
+
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        DEFAULT_FROM_EMAIL="sender@greenacres.info",
     )
     def test_sold_shed_email_sends_without_gmail_compose(self):
+        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
             {"customer_code": "ABC123"},
@@ -296,7 +355,7 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
         self.assertEqual(sent.to, [SOLD_SHED_RECIPIENT])
-        self.assertEqual(sent.from_email, "sender@greenacres.info")
+        self.assertEqual(sent.from_email, "notify-user@greenacres.info")
         self.assertFalse(sent.subject.endswith(" DEV"))
         self.assertIn("We've sold shed NTFY-SHED-1", sent.body)
         self.assertEqual(len(sent.alternatives), 1)
@@ -311,18 +370,10 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
-    @override_settings(
-        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
-        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
-    )
     def test_sold_shed_workflow_test_uses_sold_email_path_without_db_side_effects(self):
-        credential = UserEmailCredential(
-            user=self.user,
-            sender_email="user-sender@greenacres.info",
-            is_enabled=True,
+        self._create_smtp_credential(
+            self.user, sender_email="user-sender@greenacres.info"
         )
-        credential.set_app_password("user app password")
-        credential.save()
         connection = object()
 
         with (

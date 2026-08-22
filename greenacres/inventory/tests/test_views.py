@@ -8,6 +8,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from accounts.models import UserEmailCredential
 from inventory.forms import ShedOptionFormSet
 from inventory.models import (
     ChecklistItemState,
@@ -379,13 +380,21 @@ class InventoryLoadLengthCalculationTests(TestCase):
 
 
 @override_settings(
+    CROSSCUT_CREDENTIAL_ENCRYPTION_KEY="_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0=",
+    CROSSCUT_DISCOVERY_ENV="production",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-    DEFAULT_FROM_EMAIL="sender@greenacres.info",
 )
 class SellShedViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="testuser", password="testpass")
         self.client.force_login(self.user)
+        credential = UserEmailCredential(
+            user=self.user,
+            sender_email="testuser@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("test user app password")
+        credential.save()
         self.recipient = "Jacob@greenacres.info"
         SoldShedEmailRecipient.objects.update_or_create(
             email=self.recipient,
@@ -424,6 +433,7 @@ class SellShedViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
         self.assertEqual(sent.to, [self.recipient])
+        self.assertEqual(sent.from_email, "testuser@greenacres.info")
         self.assertEqual(
             sent.subject,
             f"{self.shed.serial} {self.shed.get_style_display()} "

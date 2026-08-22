@@ -6,11 +6,10 @@ from urllib.parse import quote
 
 import requests
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 
-from accounts.models import UserEmailCredential
+from accounts.services import resolve_user_smtp_sender
 from inventory.models import (
     NotificationDelivery,
     Shed,
@@ -150,54 +149,6 @@ def _dedupe_targets(targets: list[str]) -> list[str]:
     return deduped
 
 
-def _enabled_user_smtp_credential(user) -> UserEmailCredential | None:
-    if not user or not getattr(user, "is_authenticated", False):
-        return None
-    credential = (
-        UserEmailCredential.objects.filter(user=user, is_enabled=True)
-        .select_related("user")
-        .first()
-    )
-    if credential and credential.has_app_password:
-        return credential
-    return None
-
-
-def _credential_password(credential: UserEmailCredential) -> tuple[bool, str, str]:
-    try:
-        return True, credential.get_app_password(), ""
-    except (ImproperlyConfigured, ValidationError) as exc:
-        return False, "", str(exc)
-
-
-def _sold_shed_smtp_sender(user) -> dict[str, object]:
-    credential = _enabled_user_smtp_credential(user)
-    if credential:
-        ok, password, error_message = _credential_password(credential)
-        if not ok:
-            return {
-                "configured": False,
-                "error": error_message,
-                "sender_source": "user",
-            }
-        return {
-            "configured": True,
-            "from_email": credential.sender_email,
-            "smtp_username": credential.sender_email,
-            "smtp_password": password,
-            "sender_source": "user",
-        }
-
-    return {
-        "configured": True,
-        "from_email": getattr(settings, "DEFAULT_FROM_EMAIL", "")
-        or getattr(settings, "EMAIL_HOST_USER", ""),
-        "smtp_username": None,
-        "smtp_password": None,
-        "sender_source": "settings",
-    }
-
-
 def _send_sold_shed_email_messages(
     *,
     shed,
@@ -213,7 +164,7 @@ def _send_sold_shed_email_messages(
     subject = _sold_shed_email_subject(shed)
     body = build_sold_email_text(context)
     html_body = render_to_string("emails/sold_shed.html", context)
-    smtp_sender = _sold_shed_smtp_sender(user)
+    smtp_sender = resolve_user_smtp_sender(user)
     if not smtp_sender["configured"]:
         return {
             "attempted": True,

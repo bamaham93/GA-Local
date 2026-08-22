@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 
 from allauth.socialaccount.models import SocialAccount
 
-from .models import UserEmailCredential, UserProfile
+from .models import UserEmailCredential, UserEmailCredentialSettings, UserProfile
 
 
 class UserEmailCredentialAdminForm(forms.ModelForm):
@@ -144,6 +144,29 @@ class UserEmailCredentialAdmin(admin.ModelAdmin):
 
     has_app_password.boolean = True
     has_app_password.short_description = "App password stored"
+
+
+@admin.register(UserEmailCredentialSettings)
+class UserEmailCredentialSettingsAdmin(admin.ModelAdmin):
+    list_display = ("global_smtp_user", "global_sender_email", "updated_at")
+    fields = ("global_smtp_user", "global_sender_email", "updated_at")
+    readonly_fields = ("global_sender_email", "updated_at")
+    autocomplete_fields = ("global_smtp_user",)
+
+    def has_add_permission(self, request):
+        if UserEmailCredentialSettings.objects.exists():
+            return False
+        return super().has_add_permission(request)
+
+    def global_sender_email(self, obj):
+        if not obj or not obj.global_smtp_user_id:
+            return "No global SMTP user selected"
+        credential = getattr(obj.global_smtp_user, "email_credential", None)
+        if credential and credential.is_enabled and credential.has_app_password:
+            return credential.sender_email
+        return "No enabled SMTP credential for selected user"
+
+    global_sender_email.short_description = "Global sender credential"
 
 
 admin.site.unregister(User)
