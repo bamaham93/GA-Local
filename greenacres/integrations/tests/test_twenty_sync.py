@@ -1,12 +1,15 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from unittest.mock import Mock, patch
 
 import requests
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
 
 from integrations.models import TwentySyncEvent
 from inventory.models import ExtraLoadItem, ShadeStructure, Shed, TruckLoad
@@ -254,3 +257,89 @@ class TwentySyncDeliveryTests(TestCase):
         call_command("sync_twenty", "--dry-run", stdout=out)
 
         self.assertIn("0 sent, 0 failed, 1 skipped", out.getvalue())
+
+
+@override_settings(
+    TWENTY_SYNC_WEBHOOK_URL="http://twenty.local/webhooks/workflow/test",
+    TWENTY_SYNC_TIMEOUT_SECONDS=2,
+    TWENTY_SYNC_RETRY_BASE_SECONDS=60,
+    TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS=3600,
+)
+class TwentySyncAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="password",
+        )
+        self.client.force_login(self.admin_user)
+
+    def create_failed_event(self, source_object_id="99"):
+        return TwentySyncEvent.objects.create(
+            source_content_type=ContentType.objects.get_for_model(TruckLoad),
+            source_model="inventory.TruckLoad",
+            source_object_id=source_object_id,
+            source_label=f"2026 Load #{source_object_id}",
+            action=TwentySyncEvent.Action.CREATED,
+            payload={
+                "eventId": f"test-event-{source_object_id}",
+                "source": "crosscut",
+                "action": "created",
+            },
+            status=TwentySyncEvent.Status.FAILED,
+            attempts=1,
+            last_error="timed out",
+            last_attempt_at=timezone.now(),
+            next_attempt_at=timezone.now() + timedelta(hours=1),
+        )
+
+    def test_changelist_shows_retry_failed_button(self):
+        url = reverse("admin:integrations_twentysyncevent_changelist")
+
+        response = self.client.get(url)
+
+        self.assertContains(response, "Retry failed events")
+        self.assertContains(
+            response,
+            reverse("admin:integrations_twentysyncevent_retry_failed"),
+        )
+
+    @patch("integrations.services.twenty.requests.post")
+    def test_retry_failed_button_requires_post(self, mock_post):
+        event = self.create_failed_event("99")
+        url = reverse("admin:integrations_twentysyncevent_retry_failed")
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 405)
+        event.refresh_from_db()
+        self.assertEqual(event.status, TwentySyncEvent.Status.FAILED)
+        mock_post.assert_not_called()
+
+    @patch("integrations.services.twenty.requests.post")
+    def test_retry_failed_button_makes_failed_events_due_and_runs_worker(
+        self, mock_post
+    ):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        mock_post.return_value = response
+        first_event = self.create_failed_event("99")
+        second_event = self.create_failed_event("100")
+        url = reverse("admin:integrations_twentysyncevent_retry_failed")
+
+        response = self.client.post(url, follow=True)
+
+        self.assertRedirects(
+            response,
+            reverse("admin:integrations_twentysyncevent_changelist"),
+        )
+        first_event.refresh_from_db()
+        second_event.refresh_from_db()
+        self.assertEqual(first_event.status, TwentySyncEvent.Status.SENT)
+        self.assertEqual(second_event.status, TwentySyncEvent.Status.SENT)
+        self.assertEqual(mock_post.call_count, 2)
+        self.assertContains(
+            response,
+            "Made 2 failed Twenty sync event(s) due and ran the sync worker: "
+            "2 sent, 0 failed, 0 skipped.",
+        )
