@@ -46,3 +46,7 @@ class ModalIDTests(TestCase):
         self.assertIn("soldShedSoundListenerInitialized", content)
         self.assertIn("playSoldShedSound", content)
         self.assertIn("event.target.checkValidity()", content)
+        self.assertIn("resetSellModalState", content)
+        self.assertIn("hideSellModal", content)
+        self.assertIn("bootstrap.Modal.getOrCreateInstance", content)
+        self.assertIn("form.setAttribute('hx-post', '')", content)

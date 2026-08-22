@@ -175,6 +175,31 @@ function openSellModal(shedId) {
     modal.show();
 }
 
+function resetSellModalState() {
+    var form = document.getElementById('sellShedForm');
+    if (!form) {
+        return;
+    }
+    form.reset();
+    form.setAttribute('hx-post', '');
+    var customerCode = form.querySelector('#customerCode');
+    if (customerCode) {
+        customerCode.value = '';
+        customerCode.classList.remove('is-invalid');
+    }
+    form.querySelectorAll('.invalid-feedback, .alert.alert-danger').forEach(function(el) { el.remove(); });
+}
+
+function hideSellModal() {
+    var modalElement = document.getElementById('sellShedModal');
+    if (!modalElement) {
+        return;
+    }
+    var modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    modal.hide();
+    resetSellModalState();
+}
+
 document.getElementById('checklistModal').addEventListener('hidden.bs.modal', function () {
     document.getElementById('checklistModalBody').innerHTML =
         '<div class="text-center py-3"><div class="spinner-border text-primary" role="status">' +
@@ -219,6 +244,7 @@ if (!window.soldShedSoundListenerInitialized) {
 
     document.body.addEventListener('shedSold', function (event) {
         var redirectUrl = event && event.detail && event.detail.redirectUrl;
+        hideSellModal();
         if (!soldShedSoundStartedAt) {
             playSoldShedSound();
         }

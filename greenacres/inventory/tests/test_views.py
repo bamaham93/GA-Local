@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.messages import get_messages
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -448,6 +449,12 @@ class SellShedViewTests(TestCase):
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
+        messages = [str(message) for message in get_messages(resp.wsgi_request)]
+        self.assertIn("Shed LS000100 (ABC123) has been marked sold.", messages)
+        self.assertIn(
+            f"Sold-shed email sent to {self.recipient}.",
+            messages,
+        )
 
     def test_sell_shed_email_includes_website_metadata_when_available(self):
         self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000100/"
@@ -532,6 +539,12 @@ class SellShedViewTests(TestCase):
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
+        messages = [str(message) for message in get_messages(resp.wsgi_request)]
+        self.assertIn("Shed LS000100 (HTMX01) has been marked sold.", messages)
+        self.assertIn(
+            f"Sold-shed email sent to {self.recipient}.",
+            messages,
+        )
 
     def test_sell_shed_htmx_validation_error_returns_422_html(self):
         """HTMX sell shed POST returns 422 HTML fragment on validation error."""
