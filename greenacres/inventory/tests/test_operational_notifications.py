@@ -12,6 +12,7 @@ from django.urls import reverse
 from accounts.models import UserEmailCredential, UserEmailCredentialSettings
 from inventory.models import (
     NotificationDelivery,
+    OperationalEmailAttempt,
     Shed,
     SoldShedEmailRecipient,
     TruckLoad,
@@ -187,6 +188,14 @@ class ShedSoldNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut sold-shed SMTP email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.SENT)
+        self.assertEqual(attempt.recipient, SOLD_SHED_RECIPIENT)
+        self.assertEqual(attempt.from_email, "notify-user@greenacres.info")
+        self.assertEqual(attempt.sent_count, 1)
+        self.assertEqual(attempt.error, "")
 
     def test_sold_shed_native_email_uses_actor_smtp_credential(self):
         self._create_smtp_credential(
@@ -300,6 +309,15 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.FAILED)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
         self.assertIn("SMTP 535", delivery.error)
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut sold-shed SMTP email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, SOLD_SHED_RECIPIENT)
+        self.assertEqual(attempt.error_type, "SMTPAuthenticationError")
+        self.assertEqual(attempt.smtp_code, "535")
+        self.assertIn("5.7.8 Bad credentials", attempt.smtp_error)
+        self.assertIn("SMTP 535", attempt.error)
         messages = [str(message) for message in get_messages(response.wsgi_request)]
         self.assertTrue(
             any(
@@ -333,6 +351,13 @@ class ShedSoldNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.FAILED)
         self.assertIn("No SMTP credential is saved", delivery.error)
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut sold-shed SMTP email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, SOLD_SHED_RECIPIENT)
+        self.assertEqual(attempt.error_type, "CredentialConfigurationError")
+        self.assertIn("No SMTP credential is saved", attempt.error)
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",
@@ -409,6 +434,17 @@ class ShedSoldNotificationTests(TestCase):
                 event_type=NotificationDelivery.EventType.SHED_SOLD,
                 channel=NotificationDelivery.Channel.EMAIL,
             ).exists()
+        )
+        attempts = OperationalEmailAttempt.objects.filter(
+            log_label="CrossCut sold-shed SMTP workflow test email"
+        ).order_by("recipient")
+        self.assertEqual(attempts.count(), 2)
+        self.assertTrue(
+            all(attempt.status == OperationalEmailAttempt.Status.SENT for attempt in attempts)
+        )
+        self.assertEqual(
+            [attempt.recipient for attempt in attempts],
+            ["jacob@greenacres.info", "monitor@greenacres.info"],
         )
 
 

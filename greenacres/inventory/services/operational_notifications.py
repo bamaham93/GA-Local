@@ -6,10 +6,10 @@ from urllib.parse import quote
 
 import requests
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 
+from accounts.services import resolve_user_smtp_sender
 from accounts.models import UserEmailCredential, UserEmailCredentialSettings
 from inventory.models import (
     NotificationDelivery,
@@ -18,7 +18,10 @@ from inventory.models import (
     build_sold_email_context,
     build_sold_email_text,
 )
-from inventory.services.operational_email import send_operational_email
+from inventory.services.operational_email import (
+    record_operational_email_attempt,
+    send_operational_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -261,8 +264,22 @@ def _send_sold_shed_email_messages(
     subject = _sold_shed_email_subject(shed)
     body = build_sold_email_text(context)
     html_body = render_to_string("emails/sold_shed.html", context)
-    smtp_sender = _sold_shed_smtp_sender(user)
+    smtp_sender = resolve_user_smtp_sender(user)
     if not smtp_sender["configured"]:
+        for recipient in targets:
+            record_operational_email_attempt(
+                log_label=log_label,
+                status="failed",
+                subject=subject,
+                from_email="",
+                recipient=recipient,
+                smtp_username="",
+                error_message=str(smtp_sender["error"]),
+                details={
+                    "error_type": "CredentialConfigurationError",
+                    "sender_source": smtp_sender["sender_source"],
+                },
+            )
         return {
             "attempted": True,
             "accepted": False,

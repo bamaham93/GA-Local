@@ -21,17 +21,9 @@
           <dl class="row mb-3">
             <dt class="col-sm-3">Subject</dt>
             <dd class="col-sm-9">{{ email.subject }}</dd>
+            <dt class="col-sm-3">From</dt>
+            <dd class="col-sm-9">{{ email.from_email|default:"No SMTP credential resolved" }}</dd>
           </dl>
-          <div class="mb-3">
-            <label for="smtp-test-from-email" class="form-label">From</label>
-            <input
-              type="email"
-              class="form-control"
-              id="smtp-test-from-email"
-              name="from_email"
-              value="{{ email.from_email }}"
-              required>
-          </div>
           <div class="mb-0">
             <label for="smtp-test-body" class="form-label">Message</label>
             <textarea
@@ -59,7 +51,7 @@
           </div>
         </div>
         <div class="card-footer">
-          <button type="submit" class="btn btn-primary">Send Test Email</button>
+          <button type="submit" class="btn btn-primary" {% if not backend_status.sender_configured %}disabled{% endif %}>Send Test Email</button>
         </div>
       </form>
     </div>
@@ -72,69 +64,13 @@
         {% if error_message %}
           <div class="alert alert-danger" role="alert">{{ error_message }}</div>
         {% endif %}
-        {% if not backend_status.username_configured %}
+        {% if not backend_status.sender_configured %}
           <div class="alert alert-warning" role="alert">
-            <div class="fw-semibold">SMTP Username missing</div>
-            {% if backend_status.runtime_username_allowed %}
-              <div>For Google SMTP, use the full email address for the mailbox that owns the app password.</div>
-            {% else %}
-              <div>Set <code>EMAIL_HOST_USER</code> in the CrossCut server environment, then restart the server.</div>
-            {% endif %}
-          </div>
-          {% if backend_status.runtime_username_allowed %}
-            <form method="post" class="mb-3">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="set_username">
-              <div class="mb-2">
-                <label for="smtp-runtime-username" class="form-label">SMTP Username</label>
-                <input
-                  type="email"
-                  class="form-control"
-                  id="smtp-runtime-username"
-                  name="username"
-                  placeholder="you@example.com"
-                  required>
-              </div>
-              <button type="submit" class="btn btn-sm btn-primary">Set Username for Test Session</button>
-            </form>
-          {% endif %}
-        {% elif backend_status.runtime_username_configured %}
-          <div class="alert alert-info" role="alert">
-            SMTP username is set for this dev server session. It will be lost when the server restarts.
-          </div>
-        {% endif %}
-        {% if not backend_status.password_configured %}
-          <div class="alert alert-warning" role="alert">
-            <div class="fw-semibold">Google App Password missing</div>
-            {% if backend_status.runtime_password_allowed %}
-              <div>Set it here for this dev server session, or use <code>EMAIL_HOST_PASSWORD</code> for a restart-safe setup.</div>
-            {% else %}
-              <div>Set <code>EMAIL_HOST_PASSWORD</code> in the CrossCut server environment, then restart the server.</div>
-            {% endif %}
-            <a href="{{ backend_status.app_password_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary mt-2">
-              Open Google App Passwords
-            </a>
-          </div>
-          {% if backend_status.runtime_password_allowed %}
-            <form method="post" class="mb-3">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="set_app_password">
-              <div class="mb-2">
-                <label for="smtp-runtime-app-password" class="form-label">Google App Password</label>
-                <input
-                  type="password"
-                  class="form-control"
-                  id="smtp-runtime-app-password"
-                  name="app_password"
-                  autocomplete="one-time-code"
-                  required>
-              </div>
-              <button type="submit" class="btn btn-sm btn-primary">Set for Test Session</button>
-            </form>
-          {% endif %}
-        {% elif backend_status.runtime_password_configured %}
-          <div class="alert alert-info" role="alert">
-            Google App Password is set for this dev server session. It will be lost when the server restarts.
+            <div class="fw-semibold">SMTP credential missing</div>
+            <div>{{ backend_status.credential_error }}</div>
+            <div class="mt-2">Use SMTP Credentials to save a user credential. The global fallback user is selected in Django Admin under Email Credential Settings.</div>
+            <a href="{% url 'webtools_email_credentials' %}" class="btn btn-sm btn-outline-secondary mt-2">Open SMTP Credentials</a>
+            <a href="/admin/accounts/useremailcredentialsettings/" class="btn btn-sm btn-outline-secondary mt-2">Open Global Settings</a>
           </div>
         {% endif %}
         <dl class="row mb-0">
@@ -146,10 +82,24 @@
           <dd class="col-sm-7">{{ backend_status.port }}</dd>
           <dt class="col-sm-5">TLS</dt>
           <dd class="col-sm-7">{{ backend_status.use_tls|yesno:"Yes,No" }}</dd>
-          <dt class="col-sm-5">Username</dt>
-          <dd class="col-sm-7">{{ backend_status.username_configured|yesno:"Configured,Missing" }}</dd>
-          <dt class="col-sm-5">Password</dt>
-          <dd class="col-sm-7">{{ backend_status.password_configured|yesno:"Configured,Missing" }}</dd>
+          <dt class="col-sm-5">Sender</dt>
+          <dd class="col-sm-7">{{ backend_status.sender_email|default:"Missing" }}</dd>
+          <dt class="col-sm-5">Credential</dt>
+          <dd class="col-sm-7">{{ backend_status.sender_configured|yesno:"Configured,Missing" }}</dd>
+          <dt class="col-sm-5">Source</dt>
+          <dd class="col-sm-7">
+            {% if backend_status.sender_source == "user" %}
+              Current user
+            {% elif backend_status.sender_source == "global" and backend_status.sender_configured %}
+              Global fallback user
+            {% else %}
+              Missing
+            {% endif %}
+          </dd>
+          {% if backend_status.credential_user %}
+            <dt class="col-sm-5">Credential user</dt>
+            <dd class="col-sm-7">{{ backend_status.credential_user }}</dd>
+          {% endif %}
         </dl>
       </div>
     </div>

@@ -6,7 +6,8 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from accounts.models import UserEmailCredential
+from accounts.models import UserEmailCredential, UserEmailCredentialSettings
+from inventory.models import OperationalEmailAttempt
 
 User = get_user_model()
 CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
@@ -17,10 +18,10 @@ CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
     EMAIL_HOST="smtp.gmail.com",
     EMAIL_PORT=587,
     EMAIL_USE_TLS=True,
-    EMAIL_HOST_USER="sender@greenacres.info",
-    EMAIL_HOST_PASSWORD="app-password",
-    DEFAULT_FROM_EMAIL="sender@greenacres.info",
-    CROSSCUT_SMTP_TEST_FROM_EMAIL="jacob@greenacresoutdoor.com",
+    EMAIL_HOST_USER="",
+    EMAIL_HOST_PASSWORD="",
+    DEFAULT_FROM_EMAIL="webmaster@localhost",
+    CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
     CROSSCUT_DISCOVERY_ENV="test",
     CROSSCUT_SMTP_TEST_RECIPIENT="Jacob@greenacres.info",
 )
@@ -37,6 +38,29 @@ class EmailTestViewTest(TestCase):
             username="operator", password="pw", is_staff=False
         )
 
+    def _create_smtp_credential(
+        self,
+        *,
+        user=None,
+        sender_email="staff@greenacres.info",
+        app_password="staff-app-password",
+        is_enabled=True,
+    ):
+        credential = UserEmailCredential.objects.create(
+            user=user or self.staff,
+            sender_email=sender_email,
+            is_enabled=is_enabled,
+        )
+        if app_password:
+            credential.set_app_password(app_password)
+            credential.save()
+        return credential
+
+    def _set_global_smtp_user(self, user):
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = user
+        settings_obj.save()
+
     def test_requires_login(self):
         response = self.client.get(self.url)
 
@@ -51,6 +75,7 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_get_renders_preview_and_backend_status(self):
+        self._create_smtp_credential()
         self.client.force_login(self.staff)
 
         response = self.client.get(self.url)
@@ -58,13 +83,14 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP Email Test")
         self.assertContains(response, "Jacob@greenacres.info")
-        self.assertContains(response, "jacob@greenacresoutdoor.com")
+        self.assertContains(response, "staff@greenacres.info")
         self.assertContains(response, "CrossCut SMTP test - test -")
         self.assertContains(response, "CrossCut SMTP delivery is working.")
         self.assertContains(response, "smtp.gmail.com")
         self.assertContains(response, "Configured")
+        self.assertContains(response, "Current user")
         self.assertContains(response, 'name="recipient"')
-        self.assertContains(response, 'name="from_email"')
+        self.assertNotContains(response, 'name="from_email"')
         self.assertContains(response, 'name="body"')
         self.assertContains(response, "SMTP email HTML preview")
         self.assertContains(response, "SMTP Delivery Test")
@@ -74,144 +100,54 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "renderHtmlWithMessage")
         self.assertContains(response, "attachShadow")
         self.assertContains(response, "messageInput.addEventListener")
+        self.assertNotContains(response, "EMAIL_HOST_USER")
+        self.assertNotContains(response, "EMAIL_HOST_PASSWORD")
 
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_PASSWORD="",
-    )
-    def test_get_shows_app_password_link_when_missing(self):
+    def test_get_shows_db_credential_warning_when_user_and_global_missing(self):
         self.client.force_login(self.staff)
 
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Google App Password missing")
-        self.assertContains(response, "EMAIL_HOST_PASSWORD")
-        self.assertContains(response, "Open Google App Passwords")
-        self.assertContains(response, "https://myaccount.google.com/apppasswords")
-        self.assertContains(response, 'name="app_password"')
-        self.assertContains(response, "Set for Test Session")
+        self.assertContains(response, "SMTP credential missing")
+        self.assertContains(response, "No SMTP credential is saved for your account.")
+        self.assertContains(response, "No global SMTP fallback user is configured")
+        self.assertContains(response, "Open SMTP Credentials")
+        self.assertContains(response, "Open Global Settings")
+        self.assertNotContains(response, "SMTP Username missing")
+        self.assertNotContains(response, "Google App Password missing")
+        self.assertNotContains(response, "EMAIL_HOST_USER")
+        self.assertNotContains(response, "EMAIL_HOST_PASSWORD")
 
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_USER="",
-    )
-    def test_get_shows_username_form_when_missing(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "SMTP Username missing")
-        self.assertContains(response, "full email address")
-        self.assertContains(response, 'name="username"')
-        self.assertContains(response, "Set Username for Test Session")
-
-    @override_settings(DEBUG=False, EMAIL_HOST_USER="")
-    def test_get_hides_runtime_username_form_outside_debug(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "EMAIL_HOST_USER")
-        self.assertNotContains(response, 'name="username"')
-
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_USER="",
-    )
-    def test_post_sets_runtime_username_for_dev_session(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.post(
-            self.url,
-            {
-                "action": "set_username",
-                "username": "jacob@greenacresoutdoor.com",
-            },
+    def test_get_uses_global_fallback_credential(self):
+        fallback_user = User.objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pw",
         )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "SMTP username set for this dev server session.")
-        self.assertContains(response, "SMTP username is set")
-        self.assertContains(response, "Jacob@greenacres.info")
-
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_USER="",
-    )
-    def test_post_requires_valid_runtime_username(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.post(
-            self.url,
-            {"action": "set_username", "username": "not-an-email"},
+        self._create_smtp_credential(
+            user=fallback_user,
+            sender_email="global-smtp@greenacres.info",
+            app_password="global-app-password",
         )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Enter a valid SMTP username email address.")
-
-    @override_settings(DEBUG=False, EMAIL_HOST_PASSWORD="")
-    def test_get_hides_runtime_app_password_form_outside_debug(self):
+        self._set_global_smtp_user(fallback_user)
         self.client.force_login(self.staff)
 
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'name="app_password"')
-        self.assertContains(response, "EMAIL_HOST_PASSWORD")
-
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_PASSWORD="",
-    )
-    def test_post_sets_runtime_app_password_for_dev_session(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.post(
-            self.url,
-            {
-                "action": "set_app_password",
-                "app_password": "temporary-app-password",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response, "Google App Password set for this dev server session."
-        )
-        self.assertContains(response, "Google App Password is set")
-        self.assertNotContains(response, "temporary-app-password")
-        self.assertContains(response, "Jacob@greenacres.info")
-
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="production",
-        DEBUG=True,
-        EMAIL_HOST_PASSWORD="",
-    )
-    def test_get_hides_runtime_app_password_form_outside_development(self):
-        self.client.force_login(self.staff)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'name="app_password"')
-        self.assertContains(response, "EMAIL_HOST_PASSWORD")
+        self.assertContains(response, "global-smtp@greenacres.info")
+        self.assertContains(response, "Global fallback user")
+        self.assertContains(response, "global-smtp")
 
     def test_post_sends_preview_email(self):
+        self._create_smtp_credential()
         self.client.force_login(self.staff)
 
         response = self.client.post(
             self.url,
             {
                 "recipient": "custom-recipient@greenacres.info",
-                "from_email": "jacob@greenacresoutdoor.com",
                 "body": "Edited CrossCut SMTP test body.",
             },
         )
@@ -220,7 +156,7 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         sent = mail.outbox[0]
         self.assertIn("CrossCut SMTP test - test -", sent.subject)
-        self.assertEqual(sent.from_email, "jacob@greenacresoutdoor.com")
+        self.assertEqual(sent.from_email, "staff@greenacres.info")
         self.assertEqual(sent.to, ["custom-recipient@greenacres.info"])
         self.assertEqual(sent.body, "Edited CrossCut SMTP test body.")
         self.assertEqual(len(sent.alternatives), 1)
@@ -230,16 +166,25 @@ class EmailTestViewTest(TestCase):
         self.assertIn("Edited CrossCut SMTP test body.", html_body)
         self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.SENT)
+        self.assertEqual(attempt.recipient, "custom-recipient@greenacres.info")
+        self.assertEqual(attempt.from_email, "staff@greenacres.info")
+        self.assertEqual(attempt.smtp_username, "staff@greenacres.info")
+        self.assertEqual(attempt.sent_count, 1)
+        self.assertEqual(attempt.error, "")
 
     @override_settings(CROSSCUT_DISCOVERY_ENV="development")
     def test_post_appends_dev_to_subject_in_development(self):
+        self._create_smtp_credential()
         self.client.force_login(self.staff)
 
         response = self.client.post(
             self.url,
             {
                 "recipient": "custom-recipient@greenacres.info",
-                "from_email": "jacob@greenacresoutdoor.com",
                 "body": "Edited CrossCut SMTP test body.",
             },
         )
@@ -258,40 +203,54 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "Enter a valid To email address.")
         self.assertContains(response, "not-an-email")
 
-    def test_post_requires_valid_from_email(self):
+    def test_post_requires_configured_db_credential(self):
         self.client.force_login(self.staff)
 
         response = self.client.post(
             self.url,
             {
                 "recipient": "monitor@greenacres.info",
-                "from_email": "not-an-email",
             },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
-        self.assertContains(response, "Enter a valid From email address.")
-        self.assertContains(response, "not-an-email")
+        self.assertContains(response, "No SMTP credential is saved for your account.")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, "monitor@greenacres.info")
+        self.assertEqual(attempt.error_type, "CredentialConfigurationError")
+        self.assertIn("No SMTP credential is saved", attempt.error)
 
     @patch(
         "inventory.services.operational_email.send_mail",
         side_effect=RuntimeError("SMTP unavailable"),
     )
     def test_post_shows_send_failure(self, mock_send_mail):
+        credential = self._create_smtp_credential()
         self.client.force_login(self.staff)
 
         response = self.client.post(
             self.url,
             {
                 "recipient": "monitor@greenacres.info",
-                "from_email": "jacob@greenacresoutdoor.com",
             },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP test email failed: SMTP unavailable")
         self.assertContains(response, "SMTP unavailable")
+        credential.refresh_from_db()
+        self.assertIn("SMTP test email failed", credential.last_error)
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, "monitor@greenacres.info")
+        self.assertEqual(attempt.error_type, "RuntimeError")
+        self.assertIn("SMTP unavailable", attempt.error)
         mock_send_mail.assert_called_once()
 
     @patch(
@@ -299,36 +258,35 @@ class EmailTestViewTest(TestCase):
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
     )
     def test_post_shows_smtp_error_code(self, mock_send_mail):
+        self._create_smtp_credential()
         self.client.force_login(self.staff)
 
         response = self.client.post(
             self.url,
             {
                 "recipient": "monitor@greenacres.info",
-                "from_email": "jacob@greenacresoutdoor.com",
             },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP 535")
         self.assertContains(response, "5.7.8 Bad credentials")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.error_type, "SMTPAuthenticationError")
+        self.assertEqual(attempt.smtp_code, "535")
+        self.assertIn("5.7.8 Bad credentials", attempt.smtp_error)
         mock_send_mail.assert_called_once()
 
-    @override_settings(
-        CROSSCUT_DISCOVERY_ENV="development",
-        DEBUG=True,
-        EMAIL_HOST_USER="",
-        EMAIL_HOST_PASSWORD="",
-    )
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")
-    def test_post_uses_runtime_app_password_when_settings_password_missing(
+    def test_post_uses_db_credential_connection(
         self, mock_send_mail, mock_get_connection
     ):
-        from inventory.services import operational_email
-
-        operational_email.set_runtime_smtp_username("jacob@greenacresoutdoor.com")
-        operational_email.set_runtime_smtp_app_password("temporary-app-password")
+        mock_send_mail.return_value = 1
+        self._create_smtp_credential()
         connection = mock_get_connection.return_value
         self.client.force_login(self.staff)
 
@@ -336,17 +294,18 @@ class EmailTestViewTest(TestCase):
             self.url,
             {
                 "recipient": "monitor@greenacres.info",
-                "from_email": "jacob@greenacresoutdoor.com",
+                "body": "Edited CrossCut SMTP test body.",
             },
         )
 
         self.assertEqual(response.status_code, 200)
         mock_get_connection.assert_called_once_with(
-            username="jacob@greenacresoutdoor.com",
-            password="temporary-app-password",
+            username="staff@greenacres.info",
+            password="staff-app-password",
             fail_silently=False,
         )
         self.assertEqual(mock_send_mail.call_args.kwargs["connection"], connection)
+        self.assertEqual(mock_send_mail.call_args.args[2], "staff@greenacres.info")
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",
@@ -382,6 +341,10 @@ class EmailTestViewTest(TestCase):
             ],
             "runtime@greenacres.info",
         )
+        attempt = OperationalEmailAttempt.objects.get(log_label="Runtime test")
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.smtp_username, "runtime@greenacres.info")
+        self.assertIn("SMTP unavailable", attempt.error)
 
 
 @override_settings(
@@ -552,6 +515,60 @@ class EmailCredentialManagementViewTest(TestCase):
         self.assertIn("TEST-SOLD", mock_send_mail.call_args_list[0].args[0])
         self.assertIn("TEST EMAIL - do not update", mock_send_mail.call_args_list[0].args[1])
         self.assertIn("We've sold shed TEST-SOLD", mock_send_mail.call_args_list[0].args[1])
+        self.assertContains(
+            response,
+            (
+                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "jacob@greenacres.info, monitor@greenacres.info."
+            ),
+        )
+
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_staff_can_send_sold_shed_workflow_test_with_global_fallback(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        fallback_user = User.objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pw",
+        )
+        credential = UserEmailCredential.objects.create(
+            user=fallback_user,
+            sender_email="global-smtp@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("global-app-password")
+        credential.save()
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = fallback_user
+        settings_obj.save()
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "test_sold_shed_email_credential",
+                "user": self.user.pk,
+                "recipient": "monitor@greenacres.info",
+                "body": "This body is ignored for the sold-shed workflow test.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_any_call(
+            username="global-smtp@greenacres.info",
+            password="global-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(mock_send_mail.call_count, 2)
+        self.assertEqual(
+            mock_send_mail.call_args_list[0].args[2],
+            "global-smtp@greenacres.info",
+        )
+        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
+        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
         self.assertContains(
             response,
             (

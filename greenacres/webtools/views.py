@@ -22,12 +22,12 @@ from accounts.models import UserEmailCredential
 from accounts.services import (
     build_user_smtp_test_email,
     format_email_recipients,
+    resolve_user_smtp_sender,
     send_user_email_credential_test,
 )
 from inventory.services.operational_email import (
+    record_operational_email_attempt,
     send_operational_email,
-    set_runtime_smtp_app_password,
-    set_runtime_smtp_username,
     smtp_backend_status,
 )
 from inventory.services.operational_notifications import (
@@ -49,8 +49,6 @@ User = get_user_model()
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
-SMTP_TEST_DEFAULT_FROM_EMAIL = "jacob@greenacresoutdoor.com"
-
 
 def _smtp_test_recipient(request):
     default_recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
@@ -59,19 +57,10 @@ def _smtp_test_recipient(request):
     return default_recipient
 
 
-def _smtp_test_from_email(request):
-    default_sender = getattr(
-        settings, "CROSSCUT_SMTP_TEST_FROM_EMAIL", SMTP_TEST_DEFAULT_FROM_EMAIL
-    )
-    if request.method == "POST" and request.POST.get("action", "send") == "send":
-        return request.POST.get("from_email", "").strip()
-    return default_sender
-
-
-def _build_smtp_test_email(request):
+def _build_smtp_test_email(request, smtp_sender):
     sent_at = django_timezone.localtime()
     environment = getattr(settings, "CROSSCUT_DISCOVERY_ENV", "unknown")
-    sender = _smtp_test_from_email(request)
+    sender = smtp_sender.get("from_email", "")
     recipient = _smtp_test_recipient(request)
     timestamp = sent_at.strftime("%Y-%m-%d %H:%M:%S %Z")
     subject = f"CrossCut SMTP test - {environment} - {timestamp}"
@@ -124,83 +113,74 @@ def email_test(request):
             "You do not have permission to access this page.", status=403
         )
 
-    email = _build_smtp_test_email(request)
     error_message = ""
-    backend_status = smtp_backend_status()
+    smtp_sender = resolve_user_smtp_sender(request.user)
+    email = _build_smtp_test_email(request, smtp_sender)
+    backend_status = {
+        **smtp_backend_status(),
+        "sender_configured": smtp_sender["configured"],
+        "sender_email": smtp_sender.get("from_email", ""),
+        "sender_source": smtp_sender.get("sender_source", ""),
+        "credential_user": smtp_sender.get("credential_user", ""),
+        "credential_error": smtp_sender.get("error", ""),
+    }
 
     if request.method == "POST":
-        action = request.POST.get("action", "send")
-        if action == "set_username":
-            username = request.POST.get("username", "").strip()
-            if not backend_status["runtime_username_allowed"]:
-                error_message = "Runtime SMTP username setup is only available for local testing."
+        validation_errors = []
+        if not smtp_sender["configured"]:
+            record_operational_email_attempt(
+                log_label="CrossCut SMTP test email",
+                status="failed",
+                subject=email["subject"],
+                from_email="",
+                recipient=email["recipient"],
+                smtp_username="",
+                error_message=str(smtp_sender["error"]),
+                details={
+                    "error_type": "CredentialConfigurationError",
+                    "sender_source": smtp_sender["sender_source"],
+                },
+            )
+            validation_errors.append(str(smtp_sender["error"]))
+        try:
+            validate_email(email["recipient"])
+        except ValidationError:
+            validation_errors.append("Enter a valid To email address.")
+
+        if validation_errors:
+            error_message = " ".join(validation_errors)
+            messages.error(request, error_message)
+        else:
+            accepted, sent_count, error_message, _details = send_operational_email(
+                subject=email["subject"],
+                body=email["body"],
+                html_body=email["html_body"],
+                from_email=email["from_email"],
+                recipient=email["recipient"],
+                log_label="CrossCut SMTP test email",
+                smtp_username=smtp_sender["smtp_username"],
+                smtp_password=smtp_sender["smtp_password"],
+            )
+            credential = smtp_sender.get("credential")
+            if not accepted:
+                error_message = error_message.replace(
+                    "SMTP email failed", "SMTP test email failed", 1
+                )
+                if credential:
+                    credential.mark_test_failure(error_message)
                 messages.error(request, error_message)
             else:
-                try:
-                    validate_email(username)
-                except ValidationError:
-                    error_message = "Enter a valid SMTP username email address."
-                    messages.error(request, error_message)
-                else:
-                    set_runtime_smtp_username(username)
-                    backend_status = smtp_backend_status()
-                    messages.success(
-                        request,
-                        "SMTP username set for this dev server session.",
-                    )
-        elif action == "set_app_password":
-            app_password = request.POST.get("app_password", "").strip()
-            if not backend_status["runtime_password_allowed"]:
-                error_message = "Runtime app password setup is only available for local testing."
-                messages.error(request, error_message)
-            elif not app_password:
-                error_message = "Enter the Google App Password before saving it for this test server."
-                messages.error(request, error_message)
-            else:
-                set_runtime_smtp_app_password(app_password)
-                backend_status = smtp_backend_status()
+                if credential:
+                    credential.mark_test_success()
                 messages.success(
                     request,
-                    "Google App Password set for this dev server session.",
+                    (
+                        "SMTP server accepted "
+                        f"{sent_count} message(s) at "
+                        f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
+                        f"to {email['recipient']}."
+                    ),
                 )
-        else:
-            validation_errors = []
-            try:
-                validate_email(email["recipient"])
-            except ValidationError:
-                validation_errors.append("Enter a valid To email address.")
-            try:
-                validate_email(email["from_email"])
-            except ValidationError:
-                validation_errors.append("Enter a valid From email address.")
-
-            if validation_errors:
-                error_message = " ".join(validation_errors)
-                messages.error(request, error_message)
-            else:
-                accepted, sent_count, error_message, _details = send_operational_email(
-                    subject=email["subject"],
-                    body=email["body"],
-                    html_body=email["html_body"],
-                    from_email=email["from_email"],
-                    recipient=email["recipient"],
-                    log_label="CrossCut SMTP test email",
-                )
-                if not accepted:
-                    error_message = error_message.replace(
-                        "SMTP email failed", "SMTP test email failed", 1
-                    )
-                    messages.error(request, error_message)
-                else:
-                    messages.success(
-                        request,
-                        (
-                            "SMTP server accepted "
-                            f"{sent_count} message(s) at "
-                            f"{email['sent_at'].strftime('%Y-%m-%d %H:%M:%S %Z')} "
-                            f"to {email['recipient']}."
-                        ),
-                    )
 
     return render(
         request,
@@ -280,11 +260,7 @@ def email_credentials(request):
                         messages.error(request, error_message)
         elif action == "test_sold_shed_email_credential":
             test_form = EmailCredentialTestForm(request.POST)
-            if not credential:
-                messages.error(
-                    request, "Save an SMTP credential before sending a sold-shed test."
-                )
-            elif test_form.is_valid():
+            if test_form.is_valid():
                 result = send_sold_shed_workflow_test_email(
                     user=selected_user,
                     extra_targets=test_form.cleaned_data["recipient"],
