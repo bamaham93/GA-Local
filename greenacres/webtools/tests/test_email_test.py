@@ -7,6 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import UserEmailCredential, UserEmailCredentialSettings
+from inventory.models import OperationalEmailAttempt
 
 User = get_user_model()
 CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
@@ -165,6 +166,15 @@ class EmailTestViewTest(TestCase):
         self.assertIn("Edited CrossCut SMTP test body.", html_body)
         self.assertContains(response, "SMTP server accepted 1 message(s)")
         self.assertContains(response, "custom-recipient@greenacres.info")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.SENT)
+        self.assertEqual(attempt.recipient, "custom-recipient@greenacres.info")
+        self.assertEqual(attempt.from_email, "staff@greenacres.info")
+        self.assertEqual(attempt.smtp_username, "staff@greenacres.info")
+        self.assertEqual(attempt.sent_count, 1)
+        self.assertEqual(attempt.error, "")
 
     @override_settings(CROSSCUT_DISCOVERY_ENV="development")
     def test_post_appends_dev_to_subject_in_development(self):
@@ -206,6 +216,13 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
         self.assertContains(response, "No SMTP credential is saved for your account.")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, "monitor@greenacres.info")
+        self.assertEqual(attempt.error_type, "CredentialConfigurationError")
+        self.assertIn("No SMTP credential is saved", attempt.error)
 
     @patch(
         "inventory.services.operational_email.send_mail",
@@ -227,6 +244,13 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "SMTP unavailable")
         credential.refresh_from_db()
         self.assertIn("SMTP test email failed", credential.last_error)
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, "monitor@greenacres.info")
+        self.assertEqual(attempt.error_type, "RuntimeError")
+        self.assertIn("SMTP unavailable", attempt.error)
         mock_send_mail.assert_called_once()
 
     @patch(
@@ -247,6 +271,13 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP 535")
         self.assertContains(response, "5.7.8 Bad credentials")
+        attempt = OperationalEmailAttempt.objects.get(
+            log_label="CrossCut SMTP test email"
+        )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.error_type, "SMTPAuthenticationError")
+        self.assertEqual(attempt.smtp_code, "535")
+        self.assertIn("5.7.8 Bad credentials", attempt.smtp_error)
         mock_send_mail.assert_called_once()
 
     @patch("inventory.services.operational_email.get_connection")
@@ -310,6 +341,10 @@ class EmailTestViewTest(TestCase):
             ],
             "runtime@greenacres.info",
         )
+        attempt = OperationalEmailAttempt.objects.get(log_label="Runtime test")
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.smtp_username, "runtime@greenacres.info")
+        self.assertIn("SMTP unavailable", attempt.error)
 
 
 @override_settings(

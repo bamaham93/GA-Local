@@ -26,6 +26,7 @@ from accounts.services import (
     send_user_email_credential_test,
 )
 from inventory.services.operational_email import (
+    record_operational_email_attempt,
     send_operational_email,
     smtp_backend_status,
 )
@@ -127,6 +128,19 @@ def email_test(request):
     if request.method == "POST":
         validation_errors = []
         if not smtp_sender["configured"]:
+            record_operational_email_attempt(
+                log_label="CrossCut SMTP test email",
+                status="failed",
+                subject=email["subject"],
+                from_email="",
+                recipient=email["recipient"],
+                smtp_username="",
+                error_message=str(smtp_sender["error"]),
+                details={
+                    "error_type": "CredentialConfigurationError",
+                    "sender_source": smtp_sender["sender_source"],
+                },
+            )
             validation_errors.append(str(smtp_sender["error"]))
         try:
             validate_email(email["recipient"])

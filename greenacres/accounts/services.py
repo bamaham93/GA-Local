@@ -4,7 +4,10 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from inventory.services.operational_email import send_operational_email
+from inventory.services.operational_email import (
+    record_operational_email_attempt,
+    send_operational_email,
+)
 
 from .models import UserEmailCredential, UserEmailCredentialSettings
 
@@ -166,6 +169,17 @@ def _send_with_user_credential(
 ) -> tuple[bool, int, str]:
     ok, app_password, error_message = _credential_app_password(credential)
     if not ok:
+        for recipient in recipients:
+            record_operational_email_attempt(
+                log_label=log_label,
+                status="failed",
+                subject=subject,
+                from_email=credential.sender_email,
+                recipient=recipient,
+                smtp_username=credential.sender_email,
+                error_message=error_message,
+                details={"error_type": "CredentialConfigurationError"},
+            )
         return False, 0, error_message
 
     total_sent = 0

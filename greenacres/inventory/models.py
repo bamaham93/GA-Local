@@ -1391,6 +1391,39 @@ class NotificationDelivery(models.Model):
         return f"{self.event_type} via {self.channel}: {self.status}"
 
 
+class OperationalEmailAttempt(models.Model):
+    """Persistent audit log for operational SMTP send attempts."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", _("Sent")
+        FAILED = "failed", _("Failed")
+
+    attempted_at = models.DateTimeField(auto_now_add=True)
+    log_label = models.CharField(max_length=120)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    subject = models.CharField(max_length=255)
+    from_email = models.EmailField(blank=True)
+    recipient = models.EmailField(blank=True)
+    smtp_username = models.EmailField(blank=True)
+    sent_count = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=500, blank=True)
+    error_type = models.CharField(max_length=120, blank=True)
+    smtp_code = models.CharField(max_length=20, blank=True)
+    smtp_error = models.CharField(max_length=500, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-attempted_at"]
+        indexes = [
+            models.Index(fields=["status", "attempted_at"]),
+            models.Index(fields=["log_label", "attempted_at"]),
+            models.Index(fields=["recipient", "attempted_at"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.log_label} to {self.recipient}: {self.status}"
+
+
 class SoldShedEmailRecipient(models.Model):
     """Admin-managed recipient for sold-shed notification emails."""
 

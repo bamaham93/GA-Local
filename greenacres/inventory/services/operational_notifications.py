@@ -18,7 +18,10 @@ from inventory.models import (
     build_sold_email_context,
     build_sold_email_text,
 )
-from inventory.services.operational_email import send_operational_email
+from inventory.services.operational_email import (
+    record_operational_email_attempt,
+    send_operational_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -263,6 +266,20 @@ def _send_sold_shed_email_messages(
     html_body = render_to_string("emails/sold_shed.html", context)
     smtp_sender = resolve_user_smtp_sender(user)
     if not smtp_sender["configured"]:
+        for recipient in targets:
+            record_operational_email_attempt(
+                log_label=log_label,
+                status="failed",
+                subject=subject,
+                from_email="",
+                recipient=recipient,
+                smtp_username="",
+                error_message=str(smtp_sender["error"]),
+                details={
+                    "error_type": "CredentialConfigurationError",
+                    "sender_source": smtp_sender["sender_source"],
+                },
+            )
         return {
             "attempted": True,
             "accepted": False,

@@ -104,6 +104,45 @@ def smtp_user_error_message(exc: Exception) -> str:
     return f"SMTP email failed: {details['error']}"
 
 
+def _short(value: object, max_length: int = 500) -> str:
+    return str(value or "")[:max_length]
+
+
+def record_operational_email_attempt(
+    *,
+    log_label: str,
+    status: str,
+    subject: str,
+    from_email: str,
+    recipient: str,
+    smtp_username: str,
+    sent_count: int = 0,
+    error_message: str = "",
+    details: dict[str, object] | None = None,
+) -> None:
+    """Persist an SMTP attempt audit row without interrupting email workflows."""
+    try:
+        from inventory.models import OperationalEmailAttempt
+
+        details = details or {}
+        OperationalEmailAttempt.objects.create(
+            log_label=_short(log_label, 120),
+            status=status,
+            subject=_short(subject, 255),
+            from_email=_short(from_email, 254),
+            recipient=_short(recipient, 254),
+            smtp_username=_short(smtp_username, 254),
+            sent_count=sent_count,
+            error=_short(error_message),
+            error_type=_short(details.get("error_type"), 120),
+            smtp_code=_short(details.get("smtp_code"), 20),
+            smtp_error=_short(details.get("smtp_error")),
+            details=details,
+        )
+    except Exception:
+        logger.exception("Failed to record operational email attempt")
+
+
 def send_operational_email(
     *,
     subject: str,
@@ -163,13 +202,34 @@ def send_operational_email(
         )
     except Exception as exc:
         details = smtp_exception_details(exc)
+        error_message = smtp_user_error_message(exc)
+        record_operational_email_attempt(
+            log_label=log_label,
+            status="failed",
+            subject=subject,
+            from_email=from_email,
+            recipient=recipient,
+            smtp_username=effective_smtp_username,
+            sent_count=0,
+            error_message=error_message,
+            details=details,
+        )
         logger.exception(
             "%s failed",
             log_label,
             extra={"smtp_delivery": {**context, **details}},
         )
-        return False, 0, smtp_user_error_message(exc), details
+        return False, 0, error_message, details
 
+    record_operational_email_attempt(
+        log_label=log_label,
+        status="sent",
+        subject=subject,
+        from_email=from_email,
+        recipient=recipient,
+        smtp_username=effective_smtp_username,
+        sent_count=sent_count,
+    )
     logger.info(
         "%s accepted by SMTP server",
         log_label,

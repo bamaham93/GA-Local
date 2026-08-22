@@ -6,6 +6,7 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      FloorplanPlacement,
                      ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
                      NotificationDelivery, PalletEstimate, POLineItem, POShippingShedLink,
+                     OperationalEmailAttempt,
                      ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
                      SoldShedEmailRecipient, TruckLoad)
 
@@ -33,6 +34,51 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+
+@admin.register(OperationalEmailAttempt)
+class OperationalEmailAttemptAdmin(admin.ModelAdmin):
+    list_display = (
+        "attempted_at",
+        "log_label",
+        "status",
+        "recipient",
+        "from_email",
+        "smtp_username",
+        "sent_count",
+        "error",
+    )
+    list_filter = ("status", "log_label", "attempted_at")
+    search_fields = (
+        "log_label",
+        "subject",
+        "from_email",
+        "recipient",
+        "smtp_username",
+        "error",
+        "smtp_error",
+    )
+    readonly_fields = (
+        "attempted_at",
+        "log_label",
+        "status",
+        "subject",
+        "from_email",
+        "recipient",
+        "smtp_username",
+        "sent_count",
+        "error",
+        "error_type",
+        "smtp_code",
+        "smtp_error",
+        "details",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(SoldShedEmailRecipient)
