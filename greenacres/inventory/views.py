@@ -1238,7 +1238,18 @@ def sell_shed(request, shed_id):
             event_key, shed, user=request.user
         )
 
-        messages.success(request, f"Shed {shed.serial} has been marked as sold!")
+        messages.success(
+            request,
+            f"Shed {shed.serial} ({shed.customer_code}) has been marked sold.",
+        )
+        if native_email_result.get("accepted"):
+            messages.success(
+                request,
+                (
+                    "Sold-shed email sent to "
+                    f"{native_email_result.get('target', '')}."
+                ),
+            )
         if native_email_result.get("attempted") and not native_email_result.get(
             "accepted"
         ):
