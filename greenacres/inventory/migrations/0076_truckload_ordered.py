@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("inventory", "0072_truckload_order_date"),
+        ("inventory", "0075_truckload_order_date"),
     ]
 
     operations = [
