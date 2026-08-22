@@ -82,6 +82,12 @@
       margin-bottom: 18px;
       padding: 14px 16px;
     }
+    .notice-test {
+      background: #fff8e5;
+      border-color: #f0d27a;
+      border-left-color: #d89b00;
+      font-weight: 700;
+    }
     .details {
       width: 100%;
       border-collapse: collapse;
@@ -152,6 +158,9 @@
         <p class="eyebrow">Sold Shed Notification</p>
         <h1>We've sold shed {{ serial_number }}</h1>
         <p class="lead">Please update the website and marketing workflow for this sold shed.</p>
+        {% if is_test_email %}
+        <div class="notice notice-test">TEST EMAIL - do not update the website, marketing workflow, or shed status.</div>
+        {% endif %}
         <div class="notice">Thanks, and keep up the good work!</div>
 
         <p class="section-title">Shed Details</p>

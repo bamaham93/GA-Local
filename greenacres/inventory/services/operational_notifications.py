@@ -13,6 +13,7 @@ from django.template.loader import render_to_string
 from accounts.models import UserEmailCredential
 from inventory.models import (
     NotificationDelivery,
+    Shed,
     SoldShedEmailRecipient,
     build_sold_email_context,
     build_sold_email_text,
@@ -22,6 +23,7 @@ from inventory.services.operational_email import send_operational_email
 logger = logging.getLogger(__name__)
 
 SHED_TOPIC = "crosscut_shed_notify"
+SOLD_SHED_WORKFLOW_TEST_RECIPIENT = "jacob@greenacres.info"
 
 
 def _create_delivery_once(*, event_key: str, event_type: str, channel: str, **fields):
@@ -137,6 +139,17 @@ def _format_targets(targets: list[str]) -> str:
     return ", ".join(targets)
 
 
+def _dedupe_targets(targets: list[str]) -> list[str]:
+    deduped = []
+    seen = set()
+    for target in targets:
+        key = target.strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            deduped.append(target.strip())
+    return deduped
+
+
 def _enabled_user_smtp_credential(user) -> UserEmailCredential | None:
     if not user or not getattr(user, "is_authenticated", False):
         return None
@@ -185,6 +198,74 @@ def _sold_shed_smtp_sender(user) -> dict[str, object]:
     }
 
 
+def _send_sold_shed_email_messages(
+    *,
+    shed,
+    user,
+    targets: list[str],
+    log_label: str,
+    extra_context: dict[str, object] | None = None,
+) -> dict[str, object]:
+    target_label = _format_targets(targets)
+    context = build_sold_email_context(shed)
+    if extra_context:
+        context.update(extra_context)
+    subject = _sold_shed_email_subject(shed)
+    body = build_sold_email_text(context)
+    html_body = render_to_string("emails/sold_shed.html", context)
+    smtp_sender = _sold_shed_smtp_sender(user)
+    if not smtp_sender["configured"]:
+        return {
+            "attempted": True,
+            "accepted": False,
+            "target": target_label,
+            "targets": targets,
+            "sender_source": smtp_sender["sender_source"],
+            "message": smtp_sender["error"],
+        }
+
+    total_sent = 0
+    failures = []
+    for recipient in targets:
+        accepted, sent_count, error_message, _details = send_operational_email(
+            subject=subject,
+            body=body,
+            html_body=html_body,
+            from_email=smtp_sender["from_email"],
+            recipient=recipient,
+            log_label=log_label,
+            smtp_username=smtp_sender["smtp_username"],
+            smtp_password=smtp_sender["smtp_password"],
+        )
+        if accepted:
+            total_sent += sent_count
+        else:
+            failures.append(f"{recipient}: {error_message}")
+
+    if not failures:
+        return {
+            "attempted": True,
+            "accepted": True,
+            "sent_count": total_sent,
+            "target": target_label,
+            "targets": targets,
+            "sender_source": smtp_sender["sender_source"],
+            "message": (
+                f"SMTP server accepted {total_sent} sold-shed email(s) "
+                f"to {target_label}."
+            ),
+        }
+
+    return {
+        "attempted": True,
+        "accepted": False,
+        "target": target_label,
+        "targets": targets,
+        "sender_source": smtp_sender["sender_source"],
+        "message": "; ".join(failures),
+    }
+
+
 def send_sold_shed_native_email(
     event_key: str | None, shed, *, user=None
 ) -> dict[str, object]:
@@ -216,68 +297,47 @@ def send_sold_shed_native_email(
             "message": message,
         }
 
-    context = build_sold_email_context(shed)
-    subject = _sold_shed_email_subject(shed)
-    body = build_sold_email_text(context)
-    html_body = render_to_string("emails/sold_shed.html", context)
-    smtp_sender = _sold_shed_smtp_sender(user)
-    if not smtp_sender["configured"]:
+    result = _send_sold_shed_email_messages(
+        shed=shed,
+        user=user,
+        targets=targets,
+        log_label="CrossCut sold-shed SMTP email",
+    )
+    if not result["accepted"]:
         delivery.status = NotificationDelivery.Status.FAILED
-        delivery.error = str(smtp_sender["error"])[:500]
+        delivery.error = str(result["message"])[:500]
         delivery.save(update_fields=["target", "status", "error", "updated_at"])
-        return {
-            "attempted": True,
-            "accepted": False,
-            "target": target_label,
-            "targets": targets,
-            "sender_source": smtp_sender["sender_source"],
-            "message": smtp_sender["error"],
-        }
+        return result
 
-    total_sent = 0
-    failures = []
-    for recipient in targets:
-        accepted, sent_count, error_message, _details = send_operational_email(
-            subject=subject,
-            body=body,
-            html_body=html_body,
-            from_email=smtp_sender["from_email"],
-            recipient=recipient,
-            log_label="CrossCut sold-shed SMTP email",
-            smtp_username=smtp_sender["smtp_username"],
-            smtp_password=smtp_sender["smtp_password"],
-        )
-        if accepted:
-            total_sent += sent_count
-        else:
-            failures.append(f"{recipient}: {error_message}")
-
-    if not failures:
-        delivery.status = NotificationDelivery.Status.SENT
-        delivery.error = ""
-        delivery.save(update_fields=["target", "status", "error", "updated_at"])
-        return {
-            "attempted": True,
-            "accepted": True,
-            "sent_count": total_sent,
-            "target": target_label,
-            "targets": targets,
-            "sender_source": smtp_sender["sender_source"],
-            "message": (
-                f"SMTP server accepted {total_sent} sold-shed email(s) "
-                f"to {target_label}."
-            ),
-        }
-
-    error_message = "; ".join(failures)
-    delivery.status = NotificationDelivery.Status.FAILED
-    delivery.error = error_message[:500]
+    delivery.status = NotificationDelivery.Status.SENT
+    delivery.error = ""
     delivery.save(update_fields=["target", "status", "error", "updated_at"])
-    return {
-        "attempted": True,
-        "accepted": False,
-        "target": target_label,
-        "targets": targets,
-        "sender_source": smtp_sender["sender_source"],
-        "message": error_message,
-    }
+    return result
+
+
+def sold_shed_workflow_test_targets(extra_targets: list[str]) -> list[str]:
+    return _dedupe_targets([SOLD_SHED_WORKFLOW_TEST_RECIPIENT, *extra_targets])
+
+
+def send_sold_shed_workflow_test_email(
+    *, user, extra_targets: list[str]
+) -> dict[str, object]:
+    test_shed = Shed(
+        serial="TEST-SOLD",
+        width=Shed.Width.W10,
+        length=Shed.Length.L16,
+        style=Shed.Style.MONTEREY,
+        siding_painted=True,
+        siding_color=Shed.Color.CLAY,
+        trim_color=Shed.Color.WHITE,
+        roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+        status=Shed.Status.SOLD,
+        customer_code="TEST",
+    )
+    return _send_sold_shed_email_messages(
+        shed=test_shed,
+        user=user,
+        targets=sold_shed_workflow_test_targets(extra_targets),
+        log_label="CrossCut sold-shed SMTP workflow test email",
+        extra_context={"is_test_email": True},
+    )

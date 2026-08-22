@@ -64,7 +64,15 @@ def build_sold_email_context(shed) -> dict[str, object]:
 
 
 def build_sold_email_text(context: dict[str, object]) -> str:
-    lines = [f"We've sold shed {context['serial_number']}", ""]
+    lines = []
+    if context.get("is_test_email"):
+        lines.extend(
+            [
+                "TEST EMAIL - do not update the website, marketing workflow, or shed status.",
+                "",
+            ]
+        )
+    lines.extend([f"We've sold shed {context['serial_number']}", ""])
     customer_code = context.get("customer_code")
     if customer_code and customer_code != "N/A":
         lines.append(f"Customer Code: {customer_code}")
