@@ -18,7 +18,7 @@ from inventory.models import Shed
 
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
 from .admin import UserEmailCredentialAdminForm
-from .models import UserEmailCredential
+from .models import UserEmailCredential, UserEmailCredentialSettings
 
 
 GOOGLE_TEST_PROVIDER_SETTINGS = {
@@ -211,6 +211,20 @@ class UserEmailCredentialTests(TestCase):
         )
 
         self.assertEqual(decrypted.decode("utf-8"), "google-app-password")
+
+    def test_email_credential_settings_store_global_smtp_user(self):
+        fallback_user = get_user_model().objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pass",
+        )
+
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = fallback_user
+        settings_obj.save()
+
+        reloaded = UserEmailCredentialSettings.load()
+        self.assertEqual(reloaded.global_smtp_user, fallback_user)
 
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")

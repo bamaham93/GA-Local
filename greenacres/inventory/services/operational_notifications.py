@@ -10,7 +10,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 
-from accounts.models import UserEmailCredential
+from accounts.models import UserEmailCredential, UserEmailCredentialSettings
 from inventory.models import (
     NotificationDelivery,
     Shed,
@@ -150,17 +150,10 @@ def _dedupe_targets(targets: list[str]) -> list[str]:
     return deduped
 
 
-def _enabled_user_smtp_credential(user) -> UserEmailCredential | None:
+def _user_smtp_credential(user) -> UserEmailCredential | None:
     if not user or not getattr(user, "is_authenticated", False):
         return None
-    credential = (
-        UserEmailCredential.objects.filter(user=user, is_enabled=True)
-        .select_related("user")
-        .first()
-    )
-    if credential and credential.has_app_password:
-        return credential
-    return None
+    return UserEmailCredential.objects.filter(user=user).select_related("user").first()
 
 
 def _credential_password(credential: UserEmailCredential) -> tuple[bool, str, str]:
@@ -170,31 +163,86 @@ def _credential_password(credential: UserEmailCredential) -> tuple[bool, str, st
         return False, "", str(exc)
 
 
-def _sold_shed_smtp_sender(user) -> dict[str, object]:
-    credential = _enabled_user_smtp_credential(user)
-    if credential:
-        ok, password, error_message = _credential_password(credential)
-        if not ok:
-            return {
-                "configured": False,
-                "error": error_message,
-                "sender_source": "user",
-            }
+def _credential_sender(
+    credential: UserEmailCredential | None, *, source: str, missing_message: str
+) -> dict[str, object]:
+    if not credential:
         return {
-            "configured": True,
-            "from_email": credential.sender_email,
-            "smtp_username": credential.sender_email,
-            "smtp_password": password,
-            "sender_source": "user",
+            "configured": False,
+            "error": missing_message,
+            "sender_source": source,
         }
-
+    if not credential.is_enabled:
+        return {
+            "configured": False,
+            "error": f"SMTP credential for {credential.user.get_username()} is disabled.",
+            "sender_source": source,
+        }
+    if not credential.has_app_password:
+        return {
+            "configured": False,
+            "error": (
+                f"No Google App Password is stored for "
+                f"{credential.user.get_username()}."
+            ),
+            "sender_source": source,
+        }
+    ok, password, error_message = _credential_password(credential)
+    if not ok:
+        return {
+            "configured": False,
+            "error": error_message,
+            "sender_source": source,
+        }
     return {
         "configured": True,
-        "from_email": getattr(settings, "DEFAULT_FROM_EMAIL", "")
-        or getattr(settings, "EMAIL_HOST_USER", ""),
-        "smtp_username": None,
-        "smtp_password": None,
-        "sender_source": "settings",
+        "from_email": credential.sender_email,
+        "smtp_username": credential.sender_email,
+        "smtp_password": password,
+        "sender_source": source,
+        "credential_user": credential.user.get_username(),
+    }
+
+
+def _global_smtp_credential() -> UserEmailCredential | None:
+    settings_obj = (
+        UserEmailCredentialSettings.objects.select_related("global_smtp_user")
+        .filter(singleton_key="default")
+        .first()
+    )
+    if not settings_obj:
+        return None
+    if not settings_obj.global_smtp_user_id:
+        return None
+    return _user_smtp_credential(settings_obj.global_smtp_user)
+
+
+def _sold_shed_smtp_sender(user) -> dict[str, object]:
+    actor_sender = _credential_sender(
+        _user_smtp_credential(user),
+        source="user",
+        missing_message=(
+            "No SMTP credential is saved for your account. Configure one on "
+            "your account or ask an admin to set a global SMTP fallback user."
+        ),
+    )
+    if actor_sender["configured"]:
+        return actor_sender
+
+    global_sender = _credential_sender(
+        _global_smtp_credential(),
+        source="global",
+        missing_message=(
+            "No global SMTP fallback user is configured in Django Admin."
+        ),
+    )
+    if global_sender["configured"]:
+        return global_sender
+
+    return {
+        "configured": False,
+        "error": f"{actor_sender['error']} {global_sender['error']}",
+        "sender_source": "global",
     }
 
 
