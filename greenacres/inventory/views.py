@@ -1,12 +1,13 @@
 import json
 import logging
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
-from django.db import transaction
+from django.core import signing
+from django.core.signing import BadSignature
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Prefetch
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +17,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 from stores.helpers import get_default_store
 
-from .buildsheet_tool import Buildsheet
+from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
 from .calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -33,9 +34,15 @@ from .forms import (
 )
 from .services.po_shipping_pdf import (
     POShippingPdfParseError,
+    compare_po_shipping_link_options,
     compare_po_shipping_rows,
     extract_po_shipping_rows_from_pdf,
+    is_ls_po_number,
+    normalize_po_number,
+    parse_snapshot_shipping_date,
+    po_shipping_row_snapshot,
 )
+from .services.checklist_summaries import annotate_shed_checklist_summaries
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -45,30 +52,16 @@ from .models import (
     ChecklistVariant,
     ExtraLoadItem,
     FloorplanPlacement,
+    POShippingShedLink,
     ShadeStructure,
     Shed,
+    ShedOption,
     ShedOptionAssignment,
     TruckLoad,
-    build_sold_email_context,
-    build_sold_email_text,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _build_sold_gmail_compose_url(shed):
-    context = build_sold_email_context(shed)
-    subject = f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
-    params = urlencode(
-        {
-            "view": "cm",
-            "fs": "1",
-            "to": settings.SHED_NOTIFICATION_EMAIL,
-            "su": subject,
-            "body": build_sold_email_text(context),
-        }
-    )
-    return f"https://mail.google.com/mail/?{params}"
+PO_SHED_LINK_SIGNING_SALT = "inventory.po_shipping_shed_link"
 
 
 def _build_po_extra_load_item_initial(comparison, user):
@@ -182,95 +175,44 @@ def _extra_load_item_json(item):
     }
 
 
-def _build_po_extra_load_item_initial(comparison, user):
-    initial = {
-        "name": comparison.row.title,
-        "category": ExtraLoadItem.Category.FURNITURE,
-        "notes": "Imported from PO shipping PDF.",
-    }
-    vendor_note = _po_vendor_note(comparison.row)
-    if vendor_note:
-        initial["notes"] = f"{initial['notes']} {vendor_note}"
-    if comparison.row.shipping_date:
-        initial["notes"] = (
-            f"{initial['notes']} Shipping date: "
-            f"{comparison.row.shipping_date.strftime('%m/%d/%Y')}."
-        )
-    line_notes = _po_report_line_notes(comparison.row)
-    if line_notes:
-        initial["notes"] = f"{initial['notes']}\n\nPO report lines:\n{line_notes}"
-    if len(comparison.matching_loads) == 1:
-        initial["load"] = comparison.matching_loads[0].id
-
-    default_store = get_default_store(user)
-    if default_store is not None:
-        initial["store"] = default_store.id
-    return initial
+def _sign_po_shed_link_payload(row):
+    return signing.dumps(
+        po_shipping_row_snapshot(row),
+        salt=PO_SHED_LINK_SIGNING_SALT,
+    )
 
 
-def _po_vendor_note(row):
-    if row.vendor_name and row.vendor_code:
-        return f"Vendor: {row.vendor_name} ({row.vendor_code})."
-    if row.vendor_code:
-        return f"Vendor code did not match an app Manufacturer: {row.vendor_code}."
-    return ""
+def _load_po_shed_link_payload(value):
+    try:
+        payload = signing.loads(value, salt=PO_SHED_LINK_SIGNING_SALT, max_age=60 * 60)
+    except BadSignature:
+        raise ValueError("The PO link approval expired or was invalid.")
+
+    if not isinstance(payload, dict):
+        raise ValueError("The PO link approval payload was invalid.")
+
+    po_number = str(payload.get("po_number") or "").strip().upper()
+    normalized_po_number = normalize_po_number(po_number)
+    if normalized_po_number != payload.get("normalized_po_number"):
+        raise ValueError("The PO link approval payload did not match its PO number.")
+    if not is_ls_po_number(po_number):
+        raise ValueError("Only LS PO numbers can be linked to sheds.")
+    return payload
 
 
-def _po_report_line_notes(row):
-    line_notes = []
-    for index, line in enumerate(row.lines, start=1):
-        details = []
-        if line.ordered:
-            details.append(f"Qty: {line.ordered}")
-        if line.vendor_name and line.vendor_code:
-            details.append(f"Vendor: {line.vendor_name} ({line.vendor_code})")
-        elif line.vendor_code:
-            details.append(f"Unmatched Vendor Code: {line.vendor_code}")
-        if line.product_code:
-            details.append(f"Product Code: {line.product_code}")
-        elif line.vendor_product_code:
-            details.append(f"Vendor/Product Code: {line.vendor_product_code}")
-        if line.shipping_date:
-            details.append(f"ETA: {_date_short(line.shipping_date)}")
-        if line.order_date:
-            details.append(f"Order Date: {_date_short(line.order_date)}")
-        if line.description:
-            details.append(f"Description: {line.description}")
-        if not details and line.source_text:
-            details.append(f"Source: {line.source_text}")
-        if details:
-            line_notes.append(f"{index}. " + "; ".join(details))
-
-    if not line_notes and row.source_text:
-        for index, source_line in enumerate(row.source_text.splitlines(), start=1):
-            line_notes.append(f"{index}. Source: {source_line}")
-    return "\n".join(line_notes)
-
-
-def _form_error_messages(form):
+def _po_shed_link_json(link):
+    shed_url = reverse("edit_shed", args=[link.shed_id])
     return {
-        field: [str(error) for error in errors]
-        for field, errors in form.errors.items()
+        "id": link.id,
+        "po_number": link.po_number,
+        "shed": link.shed.serial,
+        "shed_url": shed_url,
+        "shipping_date": _date_short(link.shipping_date),
     }
 
 
-def _date_short(value):
-    if not value:
-        return ""
-    return f"{value.month}/{value.day}/{value.year}"
-
-
-def _extra_load_item_json(item):
-    load = item.load
-    return {
-        "id": item.id,
-        "name": item.name,
-        "serial": item.serial,
-        "display_name": item.serial or item.name,
-        "load": str(load) if load else "",
-        "load_url": reverse("review_load", args=[load.id]) if load else "",
-        "load_pickup_date": _date_short(load.pickup_date) if load else "",
-    }
+def _po_shed_link_error(message, status=400):
+    return JsonResponse({"ok": False, "errors": {"__all__": [message]}}, status=status)
 
 
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
@@ -464,6 +406,8 @@ def _get_checklist_payload(obj):
             )
         }
 
+    _auto_complete_photo_checklist_states(obj, template_items, existing_states)
+
     items = []
     for template in templates:
         for item in template.items.all():
@@ -485,6 +429,27 @@ def _get_checklist_payload(obj):
             )
 
     return {"templates": templates, "items": items}
+
+
+def _auto_complete_photo_checklist_states(obj, template_items, existing_states):
+    if not isinstance(obj, Shed):
+        return
+    if obj.status != Shed.Status.INVENTORY or not obj.website_url:
+        return
+
+    auto_completed_at = timezone.now()
+    for item in template_items:
+        if "photo" not in item.label.lower():
+            continue
+
+        state = existing_states.get(item.id)
+        if not state or state.is_completed:
+            continue
+
+        state.is_completed = True
+        state.completed_at = auto_completed_at
+        state.completed_by = None
+        state.save(update_fields=["is_completed", "completed_at", "completed_by"])
 
 
 def _checklist_model_map():
@@ -607,13 +572,16 @@ def home(request):
 
     Inventory Page.
     """
+    shed_list = annotate_shed_checklist_summaries(
+        Shed.objects.all()
+        .filter(status="inv")
+        .order_by("serial")
+        .prefetch_related("options")
+    )
     context = {
         "title": "Inventory",
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
-        "shed_list": Shed.objects.all()
-        .filter(status="inv")
-        .order_by("serial")
-        .prefetch_related("options"),
+        "shed_list": shed_list,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "form": ShedForm(),
         "option_formset": ShedOptionFormSet(instance=Shed()),
@@ -1111,6 +1079,10 @@ def edit_shed(request, shed_id):
     shed = get_object_or_404(
         Shed.objects.prefetch_related("option_links__option"), pk=shed_id
     )
+    po_shipping_link = POShippingShedLink.objects.filter(shed=shed).first()
+    po_shipping_option_matches = (
+        compare_po_shipping_link_options(po_shipping_link) if po_shipping_link else []
+    )
     if request.method == "POST":
         form = ShedForm(request.POST, instance=shed)
         formset = ShedOptionFormSet(request.POST, instance=shed, parent_form=form)
@@ -1139,6 +1111,8 @@ def edit_shed(request, shed_id):
             "shed_form": form,
             "option_formset": formset,
             "shed": shed,
+            "po_shipping_link": po_shipping_link,
+            "po_shipping_option_matches": po_shipping_option_matches,
             "title": "Edit Shed",
         },
     )
@@ -1253,16 +1227,16 @@ def sell_shed(request, shed_id):
         shed.status = Shed.Status.SOLD
         shed._status_changed_by = request.user
         shed.save()
-        gmail_compose_url = _build_sold_gmail_compose_url(shed)
         from inventory.services.operational_notifications import (
             send_sold_shed_native_email,
-            should_open_sold_gmail_compose,
             track_sold_email,
         )
 
         event_key = getattr(shed, "_sale_notification_event_key", None)
         track_sold_email(event_key)
-        native_email_result = send_sold_shed_native_email(event_key, shed)
+        native_email_result = send_sold_shed_native_email(
+            event_key, shed, user=request.user
+        )
 
         messages.success(request, f"Shed {shed.serial} has been marked as sold!")
         if native_email_result.get("attempted") and not native_email_result.get(
@@ -1276,13 +1250,9 @@ def sell_shed(request, shed_id):
                 ),
             )
 
-        open_gmail_compose = should_open_sold_gmail_compose()
-
         if request.headers.get("HX-Request"):
             response = HttpResponse(status=204)
             trigger_payload = {"shedSold": {"redirectUrl": reverse("home")}}
-            if open_gmail_compose:
-                trigger_payload["openSoldGmail"] = {"composeUrl": gmail_compose_url}
             response["HX-Trigger"] = json.dumps(trigger_payload)
             return response
 
@@ -1291,8 +1261,6 @@ def sell_shed(request, shed_id):
             "redirect_url": request.build_absolute_uri(reverse("home")),
             "native_email": native_email_result,
         }
-        if open_gmail_compose:
-            payload["compose_url"] = gmail_compose_url
         return JsonResponse(payload)
 
     if request.headers.get("HX-Request"):
@@ -1946,6 +1914,10 @@ def po_shipping_pdf_import(request):
                     comparison.create_initial = _build_po_extra_load_item_initial(
                         comparison, request.user
                     )
+                elif comparison.status == "shed_ready":
+                    comparison.shed_link_payload = _sign_po_shed_link_payload(
+                        comparison.row
+                    )
                 summary[comparison.status] = summary.get(comparison.status, 0) + 1
 
             if not rows:
@@ -1977,6 +1949,61 @@ def po_shipping_pdf_import(request):
             "title": "PO Shipping PDF Import",
         },
     )
+
+
+@login_required
+@require_POST
+def po_shed_link_create(request):
+    try:
+        payload = _load_po_shed_link_payload(request.POST.get("payload", ""))
+    except ValueError as exc:
+        return _po_shed_link_error(str(exc), status=400)
+
+    shed = get_object_or_404(Shed, pk=request.POST.get("shed_id"))
+    normalized_po_number = str(payload["normalized_po_number"])
+    if normalize_po_number(shed.serial) != normalized_po_number:
+        return _po_shed_link_error(
+            "The selected shed does not match the LS PO number.",
+            status=400,
+        )
+
+    existing_for_po = POShippingShedLink.objects.filter(
+        normalized_po_number=normalized_po_number
+    ).select_related("shed").first()
+    existing_for_shed = POShippingShedLink.objects.filter(shed=shed).first()
+    if existing_for_po and existing_for_po.shed_id == shed.id:
+        return JsonResponse({"ok": True, "link": _po_shed_link_json(existing_for_po)})
+    if existing_for_po:
+        return _po_shed_link_error(
+            f"PO {existing_for_po.po_number} is already linked to shed {existing_for_po.shed.serial}.",
+            status=409,
+        )
+    if existing_for_shed and existing_for_shed.normalized_po_number != normalized_po_number:
+        return _po_shed_link_error(
+            f"Shed {shed.serial} is already linked to PO {existing_for_shed.po_number}.",
+            status=409,
+        )
+
+    try:
+        with transaction.atomic():
+            link, _created = POShippingShedLink.objects.get_or_create(
+                shed=shed,
+                defaults={
+                    "po_number": str(payload["po_number"]),
+                    "normalized_po_number": normalized_po_number,
+                    "shipping_date": parse_snapshot_shipping_date(payload),
+                    "source_text": str(payload.get("source_text") or ""),
+                    "parsed_lines": payload.get("lines") or [],
+                    "created_by": request.user,
+                },
+            )
+    except IntegrityError:
+        return _po_shed_link_error(
+            "That PO or shed was linked by another request. Refresh and review the current link.",
+            status=409,
+        )
+
+    return JsonResponse({"ok": True, "link": _po_shed_link_json(link)})
 
 
 @login_required
@@ -2153,6 +2180,55 @@ def _normalise_layout_data(raw: dict) -> dict:
     }
 
 
+def _hydrate_layout_option_selections(elements: dict, shed_options) -> dict:
+    """Expose legacy option mappings as direct selections in the editor."""
+    option_ids_by_element = {}
+    for option in shed_options:
+        element_name = legacy_element_key_for_option(option)
+        if element_name:
+            option_ids_by_element.setdefault(element_name, []).append(option.pk)
+
+    for name, elem in elements.items():
+        if "shed_option_ids" not in elem and name in option_ids_by_element:
+            elem["shed_option_ids"] = option_ids_by_element[name]
+    return elements
+
+
+def _validate_layout_option_selections(layout_data: dict) -> str | None:
+    """Return a user-facing error for invalid direct option assignments."""
+    option_elements = {}
+    for element_name, elem in layout_data.items():
+        option_ids = elem.get("shed_option_ids", [])
+        if option_ids and elem.get("type") == "text":
+            return "Text elements cannot be linked to shed options."
+        for option_id in option_ids:
+            option_elements.setdefault(option_id, []).append(element_name)
+
+    duplicate_ids = {
+        option_id
+        for option_id, element_names in option_elements.items()
+        if len(element_names) > 1
+    }
+    if duplicate_ids:
+        duplicate_names = list(
+            ShedOption.objects.filter(pk__in=duplicate_ids)
+            .order_by("name")
+            .values_list("name", flat=True)
+        )
+        return (
+            "Each shed option can only be assigned to one layout element. "
+            f"Remove the duplicate selection for: {', '.join(duplicate_names)}."
+        )
+
+    referenced_ids = set(option_elements)
+    existing_ids = set(
+        ShedOption.objects.filter(pk__in=referenced_ids).values_list("pk", flat=True)
+    )
+    if referenced_ids - existing_ids:
+        return "One or more selected shed options no longer exist. Refresh and try again."
+    return None
+
+
 @login_required
 def buildsheet_layout_list(request):
     """List all buildsheet layouts. Staff only."""
@@ -2230,6 +2306,9 @@ def buildsheet_layout_editor(request, pk):
     if not elements:
         elements = _default_layout_data()
 
+    shed_options = list(ShedOption.objects.order_by("name"))
+    elements = _hydrate_layout_option_selections(elements, shed_options)
+
     # Build background URL for the editor canvas. Serve PDFs through a view that
     # permits same-origin framing; the global X-Frame-Options setting is DENY.
     pdf_url = (
@@ -2247,7 +2326,10 @@ def buildsheet_layout_editor(request, pk):
         "inventory/buildsheet_layout_editor.html",
         {
             "layout": layout,
-            "elements_json": json.dumps(elements),
+            "elements": elements,
+            "shed_options": [
+                {"id": option.pk, "name": option.name} for option in shed_options
+            ],
             "audit_logs": audit_logs,
             "original_width": Buildsheet.ORIGINAL_WIDTH,
             "original_height": Buildsheet.ORIGINAL_HEIGHT,
@@ -2303,6 +2385,12 @@ def buildsheet_layout_save(request, pk):
 
     # Normalise to ensure consistent schema before storing
     new_layout_data = _normalise_layout_data(new_layout_data)
+    for elem in new_layout_data.values():
+        if elem.get("type") != "text":
+            elem.setdefault("shed_option_ids", [])
+    option_selection_error = _validate_layout_option_selections(new_layout_data)
+    if option_selection_error:
+        return JsonResponse({"error": option_selection_error}, status=400)
 
     note = str(body.get("note", ""))[:500]
 

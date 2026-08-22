@@ -1,9 +1,34 @@
+import re
+
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from .models import UserEmailCredential
 
 User = get_user_model()
+
+
+def parse_email_recipients(value: str) -> list[str]:
+    recipients = [
+        recipient.strip()
+        for recipient in re.split(r"[,;\s]+", value or "")
+        if recipient.strip()
+    ]
+    invalid_recipients = []
+    for recipient in recipients:
+        try:
+            validate_email(recipient)
+        except ValidationError:
+            invalid_recipients.append(recipient)
+    if invalid_recipients:
+        raise forms.ValidationError(
+            "Enter valid To email address(es): "
+            + ", ".join(invalid_recipients)
+            + "."
+        )
+    return recipients
 
 
 class UserEmailCredentialForm(forms.Form):
@@ -76,12 +101,19 @@ class StaffUserEmailCredentialForm(UserEmailCredentialForm):
 
 
 class EmailCredentialTestForm(forms.Form):
-    recipient = forms.EmailField(
+    recipient = forms.CharField(
         label="Send test to",
-        widget=forms.EmailInput(attrs={"class": "form-control"}),
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "optional@greenacres.info",
+            }
+        ),
     )
     body = forms.CharField(
         label="Message",
+        required=False,
         widget=forms.Textarea(
             attrs={
                 "class": "form-control font-monospace",
@@ -89,3 +121,6 @@ class EmailCredentialTestForm(forms.Form):
             }
         ),
     )
+
+    def clean_recipient(self):
+        return parse_email_recipients(self.cleaned_data.get("recipient", ""))

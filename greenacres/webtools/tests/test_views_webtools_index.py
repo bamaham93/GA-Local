@@ -1,10 +1,17 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
-from inventory.models import Shed
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ChecklistVariant,
+    Shed,
+)
 
 User = get_user_model()
 
@@ -117,6 +124,54 @@ class WebtoolsIndexViewTest(TestCase):
         resp = self.client.get(reverse("webtools_index"))
         self.assertEqual(resp.status_code, 200)
         mock_get_web.assert_not_called()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_inventory_only_cards_show_photo_checklist_statuses(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        shed = Shed.objects.create(
+            serial="LS300001",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.INVENTORY,
+            customer_code="GAGA",
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        take = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Take", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=2
+        )
+        ChecklistItemState.objects.create(
+            template_item=take,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        mock_get_inv.return_value = FakeQS([shed])
+        mock_get_web.return_value = {"standard": [], "clearance": []}
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "1/2 done")
+        self.assertContains(resp, "Photos - Take")
+        self.assertContains(resp, "Photos - Upload")
+        self.assertContains(resp, "Done")
+        self.assertContains(resp, "Open")
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")

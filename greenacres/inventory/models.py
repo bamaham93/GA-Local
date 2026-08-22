@@ -64,7 +64,15 @@ def build_sold_email_context(shed) -> dict[str, object]:
 
 
 def build_sold_email_text(context: dict[str, object]) -> str:
-    lines = [f"We've sold shed {context['serial_number']}", ""]
+    lines = []
+    if context.get("is_test_email"):
+        lines.extend(
+            [
+                "TEST EMAIL - do not update the website, marketing workflow, or shed status.",
+                "",
+            ]
+        )
+    lines.extend([f"We've sold shed {context['serial_number']}", ""])
     customer_code = context.get("customer_code")
     if customer_code and customer_code != "N/A":
         lines.append(f"Customer Code: {customer_code}")
@@ -1131,6 +1139,59 @@ class ExtraLoadItem(models.Model):
         return self.serial or self.name
 
 
+class POLineItem(models.Model):
+    """Parsed line item from an extra load item's PO notes."""
+
+    extra_load_item = models.ForeignKey(
+        "ExtraLoadItem",
+        on_delete=models.CASCADE,
+        related_name="po_line_items",
+    )
+    sku = models.CharField(max_length=100, db_index=True)
+    quantity = models.PositiveIntegerField()
+    vendor = models.CharField(max_length=100, blank=True)
+    description = models.TextField(blank=True)
+    eta_date = models.DateField(null=True, blank=True)
+    order_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["extra_load_item_id", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.sku} x{self.quantity}"
+
+
+class PalletEstimate(models.Model):
+    """Probabilistic pallet count estimate for an extra load item."""
+
+    extra_load_item = models.OneToOneField(
+        "ExtraLoadItem",
+        on_delete=models.CASCADE,
+        related_name="pallet_estimate",
+    )
+    center_estimate = models.PositiveIntegerField()
+    low_bound = models.PositiveIntegerField()
+    high_bound = models.PositiveIntegerField()
+    outlier_min = models.PositiveIntegerField()
+    outlier_max = models.PositiveIntegerField()
+    simulation_data = models.JSONField(default=list)
+    pallets_received = models.PositiveIntegerField(null=True, blank=True)
+    confidence = models.PositiveSmallIntegerField(default=50)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def variance(self):
+        if self.pallets_received is None:
+            return None
+        return self.pallets_received - self.center_estimate
+
+    def __str__(self) -> str:
+        if self.pallets_received is not None:
+            return f"{self.center_estimate} (received {self.pallets_received})"
+        return f"{self.center_estimate} ({self.low_bound}-{self.high_bound})"
+
+
 class ShedShipmentPart(models.Model):
     """Shippable part of a shed so one shed can move on multiple loads."""
 
@@ -1328,6 +1389,62 @@ class NotificationDelivery(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.event_type} via {self.channel}: {self.status}"
+
+
+class SoldShedEmailRecipient(models.Model):
+    """Admin-managed recipient for sold-shed notification emails."""
+
+    email = models.EmailField(unique=True)
+    name = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["email"]
+        verbose_name = "Sold Shed Email Recipient"
+        verbose_name_plural = "Sold Shed Email Recipients"
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        if self.name:
+            return f"{self.name} <{self.email}>"
+        return self.email
+
+
+class POShippingShedLink(models.Model):
+    """Reviewed link from a PO shipping PDF row to a CrossCut shed."""
+
+    shed = models.OneToOneField(
+        Shed,
+        on_delete=models.CASCADE,
+        related_name="po_shipping_link",
+    )
+    po_number = models.CharField(max_length=30)
+    normalized_po_number = models.CharField(max_length=30, db_index=True)
+    shipping_date = models.DateField(null=True, blank=True)
+    source_text = models.TextField(blank=True)
+    parsed_lines = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["normalized_po_number"],
+                name="uniq_po_shipping_shed_link_po",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.po_number:
+            self.po_number = self.po_number.strip().upper()
+        if self.normalized_po_number:
+            self.normalized_po_number = self.normalized_po_number.strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.po_number} -> {self.shed}"
 
 
 class ShedOption(models.Model):

@@ -8,9 +8,17 @@ from django.views.generic import CreateView
 
 from allauth.socialaccount.models import SocialAccount
 
+from inventory.services.operational_notifications import (
+    send_sold_shed_workflow_test_email,
+)
+
 from .forms import EmailCredentialTestForm, UserEmailCredentialForm
 from .models import UserEmailCredential
-from .services import build_user_smtp_test_email, send_user_email_credential_test
+from .services import (
+    build_user_smtp_test_email,
+    format_email_recipients,
+    send_user_email_credential_test,
+)
 
 
 class SignUpView(CreateView):
@@ -33,7 +41,7 @@ def account_profile(request):
         _subject, test_initial["body"] = build_user_smtp_test_email(
             credential=credential,
             actor=request.user,
-            recipient=test_initial["recipient"],
+            recipients=[test_initial["recipient"]],
         )
     test_form = EmailCredentialTestForm(initial=test_initial)
     if request.method == "POST":
@@ -45,23 +53,54 @@ def account_profile(request):
                     request, "Save an SMTP credential before sending a test."
                 )
             elif test_form.is_valid():
-                accepted, sent_count, error_message = send_user_email_credential_test(
-                    credential=credential,
-                    actor=request.user,
-                    recipient=test_form.cleaned_data["recipient"],
-                    body=test_form.cleaned_data["body"],
+                recipients = test_form.cleaned_data["recipient"]
+                if not recipients:
+                    test_form.add_error(
+                        "recipient", "Enter at least one To email address."
+                    )
+                    messages.error(request, "Enter at least one To email address.")
+                else:
+                    accepted, sent_count, error_message = (
+                        send_user_email_credential_test(
+                            credential=credential,
+                            actor=request.user,
+                            recipients=recipients,
+                            body=test_form.cleaned_data["body"],
+                        )
+                    )
+                    if accepted:
+                        messages.success(
+                            request,
+                            (
+                                "SMTP server accepted "
+                                f"{sent_count} test message(s) to "
+                                f"{format_email_recipients(recipients)}."
+                            ),
+                        )
+                    else:
+                        messages.error(request, error_message)
+        elif action == "test_sold_shed_email_credential":
+            test_form = EmailCredentialTestForm(request.POST)
+            if not credential:
+                messages.error(
+                    request, "Save an SMTP credential before sending a sold-shed test."
                 )
-                if accepted:
+            elif test_form.is_valid():
+                result = send_sold_shed_workflow_test_email(
+                    user=request.user,
+                    extra_targets=test_form.cleaned_data["recipient"],
+                )
+                if result["accepted"]:
                     messages.success(
                         request,
                         (
                             "SMTP server accepted "
-                            f"{sent_count} test message(s) to "
-                            f"{test_form.cleaned_data['recipient']}."
+                            f"{result['sent_count']} sold-shed workflow test message(s) to "
+                            f"{format_email_recipients(result['targets'])}."
                         ),
                     )
                 else:
-                    messages.error(request, error_message)
+                    messages.error(request, result["message"])
         else:
             credential_form = UserEmailCredentialForm(request.POST, instance=credential)
             if credential_form.is_valid():

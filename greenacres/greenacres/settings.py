@@ -350,18 +350,7 @@ CROSSCUT_CREDENTIAL_ENCRYPTION_KEY = os.environ.get(
     "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", ""
 )
 CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
-    "CROSSCUT_SMTP_TEST_RECIPIENT", SHED_NOTIFICATION_EMAIL
-)
-
-SOLD_SHED_SMTP_ENABLED = _env_bool("SOLD_SHED_SMTP_ENABLED", default=False)
-SOLD_SHED_SMTP_VALIDATION_MODE = _env_bool(
-    "SOLD_SHED_SMTP_VALIDATION_MODE", default=True
-)
-SOLD_SHED_SMTP_TEST_RECIPIENT = os.environ.get(
-    "SOLD_SHED_SMTP_TEST_RECIPIENT", "jacob@greenacresoutdoor.com"
-)
-SOLD_SHED_SMTP_FROM_EMAIL = os.environ.get(
-    "SOLD_SHED_SMTP_FROM_EMAIL", DEFAULT_FROM_EMAIL
+    "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
 )
 
 # Operational ntfy notifications. Keep authentication material in environment

@@ -55,30 +55,35 @@
           <h2 class="h5 mb-2">{{ group.heading }} <span class="badge bg-secondary">{{ group.count }}</span></h2>
           <div class="list-group">
             {% for result in group.results %}
-              {% if result.url %}
-                <a href="{{ result.url }}" class="list-group-item list-group-item-action">
-                  <div class="d-flex justify-content-between gap-3">
+              <div class="list-group-item">
+                <div class="d-flex justify-content-between gap-3">
+                  {% if result.url %}
+                    <a href="{{ result.url }}" class="fw-semibold text-decoration-none">
+                      {{ result.title }}
+                    </a>
+                  {% else %}
                     <strong>{{ result.title }}</strong>
-                    <span class="badge bg-light text-dark">{{ result.label }}</span>
-                  </div>
-                  <div class="small text-muted">{{ result.details }}</div>
-                  {% if result.actions %}
-                    <div class="table-actions mt-2">
-                      {% for action in result.actions %}
-                        <span class="btn btn-outline-secondary btn-sm">{{ action.label }}</span>
-                      {% endfor %}
-                    </div>
                   {% endif %}
-                </a>
-              {% else %}
-                <div class="list-group-item">
-                  <div class="d-flex justify-content-between gap-3">
-                    <strong>{{ result.title }}</strong>
-                    <span class="badge bg-light text-dark">{{ result.label }}</span>
-                  </div>
-                  <div class="small text-muted">{{ result.details }}</div>
+                  <span class="badge bg-light text-dark">{{ result.label }}</span>
                 </div>
-              {% endif %}
+                <div class="small text-muted">{{ result.details }}</div>
+                {% if result.actions %}
+                  <div class="table-actions mt-2">
+                    {% for action in result.actions %}
+                      {% if action.url %}
+                        <a href="{{ action.url }}"
+                           class="btn btn-outline-secondary btn-sm"
+                           {% if action.target %}target="{{ action.target }}"{% endif %}
+                           {% if action.rel %}rel="{{ action.rel }}"{% endif %}>
+                          {{ action.label }}
+                        </a>
+                      {% else %}
+                        <span class="btn btn-outline-secondary btn-sm">{{ action.label }}</span>
+                      {% endif %}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
             {% endfor %}
           </div>
           {% if group.count > 50 %}
@@ -128,7 +133,7 @@
             <td class="table-actions-cell">
               <div class="table-actions">
                 <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-primary btn-sm">Edit</a>
-                <a href="{% url 'filled_form' shed.id %}" class="btn btn-outline-secondary btn-sm">Buildsheet</a>
+                <a href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Buildsheet</a>
               </div>
             </td>
           </tr>

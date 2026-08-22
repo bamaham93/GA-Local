@@ -38,6 +38,7 @@
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'loads' %}">Load Schedule</a></li>
             <li><a class="dropdown-item" href="{% url 'load_planning_dashboard' %}">Load Planning</a></li>
+            <li><a class="dropdown-item" href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a></li>
           </ul>
         </li>
 
@@ -73,7 +74,6 @@
             <li><a class="dropdown-item" href="{% url 'shed_signs_pdf' %}">Shed Signs PDF</a></li>
             <li><a class="dropdown-item" href="{% url 'executive_report' %}">Executive Report</a></li>
             <li><a class="dropdown-item" href="{% url 'logistics_graph_dashboard' %}">Logistics Graph</a></li>
-            <li><a class="dropdown-item" href="{% url 'po_shipping_pdf_import' %}">PO Shipping PDF Import</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}?scope=sold">Sold Sheds</a></li>
           </ul>
@@ -90,6 +90,7 @@
               <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
             {% endif %}
             <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calc</a></li>
+            <li><a class="dropdown-item" href="{% url 'po_shipping_pdf_import' %}">PO Shipping PDF Import</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'index' %}">Conditions</a></li>
             <li><a class="dropdown-item" href="{% url 'leadtime_index' %}">Lead Time</a></li>
@@ -101,7 +102,7 @@
             {% if user.is_authenticated %}
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="/wiki/">Wiki</a></li>
-            <li><a class="dropdown-item" href="/wiki/vendor-links/">Vendor Links</a></li>
+            <li><a class="dropdown-item" href="{% url 'reference:vendor_links' %}">Vendor Links</a></li>
             {% endif %}
           </ul>
         </li>

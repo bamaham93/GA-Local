@@ -20,6 +20,11 @@ urlpatterns = [
         views.po_extra_load_item_create,
         name="po_extra_load_item_create",
     ),
+    path(
+        "po_shipping_pdf_import/link-shed/",
+        views.po_shed_link_create,
+        name="po_shed_link_create",
+    ),
     path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),
     path(
         "config-validation-lab/",

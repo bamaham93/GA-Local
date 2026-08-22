@@ -65,6 +65,91 @@ class ChecklistEndpointTests(TestCase):
         self.assertEqual(response_2.status_code, 200)
         self.assertEqual(ChecklistItemState.objects.count(), 2)
 
+    def test_inventory_shed_with_website_url_auto_completes_photo_tasks(self):
+        shed = Shed.objects.create(
+            serial="LS264010",
+            width="10",
+            length="16",
+            style=Shed.Style.CLASSIC,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+            status=Shed.Status.INVENTORY,
+            load=self.load,
+            website_url="https://www.greenacresoutdoor.com/sheds/ls264010/",
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+        )
+        photo_take = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Take", sort_order=1
+        )
+        photo_upload = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=2
+        )
+        details_review = ChecklistTemplateItem.objects.create(
+            template=template, label="Details Review", sort_order=3
+        )
+
+        response = self.client.get(reverse("checklist_data", args=["shed", shed.id]))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        states = {
+            state.template_item_id: state
+            for state in ChecklistItemState.objects.filter(object_id=shed.id)
+        }
+        self.assertTrue(states[photo_take.id].is_completed)
+        self.assertTrue(states[photo_upload.id].is_completed)
+        self.assertFalse(states[details_review.id].is_completed)
+        self.assertIsNotNone(states[photo_take.id].completed_at)
+        self.assertIsNone(states[photo_take.id].completed_by)
+        self.assertEqual(payload["completed_count"], 2)
+
+    def test_photo_tasks_are_not_auto_completed_without_inventory_website_match(self):
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed Checklist",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.CLASSIC,
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=1
+        )
+
+        cases = [
+            ("LS264011", Shed.Status.INVENTORY, None),
+            (
+                "LS264012",
+                Shed.Status.ORDERED,
+                "https://www.greenacresoutdoor.com/sheds/ls264012/",
+            ),
+        ]
+        for serial, status, website_url in cases:
+            with self.subTest(serial=serial):
+                shed = Shed.objects.create(
+                    serial=serial,
+                    width="10",
+                    length="16",
+                    style=Shed.Style.CLASSIC,
+                    siding_color=Shed.Color.WHITE,
+                    trim_color=Shed.Color.BLACK,
+                    roofing_color=Shed.RoofingColor.CHARCOAL_GRAY,
+                    status=status,
+                    load=self.load,
+                    website_url=website_url,
+                )
+
+                response = self.client.get(
+                    reverse("checklist_data", args=["shed", shed.id])
+                )
+
+                self.assertEqual(response.status_code, 200)
+                state = ChecklistItemState.objects.get(object_id=shed.id)
+                self.assertFalse(state.is_completed)
+                self.assertIsNone(state.completed_at)
+
     def test_toggle_endpoint_updates_completion_and_user(self):
         structure = ShadeStructure.objects.create(
             serial="CL264001",
@@ -287,7 +372,12 @@ class ChecklistDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Global Checklists")
         self.assertContains(response, self.shed.serial)
-        self.assertNotContains(response, "To Order")
+        self.assertContains(response, 'hx-include="this"', count=2)
+        self.assertNotContains(response, 'id="to-order-stage"')
+        checklist_content = response.content.decode().split(
+            '<div class="container py-4">', 1
+        )[1]
+        self.assertNotIn("To Order", checklist_content)
         self.assertNotContains(response, "Download Inventory Report")
 
     def test_set_item_endpoint_updates_single_item_and_returns_row_fragment(self):
@@ -306,6 +396,30 @@ class ChecklistDashboardTests(TestCase):
             template_item=self.item_one, object_id=self.shed.id
         )
         self.assertTrue(state.is_completed)
+
+    def test_set_item_endpoint_clears_item_when_checkbox_is_unchecked(self):
+        self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))
+        ChecklistItemState.objects.update_or_create(
+            template_item=self.item_one,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=self.shed.id,
+            defaults={"is_completed": True},
+        )
+
+        response = self.client.post(
+            reverse(
+                "checklist_set_item", args=["shed", self.shed.id, self.item_one.id]
+            ),
+            {},
+            HTTP_HX_REQUEST="true",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "0/2")
+        state = ChecklistItemState.objects.get(
+            template_item=self.item_one, object_id=self.shed.id
+        )
+        self.assertFalse(state.is_completed)
 
     def test_bulk_update_updates_only_selected_items(self):
         self.client.get(reverse("checklist_data", args=["shed", self.shed.id]))

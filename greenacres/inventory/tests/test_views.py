@@ -4,10 +4,25 @@ from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.contrib.contenttypes.models import ContentType
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from inventory.forms import ShedOptionFormSet
-from inventory.models import Shed, ShedOption, ShedOptionAssignment, TruckLoad
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistTemplateItem,
+    ChecklistVariant,
+    NotificationDelivery,
+    POShippingShedLink,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    SoldShedEmailRecipient,
+    TruckLoad,
+)
 
 User = get_user_model()
 
@@ -93,6 +108,24 @@ class InventoryHomeWebsiteLinkTests(TestCase):
             website_url=website_url,
         )
 
+    def _create_stock_checklist_template(self):
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        take = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Take", sort_order=1
+        )
+        upload = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=2
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Price Tag", sort_order=3
+        )
+        return template, take, upload
+
     def test_website_button_links_when_url_exists_and_disables_without_url(self):
         self._create_shed(
             "LS000101",
@@ -112,6 +145,39 @@ class InventoryHomeWebsiteLinkTests(TestCase):
         self.assertContains(response, 'class="btn btn-soft-info btn-sm disabled"')
         self.assertContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'tabindex="-1"')
+
+    def test_home_shows_photo_checklist_statuses_for_inventory_sheds(self):
+        shed = self._create_shed("LS000103")
+        shed.customer_code = "GAGA"
+        shed.save(update_fields=["customer_code"])
+        _template, take, _upload = self._create_stock_checklist_template()
+        ChecklistItemState.objects.create(
+            template_item=take,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "1/3 done")
+        self.assertContains(response, "Photos - Take")
+        self.assertContains(response, "Photos - Upload")
+        self.assertContains(response, "Done")
+        self.assertContains(response, "Open")
+
+    def test_home_checklist_summary_is_read_only(self):
+        shed = self._create_shed("LS000104")
+        shed.customer_code = "GAGA"
+        shed.save(update_fields=["customer_code"])
+        self._create_stock_checklist_template()
+
+        self.client.get(reverse("home"))
+
+        self.assertFalse(
+            ChecklistTemplateAssignment.objects.filter(object_id=shed.id).exists()
+        )
+        self.assertEqual(ChecklistItemState.objects.count(), 0)
 
 
 class InventoryLoadsViewTests(TestCase):
@@ -312,10 +378,19 @@ class InventoryLoadLengthCalculationTests(TestCase):
         self.assertIn("Door: Side", details)
 
 
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="sender@greenacres.info",
+)
 class SellShedViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="testuser", password="testpass")
         self.client.force_login(self.user)
+        self.recipient = "Jacob@greenacres.info"
+        SoldShedEmailRecipient.objects.update_or_create(
+            email=self.recipient,
+            defaults={"name": "Jacob"},
+        )
         self.shed = Shed.objects.create(
             serial="LS000100",
             width="12",
@@ -342,30 +417,29 @@ class SellShedViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data["success"])
-        self.assertIn("compose_url", data)
-        self.assertIn("mail.google.com", data["compose_url"])
-        self.assertIn("marietta-stock-sheds%40greenacres.info", data["compose_url"])
-        self.assertIn("LS000100", data["compose_url"])
-        query = parse_qs(urlparse(data["compose_url"]).query)
-        self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
+        self.assertNotIn("compose_url", data)
+        self.assertEqual(data["native_email"]["target"], self.recipient)
+        self.assertTrue(data["native_email"]["accepted"])
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.recipient])
         self.assertEqual(
-            query["su"],
-            [
-                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
-            ],
+            sent.subject,
+            f"{self.shed.serial} {self.shed.get_style_display()} "
+            f"{self.shed.width}x{self.shed.length}",
         )
-        self.assertIn("body", query)
-        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
-        self.assertIn("- Siding: White", query["body"][0])
-        self.assertIn("- Trim: Black", query["body"][0])
-        self.assertIn("- Roof: Dual Black", query["body"][0])
-        self.assertIn("Website Listing: Not on website", query["body"][0])
+        self.assertIn("Size / Style: 12x20 Monterey", sent.body)
+        self.assertIn("- Siding: White", sent.body)
+        self.assertIn("- Trim: Black", sent.body)
+        self.assertIn("- Roof: Dual Black", sent.body)
+        self.assertIn("Website Listing: Not on website", sent.body)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
         self.assertEqual(self.shed.customer_code, "ABC123")
 
-    def test_sell_shed_compose_url_includes_website_metadata_when_available(self):
+    def test_sell_shed_email_includes_website_metadata_when_available(self):
         self.shed.website_url = "https://www.greenacresoutdoor.com/sheds/ls000100/"
         self.shed.website_image_url = (
             "https://www.greenacresoutdoor.com/images/ls000100.jpg"
@@ -377,14 +451,15 @@ class SellShedViewTests(TestCase):
         )
 
         self.assertEqual(resp.status_code, 200)
-        query = parse_qs(urlparse(resp.json()["compose_url"]).query)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
         self.assertIn(
             "Website Listing: https://www.greenacresoutdoor.com/sheds/ls000100/",
-            query["body"][0],
+            sent.body,
         )
         self.assertIn(
             "Thumbnail: https://www.greenacresoutdoor.com/images/ls000100.jpg",
-            query["body"][0],
+            sent.body,
         )
 
     def test_sell_shed_normalizes_customer_code_to_uppercase(self):
@@ -435,23 +510,15 @@ class SellShedViewTests(TestCase):
         trigger_payload = json.loads(resp["HX-Trigger"])
         self.assertIn("shedSold", trigger_payload)
         self.assertIn("/inventory", trigger_payload["shedSold"]["redirectUrl"])
-        self.assertIn("openSoldGmail", trigger_payload)
-        compose_url = trigger_payload["openSoldGmail"]["composeUrl"]
-        self.assertIn("mail.google.com", compose_url)
-        self.assertIn("marietta-stock-sheds%40greenacres.info", compose_url)
-        self.assertIn("LS000100", compose_url)
-        query = parse_qs(urlparse(compose_url).query)
-        self.assertEqual(query["to"], ["marietta-stock-sheds@greenacres.info"])
-        self.assertEqual(
-            query["su"],
-            [
-                f"{self.shed.serial} {self.shed.get_style_display()} {self.shed.width}x{self.shed.length}"
-            ],
+        self.assertNotIn("openSoldGmail", trigger_payload)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.recipient])
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.EMAIL,
         )
-        self.assertIn("Size / Style: 12x20 Monterey", query["body"][0])
-        self.assertIn("- Siding: White", query["body"][0])
-        self.assertIn("- Trim: Black", query["body"][0])
-        self.assertIn("- Roof: Dual Black", query["body"][0])
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
+        self.assertEqual(delivery.target, self.recipient)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -697,3 +764,57 @@ class EditShedDateRegressionTests(TestCase):
         self.assertContains(response, 'class="btn btn-soft-info disabled"')
         self.assertContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'tabindex="-1"')
+
+    def test_edit_shed_shows_saved_po_product_id_option_comparison(self):
+        window = ShedOption.objects.create(name="Window", code="SOW1827")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=window)
+        ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        POShippingShedLink.objects.create(
+            shed=self.shed,
+            po_number="LS000300",
+            normalized_po_number="LS000300",
+            parsed_lines=[
+                {
+                    "ordered": "1.00",
+                    "product_code": "SOW1827",
+                    "description": "18x27 Window",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "SORV",
+                    "description": "Ridge Vent",
+                },
+                {
+                    "ordered": "1.00",
+                    "product_code": "UNKNOWN",
+                    "description": "Mystery Option",
+                },
+            ],
+        )
+
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(response, "Linked PO:")
+        self.assertContains(response, "LS000300")
+        self.assertContains(response, "SOW1827")
+        self.assertContains(response, "Window")
+        self.assertContains(response, "On Shed")
+        self.assertContains(response, "SORV")
+        self.assertContains(response, "Ridge Vent")
+        self.assertContains(response, "Missing From Shed")
+        self.assertContains(response, "UNKNOWN")
+        self.assertContains(response, "No Option Code Match")
+
+    def test_edit_shed_without_po_link_shows_empty_po_option_state(self):
+        response = self.client.get(
+            reverse("edit_shed", kwargs={"shed_id": self.shed.id})
+        )
+
+        self.assertContains(response, "PO Option Check")
+        self.assertContains(
+            response,
+            "No PO shipping PDF has been linked to this shed yet.",
+        )

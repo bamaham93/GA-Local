@@ -14,7 +14,10 @@ from cryptography.fernet import Fernet
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from inventory.models import Shed
+
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
+from .admin import UserEmailCredentialAdminForm
 from .models import UserEmailCredential
 
 
@@ -137,6 +140,24 @@ class UserEmailCredentialTests(TestCase):
         self.assertEqual(credential.get_app_password(), "google-app-password")
         self.assertNotContains(response, "google-app-password")
 
+    def test_admin_form_stores_write_only_app_password(self):
+        form = UserEmailCredentialAdminForm(
+            data={
+                "user": self.user.pk,
+                "sender_email": "smtp-user@greenacres.info",
+                "app_password": "admin app password",
+                "is_enabled": "on",
+            }
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        credential = form.save()
+
+        self.assertEqual(credential.sender_email, "smtp-user@greenacres.info")
+        self.assertTrue(credential.has_app_password)
+        self.assertNotEqual(credential.encrypted_app_password, "admin app password")
+        self.assertEqual(credential.get_app_password(), "adminapppassword")
+
     def test_user_can_replace_sender_without_reentering_password(self):
         credential = UserEmailCredential.objects.create(
             user=self.user,
@@ -228,6 +249,56 @@ class UserEmailCredentialTests(TestCase):
         credential.refresh_from_db()
         self.assertIsNotNone(credential.last_success_at)
         self.assertEqual(credential.last_error, "")
+
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_user_can_send_sold_shed_workflow_test_without_selling_shed(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="smtp-user@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("google-app-password")
+        credential.save()
+        connection = mock_get_connection.return_value
+
+        response = self.client.post(
+            reverse("account_profile"),
+            {
+                "action": "test_sold_shed_email_credential",
+                "recipient": "monitor@greenacres.info, jacob@greenacres.info",
+                "body": "This body is ignored for the sold-shed workflow test.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_any_call(
+            username="smtp-user@greenacres.info",
+            password="google-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(mock_get_connection.call_count, 2)
+        self.assertEqual(mock_send_mail.call_count, 2)
+        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
+        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
+        sent_subject = mock_send_mail.call_args_list[0].args[0]
+        sent_body = mock_send_mail.call_args_list[0].args[1]
+        self.assertIn("TEST-SOLD", sent_subject)
+        self.assertIn("TEST EMAIL - do not update", sent_body)
+        self.assertIn("We've sold shed TEST-SOLD", sent_body)
+        self.assertIn("Customer Code: TEST", sent_body)
+        self.assertIs(mock_send_mail.call_args_list[0].kwargs["connection"], connection)
+        self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
+        self.assertContains(
+            response,
+            (
+                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "jacob@greenacres.info, monitor@greenacres.info."
+            ),
+        )
 
     def test_smtp_credential_test_handles_missing_encryption_key(self):
         credential = UserEmailCredential.objects.create(

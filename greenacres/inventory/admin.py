@@ -5,8 +5,9 @@ from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAss
                      BuildsheetLayout, BuildsheetLayoutAuditLog,
                      FloorplanPlacement,
                      ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
-                     NotificationDelivery, ShedHeightProfile, ShedOptionAssignment,
-                     ShedShipmentPart, ShedStatusLog, TruckLoad)
+                     NotificationDelivery, PalletEstimate, POLineItem, POShippingShedLink,
+                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
+                     SoldShedEmailRecipient, TruckLoad)
 
 
 @admin.register(NotificationDelivery)
@@ -34,33 +35,29 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
     )
 
 
+@admin.register(SoldShedEmailRecipient)
+class SoldShedEmailRecipientAdmin(admin.ModelAdmin):
+    list_display = ("email", "name", "updated_at")
+    search_fields = ("email", "name")
+    fields = ("email", "name", "created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at")
+
+
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "code",
-        "buildsheet_element_key",
         "default_note",
         "is_locatable",
         "floorplan_width_ft",
         "floorplan_depth_ft",
     )
     list_filter = ("is_locatable",)
-    search_fields = ("name", "code", "buildsheet_element_key", "default_note")
+    search_fields = ("name", "code", "default_note")
     ordering = ("name",)
     fieldsets = (
         (None, {"fields": ("name", "code", "default_note")}),
-        (
-            "Buildsheet",
-            {
-                "fields": ("buildsheet_element_key",),
-                "description": (
-                    "Set this to a buildsheet layout element name to mark that "
-                    "element whenever this option is selected on a shed. Leave "
-                    "blank for options that should only appear on the option list."
-                ),
-            },
-        ),
         (
             "Floorplan",
             {
@@ -229,6 +226,34 @@ class AdminTruckLoad(admin.ModelAdmin):
     shade_structure_count.short_description = "Shade Structure Count"
 
 
+class POLineItemInline(admin.TabularInline):
+    model = POLineItem
+    extra = 0
+    fields = ("sku", "quantity", "vendor", "description")
+    readonly_fields = ("sku", "quantity", "vendor", "description")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class PalletEstimateInline(admin.TabularInline):
+    model = PalletEstimate
+    extra = 0
+    max_num = 1
+    fields = (
+        "center_estimate",
+        "low_bound",
+        "high_bound",
+        "confidence",
+        "pallets_received",
+    )
+    readonly_fields = ("center_estimate", "low_bound", "high_bound", "confidence")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
     list_display = [
@@ -237,6 +262,7 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
         "customer_code",
         "category",
         "checklist_type",
+        "estimate_summary",
         "width",
         "length",
         "load",
@@ -246,6 +272,33 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
     list_filter = ["store", "load", "category", "checklist_type"]
     search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
+    inlines = [PalletEstimateInline, POLineItemInline]
+
+    def estimate_summary(self, obj):
+        estimate = getattr(obj, "pallet_estimate", None)
+        if estimate:
+            return (
+                f"{estimate.center_estimate} "
+                f"({estimate.low_bound}-{estimate.high_bound})"
+            )
+        return "-"
+
+    estimate_summary.short_description = "Pallets"
+
+
+@admin.register(POShippingShedLink)
+class POShippingShedLinkAdmin(admin.ModelAdmin):
+    list_display = [
+        "po_number",
+        "shed",
+        "shipping_date",
+        "created_by",
+        "created_at",
+        "updated_at",
+    ]
+    list_filter = ["shipping_date", "created_at"]
+    search_fields = ["po_number", "normalized_po_number", "shed__serial", "source_text"]
+    readonly_fields = ["created_at", "updated_at"]
 
 
 @admin.register(ShedShipmentPart)
