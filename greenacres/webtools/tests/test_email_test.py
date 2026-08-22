@@ -514,6 +514,52 @@ class EmailCredentialManagementViewTest(TestCase):
         self.assertIsNotNone(credential.last_success_at)
         self.assertEqual(credential.last_error, "")
 
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_staff_can_send_sold_shed_workflow_test_for_selected_user(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="operator@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("operator-app-password")
+        credential.save()
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "test_sold_shed_email_credential",
+                "user": self.user.pk,
+                "recipient": "monitor@greenacres.info",
+                "body": "This body is ignored for the sold-shed workflow test.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_any_call(
+            username="operator@greenacres.info",
+            password="operator-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(mock_send_mail.call_count, 2)
+        recipients = [call.args[3][0] for call in mock_send_mail.call_args_list]
+        self.assertEqual(recipients, ["jacob@greenacres.info", "monitor@greenacres.info"])
+        self.assertEqual(mock_send_mail.call_args_list[0].args[2], "operator@greenacres.info")
+        self.assertIn("TEST-SOLD", mock_send_mail.call_args_list[0].args[0])
+        self.assertIn("TEST EMAIL - do not update", mock_send_mail.call_args_list[0].args[1])
+        self.assertIn("We've sold shed TEST-SOLD", mock_send_mail.call_args_list[0].args[1])
+        self.assertContains(
+            response,
+            (
+                "SMTP server accepted 2 sold-shed workflow test message(s) to "
+                "jacob@greenacres.info, monitor@greenacres.info."
+            ),
+        )
+
     @patch(
         "inventory.services.operational_email.send_mail",
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),

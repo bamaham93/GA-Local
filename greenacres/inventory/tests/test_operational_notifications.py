@@ -16,6 +16,9 @@ from inventory.models import (
     SoldShedEmailRecipient,
     TruckLoad,
 )
+from inventory.services.operational_notifications import (
+    send_sold_shed_workflow_test_email,
+)
 
 
 CREDENTIAL_TEST_KEY = Fernet.generate_key().decode("utf-8")
@@ -307,6 +310,55 @@ class ShedSoldNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
+
+    @override_settings(
+        CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=CREDENTIAL_TEST_KEY,
+        DEFAULT_FROM_EMAIL="settings-sender@greenacres.info",
+    )
+    def test_sold_shed_workflow_test_uses_sold_email_path_without_db_side_effects(self):
+        credential = UserEmailCredential(
+            user=self.user,
+            sender_email="user-sender@greenacres.info",
+            is_enabled=True,
+        )
+        credential.set_app_password("user app password")
+        credential.save()
+        connection = object()
+
+        with (
+            patch(
+                "inventory.services.operational_email.get_connection",
+                return_value=connection,
+            ) as get_connection,
+            patch(
+                "inventory.services.operational_email.send_mail", return_value=1
+            ) as send_mail,
+        ):
+            result = send_sold_shed_workflow_test_email(
+                user=self.user,
+                extra_targets=["monitor@greenacres.info", "Jacob@greenacres.info"],
+            )
+
+        self.assertTrue(result["accepted"])
+        self.assertEqual(
+            result["targets"], ["jacob@greenacres.info", "monitor@greenacres.info"]
+        )
+        self.assertEqual(result["sender_source"], "user")
+        self.assertEqual(get_connection.call_count, 2)
+        self.assertEqual(send_mail.call_count, 2)
+        self.assertEqual(send_mail.call_args_list[0].args[2], "user-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args_list[0].args[3], ["jacob@greenacres.info"])
+        self.assertIn("TEST-SOLD", send_mail.call_args_list[0].args[0])
+        self.assertIn("TEST EMAIL - do not update", send_mail.call_args_list[0].args[1])
+        self.assertIn("We've sold shed TEST-SOLD", send_mail.call_args_list[0].args[1])
+        self.assertIn("Customer Code: TEST", send_mail.call_args_list[0].args[1])
+        self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
+        self.assertFalse(
+            NotificationDelivery.objects.filter(
+                event_type=NotificationDelivery.EventType.SHED_SOLD,
+                channel=NotificationDelivery.Channel.EMAIL,
+            ).exists()
+        )
 
 
 class LoadReceivedNotificationTests(TestCase):
