@@ -47,23 +47,62 @@ Twenty record.
 
 Set these environment variables where CrossCut runs:
 
-```powershell
-$env:TWENTY_SYNC_ENABLED = "true"
-$env:TWENTY_SYNC_WEBHOOK_URL = "http://YOUR-LAPTOP:3000/webhooks/workflow/YOUR-ID"
+```ini
+TWENTY_SYNC_ENABLED=true
+TWENTY_SYNC_WEBHOOK_URL=http://100.100.106.63:3000/webhooks/workflows/YOUR-WORKSPACE-ID/YOUR-WORKFLOW-ID
 ```
 
-Optional settings:
+Production reads these values from `/etc/ga-local/env`. CrossCut and Twenty run
+on different hosts, so the URL must use the Twenty host's network address. Do
+not use `localhost:3000`; from the deployed CrossCut server that would refer to
+the CrossCut host itself. Copy the full URL from Twenty's webhook trigger rather
+than constructing it from the workflow page URL. The deploy validator accepts
+both Twenty's hosted `/webhooks/workflow/<id>` form and the self-hosted
+`/webhooks/workflows/<workspace-id>/<workflow-id>` form.
 
-```powershell
-$env:TWENTY_SYNC_WEBHOOK_SECRET = "shared-secret"
-$env:TWENTY_SYNC_TIMEOUT_SECONDS = "5"
-$env:TWENTY_SYNC_RETRY_BASE_SECONDS = "60"
-$env:TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = "3600"
+Optional settings in the same environment file:
+
+```ini
+TWENTY_SYNC_WEBHOOK_SECRET=shared-secret
+TWENTY_SYNC_TIMEOUT_SECONDS=5
+TWENTY_SYNC_RETRY_BASE_SECONDS=60
+TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS=3600
 ```
 
 Queueing defaults to enabled so changes made while Twenty is absent are not
 missed. Delivery only starts when `TWENTY_SYNC_WEBHOOK_URL` is configured and the
-worker command is running.
+worker command is running. `deploy.sh` validates this configuration, installs
+the `crosscut-twenty-sync` systemd unit, and restarts the worker on each deploy.
+
+Check the production worker with:
+
+```bash
+sudo systemctl status crosscut-twenty-sync --no-pager -l
+sudo journalctl -u crosscut-twenty-sync -n 100 --no-pager
+```
+
+Queue the current records that predate the integration:
+
+```bash
+cd /home/bamaham93/Documents/GA-Local/greenacres
+../venv/bin/python manage.py backfill_twenty_sync --dry-run
+../venv/bin/python manage.py backfill_twenty_sync
+```
+
+The command skips any object that already has a sync event, regardless of that
+event's current status. This makes the initial backfill safe to rerun while the
+normal worker drains the queue. Use `--force` only when every current object
+must be deliberately re-queued.
+
+Limit a repair backfill to one model when only that destination needs replaying:
+
+```bash
+../venv/bin/python manage.py backfill_twenty_sync --model extraLoadItem --force
+```
+
+Extra load item containment IDs and labels are JSON arrays encoded as text
+(for example, `[]` or `["315"]`) because their Twenty destination fields are
+text fields.
 
 ## Worker Commands
 

@@ -350,7 +350,7 @@ CROSSCUT_CREDENTIAL_ENCRYPTION_KEY = os.environ.get(
     "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", ""
 )
 CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
-    "CROSSCUT_SMTP_TEST_RECIPIENT", SHED_NOTIFICATION_EMAIL
+    "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
 )
 
 # Operational ntfy notifications. Keep authentication material in environment

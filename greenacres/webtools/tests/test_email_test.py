@@ -22,7 +22,7 @@ CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
     DEFAULT_FROM_EMAIL="sender@greenacres.info",
     CROSSCUT_SMTP_TEST_FROM_EMAIL="jacob@greenacresoutdoor.com",
     CROSSCUT_DISCOVERY_ENV="test",
-    CROSSCUT_SMTP_TEST_RECIPIENT="monitor@greenacres.info",
+    CROSSCUT_SMTP_TEST_RECIPIENT="Jacob@greenacres.info",
 )
 class EmailTestViewTest(TestCase):
     def setUp(self):
@@ -57,7 +57,7 @@ class EmailTestViewTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP Email Test")
-        self.assertContains(response, "monitor@greenacres.info")
+        self.assertContains(response, "Jacob@greenacres.info")
         self.assertContains(response, "jacob@greenacresoutdoor.com")
         self.assertContains(response, "CrossCut SMTP test - test -")
         self.assertContains(response, "CrossCut SMTP delivery is working.")
@@ -138,7 +138,7 @@ class EmailTestViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SMTP username set for this dev server session.")
         self.assertContains(response, "SMTP username is set")
-        self.assertContains(response, "monitor@greenacres.info")
+        self.assertContains(response, "Jacob@greenacres.info")
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="development",
@@ -188,7 +188,7 @@ class EmailTestViewTest(TestCase):
         )
         self.assertContains(response, "Google App Password is set")
         self.assertNotContains(response, "temporary-app-password")
-        self.assertContains(response, "monitor@greenacres.info")
+        self.assertContains(response, "Jacob@greenacres.info")
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",
@@ -417,6 +417,16 @@ class EmailCredentialManagementViewTest(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    @override_settings(CROSSCUT_CREDENTIAL_ENCRYPTION_KEY="")
+    def test_staff_get_warns_when_credential_encryption_key_missing(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Credential encryption key missing")
+        self.assertContains(response, "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY")
+
     def test_staff_can_save_credential_for_another_user(self):
         self.client.force_login(self.staff)
 
@@ -438,6 +448,27 @@ class EmailCredentialManagementViewTest(TestCase):
         self.assertNotIn("operator-app-password", credential.encrypted_app_password)
         self.assertEqual(credential.get_app_password(), "operator-app-password")
         self.assertNotContains(response, "operator-app-password")
+
+    def test_staff_save_credential_shows_validation_failure_message(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save_email_credential",
+                "user": self.user.pk,
+                "sender_email": "",
+                "app_password": "",
+                "is_enabled": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "SMTP credential was not saved. Check the highlighted fields.",
+        )
+        self.assertFalse(UserEmailCredential.objects.filter(user=self.user).exists())
 
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")

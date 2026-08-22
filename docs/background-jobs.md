@@ -50,6 +50,14 @@ BACKUP_DIR=/var/lib/ga-local/backups
 
 See `.env.example` at the repository root for a full reference.
 
+The production web process also loads `/etc/ga-local/env` through
+`run_prod.sh`. After adding or changing values in that file, restart the web
+service:
+
+```bash
+sudo systemctl restart crosscut
+```
+
 ---
 
 ## Running Locally (development)

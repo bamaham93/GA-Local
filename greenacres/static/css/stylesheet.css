@@ -1,4 +1,6 @@
 /* Color Palette */
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap');
+
 :root {
   --bs-primary: #4B8B3B; /* CrossCut Green */
   --bs-secondary: #7A5C3E; /* Wood-brown tone */
@@ -9,15 +11,23 @@
 
 /* Typography */
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Public Sans', 'Inter', sans-serif;
   background-color: var(--bs-light-bg);
   color: #2B2B2B;
   line-height: 1.6;
 }
 
 h1, h2, h3, h4, h5 {
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+/* Themed focus ring — replace the browser default everywhere */
+a:focus-visible, button:focus-visible, .btn:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
 }
 
 /* Navbar */
@@ -150,6 +160,7 @@ h1, h2, h3, h4, h5 {
   padding: 0 0.45rem;
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
   border-radius: 999px;
 }
 
