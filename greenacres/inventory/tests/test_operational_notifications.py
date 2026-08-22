@@ -201,6 +201,10 @@ class ShedSoldNotificationTests(TestCase):
         self._create_smtp_credential(
             self.user, sender_email="user-sender@greenacres.info"
         )
+        SoldShedEmailRecipient.objects.update_or_create(
+            email="replyall@greenacres.info",
+            defaults={"name": "Reply All"},
+        )
         connection = object()
 
         with (
@@ -221,6 +225,10 @@ class ShedSoldNotificationTests(TestCase):
         data = response.json()
         self.assertEqual(data["native_email"]["sender_source"], "user")
         self.assertTrue(data["native_email"]["accepted"])
+        self.assertEqual(
+            data["native_email"]["targets"],
+            [SOLD_SHED_RECIPIENT, "replyall@greenacres.info"],
+        )
         get_connection.assert_called_once_with(
             username="user-sender@greenacres.info",
             password="user app password",
@@ -228,7 +236,10 @@ class ShedSoldNotificationTests(TestCase):
         )
         send_mail.assert_called_once()
         self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
-        self.assertEqual(send_mail.call_args.args[3], [SOLD_SHED_RECIPIENT])
+        self.assertEqual(
+            send_mail.call_args.args[3],
+            [SOLD_SHED_RECIPIENT, "replyall@greenacres.info"],
+        )
         self.assertIs(send_mail.call_args.kwargs["connection"], connection)
 
         delivery = NotificationDelivery.objects.get(
@@ -236,7 +247,10 @@ class ShedSoldNotificationTests(TestCase):
             channel=NotificationDelivery.Channel.EMAIL,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
-        self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
+        self.assertEqual(
+            delivery.target,
+            "Jacob@greenacres.info, replyall@greenacres.info",
+        )
 
     def test_sold_shed_native_email_uses_global_user_when_actor_credential_disabled(
         self,
@@ -420,14 +434,21 @@ class ShedSoldNotificationTests(TestCase):
             result["targets"], ["jacob@greenacres.info", "monitor@greenacres.info"]
         )
         self.assertEqual(result["sender_source"], "user")
-        self.assertEqual(get_connection.call_count, 2)
-        self.assertEqual(send_mail.call_count, 2)
-        self.assertEqual(send_mail.call_args_list[0].args[2], "user-sender@greenacres.info")
-        self.assertEqual(send_mail.call_args_list[0].args[3], ["jacob@greenacres.info"])
-        self.assertIn("TEST-SOLD", send_mail.call_args_list[0].args[0])
-        self.assertIn("TEST EMAIL - do not update", send_mail.call_args_list[0].args[1])
-        self.assertIn("We've sold shed TEST-SOLD", send_mail.call_args_list[0].args[1])
-        self.assertIn("Customer Code: TEST", send_mail.call_args_list[0].args[1])
+        get_connection.assert_called_once_with(
+            username="user-sender@greenacres.info",
+            password="user app password",
+            fail_silently=False,
+        )
+        send_mail.assert_called_once()
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
+        self.assertEqual(
+            send_mail.call_args.args[3],
+            ["jacob@greenacres.info", "monitor@greenacres.info"],
+        )
+        self.assertIn("TEST-SOLD", send_mail.call_args.args[0])
+        self.assertIn("TEST EMAIL - do not update", send_mail.call_args.args[1])
+        self.assertIn("We've sold shed TEST-SOLD", send_mail.call_args.args[1])
+        self.assertIn("Customer Code: TEST", send_mail.call_args.args[1])
         self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
         self.assertFalse(
             NotificationDelivery.objects.filter(
@@ -435,16 +456,13 @@ class ShedSoldNotificationTests(TestCase):
                 channel=NotificationDelivery.Channel.EMAIL,
             ).exists()
         )
-        attempts = OperationalEmailAttempt.objects.filter(
+        attempt = OperationalEmailAttempt.objects.get(
             log_label="CrossCut sold-shed SMTP workflow test email"
-        ).order_by("recipient")
-        self.assertEqual(attempts.count(), 2)
-        self.assertTrue(
-            all(attempt.status == OperationalEmailAttempt.Status.SENT for attempt in attempts)
         )
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.SENT)
         self.assertEqual(
-            [attempt.recipient for attempt in attempts],
-            ["jacob@greenacres.info", "monitor@greenacres.info"],
+            attempt.recipient,
+            "jacob@greenacres.info, monitor@greenacres.info",
         )
 
 

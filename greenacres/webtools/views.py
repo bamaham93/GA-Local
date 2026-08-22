@@ -269,8 +269,7 @@ def email_credentials(request):
                     messages.success(
                         request,
                         (
-                            "SMTP server accepted "
-                            f"{result['sent_count']} sold-shed workflow test message(s) to "
+                            "SMTP server accepted the sold-shed workflow test email to "
                             f"{format_email_recipients(result['targets'])}."
                         ),
                     )

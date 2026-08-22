@@ -108,6 +108,12 @@ def _short(value: object, max_length: int = 500) -> str:
     return str(value or "")[:max_length]
 
 
+def _recipient_list(recipient: str | list[str] | tuple[str, ...]) -> list[str]:
+    if isinstance(recipient, str):
+        return [recipient]
+    return list(recipient)
+
+
 def record_operational_email_attempt(
     *,
     log_label: str,
@@ -130,7 +136,7 @@ def record_operational_email_attempt(
             status=status,
             subject=_short(subject, 255),
             from_email=_short(from_email, 254),
-            recipient=_short(recipient, 254),
+            recipient=_short(recipient, 500),
             smtp_username=_short(smtp_username, 254),
             sent_count=sent_count,
             error=_short(error_message),
@@ -149,13 +155,15 @@ def send_operational_email(
     body: str,
     html_body: str | None = None,
     from_email: str,
-    recipient: str,
+    recipient: str | list[str] | tuple[str, ...],
     log_label: str,
     smtp_username: str | None = None,
     smtp_password: str | None = None,
 ) -> tuple[bool, int, str, dict[str, object]]:
     """Send one operational email and return structured SMTP-attempt details."""
     subject = apply_environment_subject_suffix(subject)
+    recipients = _recipient_list(recipient)
+    recipient_label = ", ".join(recipients)
     status = smtp_backend_status()
     connection = None
     effective_smtp_username = smtp_username or getattr(settings, "EMAIL_HOST_USER", "")
@@ -182,7 +190,8 @@ def send_operational_email(
 
     context = {
         "from_email": from_email,
-        "recipient": recipient,
+        "recipient": recipient_label,
+        "recipients": recipients,
         "host": status["host"],
         "port": status["port"],
         "use_tls": status["use_tls"],
@@ -195,7 +204,7 @@ def send_operational_email(
             subject,
             body,
             from_email,
-            [recipient],
+            recipients,
             fail_silently=False,
             connection=connection,
             html_message=html_body,
@@ -208,7 +217,7 @@ def send_operational_email(
             status="failed",
             subject=subject,
             from_email=from_email,
-            recipient=recipient,
+            recipient=recipient_label,
             smtp_username=effective_smtp_username,
             sent_count=0,
             error_message=error_message,
@@ -226,7 +235,7 @@ def send_operational_email(
         status="sent",
         subject=subject,
         from_email=from_email,
-        recipient=recipient,
+        recipient=recipient_label,
         smtp_username=effective_smtp_username,
         sent_count=sent_count,
     )

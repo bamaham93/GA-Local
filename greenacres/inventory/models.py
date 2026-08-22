@@ -1403,7 +1403,7 @@ class OperationalEmailAttempt(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices)
     subject = models.CharField(max_length=255)
     from_email = models.EmailField(blank=True)
-    recipient = models.EmailField(blank=True)
+    recipient = models.CharField(max_length=500, blank=True)
     smtp_username = models.EmailField(blank=True)
     sent_count = models.PositiveSmallIntegerField(default=0)
     error = models.CharField(max_length=500, blank=True)

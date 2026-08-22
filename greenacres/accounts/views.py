@@ -81,11 +81,7 @@ def account_profile(request):
                         messages.error(request, error_message)
         elif action == "test_sold_shed_email_credential":
             test_form = EmailCredentialTestForm(request.POST)
-            if not credential:
-                messages.error(
-                    request, "Save an SMTP credential before sending a sold-shed test."
-                )
-            elif test_form.is_valid():
+            if test_form.is_valid():
                 result = send_sold_shed_workflow_test_email(
                     user=request.user,
                     extra_targets=test_form.cleaned_data["recipient"],
@@ -94,8 +90,7 @@ def account_profile(request):
                     messages.success(
                         request,
                         (
-                            "SMTP server accepted "
-                            f"{result['sent_count']} sold-shed workflow test message(s) to "
+                            "SMTP server accepted the sold-shed workflow test email to "
                             f"{format_email_recipients(result['targets'])}."
                         ),
                     )

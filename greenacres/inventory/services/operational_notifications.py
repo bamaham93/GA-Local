@@ -266,20 +266,20 @@ def _send_sold_shed_email_messages(
     html_body = render_to_string("emails/sold_shed.html", context)
     smtp_sender = resolve_user_smtp_sender(user)
     if not smtp_sender["configured"]:
-        for recipient in targets:
-            record_operational_email_attempt(
-                log_label=log_label,
-                status="failed",
-                subject=subject,
-                from_email="",
-                recipient=recipient,
-                smtp_username="",
-                error_message=str(smtp_sender["error"]),
-                details={
-                    "error_type": "CredentialConfigurationError",
-                    "sender_source": smtp_sender["sender_source"],
-                },
-            )
+        record_operational_email_attempt(
+            log_label=log_label,
+            status="failed",
+            subject=subject,
+            from_email="",
+            recipient=target_label,
+            smtp_username="",
+            error_message=str(smtp_sender["error"]),
+            details={
+                "error_type": "CredentialConfigurationError",
+                "sender_source": smtp_sender["sender_source"],
+                "recipients": targets,
+            },
+        )
         return {
             "attempted": True,
             "accepted": False,
@@ -289,35 +289,26 @@ def _send_sold_shed_email_messages(
             "message": smtp_sender["error"],
         }
 
-    total_sent = 0
-    failures = []
-    for recipient in targets:
-        accepted, sent_count, error_message, _details = send_operational_email(
-            subject=subject,
-            body=body,
-            html_body=html_body,
-            from_email=smtp_sender["from_email"],
-            recipient=recipient,
-            log_label=log_label,
-            smtp_username=smtp_sender["smtp_username"],
-            smtp_password=smtp_sender["smtp_password"],
-        )
-        if accepted:
-            total_sent += sent_count
-        else:
-            failures.append(f"{recipient}: {error_message}")
-
-    if not failures:
+    accepted, sent_count, error_message, _details = send_operational_email(
+        subject=subject,
+        body=body,
+        html_body=html_body,
+        from_email=smtp_sender["from_email"],
+        recipient=targets,
+        log_label=log_label,
+        smtp_username=smtp_sender["smtp_username"],
+        smtp_password=smtp_sender["smtp_password"],
+    )
+    if accepted:
         return {
             "attempted": True,
             "accepted": True,
-            "sent_count": total_sent,
+            "sent_count": sent_count,
             "target": target_label,
             "targets": targets,
             "sender_source": smtp_sender["sender_source"],
             "message": (
-                f"SMTP server accepted {total_sent} sold-shed email(s) "
-                f"to {target_label}."
+                f"SMTP server accepted the sold-shed email to {target_label}."
             ),
         }
 
@@ -327,7 +318,7 @@ def _send_sold_shed_email_messages(
         "target": target_label,
         "targets": targets,
         "sender_source": smtp_sender["sender_source"],
-        "message": "; ".join(failures),
+        "message": error_message,
     }
 
 
