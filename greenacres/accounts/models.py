@@ -113,3 +113,38 @@ class UserEmailCredential(models.Model):
                 "updated_at",
             ]
         )
+
+
+class UserEmailCredentialSettings(models.Model):
+    """Global settings for database-backed SMTP credential workflows."""
+
+    singleton_key = models.CharField(
+        max_length=20,
+        default="default",
+        unique=True,
+        editable=False,
+    )
+    global_smtp_user = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "Fallback user whose enabled SMTP credential is used when the "
+            "acting user has not configured one."
+        ),
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Email Credential Setting"
+        verbose_name_plural = "Email Credential Settings"
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return "Email credential settings"
+
+    @classmethod
+    def load(cls) -> "UserEmailCredentialSettings":
+        settings_obj, _created = cls.objects.get_or_create(singleton_key="default")
+        return settings_obj
