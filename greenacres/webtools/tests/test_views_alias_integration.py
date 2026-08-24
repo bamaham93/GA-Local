@@ -1,3 +1,4 @@
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -5,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.template.response import TemplateResponse
 from django.test import RequestFactory, TestCase, override_settings
+from pypdf import PdfReader
 from webtools import views
 from webtools.models import SerialAlias
 
@@ -19,6 +21,11 @@ TEST_CACHES = {
 def _render_stub(request, template_name, context):
     # Return a TemplateResponse so we can read context without executing real templates
     return TemplateResponse(request, template_name, context)
+
+
+def _extract_pdf_text(response):
+    reader = PdfReader(BytesIO(response.content))
+    return "\n".join(page.extract_text() or "" for page in reader.pages)
 
 
 @override_settings(CACHES=TEST_CACHES, DEBUG=True)
@@ -65,6 +72,76 @@ class WebtoolsAliasIntegrationTests(TestCase):
         assert inv_web[0]["resolved_serial"] == "LS123"
         assert web_only == []
         assert inv_only == []
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    @patch("webtools.views.render", side_effect=_render_stub)
+    def test_clearance_alias_is_not_inventory_only(
+        self, _render, mock_listings, mock_inventory
+    ):
+        mock_listings.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "W123",
+                    "title": "Alias Clearance Test",
+                    "url": "https://example.com/clearance/w123/",
+                    "image": "https://example.com/w123.jpg",
+                    "is_clearance": True,
+                }
+            ],
+        }
+        mock_inventory.return_value = [SimpleNamespace(serial="LS123")]
+
+        req = self.rf.get("/webtools/")
+        req.user = self.user
+
+        resp = views.webtools_index(req)
+        assert isinstance(resp, TemplateResponse)
+        resp.render()
+        ctx = resp.context_data
+
+        assert list(ctx["inventory_only"]) == []
+        assert list(ctx["clearance_unmatched"]) == []
+        inv_web = list(ctx["inventory_and_web"])
+        assert len(inv_web) == 1
+        assert inv_web[0]["photo_serial"] == "W123"
+        assert inv_web[0]["resolved_serial"] == "LS123"
+        clearance_matches = list(ctx["clearance_matches"])
+        assert len(clearance_matches) == 1
+        assert clearance_matches[0]["photo_serial"] == "W123"
+        assert clearance_matches[0]["resolved_serial"] == "LS123"
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_pdf_includes_clearance_alias_in_matched_section(
+        self, mock_listings, mock_inventory
+    ):
+        mock_listings.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "W123",
+                    "title": "Alias Clearance Test",
+                    "url": "https://example.com/clearance/w123/",
+                    "image": "https://example.com/w123.jpg",
+                    "is_clearance": True,
+                }
+            ],
+        }
+        mock_inventory.return_value = [SimpleNamespace(serial="LS123")]
+
+        req = self.rf.get("/webtools/comparison.pdf")
+        req.user = self.user
+
+        resp = views.webtools_comparison_pdf(req)
+
+        assert resp.status_code == 200
+        text = _extract_pdf_text(resp)
+        assert "Inventory Only (0)" in text
+        assert "Web & Inventory (1)" in text
+        assert "LS123" in text
+        assert "Alias Clearance Test" in text
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")

@@ -87,8 +87,11 @@ class WebtoolsIndexViewTest(TestCase):
 
         ctx = resp.context
         self.assertEqual([w["serial"] for w in ctx["web_only"]], ["LS999999"])
-        self.assertEqual([i.serial for i in ctx["inventory_only"]], ["LS100002"])
-        self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
+        self.assertEqual([i.serial for i in ctx["inventory_only"]], [])
+        self.assertEqual(
+            [b["serial"] for b in ctx["inventory_and_web"]],
+            ["LS100001", "LS100002"],
+        )
 
         self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100002"])
         self.assertEqual(
