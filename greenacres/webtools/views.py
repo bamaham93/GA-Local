@@ -385,6 +385,18 @@ def _remove_inventory_listed_on_clearance(inventory_only, clearance_matches, ali
     return remaining_inventory, removed_serials
 
 
+def _dedupe_listings_by_resolved_serial(items, alias_map):
+    deduped = []
+    seen_serials = set()
+    for item in items:
+        serial = _resolved_listing_serial(item, alias_map)
+        if serial in seen_serials:
+            continue
+        seen_serials.add(serial)
+        deduped.append(item)
+    return deduped
+
+
 def _build_gmail_compose_url(*, subject, body):
     """Return a Gmail compose URL with the recipient, subject, and body filled in."""
     return f"{GMAIL_COMPOSE_URL}?" + urlencode(
@@ -604,7 +616,11 @@ def _build_shed_listing_comparison(
         clearance_matches,
         alias_map,
     )
-    inventory_and_web = [*inventory_and_web, *clearance_matches]
+    web_only = [*web_only, *clearance_unmatched]
+    inventory_and_web = _dedupe_listings_by_resolved_serial(
+        [*inventory_and_web, *clearance_matches],
+        alias_map,
+    )
 
     inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
     web_only = _annotate_aliases(web_only, alias_map)

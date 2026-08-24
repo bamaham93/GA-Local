@@ -145,6 +145,36 @@ class WebtoolsAliasIntegrationTests(TestCase):
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
+    def test_pdf_includes_unmatched_clearance_as_web_only(
+        self, mock_listings, mock_inventory
+    ):
+        mock_listings.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "W999",
+                    "title": "Clearance Only Test",
+                    "url": "https://example.com/clearance/w999/",
+                    "image": "https://example.com/w999.jpg",
+                    "is_clearance": True,
+                }
+            ],
+        }
+        mock_inventory.return_value = []
+
+        req = self.rf.get("/webtools/comparison.pdf")
+        req.user = self.user
+
+        resp = views.webtools_comparison_pdf(req)
+
+        assert resp.status_code == 200
+        text = _extract_pdf_text(resp)
+        assert "Web Only (1)" in text
+        assert "W999" in text
+        assert "Clearance Only Test" in text
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
     @patch("webtools.views.render", side_effect=_render_stub)
     def test_without_alias_it_stays_separate(
         self, _render, mock_listings, mock_inventory
