@@ -343,6 +343,48 @@ def _attach_checklist_summaries(web_items, alias_map, summary_by_serial):
     return web_items
 
 
+def _resolved_listing_serial(item, alias_map):
+    raw = (item.get("resolved_serial") or item.get("serial") or "").strip()
+    return alias_map.get(raw, raw)
+
+
+def _split_clearance_listings(clearance_items, inventory, alias_map):
+    inventory_serials = {
+        shed.serial for shed in inventory if getattr(shed, "serial", None)
+    }
+    clearance_matches = []
+    clearance_unmatched = []
+
+    for item in clearance_items:
+        resolved = _resolved_listing_serial(item, alias_map)
+        annotated_item = _annotate_aliases([item], alias_map)[0]
+        if resolved in inventory_serials:
+            clearance_matches.append(annotated_item)
+        else:
+            clearance_unmatched.append(annotated_item)
+
+    return clearance_matches, clearance_unmatched
+
+
+def _remove_inventory_listed_on_clearance(inventory_only, clearance_matches, alias_map):
+    clearance_inventory_serials = {
+        _resolved_listing_serial(item, alias_map)
+        for item in clearance_matches
+        if _resolved_listing_serial(item, alias_map)
+    }
+    remaining_inventory = []
+    removed_serials = set()
+
+    for shed in inventory_only:
+        serial = getattr(shed, "serial", None)
+        if serial in clearance_inventory_serials:
+            removed_serials.add(serial)
+        else:
+            remaining_inventory.append(shed)
+
+    return remaining_inventory, removed_serials
+
+
 def _build_gmail_compose_url(*, subject, body):
     """Return a Gmail compose URL with the recipient, subject, and body filled in."""
     return f"{GMAIL_COMPOSE_URL}?" + urlencode(
@@ -489,7 +531,13 @@ def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
     )
 
 
-def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active_in_cc, cc_total):
+def _check_inventory_count(
+    inventory_only,
+    inventory_and_web,
+    sold_on_web_active_in_cc,
+    cc_total,
+    website_listed_elsewhere=None,
+):
     """
     Verify that the categorized counts add up to CrossCut's total inventory.
 
@@ -506,7 +554,8 @@ def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active
     inv_only_count = len(inventory_only)
     iaw_count = len(inventory_and_web)
     sowaic_count = len(sold_on_web_active_in_cc)
-    local_count = inv_only_count + iaw_count + sowaic_count
+    elsewhere_count = len(website_listed_elsewhere or [])
+    local_count = inv_only_count + iaw_count + sowaic_count + elsewhere_count
 
     if local_count != cc_total:
         if not Notification.objects.filter(dismissed=False, category=category).exists():
@@ -516,7 +565,8 @@ def _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active
                     f"in inventory, but the categorized total is {local_count} "
                     f"(Inventory Only: {inv_only_count}, "
                     f"Web & Inventory: {iaw_count}, "
-                    f"Sold on Web/Active in CC: {sowaic_count})."
+                    f"Sold on Web/Active in CC: {sowaic_count}, "
+                    f"Listed Elsewhere: {elsewhere_count})."
                 ),
                 severity=Notification.Severity.WARNING,
                 category=category,
@@ -605,22 +655,29 @@ def webtools_index(request):
         ),
     )
 
-    # -- Inventory count integrity check --
-    _check_inventory_count(inventory_only, inventory_and_web, sold_on_web_active_in_cc, cc_total)
-
     # 7) Clearance comparison
-    clearance_and_inventory = []
-    clearance_only = []
-    inventory_serials = {shed.serial for shed in inventory}
-
-    for shed in website_data.get("clearance", []):
-        if shed.get("serial") in inventory_serials:
-            clearance_and_inventory.append(shed)
-        else:
-            clearance_only.append(shed)
+    clearance_and_inventory, clearance_only = _split_clearance_listings(
+        website_data.get("clearance", []),
+        inventory,
+        alias_map,
+    )
+    inventory_only, clearance_inventory_serials = _remove_inventory_listed_on_clearance(
+        inventory_only,
+        clearance_and_inventory,
+        alias_map,
+    )
 
     # Save website URLs for clearance matches
     _save_website_urls(clearance_and_inventory, alias_map)
+
+    # -- Inventory count integrity check --
+    _check_inventory_count(
+        inventory_only,
+        inventory_and_web,
+        sold_on_web_active_in_cc,
+        cc_total,
+        website_listed_elsewhere=clearance_inventory_serials,
+    )
 
     # 8) Build photo-checked set (serials where the "Photo" checklist item is done)
     photo_checked_serials = _get_photo_checked_serials(
@@ -710,6 +767,16 @@ def webtools_comparison_pdf(request):
         web_list=website_data.get("standard", []),
         inventory_list=inventory,
         alias_map=alias_map,
+    )
+    clearance_and_inventory, _clearance_only = _split_clearance_listings(
+        website_data.get("clearance", []),
+        inventory,
+        alias_map,
+    )
+    inventory_only, _clearance_inventory_serials = _remove_inventory_listed_on_clearance(
+        inventory_only,
+        clearance_and_inventory,
+        alias_map,
     )
 
     # Apply alias annotation and split sold discrepancies
