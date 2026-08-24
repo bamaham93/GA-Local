@@ -66,6 +66,14 @@
       <span class="ms-auto">{{ structure.serial|default:"(No Serial)" }}</span>
     </div>
     <div class="xp-panel-body">
+      {% if duplicate_serial_conflicts %}
+        <div class="alert alert-warning small mb-2">
+          <strong>Duplicate serial:</strong> {{ structure.serial }} is also used by
+          {% for conflict in duplicate_serial_conflicts %}
+            {{ conflict }}{% if not forloop.last %}, {% endif %}
+          {% endfor %}. Review and change one of the serial numbers.
+        </div>
+      {% endif %}
       <div class="row row-cols-1 row-cols-md-3 g-2 small">
         <div><strong>Style:</strong> {{ structure.get_structure_style_display|default:"N/A" }}</div>
         <div><strong>Shape:</strong> {{ structure.get_shape_display|default:"N/A" }}</div>

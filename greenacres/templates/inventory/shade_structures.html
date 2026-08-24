@@ -57,7 +57,10 @@
             <tbody>
                 {% for structure in structures %}
                     <tr{% if structure.kit %} class="kit-structure-row"{% endif %}>
-                        <td>{{ structure.serial|default:"(No Serial)" }}</td>
+                        <td>
+                            {{ structure.serial|default:"(No Serial)" }}
+                            {% include 'inventory/partials/duplicate_serial_badge.html' with conflicts=structure.duplicate_serial_conflicts %}
+                        </td>
                         <td>{{ structure.customer_code|default:"" }}</td>
                         <td>{{ structure.get_structure_style_display }}</td>
                         <td>{{ structure.get_shape_display }}</td>
