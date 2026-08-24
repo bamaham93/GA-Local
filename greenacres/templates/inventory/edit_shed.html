@@ -83,6 +83,14 @@
           <span class="badge bg-light text-dark">{{ shed.get_status_display }}</span>
         {% endif %}
       </div>
+      {% if duplicate_serial_conflicts %}
+        <div class="alert alert-warning small mt-2 mb-0">
+          <strong>Duplicate serial:</strong> {{ shed.serial }} is also used by
+          {% for conflict in duplicate_serial_conflicts %}
+            {{ conflict }}{% if not forloop.last %}, {% endif %}
+          {% endfor %}. Review and change one of the serial numbers.
+        </div>
+      {% endif %}
       <div class="row row-cols-1 row-cols-md-3 g-2 mt-1 small">
         <div><strong>Customer:</strong> {{ shed.customer_code|default:"(Not Provided)" }}</div>
         <div><strong>Order:</strong> {{ shed.order_date|date:"F j, Y"|default:"N/A" }}</div>

@@ -732,6 +732,12 @@ class Shed(LifecycleModelMixin, models.Model):
             consider wrapping shed creation in a transaction with retry logic
             to handle potential IntegrityErrors from duplicate serials.
         """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                Shed.objects.filter(pk=self.pk).values_list("serial", flat=True).first()
+            )
+
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             self.serial = self.generate_next_serial()
@@ -744,6 +750,12 @@ class Shed(LifecycleModelMixin, models.Model):
             self.customer_code = normalized_customer_code or None
 
         super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"
@@ -1058,6 +1070,14 @@ class ShadeStructure(models.Model):
             consider wrapping structure creation in a transaction with retry logic
             to handle potential IntegrityErrors from duplicate serials.
         """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                ShadeStructure.objects.filter(pk=self.pk)
+                .values_list("serial", flat=True)
+                .first()
+            )
+
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             # Use order_date year if available, otherwise current year
@@ -1072,6 +1092,12 @@ class ShadeStructure(models.Model):
             self.customer_code = normalized_customer_code or None
 
         super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
 
     def __str__(self) -> str:
         kit_suffix = " (Kit)" if self.kit else ""

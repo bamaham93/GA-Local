@@ -43,6 +43,7 @@ from .services.po_shipping_pdf import (
     po_shipping_row_snapshot,
 )
 from .services.checklist_summaries import annotate_shed_checklist_summaries
+from .services.duplicate_serials import annotate_duplicate_serial_conflicts
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -572,11 +573,13 @@ def home(request):
 
     Inventory Page.
     """
-    shed_list = annotate_shed_checklist_summaries(
-        Shed.objects.all()
-        .filter(status="inv")
-        .order_by("serial")
-        .prefetch_related("options")
+    shed_list = annotate_duplicate_serial_conflicts(
+        annotate_shed_checklist_summaries(
+            Shed.objects.all()
+            .filter(status="inv")
+            .order_by("serial")
+            .prefetch_related("options")
+        )
     )
     context = {
         "title": "Inventory",
@@ -626,12 +629,12 @@ def wishlist(request):
         form = ShedForm()
         formset = ShedOptionFormSet(instance=Shed())
 
-    audit_not_ordered_sheds = (
+    audit_not_ordered_sheds = annotate_duplicate_serial_conflicts(
         Shed.objects.filter(status=Shed.Status.WISH_LIST)
         .order_by("status", "serial")
         .prefetch_related("options")
     )
-    audit_not_loaded_sheds = (
+    audit_not_loaded_sheds = annotate_duplicate_serial_conflicts(
         Shed.objects.filter(
             status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
             load__isnull=True,
@@ -639,28 +642,33 @@ def wishlist(request):
         .order_by("serial")
         .prefetch_related("options")
     )
+    shed_list = annotate_duplicate_serial_conflicts(
+        Shed.objects.all().filter(status="wl").prefetch_related("options")
+    )
+    sheds_to_order = annotate_duplicate_serial_conflicts(
+        Shed.objects.all().filter(status="toord").prefetch_related("options")
+    )
+    ordered_sheds = annotate_duplicate_serial_conflicts(
+        Shed.objects.all().filter(status="ordd").prefetch_related("options")
+    )
 
     context = {
         "title": "Wish List Page",
         "form": form,
         "option_formset": formset,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
-        "shed_list": Shed.objects.all().filter(status="wl").prefetch_related("options"),
+        "shed_list": shed_list,
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
-        "sheds_to_order": Shed.objects.all()
-        .filter(status="toord")
-        .prefetch_related("options"),
+        "sheds_to_order": sheds_to_order,
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
-        "ordered_sheds": Shed.objects.all()
-        .filter(status="ordd")
-        .prefetch_related("options"),
+        "ordered_sheds": ordered_sheds,
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
         "audit_not_ordered_sheds": audit_not_ordered_sheds,
-        "audit_not_ordered_count": audit_not_ordered_sheds.count(),
+        "audit_not_ordered_count": len(audit_not_ordered_sheds),
         "audit_not_loaded_sheds": audit_not_loaded_sheds,
-        "audit_not_loaded_count": audit_not_loaded_sheds.count(),
-        "load_audit_total": audit_not_ordered_sheds.count()
-        + audit_not_loaded_sheds.count(),
+        "audit_not_loaded_count": len(audit_not_loaded_sheds),
+        "load_audit_total": len(audit_not_ordered_sheds)
+        + len(audit_not_loaded_sheds),
     }
     return render(request, "inventory/wishlist.html", context=context)
 
@@ -1113,6 +1121,9 @@ def edit_shed(request, shed_id):
             "shed": shed,
             "po_shipping_link": po_shipping_link,
             "po_shipping_option_matches": po_shipping_option_matches,
+            "duplicate_serial_conflicts": annotate_duplicate_serial_conflicts([shed])[
+                0
+            ].duplicate_serial_conflicts,
             "title": "Edit Shed",
         },
     )
@@ -2127,6 +2138,9 @@ def edit_shade_structure(request, structure_id):
         {
             "form": form,
             "structure": structure,
+            "duplicate_serial_conflicts": annotate_duplicate_serial_conflicts(
+                [structure]
+            )[0].duplicate_serial_conflicts,
             "title": "Edit Shade Structure",
         },
     )
@@ -2157,7 +2171,9 @@ def shade_structures(request):
     Similar to sold_sheds view but for shade structures.
     """
     context = {
-        "structures": ShadeStructure.objects.all().order_by("-order_date", "-serial"),
+        "structures": annotate_duplicate_serial_conflicts(
+            ShadeStructure.objects.all().order_by("-order_date", "-serial")
+        ),
         "title": "Shade Structures",
     }
     return render(request, "inventory/shade_structures.html", context=context)
