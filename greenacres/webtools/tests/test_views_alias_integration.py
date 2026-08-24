@@ -69,6 +69,41 @@ class WebtoolsAliasIntegrationTests(TestCase):
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
     @patch("webtools.views.render", side_effect=_render_stub)
+    def test_clearance_alias_is_not_inventory_only(
+        self, _render, mock_listings, mock_inventory
+    ):
+        mock_listings.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "W123",
+                    "title": "Alias Clearance Test",
+                    "url": "https://example.com/clearance/w123/",
+                    "image": "https://example.com/w123.jpg",
+                    "is_clearance": True,
+                }
+            ],
+        }
+        mock_inventory.return_value = [SimpleNamespace(serial="LS123")]
+
+        req = self.rf.get("/webtools/")
+        req.user = self.user
+
+        resp = views.webtools_index(req)
+        assert isinstance(resp, TemplateResponse)
+        resp.render()
+        ctx = resp.context_data
+
+        assert list(ctx["inventory_only"]) == []
+        assert list(ctx["clearance_unmatched"]) == []
+        clearance_matches = list(ctx["clearance_matches"])
+        assert len(clearance_matches) == 1
+        assert clearance_matches[0]["photo_serial"] == "W123"
+        assert clearance_matches[0]["resolved_serial"] == "LS123"
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    @patch("webtools.views.render", side_effect=_render_stub)
     def test_without_alias_it_stays_separate(
         self, _render, mock_listings, mock_inventory
     ):

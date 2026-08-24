@@ -12,6 +12,7 @@ from django.test import TestCase
 from webtools.management.commands.send_listings_report import (
     build_listings_report_gmail_url,
 )
+from webtools.models import SerialAlias
 
 
 class SendListingsReportCommandTest(TestCase):
@@ -115,6 +116,40 @@ class SendListingsReportCommandTest(TestCase):
 
             output = out.getvalue()
             self.assertIn("mail.google.com", output)
+
+    @patch("webtools.management.commands.send_listings_report.datetime")
+    @patch("webtools.management.commands.send_listings_report.get_website_listings")
+    @patch("webtools.management.commands.send_listings_report.get_inventory")
+    def test_command_counts_clearance_alias_as_website_listed(
+        self, mock_inventory, mock_get_listings, mock_datetime
+    ):
+        mock_now = Mock()
+        mock_now.weekday.return_value = 0
+        mock_now.strftime.side_effect = lambda fmt: {
+            "%B %d, %Y": "March 10, 2026",
+            "%A": "Monday",
+        }.get(fmt, "2026")
+        mock_datetime.now.return_value = mock_now
+
+        SerialAlias.objects.create(
+            photo_serial="W123", actual_serial="LS123", active=True
+        )
+        mock_get_listings.return_value = {
+            "standard": [],
+            "clearance": [{"serial": "W123", "title": "Alias Clearance Shed"}],
+        }
+        mock_shed = Mock()
+        mock_shed.serial = "LS123"
+        mock_inventory_qs = Mock()
+        mock_inventory_qs.count.return_value = 1
+        mock_inventory_qs.__iter__ = Mock(return_value=iter([mock_shed]))
+        mock_inventory.return_value = mock_inventory_qs
+
+        out = StringIO()
+        call_command("send_listings_report", "--force", stdout=out)
+
+        output = out.getvalue()
+        self.assertIn("Report ready: 0 web-only, 0 inventory-only sheds", output)
 
     @patch("webtools.management.commands.send_listings_report.datetime")
     @patch("webtools.management.commands.send_listings_report.get_website_listings")
