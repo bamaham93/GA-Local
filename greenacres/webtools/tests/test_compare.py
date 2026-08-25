@@ -149,11 +149,11 @@ class CompareShedListsEdgeCases(TestCase):
         self.assertEqual(w, [])
         self.assertEqual(i, [])
 
-    def test_mixed_case_web_serials_do_not_match(self):
-        """Documents current strict matching (case-sensitive)."""
+    def test_mixed_case_web_serials_match(self):
+        """Serial matching is case-insensitive."""
         inventory = [SimpleNamespace(serial="LSabc", __str__=lambda self=self: "LSabc")]
         web = [{"serial": "LSABC"}]
         w, i, both = compare_shed_lists(web, inventory)
-        self.assertEqual([s["serial"] for s in w], ["LSABC"])
-        self.assertEqual([s.serial for s in i], ["LSabc"])
-        self.assertEqual(both, [])
+        self.assertEqual(w, [])
+        self.assertEqual(i, [])
+        self.assertEqual([s["serial"] for s in both], ["LSABC"])

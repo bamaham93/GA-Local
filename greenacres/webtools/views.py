@@ -41,7 +41,14 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
+from .InventoryInterface import (
+    _normalize_alias_map,
+    _resolve_serial,
+    _serial_key,
+    compare_shed_lists,
+    get_inventory,
+    get_website_listings,
+)
 from .models import SerialAlias
 
 logger = logging.getLogger(__name__)
@@ -317,7 +324,15 @@ def email_credentials(request):
     )
 
 
-def _annotate_aliases(items, alias_map):
+def _inventory_serials(inventory):
+    return [
+        getattr(shed, "serial", None)
+        for shed in inventory
+        if getattr(shed, "serial", None)
+    ]
+
+
+def _annotate_aliases(items, alias_map, inventory_serials=None):
     """
     For each web dict in *items*, if its serial is a photo alias, add
     ``photo_serial`` (the raw alias) and ``resolved_serial`` (the canonical
@@ -326,39 +341,40 @@ def _annotate_aliases(items, alias_map):
     out = []
     for w in items:
         orig = (w.get("serial") or "").strip()
-        resolved = alias_map.get(orig, orig)
-        if resolved and resolved != orig:
+        resolved = _resolve_serial(orig, alias_map, inventory_serials)
+        if resolved and _serial_key(resolved) != _serial_key(orig):
             w = {**w, "photo_serial": orig, "resolved_serial": resolved}
         out.append(w)
     return out
 
 
-def _attach_checklist_summaries(web_items, alias_map, summary_by_serial):
+def _attach_checklist_summaries(
+    web_items, alias_map, summary_by_serial, inventory_serials=None
+):
     for item in web_items:
         raw = (item.get("resolved_serial") or item.get("serial") or "").strip()
-        serial = alias_map.get(raw, raw)
-        summary = summary_by_serial.get(serial)
+        serial = _resolve_serial(raw, alias_map, inventory_serials)
+        summary = summary_by_serial.get(_serial_key(serial))
         if summary:
             item["checklist_summary"] = summary
     return web_items
 
 
-def _resolved_listing_serial(item, alias_map):
+def _resolved_listing_serial(item, alias_map, inventory_serials=None):
     raw = (item.get("resolved_serial") or item.get("serial") or "").strip()
-    return alias_map.get(raw, raw)
+    return _resolve_serial(raw, alias_map, inventory_serials)
 
 
 def _split_clearance_listings(clearance_items, inventory, alias_map):
-    inventory_serials = {
-        shed.serial for shed in inventory if getattr(shed, "serial", None)
-    }
+    inventory_serials = _inventory_serials(inventory)
+    inventory_serial_keys = {_serial_key(serial) for serial in inventory_serials}
     clearance_matches = []
     clearance_unmatched = []
 
     for item in clearance_items:
-        resolved = _resolved_listing_serial(item, alias_map)
-        annotated_item = _annotate_aliases([item], alias_map)[0]
-        if resolved in inventory_serials:
+        resolved = _resolved_listing_serial(item, alias_map, inventory_serials)
+        annotated_item = _annotate_aliases([item], alias_map, inventory_serials)[0]
+        if _serial_key(resolved) in inventory_serial_keys:
             clearance_matches.append(annotated_item)
         else:
             clearance_unmatched.append(annotated_item)
@@ -366,18 +382,20 @@ def _split_clearance_listings(clearance_items, inventory, alias_map):
     return clearance_matches, clearance_unmatched
 
 
-def _remove_inventory_listed_on_clearance(inventory_only, clearance_matches, alias_map):
+def _remove_inventory_listed_on_clearance(
+    inventory_only, clearance_matches, alias_map, inventory_serials=None
+):
     clearance_inventory_serials = {
-        _resolved_listing_serial(item, alias_map)
+        _serial_key(_resolved_listing_serial(item, alias_map, inventory_serials))
         for item in clearance_matches
-        if _resolved_listing_serial(item, alias_map)
+        if _resolved_listing_serial(item, alias_map, inventory_serials)
     }
     remaining_inventory = []
     removed_serials = set()
 
     for shed in inventory_only:
         serial = getattr(shed, "serial", None)
-        if serial in clearance_inventory_serials:
+        if _serial_key(serial) in clearance_inventory_serials:
             removed_serials.add(serial)
         else:
             remaining_inventory.append(shed)
@@ -385,14 +403,15 @@ def _remove_inventory_listed_on_clearance(inventory_only, clearance_matches, ali
     return remaining_inventory, removed_serials
 
 
-def _dedupe_listings_by_resolved_serial(items, alias_map):
+def _dedupe_listings_by_resolved_serial(items, alias_map, inventory_serials=None):
     deduped = []
     seen_serials = set()
     for item in items:
-        serial = _resolved_listing_serial(item, alias_map)
-        if serial in seen_serials:
+        serial = _resolved_listing_serial(item, alias_map, inventory_serials)
+        serial_key = _serial_key(serial)
+        if not serial_key or serial_key in seen_serials:
             continue
-        seen_serials.add(serial)
+        seen_serials.add(serial_key)
         deduped.append(item)
     return deduped
 
@@ -452,7 +471,10 @@ def _split_sold_discrepancies(web_only, inventory_and_web):
       CrossCut still has it as Inventory.  Pulled out of *inventory_and_web*.
     """
     sold_serials = frozenset(
-        Shed.objects.filter(status=Shed.Status.SOLD).values_list("serial", flat=True)
+        _serial_key(serial)
+        for serial in Shed.objects.filter(status=Shed.Status.SOLD).values_list(
+            "serial", flat=True
+        )
     )
 
     # Case A: Sold in CrossCut, active on website
@@ -461,7 +483,7 @@ def _split_sold_discrepancies(web_only, inventory_and_web):
     for w in web_only:
         web_status = (w.get("status") or "").strip().lower()
         resolved = (w.get("resolved_serial") or w.get("serial") or "").strip()
-        if resolved in sold_serials and web_status != "sold":
+        if _serial_key(resolved) in sold_serials and web_status != "sold":
             sold_in_cc_active_on_web.append(w)
         else:
             remaining_web_only.append(w)
@@ -491,7 +513,9 @@ def _split_sold_discrepancies(web_only, inventory_and_web):
     )
 
 
-def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
+def _get_photo_checked_serials(
+    inventory_only, inventory_and_web, alias_map, inventory_serials=None
+):
     """
     Return a frozenset of inventory serials for which the 'Photo' checklist item
     is checked (is_completed=True).
@@ -506,13 +530,13 @@ def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
     for shed in inventory_only:
         serial = getattr(shed, "serial", None)
         if serial:
-            all_serials.add(serial)
+            all_serials.add(_serial_key(serial))
     for w in inventory_and_web:
         # resolved_serial is set by annotate_aliases when an alias exists
         raw = (w.get("resolved_serial") or w.get("serial") or "").strip()
-        resolved = alias_map.get(raw, raw)
+        resolved = _resolve_serial(raw, alias_map, inventory_serials)
         if resolved:
-            all_serials.add(resolved)
+            all_serials.add(_serial_key(resolved))
 
     if not all_serials:
         return frozenset()
@@ -539,8 +563,23 @@ def _get_photo_checked_serials(inventory_only, inventory_and_web, alias_map):
         return frozenset()
 
     return frozenset(
-        shed_pk_to_serial[pk] for pk in checked_pks if pk in shed_pk_to_serial
+        _serial_key(shed_pk_to_serial[pk])
+        for pk in checked_pks
+        if pk in shed_pk_to_serial
     )
+
+
+def _load_serial_alias_map():
+    try:
+        return _normalize_alias_map(
+            dict(
+                SerialAlias.objects.filter(active=True).values_list(
+                    "photo_serial", "actual_serial"
+                )
+            )
+        )
+    except (OperationalError, ProgrammingError):
+        return {}
 
 
 def _check_inventory_count(
@@ -600,6 +639,7 @@ def _build_shed_listing_comparison(
     ``inventory_and_web`` bucket so no display can drop them accidentally.
     """
     checklist_summary_by_serial = checklist_summary_by_serial or {}
+    inventory_serials = _inventory_serials(inventory)
 
     web_only, inventory_only, inventory_and_web = compare_shed_lists(
         web_list=website_data.get("standard", []),
@@ -615,24 +655,28 @@ def _build_shed_listing_comparison(
         inventory_only,
         clearance_matches,
         alias_map,
+        inventory_serials,
     )
     web_only = [*web_only, *clearance_unmatched]
     inventory_and_web = _dedupe_listings_by_resolved_serial(
         [*inventory_and_web, *clearance_matches],
         alias_map,
+        inventory_serials,
     )
 
-    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
-    web_only = _annotate_aliases(web_only, alias_map)
+    inventory_and_web = _annotate_aliases(
+        inventory_and_web, alias_map, inventory_serials
+    )
+    web_only = _annotate_aliases(web_only, alias_map, inventory_serials)
     inventory_and_web = _attach_checklist_summaries(
-        inventory_and_web, alias_map, checklist_summary_by_serial
+        inventory_and_web, alias_map, checklist_summary_by_serial, inventory_serials
     )
 
     web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
         _split_sold_discrepancies(web_only, inventory_and_web)
     )
     photo_checked_serials = _get_photo_checked_serials(
-        inventory_only, inventory_and_web, alias_map
+        inventory_only, inventory_and_web, alias_map, inventory_serials
     )
 
     return {
@@ -672,21 +716,13 @@ def webtools_index(request):
     inventory = annotate_shed_checklist_summaries(list(get_inventory()))
     cc_total = len(inventory)
     checklist_summary_by_serial = {
-        shed.serial: shed.checklist_summary
+        _serial_key(shed.serial): shed.checklist_summary
         for shed in inventory
         if isinstance(shed, Shed) and hasattr(shed, "checklist_summary")
     }
 
     # 3) Build alias map safely
-    try:
-        # Map: photo_serial -> actual_serial
-        alias_map = dict(
-            SerialAlias.objects.filter(active=True).values_list(
-                "photo_serial", "actual_serial"
-            )
-        )
-    except (OperationalError, ProgrammingError):
-        alias_map = {}
+    alias_map = _load_serial_alias_map()
 
     comparison = _build_shed_listing_comparison(
         website_data=website_data,
@@ -753,14 +789,26 @@ def _save_website_urls(matched_web_items, alias_map):
     """
     for web_item in matched_web_items:
         web_serial = (web_item.get("serial") or "").strip()
-        inventory_serial = alias_map.get(web_serial, web_serial)
-        if not inventory_serial:
-            continue
         shed = (
-            Shed.objects.filter(serial=inventory_serial, status=Shed.Status.INVENTORY)
+            Shed.objects.filter(
+                serial__iexact=web_serial,
+                status=Shed.Status.INVENTORY,
+            )
             .only("id", "website_url", "website_image_url")
             .first()
         )
+        if not shed:
+            inventory_serial = _resolve_serial(web_serial, alias_map)
+            if not inventory_serial:
+                continue
+            shed = (
+                Shed.objects.filter(
+                    serial__iexact=inventory_serial,
+                    status=Shed.Status.INVENTORY,
+                )
+                .only("id", "website_url", "website_image_url")
+                .first()
+            )
         if not shed:
             continue
 
@@ -799,14 +847,7 @@ def webtools_comparison_pdf(request):
 
     inventory = get_inventory()
 
-    try:
-        alias_map = dict(
-            SerialAlias.objects.filter(active=True).values_list(
-                "photo_serial", "actual_serial"
-            )
-        )
-    except (OperationalError, ProgrammingError):
-        alias_map = {}
+    alias_map = _load_serial_alias_map()
 
     comparison = _build_shed_listing_comparison(
         website_data=website_data,
@@ -898,7 +939,9 @@ def webtools_comparison_pdf(request):
                     shed.get_trim_color_display(),
                     shed.get_roofing_color_display(),
                     shed.get_status_display(),
-                    "\u2713" if shed.serial in photo_checked_serials else "",
+                    "\u2713"
+                    if _serial_key(shed.serial) in photo_checked_serials
+                    else "",
                 ]
             )
         inv_table = Table(
@@ -937,7 +980,7 @@ def webtools_comparison_pdf(request):
                     serial,
                     desc,
                     status,
-                    "\u2713" if serial in photo_checked_serials else "",
+                    "\u2713" if _serial_key(serial) in photo_checked_serials else "",
                 ]
             )
         both_table = Table(
