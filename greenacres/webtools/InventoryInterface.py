@@ -10,6 +10,46 @@ from inventory.models import Shed
 from . import webtools_colab
 
 
+def _serial_key(value: Any) -> str:
+    return (str(value) if value is not None else "").strip().upper()
+
+
+def _normalize_alias_map(alias_map: Dict[str, str] | None) -> Dict[str, str]:
+    normalized: Dict[str, str] = {}
+    for photo_serial, actual_serial in (alias_map or {}).items():
+        photo_key = _serial_key(photo_serial)
+        actual = (str(actual_serial) if actual_serial is not None else "").strip()
+        if photo_key and actual:
+            normalized[photo_key] = actual.upper()
+    return normalized
+
+
+def _serial_lookup(serials: Iterable[Any] | None) -> Dict[str, str]:
+    lookup: Dict[str, str] = {}
+    for serial in serials or []:
+        raw = (str(serial) if serial is not None else "").strip()
+        key = _serial_key(raw)
+        if key:
+            lookup[key] = raw
+    return lookup
+
+
+def _resolve_serial(
+    serial: Any,
+    alias_map: Dict[str, str] | None,
+    inventory_serials: Iterable[Any] | None = None,
+) -> str:
+    raw = (str(serial) if serial is not None else "").strip()
+    if not raw:
+        return ""
+    inventory_lookup = _serial_lookup(inventory_serials)
+    raw_key = _serial_key(raw)
+    if raw_key in inventory_lookup:
+        return inventory_lookup[raw_key]
+    normalized_alias_map = _normalize_alias_map(alias_map)
+    return normalized_alias_map.get(raw_key, raw)
+
+
 def _parse_size_from_description(desc: str) -> tuple[int, int]:
     """Extract (width, length) from a description like '12x20 Apex Shed'."""
     if not desc:
@@ -46,42 +86,44 @@ def compare_shed_lists(
 
     Returns: (web_list_only, inventory_list_only, inventory_and_web)
     """
-    alias_map = alias_map or {}
+    alias_map = _normalize_alias_map(alias_map)
 
     # Normalize accessors
     def inv_serial(obj: Any) -> str:
         return getattr(obj, "serial", str(obj))
 
-    def resolve_web_serial(s: str | None) -> str | None:
-        if not s:
-            return s
-        return alias_map.get(s, s)
-
     inventory_list = list(inventory_list)
     inv_serials_list = [inv_serial(i) for i in inventory_list]
-    inv_serials_set = set(inv_serials_list)
+    inv_serials_set = {_serial_key(serial) for serial in inv_serials_list}
+
+    def resolve_web_serial(s: str | None) -> str | None:
+        return _resolve_serial(s, alias_map, inv_serials_list)
 
     # Compute resolved web serials once
     resolved_web_serials = [
         resolve_web_serial(w.get("serial")) for w in web_list if w.get("serial")
     ]
-    resolved_web_serial_set = set(resolved_web_serials)
+    resolved_web_serial_set = {_serial_key(serial) for serial in resolved_web_serials}
 
     # Matched (Web & Inventory): keep web dicts (preserves fields like img_link/description)
     inventory_and_web: List[dict] = [
-        w for w in web_list if resolve_web_serial(w.get("serial")) in inv_serials_set
+        w
+        for w in web_list
+        if _serial_key(resolve_web_serial(w.get("serial"))) in inv_serials_set
     ]
 
     # Inventory Only: anything not seen among resolved web serials
     inventory_list_only: List[Any] = [
-        i for i in inventory_list if inv_serial(i) not in resolved_web_serial_set
+        i
+        for i in inventory_list
+        if _serial_key(inv_serial(i)) not in resolved_web_serial_set
     ]
 
     # Web Only: anything whose resolved serial not present in inventory
     web_list_only: List[dict] = [
         w
         for w in web_list
-        if resolve_web_serial(w.get("serial")) not in inv_serials_set
+        if _serial_key(resolve_web_serial(w.get("serial"))) not in inv_serials_set
     ]
 
     # Sort each section by size (width, then length).

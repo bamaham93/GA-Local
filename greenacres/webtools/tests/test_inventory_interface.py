@@ -20,6 +20,43 @@ def test_alias_moves_web_item_into_inventory_and_web():
     assert both[0] is web_list[0]
 
 
+def test_alias_matching_normalizes_case_and_whitespace():
+    web_list = [{"serial": " cc-ls254287 ", "img_link": "x", "description": "Test"}]
+    inventory_list = [_inv("LS254287")]
+    alias_map = {" CC-LS254287 ": " ls254287 "}
+    web_only, inv_only, both = compare_shed_lists(
+        web_list=web_list, inventory_list=inventory_list, alias_map=alias_map
+    )
+    assert web_only == []
+    assert inv_only == []
+    assert len(both) == 1
+    assert both[0] is web_list[0]
+
+
+def test_exact_inventory_serial_takes_precedence_over_alias():
+    web_list = [{"serial": "LS254287", "img_link": "x", "description": "Test"}]
+    inventory_list = [_inv("LS254287"), _inv("LS254187")]
+    alias_map = {"LS254287": "LS254187"}
+    web_only, inv_only, both = compare_shed_lists(
+        web_list=web_list, inventory_list=inventory_list, alias_map=alias_map
+    )
+    assert web_only == []
+    assert [shed.serial for shed in inv_only] == ["LS254187"]
+    assert len(both) == 1
+    assert both[0] is web_list[0]
+
+
+def test_exact_match_normalizes_case_and_whitespace():
+    web_list = [{"serial": " ls254287 "}]
+    inventory_list = [_inv("LS254287")]
+    web_only, inv_only, both = compare_shed_lists(
+        web_list=web_list, inventory_list=inventory_list, alias_map=None
+    )
+    assert web_only == []
+    assert inv_only == []
+    assert len(both) == 1
+
+
 def test_exact_match_without_alias():
     web_list = [{"serial": "LS244018"}]
     inventory_list = [_inv("LS244018")]
