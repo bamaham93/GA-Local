@@ -86,9 +86,15 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         ctx = resp.context
-        self.assertEqual([w["serial"] for w in ctx["web_only"]], ["LS999999"])
+        self.assertEqual(
+            [w["serial"] for w in ctx["web_only"]],
+            ["LS999999", "LS222222"],
+        )
         self.assertEqual([i.serial for i in ctx["inventory_only"]], [])
-        self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
+        self.assertEqual(
+            [b["serial"] for b in ctx["inventory_and_web"]],
+            ["LS100001", "LS100002"],
+        )
 
         self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100002"])
         self.assertEqual(
@@ -99,6 +105,80 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertIsNotNone(cached)
         self.assertIn("standard", cached)
         self.assertIn("clearance", cached)
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_duplicate_standard_and_clearance_match_counts_once(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        mock_get_inv.return_value = FakeQS([InvItem("LS100001")])
+        mock_get_web.return_value = {
+            "standard": [
+                {"serial": "LS100001", "title": "8x12 Standard"},
+            ],
+            "clearance": [
+                {
+                    "serial": "LS100001",
+                    "title": "8x12 Clearance",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                },
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertEqual([i.serial for i in ctx["inventory_only"]], [])
+        self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
+        self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100001"])
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_active_on_clearance_detected(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        sold_shed = Shed.objects.create(
+            serial="LS777777",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+        mock_get_inv.return_value = FakeQS([])
+        mock_get_web.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "LS777777",
+                    "title": "Sold Clearance Shed",
+                    "status": "Available",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                }
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertEqual([w["serial"] for w in ctx["web_only"]], [])
+        self.assertEqual(
+            [w["serial"] for w in ctx["sold_in_cc_active_on_web"]],
+            ["LS777777"],
+        )
+
+        sold_shed.delete()
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")

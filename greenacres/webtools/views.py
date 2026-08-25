@@ -385,6 +385,18 @@ def _remove_inventory_listed_on_clearance(inventory_only, clearance_matches, ali
     return remaining_inventory, removed_serials
 
 
+def _dedupe_listings_by_resolved_serial(items, alias_map):
+    deduped = []
+    seen_serials = set()
+    for item in items:
+        serial = _resolved_listing_serial(item, alias_map)
+        if serial in seen_serials:
+            continue
+        seen_serials.add(serial)
+        deduped.append(item)
+    return deduped
+
+
 def _build_gmail_compose_url(*, subject, body):
     """Return a Gmail compose URL with the recipient, subject, and body filled in."""
     return f"{GMAIL_COMPOSE_URL}?" + urlencode(
@@ -536,7 +548,6 @@ def _check_inventory_count(
     inventory_and_web,
     sold_on_web_active_in_cc,
     cc_total,
-    website_listed_elsewhere=None,
 ):
     """
     Verify that the categorized counts add up to CrossCut's total inventory.
@@ -554,8 +565,7 @@ def _check_inventory_count(
     inv_only_count = len(inventory_only)
     iaw_count = len(inventory_and_web)
     sowaic_count = len(sold_on_web_active_in_cc)
-    elsewhere_count = len(website_listed_elsewhere or [])
-    local_count = inv_only_count + iaw_count + sowaic_count + elsewhere_count
+    local_count = inv_only_count + iaw_count + sowaic_count
 
     if local_count != cc_total:
         if not Notification.objects.filter(dismissed=False, category=category).exists():
@@ -565,14 +575,76 @@ def _check_inventory_count(
                     f"in inventory, but the categorized total is {local_count} "
                     f"(Inventory Only: {inv_only_count}, "
                     f"Web & Inventory: {iaw_count}, "
-                    f"Sold on Web/Active in CC: {sowaic_count}, "
-                    f"Listed Elsewhere: {elsewhere_count})."
+                    f"Sold on Web/Active in CC: {sowaic_count})."
                 ),
                 severity=Notification.Severity.WARNING,
                 category=category,
             )
     else:
         NotificationService.dismiss_all(category=category)
+
+
+def _build_shed_listing_comparison(
+    *,
+    website_data,
+    inventory,
+    alias_map,
+    checklist_summary_by_serial=None,
+):
+    """
+    Build the canonical shed-list comparison buckets used by all displays.
+
+    Standard listings and clearance listings both count as website listings.
+    Clearance matches are retained in ``clearance_matches`` for callers that
+    want to display them specially, but they are also included in the canonical
+    ``inventory_and_web`` bucket so no display can drop them accidentally.
+    """
+    checklist_summary_by_serial = checklist_summary_by_serial or {}
+
+    web_only, inventory_only, inventory_and_web = compare_shed_lists(
+        web_list=website_data.get("standard", []),
+        inventory_list=inventory,
+        alias_map=alias_map,
+    )
+    clearance_matches, clearance_unmatched = _split_clearance_listings(
+        website_data.get("clearance", []),
+        inventory,
+        alias_map,
+    )
+    inventory_only, _clearance_inventory_serials = _remove_inventory_listed_on_clearance(
+        inventory_only,
+        clearance_matches,
+        alias_map,
+    )
+    web_only = [*web_only, *clearance_unmatched]
+    inventory_and_web = _dedupe_listings_by_resolved_serial(
+        [*inventory_and_web, *clearance_matches],
+        alias_map,
+    )
+
+    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
+    web_only = _annotate_aliases(web_only, alias_map)
+    inventory_and_web = _attach_checklist_summaries(
+        inventory_and_web, alias_map, checklist_summary_by_serial
+    )
+
+    web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
+        _split_sold_discrepancies(web_only, inventory_and_web)
+    )
+    photo_checked_serials = _get_photo_checked_serials(
+        inventory_only, inventory_and_web, alias_map
+    )
+
+    return {
+        "web_only": web_only,
+        "inventory_only": inventory_only,
+        "inventory_and_web": inventory_and_web,
+        "clearance_matches": clearance_matches,
+        "clearance_unmatched": clearance_unmatched,
+        "sold_in_cc_active_on_web": sold_in_cc_active_on_web,
+        "sold_on_web_active_in_cc": sold_on_web_active_in_cc,
+        "photo_checked_serials": photo_checked_serials,
+    }
 
 
 @cache_page(60 * 30)  # 30 minutes
@@ -616,29 +688,24 @@ def webtools_index(request):
     except (OperationalError, ProgrammingError):
         alias_map = {}
 
-    # 4) Compare (alias-aware)
-    web_only, inventory_only, inventory_and_web = compare_shed_lists(
-        web_list=website_data.get("standard", []),
-        inventory_list=inventory,
+    comparison = _build_shed_listing_comparison(
+        website_data=website_data,
+        inventory=inventory,
         alias_map=alias_map,
+        checklist_summary_by_serial=checklist_summary_by_serial,
     )
 
-    # 5) Save website URLs to matched inventory sheds
-    _save_website_urls(inventory_and_web, alias_map)
-
-    # 6) Annotate (adds display hint for alias matches)
-    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
-    web_only = _annotate_aliases(web_only, alias_map)
-    inventory_and_web = _attach_checklist_summaries(
-        inventory_and_web, alias_map, checklist_summary_by_serial
+    # Save website URLs to matched inventory sheds
+    _save_website_urls(
+        [
+            *comparison["inventory_and_web"],
+            *comparison["sold_on_web_active_in_cc"],
+        ],
+        alias_map,
     )
 
-    # -- Sold-status discrepancy detection --
-    web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
-        _split_sold_discrepancies(web_only, inventory_and_web)
-    )
     sold_in_cc_active_on_web = _annotate_discrepancy_cards(
-        sold_in_cc_active_on_web,
+        comparison["sold_in_cc_active_on_web"],
         crosscut_status="Sold",
         email_subject="Shed to be marked sold on website",
         email_body=(
@@ -646,7 +713,7 @@ def webtools_index(request):
         ),
     )
     sold_on_web_active_in_cc = _annotate_discrepancy_cards(
-        sold_on_web_active_in_cc,
+        comparison["sold_on_web_active_in_cc"],
         crosscut_status="Inventory",
         email_subject="Shed to be marked sold in CrossCut",
         email_body=(
@@ -655,44 +722,22 @@ def webtools_index(request):
         ),
     )
 
-    # 7) Clearance comparison
-    clearance_and_inventory, clearance_only = _split_clearance_listings(
-        website_data.get("clearance", []),
-        inventory,
-        alias_map,
-    )
-    inventory_only, clearance_inventory_serials = _remove_inventory_listed_on_clearance(
-        inventory_only,
-        clearance_and_inventory,
-        alias_map,
-    )
-
-    # Save website URLs for clearance matches
-    _save_website_urls(clearance_and_inventory, alias_map)
-
     # -- Inventory count integrity check --
     _check_inventory_count(
-        inventory_only,
-        inventory_and_web,
+        comparison["inventory_only"],
+        comparison["inventory_and_web"],
         sold_on_web_active_in_cc,
         cc_total,
-        website_listed_elsewhere=clearance_inventory_serials,
     )
 
-    # 8) Build photo-checked set (serials where the "Photo" checklist item is done)
-    photo_checked_serials = _get_photo_checked_serials(
-        inventory_only, inventory_and_web, alias_map
-    )
-
-    # 9) Render
     context = {
-        "web_only": web_only,
-        "inventory_only": inventory_only,
-        "inventory_and_web": inventory_and_web,  # ✅ fixed: no stray colon / walrus here
-        "clearance_matches": clearance_and_inventory,
-        "clearance_unmatched": clearance_only,
+        "web_only": comparison["web_only"],
+        "inventory_only": comparison["inventory_only"],
+        "inventory_and_web": comparison["inventory_and_web"],
+        "clearance_matches": comparison["clearance_matches"],
+        "clearance_unmatched": comparison["clearance_unmatched"],
         "fetched_at": fetched_at,
-        "photo_checked_serials": photo_checked_serials,
+        "photo_checked_serials": comparison["photo_checked_serials"],
         "sold_in_cc_active_on_web": sold_in_cc_active_on_web,
         "sold_on_web_active_in_cc": sold_on_web_active_in_cc,
     }
@@ -763,32 +808,17 @@ def webtools_comparison_pdf(request):
     except (OperationalError, ProgrammingError):
         alias_map = {}
 
-    web_only, inventory_only, inventory_and_web = compare_shed_lists(
-        web_list=website_data.get("standard", []),
-        inventory_list=inventory,
+    comparison = _build_shed_listing_comparison(
+        website_data=website_data,
+        inventory=inventory,
         alias_map=alias_map,
     )
-    clearance_and_inventory, _clearance_only = _split_clearance_listings(
-        website_data.get("clearance", []),
-        inventory,
-        alias_map,
-    )
-    inventory_only, _clearance_inventory_serials = _remove_inventory_listed_on_clearance(
-        inventory_only,
-        clearance_and_inventory,
-        alias_map,
-    )
-
-    # Apply alias annotation and split sold discrepancies
-    inventory_and_web = _annotate_aliases(inventory_and_web, alias_map)
-    web_only = _annotate_aliases(web_only, alias_map)
-    web_only, inventory_and_web, sold_in_cc_active_on_web, sold_on_web_active_in_cc = (
-        _split_sold_discrepancies(web_only, inventory_and_web)
-    )
-
-    photo_checked_serials = _get_photo_checked_serials(
-        inventory_only, inventory_and_web, alias_map
-    )
+    web_only = comparison["web_only"]
+    inventory_only = comparison["inventory_only"]
+    inventory_and_web = comparison["inventory_and_web"]
+    sold_in_cc_active_on_web = comparison["sold_in_cc_active_on_web"]
+    sold_on_web_active_in_cc = comparison["sold_on_web_active_in_cc"]
+    photo_checked_serials = comparison["photo_checked_serials"]
 
     fetched_at = cache.get("website_data_fetched_at")
 
