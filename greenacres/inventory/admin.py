@@ -1,14 +1,37 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
-                     BuildsheetLayout, BuildsheetLayoutAuditLog,
-                     FloorplanPlacement,
-                     ExtraLoadItem, HistoricalInventoryItem, ShadeStructure, Shed, ShedOption,
-                     NotificationDelivery, PalletEstimate, POLineItem, POShippingShedLink,
-                     OperationalEmailAttempt,
-                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
-                     SoldShedEmailRecipient, TruckLoad)
+from maintenance.forms import DatabaseBackupEmailForm
+from maintenance.services import send_sqlite_backup_email
+
+from .models import (
+    BuildsheetLayout,
+    BuildsheetLayoutAuditLog,
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    FloorplanPlacement,
+    HistoricalInventoryItem,
+    NotificationDelivery,
+    OperationalEmailAttempt,
+    PalletEstimate,
+    POLineItem,
+    POShippingShedLink,
+    ShadeStructure,
+    Shed,
+    ShedHeightProfile,
+    ShedOption,
+    ShedOptionAssignment,
+    ShedShipmentPart,
+    ShedStatusLog,
+    SoldShedEmailRecipient,
+    TruckLoad,
+)
 
 
 @admin.register(NotificationDelivery)
@@ -38,6 +61,7 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
 
 @admin.register(OperationalEmailAttempt)
 class OperationalEmailAttemptAdmin(admin.ModelAdmin):
+    change_list_template = "admin/inventory/operationalemailattempt/change_list.html"
     list_display = (
         "attempted_at",
         "log_label",
@@ -73,6 +97,82 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         "smtp_error",
         "details",
     )
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "email-database-backup/",
+                self.admin_site.admin_view(self.email_database_backup_view),
+                name="inventory_operationalemailattempt_email_database_backup",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        if self.has_database_backup_permission(request):
+            extra_context["email_database_backup_url"] = reverse(
+                "admin:inventory_operationalemailattempt_email_database_backup"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def has_database_backup_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    def email_database_backup_view(self, request):
+        if not self.has_database_backup_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        if request.method == "POST":
+            form = DatabaseBackupEmailForm(request.POST)
+            if form.is_valid():
+                recipient = form.cleaned_data["recipient"]
+                try:
+                    (
+                        accepted,
+                        _sent_count,
+                        error_message,
+                        metadata,
+                    ) = send_sqlite_backup_email(
+                        actor=request.user,
+                        recipient=recipient,
+                    )
+                except Exception as exc:
+                    accepted = False
+                    error_message = str(exc)
+                    metadata = {}
+                if accepted:
+                    self.message_user(
+                        request,
+                        "SQLite database backup emailed to "
+                        f"{recipient}. Attachment: {metadata['size_bytes']} bytes.",
+                        level=messages.SUCCESS,
+                    )
+                    return redirect(changelist_url)
+                self.message_user(
+                    request,
+                    f"SQLite database backup email failed: {error_message}",
+                    level=messages.ERROR,
+                )
+        else:
+            form = DatabaseBackupEmailForm()
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Email SQLite database backup",
+            "form": form,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/email_database_backup.html",
+            context,
+        )
 
     def has_add_permission(self, request):
         return False
