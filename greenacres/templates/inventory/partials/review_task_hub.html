@@ -1,0 +1,37 @@
+{% if review_task_hub %}
+<section class="review-task-hub" aria-labelledby="review-task-hub-title">
+  <div class="review-task-hub-header">
+    <div>
+      <h2 id="review-task-hub-title" class="review-task-hub-title">Review Task Hub</h2>
+      <div class="review-task-hub-meta">
+        {{ review_task_hub.totals.open }} open review tasks across lifecycle stages
+      </div>
+    </div>
+    <div class="review-task-filters" aria-label="Review filters">
+      {% for option in review_task_hub.filter_options %}
+        <a
+          class="btn btn-sm {% if option.is_active %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+          href="{{ option.query }}"
+        >
+          {{ option.label }}
+          <span class="badge {% if option.is_active %}text-bg-light{% else %}text-bg-secondary{% endif %} ms-1">{{ option.count }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="review-stage-grid">
+    {% for stage in review_task_hub.stages %}
+      <a class="review-stage-card" href="{{ stage.url }}">
+        <span class="review-stage-label">{{ stage.label }}</span>
+        <span class="review-stage-open">{{ stage.open }}</span>
+        <span class="review-stage-breakdown">
+          <span>Manager {{ stage.needs_manager }}</span>
+          <span>Sales {{ stage.needs_sales }}</span>
+          <span>Approved {{ stage.approved }}</span>
+        </span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

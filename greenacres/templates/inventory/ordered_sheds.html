@@ -29,6 +29,7 @@
         <th>Style</th>
         <th>Customer</th>
         <th>Status</th>
+        <th>Review</th>
         <th>Load</th>
         <th>Load Pickup</th>
         <th class="table-actions-heading">Actions</th>
@@ -46,6 +47,7 @@
                 <td>{{ shed.get_style_display }}</td>
                 <td>{{ shed.customer_code }}</td>
                 <td>{{ shed.get_status_display }}</td>
+                <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
                 <td>{% if shed.load %}{{ shed.load }}{% endif %}</td>
                 <td>
                   {% if shed.load %}

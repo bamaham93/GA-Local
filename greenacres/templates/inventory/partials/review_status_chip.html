@@ -1,0 +1,8 @@
+<div class="review-status-chip">
+  <span class="badge {{ shed.review_task_status_class }}">
+    {{ shed.review_task_status_label }}
+  </span>
+  {% if shed.review_task_detail %}
+    <span class="review-status-detail">{{ shed.review_task_detail }}</span>
+  {% endif %}
+</div>
