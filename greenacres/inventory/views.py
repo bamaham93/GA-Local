@@ -44,6 +44,12 @@ from .services.po_shipping_pdf import (
 )
 from .services.checklist_summaries import annotate_shed_checklist_summaries
 from .services.duplicate_serials import annotate_duplicate_serial_conflicts
+from .services.review_hub import (
+    annotate_review_task_status,
+    build_review_task_hub,
+    filter_sheds_by_review,
+    normalize_review_filter,
+)
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -573,12 +579,17 @@ def home(request):
 
     Inventory Page.
     """
-    shed_list = annotate_duplicate_serial_conflicts(
-        annotate_shed_checklist_summaries(
-            Shed.objects.all()
-            .filter(status="inv")
-            .order_by("serial")
-            .prefetch_related("options")
+    active_review_filter = normalize_review_filter(request.GET.get("review"))
+    inventory_sheds = filter_sheds_by_review(
+        Shed.objects.filter(status=Shed.Status.INVENTORY)
+        .order_by("serial")
+        .select_related("reviewed_by_1", "reviewed_by_2")
+        .prefetch_related("options"),
+        active_review_filter,
+    )
+    shed_list = annotate_review_task_status(
+        annotate_duplicate_serial_conflicts(
+            annotate_shed_checklist_summaries(inventory_sheds)
         )
     )
     context = {
@@ -586,6 +597,7 @@ def home(request):
         "ordered_sheds": Shed.objects.filter(status="ordd").prefetch_related("options"),
         "shed_list": shed_list,
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
+        "review_task_hub": build_review_task_hub(active_review_filter),
         "form": ShedForm(),
         "option_formset": ShedOptionFormSet(instance=Shed()),
     }
@@ -629,6 +641,7 @@ def wishlist(request):
         form = ShedForm()
         formset = ShedOptionFormSet(instance=Shed())
 
+    active_review_filter = normalize_review_filter(request.GET.get("review"))
     audit_not_ordered_sheds = annotate_duplicate_serial_conflicts(
         Shed.objects.filter(status=Shed.Status.WISH_LIST)
         .order_by("status", "serial")
@@ -642,14 +655,38 @@ def wishlist(request):
         .order_by("serial")
         .prefetch_related("options")
     )
-    shed_list = annotate_duplicate_serial_conflicts(
-        Shed.objects.all().filter(status="wl").prefetch_related("options")
+    shed_list = annotate_review_task_status(
+        annotate_duplicate_serial_conflicts(
+            filter_sheds_by_review(
+                Shed.objects.filter(status=Shed.Status.WISH_LIST)
+                .order_by("serial")
+                .select_related("reviewed_by_1", "reviewed_by_2")
+                .prefetch_related("options"),
+                active_review_filter,
+            )
+        )
     )
-    sheds_to_order = annotate_duplicate_serial_conflicts(
-        Shed.objects.all().filter(status="toord").prefetch_related("options")
+    sheds_to_order = annotate_review_task_status(
+        annotate_duplicate_serial_conflicts(
+            filter_sheds_by_review(
+                Shed.objects.filter(status=Shed.Status.TO_ORDER)
+                .order_by("serial")
+                .select_related("reviewed_by_1", "reviewed_by_2")
+                .prefetch_related("options"),
+                active_review_filter,
+            )
+        )
     )
-    ordered_sheds = annotate_duplicate_serial_conflicts(
-        Shed.objects.all().filter(status="ordd").prefetch_related("options")
+    ordered_sheds = annotate_review_task_status(
+        annotate_duplicate_serial_conflicts(
+            filter_sheds_by_review(
+                Shed.objects.filter(status=Shed.Status.ORDERED)
+                .order_by("serial")
+                .select_related("reviewed_by_1", "reviewed_by_2", "load")
+                .prefetch_related("options"),
+                active_review_filter,
+            )
+        )
     )
 
     context = {
@@ -663,6 +700,7 @@ def wishlist(request):
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
         "ordered_sheds": ordered_sheds,
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
+        "review_task_hub": build_review_task_hub(active_review_filter),
         "audit_not_ordered_sheds": audit_not_ordered_sheds,
         "audit_not_ordered_count": len(audit_not_ordered_sheds),
         "audit_not_loaded_sheds": audit_not_loaded_sheds,
@@ -1206,10 +1244,19 @@ def copy_shed_to_order(request, shed_id):
 
 @login_required()
 def sold_sheds(request):
+    active_review_filter = normalize_review_filter(request.GET.get("review"))
+    sheds = annotate_review_task_status(
+        filter_sheds_by_review(
+            Shed.objects.filter(status=Shed.Status.SOLD)
+            .order_by("serial")
+            .select_related("reviewed_by_1", "reviewed_by_2")
+            .prefetch_related("options"),
+            active_review_filter,
+        )
+    )
     context = {
-        "sheds": Shed.objects.all()
-        .filter(status=Shed.Status.SOLD)
-        .prefetch_related("options")
+        "sheds": sheds,
+        "review_task_hub": build_review_task_hub(active_review_filter),
     }
     return render(request, "inventory/sold_sheds.html", context=context)
 

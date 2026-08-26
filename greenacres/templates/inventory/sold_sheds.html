@@ -24,6 +24,7 @@
     </style>
 
     <div>
+        {% include 'inventory/partials/review_task_hub.html' %}
         <table class="table table-striped table-hover sortable mobile-card-table">
             <thead>
             <tr>
@@ -31,6 +32,7 @@
                 <th>Width</th>
                 <th>Length</th>
                 <th class="disable">Sold To:</th>
+                <th>Review</th>
             </tr>
             </thead>
                 <tbody>
@@ -40,6 +42,7 @@
                         <td>{{ shed.width }}</td>
                         <td>{{ shed.length }}</td>
                         <td>{% if shed.customer_code %}{{ shed.customer_code }}{% endif %}</td>
+                        <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
                     </tr>
                 {% endfor %}
             </tbody>

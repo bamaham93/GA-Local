@@ -31,6 +31,7 @@
                 <th>Length</th>
                 <th>Style</th>
                 <th>Customer</th>
+                <th>Review</th>
                 <th class="table-actions-heading">Actions</th>
             </tr>
             </thead>
@@ -45,6 +46,7 @@
                         <td>{{ shed.length }}</td>
                         <td>{{ shed.get_style_display }}</td>
                         <td>{{ shed.customer_code }}</td>
+                        <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
                         <td class="table-actions-cell">
                             <div class="table-actions">
                                 <button class="btn btn-soft-purple btn-sm"

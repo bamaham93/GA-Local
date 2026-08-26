@@ -329,6 +329,116 @@ footer a {
   z-index: 2;
 }
 
+/* Review task hub */
+.review-task-hub {
+  margin: 0 0 1rem;
+  padding: 0.85rem;
+  background: #fff;
+  border: 1px solid rgba(30, 30, 30, 0.1);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.125rem 0.45rem rgba(30, 30, 30, 0.04);
+}
+
+.review-task-hub-header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.8rem;
+}
+
+.review-task-hub-title {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.review-task-hub-meta {
+  color: #5b6168;
+  font-size: 0.84rem;
+}
+
+.review-task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.review-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.55rem;
+}
+
+.review-stage-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.55rem;
+  align-items: center;
+  padding: 0.65rem;
+  color: #2b2b2b;
+  text-decoration: none;
+  background: #f8faf9;
+  border: 1px solid rgba(30, 30, 30, 0.1);
+  border-left: 4px solid var(--bs-primary);
+  border-radius: 0.45rem;
+}
+
+.review-stage-card:hover,
+.review-stage-card:focus {
+  color: #1e1e1e;
+  background: rgba(75, 139, 59, 0.08);
+}
+
+.review-stage-label {
+  font-weight: 700;
+}
+
+.review-stage-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  color: #fff;
+  font-weight: 700;
+  background: #b26a00;
+  border-radius: 999px;
+}
+
+.review-stage-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.45rem;
+  color: #5b6168;
+  font-size: 0.78rem;
+}
+
+.review-status-chip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: flex-start;
+}
+
+.review-status-detail {
+  color: #5b6168;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+@media (max-width: 700px) {
+  .review-task-hub-header {
+    flex-direction: column;
+  }
+
+  .review-task-filters {
+    justify-content: flex-start;
+  }
+}
+
 .flapper-digit {
   position: relative;
   display: inline-flex;

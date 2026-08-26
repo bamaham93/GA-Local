@@ -32,6 +32,7 @@
         <th>Trim</th>
         <th>Roof</th>
         <th>Status</th>
+        <th>Review</th>
         <th class="table-actions-heading">Actions</th>
     </tr>
     </thead>
@@ -49,6 +50,7 @@
         <td>{{ shed.get_trim_color_display }}</td>
         <td>{{ shed.get_roofing_color_display }}</td>
         <td><span class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>{{ shed.get_status_display }}</span></span></td>
+        <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
         <td class="table-actions-cell">
             <div class="table-actions">
                 <button class="btn btn-soft-purple btn-sm"

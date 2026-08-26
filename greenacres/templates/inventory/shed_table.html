@@ -33,6 +33,7 @@
             <th>Trim</th>
             <th>Roof</th>
             <th>Checklist</th>
+            <th>Review</th>
             <th class="table-actions-heading">Actions</th>
         </tr>
     </thead>
@@ -51,6 +52,9 @@
                     <td data-label="Roof">{{ shed.get_roofing_color_display }}</td>
                     <td data-label="Checklist">
                         {% include 'inventory/partials/shed_checklist_summary.html' with summary=shed.checklist_summary %}
+                    </td>
+                    <td data-label="Review">
+                        {% include 'inventory/partials/review_status_chip.html' %}
                     </td>
                     <td class="table-actions-cell" data-label="Actions">
                         <div class="table-actions">

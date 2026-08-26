@@ -3,6 +3,10 @@
 {% load icons %}
 
 {% block section1 %}
+<div class="m-4 mb-0">
+  {% include 'inventory/partials/review_task_hub.html' %}
+</div>
+
 <div class="workflow-count-strip">
   {% include 'inventory/partials/flapper_count.html' with label='Inventory' count=inventory_count icon_name='inventory' tone='workflow' %}
 </div>
