@@ -1,0 +1,106 @@
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import TestCase, override_settings
+
+from inventory.models import OperationalEmailAttempt
+from maintenance.services import LOG_LABEL, send_sqlite_backup_email
+
+
+User = get_user_model()
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    CROSSCUT_DISCOVERY_ENV="test",
+)
+class DatabaseBackupEmailServiceTests(TestCase):
+    def setUp(self):
+        self.actor = User.objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="password",
+        )
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+
+    def _backup_artifact(self):
+        path = Path(self.temp_dir.name) / "greenacres-20260826-120000.sqlite3.gz"
+        path.write_bytes(b"compressed sqlite backup")
+        return {
+            "path": str(path),
+            "size_bytes": path.stat().st_size,
+            "timestamp": "20260826-120000",
+        }
+
+    @patch("maintenance.services.resolve_user_smtp_sender")
+    @patch("maintenance.services.create_sqlite_backup_artifact")
+    def test_sends_backup_attachment_and_records_attempt(
+        self, create_artifact, resolve_sender
+    ):
+        metadata = self._backup_artifact()
+        create_artifact.return_value = metadata
+        resolve_sender.return_value = {
+            "configured": True,
+            "from_email": "admin@greenacres.info",
+            "smtp_username": "admin@greenacres.info",
+            "smtp_password": "app-password",
+            "sender_source": "user",
+        }
+
+        accepted, sent_count, error_message, result = send_sqlite_backup_email(
+            actor=self.actor,
+            recipient="backup@example.com",
+        )
+
+        self.assertTrue(accepted)
+        self.assertEqual(sent_count, 1)
+        self.assertEqual(error_message, "")
+        self.assertEqual(result, metadata)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["backup@example.com"])
+        self.assertEqual(message.from_email, "admin@greenacres.info")
+        self.assertEqual(
+            message.attachments[0][0], "greenacres-20260826-120000.sqlite3.gz"
+        )
+        self.assertEqual(message.attachments[0][1], b"compressed sqlite backup")
+        self.assertEqual(message.attachments[0][2], "application/gzip")
+
+        attempt = OperationalEmailAttempt.objects.get(log_label=LOG_LABEL)
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.SENT)
+        self.assertEqual(attempt.recipient, "backup@example.com")
+        self.assertEqual(attempt.details["size_bytes"], metadata["size_bytes"])
+
+    @patch("maintenance.services.resolve_user_smtp_sender")
+    @patch("maintenance.services.create_sqlite_backup_artifact")
+    def test_missing_smtp_credential_records_failure_without_backup(
+        self, create_artifact, resolve_sender
+    ):
+        resolve_sender.return_value = {
+            "configured": False,
+            "error": "No global SMTP fallback user is configured in Django Admin.",
+            "sender_source": "global",
+        }
+
+        accepted, sent_count, error_message, result = send_sqlite_backup_email(
+            actor=self.actor,
+            recipient="backup@example.com",
+        )
+
+        self.assertFalse(accepted)
+        self.assertEqual(sent_count, 0)
+        self.assertIn("No global SMTP fallback user", error_message)
+        self.assertEqual(result, {})
+        self.assertEqual(mail.outbox, [])
+        create_artifact.assert_not_called()
+
+        attempt = OperationalEmailAttempt.objects.get(log_label=LOG_LABEL)
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.recipient, "backup@example.com")
+        self.assertEqual(
+            attempt.details["error_type"], "CredentialConfigurationError"
+        )
