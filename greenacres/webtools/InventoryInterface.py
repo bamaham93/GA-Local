@@ -174,6 +174,7 @@ def get_clearance_sheds():
         sku_data = card.select_one(".gtm4wp_productdata")
         url_elem = card.select_one("a.woocommerce-LoopProduct-link")
         img_elem = card.select_one("img")
+        badge_elem = card.select_one(".container-image-and-badge span")
 
         if not (title_elem and sku_data and url_elem):
             continue
@@ -191,6 +192,7 @@ def get_clearance_sheds():
             {
                 "title": title,
                 "serial": sku,  # SKU equals serial for clearance items
+                "status": badge_elem.get_text(strip=True) if badge_elem else "",
                 "url": link,
                 "image": image,  # (Different key than standard; used by your clearance template)
                 "is_clearance": True,

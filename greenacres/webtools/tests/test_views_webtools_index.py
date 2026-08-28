@@ -182,6 +182,49 @@ class WebtoolsIndexViewTest(TestCase):
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_and_sold_on_clearance_no_discrepancy(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        sold_shed = Shed.objects.create(
+            serial="LS777778",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+        mock_get_inv.return_value = FakeQS([])
+        mock_get_web.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "LS777778",
+                    "title": "Sold Clearance Shed",
+                    "status": "Sold",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                }
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertNotIn(
+            "LS777778", [w["serial"] for w in ctx["sold_in_cc_active_on_web"]]
+        )
+        self.assertNotIn("LS777778", [w["serial"] for w in ctx["web_only"]])
+
+        sold_shed.delete()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
     def test_uses_cached_website_data(self, mock_get_web, mock_get_inv):
         cache.clear()
 

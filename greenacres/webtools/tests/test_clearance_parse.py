@@ -11,6 +11,7 @@ class GetClearanceShedsParseTest(TestCase):
         html = """
         <ul>
           <li class="product_cat-clearance-sheds">
+            <div class="container-image-and-badge"><span>Sold</span></div>
             <h2 class="woocommerce-loop-product__title">10x16 Shed – Nice One</h2>
             <span class="gtm4wp_productdata"
                   data-gtm4wp_product_data='{"sku":"LS777777"}'></span>
@@ -35,6 +36,7 @@ class GetClearanceShedsParseTest(TestCase):
         self.assertEqual(items[0]["serial"], "LS777777")
         self.assertEqual(items[0]["title"], "10x16 Shed – Nice One")
         self.assertTrue(items[0]["is_clearance"])
+        self.assertEqual(items[0]["status"], "Sold")
         self.assertEqual(items[0]["url"], "https://example.com/shed-1")
         self.assertEqual(items[0]["image"], "https://example.com/shed-1.jpg")
 
