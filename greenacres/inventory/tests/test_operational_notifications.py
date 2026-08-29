@@ -295,6 +295,47 @@ class ShedSoldNotificationTests(TestCase):
         send_mail.assert_called_once()
         self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
 
+    def test_sold_shed_native_email_prefers_global_operational_credential(self):
+        self._create_smtp_credential(
+            self.user,
+            sender_email="user-sender@greenacres.info",
+            app_password="user app password",
+        )
+        global_user = User.objects.create_user(username="global-smtp", password="test")
+        self._create_smtp_credential(
+            global_user,
+            sender_email="global-sender@greenacres.info",
+            app_password="global app password",
+        )
+        self._set_global_smtp_user(global_user)
+        connection = object()
+
+        with (
+            patch(
+                "inventory.services.operational_email.get_connection",
+                return_value=connection,
+            ) as get_connection,
+            patch(
+                "inventory.services.operational_email.send_mail", return_value=1
+            ) as send_mail,
+        ):
+            response = self.client.post(
+                reverse("sell_shed", args=[self.shed.pk]),
+                {"customer_code": "ABC123"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["native_email"]["sender_source"], "global")
+        self.assertTrue(data["native_email"]["accepted"])
+        get_connection.assert_called_once_with(
+            username="global-sender@greenacres.info",
+            password="global app password",
+            fail_silently=False,
+        )
+        send_mail.assert_called_once()
+        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+
     @patch(
         "inventory.services.operational_email.send_mail",
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
@@ -445,6 +486,7 @@ class ShedSoldNotificationTests(TestCase):
             send_mail.call_args.args[3],
             ["jacob@greenacres.info", "monitor@greenacres.info"],
         )
+        self.assertTrue(send_mail.call_args.args[0].startswith("TEST EMAIL - "))
         self.assertIn("TEST-SOLD", send_mail.call_args.args[0])
         self.assertIn("TEST EMAIL - do not update", send_mail.call_args.args[1])
         self.assertIn("We've sold shed TEST-SOLD", send_mail.call_args.args[1])

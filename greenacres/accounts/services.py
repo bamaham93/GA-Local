@@ -133,6 +133,35 @@ def resolve_user_smtp_sender(user) -> dict[str, object]:
     }
 
 
+def resolve_operational_smtp_sender(user) -> dict[str, object]:
+    global_sender = _credential_sender(
+        global_smtp_credential(),
+        source="global",
+        missing_message=(
+            "No global SMTP fallback user is configured in Django Admin."
+        ),
+    )
+    if global_sender["configured"]:
+        return global_sender
+
+    actor_sender = _credential_sender(
+        user_smtp_credential(user),
+        source="user",
+        missing_message=(
+            "No SMTP credential is saved for your account. Configure one on "
+            "your account or ask an admin to set a global SMTP fallback user."
+        ),
+    )
+    if actor_sender["configured"]:
+        return actor_sender
+
+    return {
+        "configured": False,
+        "error": f"{global_sender['error']} {actor_sender['error']}",
+        "sender_source": "global",
+    }
+
+
 def build_user_smtp_test_email(
     *, credential: UserEmailCredential, actor, recipients: list[str] | str
 ):

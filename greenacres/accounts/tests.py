@@ -19,6 +19,7 @@ from inventory.models import Shed
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
 from .admin import UserEmailCredentialAdminForm
 from .models import UserEmailCredential, UserEmailCredentialSettings
+from .services import resolve_operational_smtp_sender
 
 
 GOOGLE_TEST_PROVIDER_SETTINGS = {
@@ -225,6 +226,37 @@ class UserEmailCredentialTests(TestCase):
 
         reloaded = UserEmailCredentialSettings.load()
         self.assertEqual(reloaded.global_smtp_user, fallback_user)
+
+    def test_operational_sender_prefers_global_smtp_app_password(self):
+        actor_credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="actor@greenacres.info",
+            is_enabled=True,
+        )
+        actor_credential.set_app_password("actor-app-password")
+        actor_credential.save()
+        fallback_user = get_user_model().objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pass",
+        )
+        global_credential = UserEmailCredential.objects.create(
+            user=fallback_user,
+            sender_email="global-smtp@greenacres.info",
+            is_enabled=True,
+        )
+        global_credential.set_app_password("global-app-password")
+        global_credential.save()
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = fallback_user
+        settings_obj.save()
+
+        smtp_sender = resolve_operational_smtp_sender(self.user)
+
+        self.assertTrue(smtp_sender["configured"])
+        self.assertEqual(smtp_sender["sender_source"], "global")
+        self.assertEqual(smtp_sender["smtp_username"], "global-smtp@greenacres.info")
+        self.assertEqual(smtp_sender["smtp_password"], "global-app-password")
 
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")

@@ -22,7 +22,7 @@ from accounts.models import UserEmailCredential
 from accounts.services import (
     build_user_smtp_test_email,
     format_email_recipients,
-    resolve_user_smtp_sender,
+    resolve_operational_smtp_sender,
     send_user_email_credential_test,
 )
 from inventory.services.operational_email import (
@@ -121,7 +121,7 @@ def email_test(request):
         )
 
     error_message = ""
-    smtp_sender = resolve_user_smtp_sender(request.user)
+    smtp_sender = resolve_operational_smtp_sender(request.user)
     email = _build_smtp_test_email(request, smtp_sender)
     backend_status = {
         **smtp_backend_status(),
