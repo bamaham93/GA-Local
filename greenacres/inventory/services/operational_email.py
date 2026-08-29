@@ -159,6 +159,7 @@ def send_operational_email(
     log_label: str,
     smtp_username: str | None = None,
     smtp_password: str | None = None,
+    attempt_details: dict[str, object] | None = None,
 ) -> tuple[bool, int, str, dict[str, object]]:
     """Send one operational email and return structured SMTP-attempt details."""
     subject = apply_environment_subject_suffix(subject)
@@ -210,7 +211,7 @@ def send_operational_email(
             html_message=html_body,
         )
     except Exception as exc:
-        details = smtp_exception_details(exc)
+        details = {**(attempt_details or {}), **smtp_exception_details(exc)}
         error_message = smtp_user_error_message(exc)
         record_operational_email_attempt(
             log_label=log_label,
@@ -238,6 +239,7 @@ def send_operational_email(
         recipient=recipient_label,
         smtp_username=effective_smtp_username,
         sent_count=sent_count,
+        details=attempt_details,
     )
     logger.info(
         "%s accepted by SMTP server",

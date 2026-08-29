@@ -18,6 +18,7 @@ from inventory.models import (
     TruckLoad,
 )
 from inventory.services.operational_notifications import (
+    resend_sold_shed_email_from_attempt,
     send_sold_shed_workflow_test_email,
 )
 
@@ -196,6 +197,8 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(attempt.from_email, "notify-user@greenacres.info")
         self.assertEqual(attempt.sent_count, 1)
         self.assertEqual(attempt.error, "")
+        self.assertEqual(attempt.details["shed_id"], self.shed.pk)
+        self.assertEqual(attempt.details["shed_serial"], "NTFY-SHED-1")
 
     def test_sold_shed_native_email_uses_actor_smtp_credential(self):
         self._create_smtp_credential(
@@ -413,6 +416,54 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(attempt.recipient, SOLD_SHED_RECIPIENT)
         self.assertEqual(attempt.error_type, "CredentialConfigurationError")
         self.assertIn("No SMTP credential is saved", attempt.error)
+
+    def test_resend_sold_shed_email_from_attempt_uses_current_global_credential(self):
+        attempt = OperationalEmailAttempt.objects.create(
+            log_label="CrossCut sold-shed SMTP email",
+            status=OperationalEmailAttempt.Status.FAILED,
+            subject="NTFY-SHED-1 Monterey 10x16",
+            from_email="old-sender@greenacres.info",
+            recipient=SOLD_SHED_RECIPIENT,
+            smtp_username="old-sender@greenacres.info",
+            error="SMTP 535: old credentials failed",
+            details={"shed_id": self.shed.pk, "shed_serial": self.shed.serial},
+        )
+        global_user = User.objects.create_user(username="global-smtp", password="test")
+        self._create_smtp_credential(
+            global_user,
+            sender_email="global-sender@greenacres.info",
+            app_password="global app password",
+        )
+        self._set_global_smtp_user(global_user)
+        connection = object()
+
+        with (
+            patch(
+                "inventory.services.operational_email.get_connection",
+                return_value=connection,
+            ) as get_connection,
+            patch(
+                "inventory.services.operational_email.send_mail", return_value=1
+            ) as send_mail,
+        ):
+            result = resend_sold_shed_email_from_attempt(attempt, user=self.user)
+
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["target"], SOLD_SHED_RECIPIENT)
+        get_connection.assert_called_once_with(
+            username="global-sender@greenacres.info",
+            password="global app password",
+            fail_silently=False,
+        )
+        send_mail.assert_called_once()
+        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+        resend_attempt = OperationalEmailAttempt.objects.filter(
+            log_label="CrossCut sold-shed SMTP email",
+            details__resend=True,
+        ).get()
+        self.assertEqual(resend_attempt.status, OperationalEmailAttempt.Status.SENT)
+        self.assertEqual(resend_attempt.details["resend_of_attempt_id"], attempt.pk)
+        self.assertEqual(resend_attempt.details["shed_id"], self.shed.pk)
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",

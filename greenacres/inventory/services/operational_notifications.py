@@ -8,6 +8,7 @@ import requests
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
+from django.utils import timezone
 
 from accounts.services import resolve_operational_smtp_sender
 from inventory.models import (
@@ -25,6 +26,7 @@ from inventory.services.operational_email import (
 logger = logging.getLogger(__name__)
 
 SHED_TOPIC = "crosscut_shed_notify"
+SOLD_SHED_EMAIL_LOG_LABEL = "CrossCut sold-shed SMTP email"
 SOLD_SHED_WORKFLOW_TEST_RECIPIENT = "jacob@greenacres.info"
 
 
@@ -152,6 +154,34 @@ def _dedupe_targets(targets: list[str]) -> list[str]:
     return deduped
 
 
+def _sold_shed_attempt_serial(attempt) -> str:
+    details = attempt.details or {}
+    serial = str(details.get("shed_serial") or "").strip()
+    if serial:
+        return serial
+    subject = str(attempt.subject or "").strip()
+    if subject.startswith("TEST EMAIL - "):
+        subject = subject.removeprefix("TEST EMAIL - ").strip()
+    if not subject:
+        return ""
+    return subject.split(maxsplit=1)[0]
+
+
+def shed_for_sold_email_attempt(attempt) -> Shed | None:
+    if attempt.log_label != SOLD_SHED_EMAIL_LOG_LABEL:
+        return None
+    details = attempt.details or {}
+    shed_id = details.get("shed_id")
+    if shed_id:
+        shed = Shed.objects.filter(pk=shed_id).first()
+        if shed:
+            return shed
+    serial = _sold_shed_attempt_serial(attempt)
+    if not serial:
+        return None
+    return Shed.objects.filter(serial__iexact=serial).first()
+
+
 def _send_sold_shed_email_messages(
     *,
     shed,
@@ -160,6 +190,7 @@ def _send_sold_shed_email_messages(
     log_label: str,
     extra_context: dict[str, object] | None = None,
     subject_prefix: str = "",
+    attempt_details: dict[str, object] | None = None,
 ) -> dict[str, object]:
     target_label = _format_targets(targets)
     context = build_sold_email_context(shed)
@@ -179,6 +210,7 @@ def _send_sold_shed_email_messages(
             smtp_username="",
             error_message=str(smtp_sender["error"]),
             details={
+                **(attempt_details or {}),
                 "error_type": "CredentialConfigurationError",
                 "sender_source": smtp_sender["sender_source"],
                 "recipients": targets,
@@ -202,6 +234,7 @@ def _send_sold_shed_email_messages(
         log_label=log_label,
         smtp_username=smtp_sender["smtp_username"],
         smtp_password=smtp_sender["smtp_password"],
+        attempt_details=attempt_details,
     )
     if accepted:
         return {
@@ -261,7 +294,13 @@ def send_sold_shed_native_email(
         shed=shed,
         user=user,
         targets=targets,
-        log_label="CrossCut sold-shed SMTP email",
+        log_label=SOLD_SHED_EMAIL_LOG_LABEL,
+        attempt_details={
+            "event_key": event_key,
+            "shed_id": shed.pk,
+            "shed_serial": shed.serial,
+            "recipients": targets,
+        },
     )
     if not result["accepted"]:
         delivery.status = NotificationDelivery.Status.FAILED
@@ -282,6 +321,7 @@ def sold_shed_workflow_test_targets(extra_targets: list[str]) -> list[str]:
 def send_sold_shed_workflow_test_email(
     *, user, extra_targets: list[str]
 ) -> dict[str, object]:
+    targets = sold_shed_workflow_test_targets(extra_targets)
     test_shed = Shed(
         serial="TEST-SOLD",
         width=Shed.Width.W10,
@@ -297,8 +337,72 @@ def send_sold_shed_workflow_test_email(
     return _send_sold_shed_email_messages(
         shed=test_shed,
         user=user,
-        targets=sold_shed_workflow_test_targets(extra_targets),
+        targets=targets,
         log_label="CrossCut sold-shed SMTP workflow test email",
         extra_context={"is_test_email": True},
         subject_prefix="TEST EMAIL - ",
+        attempt_details={
+            "is_test_email": True,
+            "shed_serial": test_shed.serial,
+            "recipients": targets,
+        },
     )
+
+
+def resend_sold_shed_email_from_attempt(attempt, *, user) -> dict[str, object]:
+    shed = shed_for_sold_email_attempt(attempt)
+    if not shed:
+        return {
+            "attempted": False,
+            "accepted": False,
+            "message": "Could not find a CrossCut shed for this sold-shed email attempt.",
+        }
+
+    targets = _sold_shed_native_email_targets()
+    target_label = _format_targets(targets)
+    event_key = (
+        f"shed_sold_resend:{shed.pk}:{attempt.pk}:"
+        f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
+    )
+    delivery, _created = _create_delivery_once(
+        event_key=event_key,
+        event_type=NotificationDelivery.EventType.SHED_SOLD,
+        channel=NotificationDelivery.Channel.EMAIL,
+        status=NotificationDelivery.Status.PREPARED,
+        target=target_label,
+    )
+    if not targets:
+        message = "No sold-shed email recipients are configured in Django Admin."
+        delivery.status = NotificationDelivery.Status.FAILED
+        delivery.error = message
+        delivery.save(update_fields=["status", "error", "updated_at"])
+        return {
+            "attempted": True,
+            "accepted": False,
+            "target": target_label,
+            "targets": targets,
+            "message": message,
+        }
+
+    result = _send_sold_shed_email_messages(
+        shed=shed,
+        user=user,
+        targets=targets,
+        log_label=SOLD_SHED_EMAIL_LOG_LABEL,
+        attempt_details={
+            "event_key": event_key,
+            "shed_id": shed.pk,
+            "shed_serial": shed.serial,
+            "recipients": targets,
+            "resend": True,
+            "resend_of_attempt_id": attempt.pk,
+        },
+    )
+    if result["accepted"]:
+        delivery.status = NotificationDelivery.Status.SENT
+        delivery.error = ""
+    else:
+        delivery.status = NotificationDelivery.Status.FAILED
+        delivery.error = str(result["message"])[:500]
+    delivery.save(update_fields=["status", "error", "updated_at"])
+    return result
