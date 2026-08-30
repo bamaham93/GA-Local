@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
 from django.utils import timezone
 
-from accounts.services import resolve_user_smtp_sender
+from accounts.services import resolve_operational_smtp_sender
 from inventory.services.operational_email import (
     apply_environment_subject_suffix,
     record_operational_email_attempt,
@@ -19,38 +18,8 @@ from maintenance.tasks import create_sqlite_backup_artifact
 LOG_LABEL = "SQLite database backup email"
 
 
-def _settings_smtp_sender() -> dict[str, object]:
-    smtp_username = getattr(settings, "EMAIL_HOST_USER", "")
-    smtp_password = getattr(settings, "EMAIL_HOST_PASSWORD", "")
-    if not smtp_username or not smtp_password:
-        return {
-            "configured": False,
-            "error": "Server SMTP username/password are not configured.",
-            "sender_source": "settings",
-        }
-    return {
-        "configured": True,
-        "from_email": getattr(settings, "DEFAULT_FROM_EMAIL", "") or smtp_username,
-        "smtp_username": smtp_username,
-        "smtp_password": smtp_password,
-        "sender_source": "settings",
-    }
-
-
 def _backup_smtp_sender(actor) -> dict[str, object]:
-    user_sender = resolve_user_smtp_sender(actor)
-    if user_sender["configured"]:
-        return user_sender
-
-    settings_sender = _settings_smtp_sender()
-    if settings_sender["configured"]:
-        return settings_sender
-
-    return {
-        "configured": False,
-        "error": f"{user_sender['error']} {settings_sender['error']}",
-        "sender_source": user_sender["sender_source"],
-    }
+    return resolve_operational_smtp_sender(actor)
 
 
 def _backup_subject(timestamp: str) -> str:

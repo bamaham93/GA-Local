@@ -140,6 +140,47 @@ class EmailTestViewTest(TestCase):
         self.assertContains(response, "Global fallback user")
         self.assertContains(response, "global-smtp")
 
+    @patch("inventory.services.operational_email.get_connection")
+    @patch("inventory.services.operational_email.send_mail")
+    def test_post_prefers_global_operational_credential(
+        self, mock_send_mail, mock_get_connection
+    ):
+        mock_send_mail.return_value = 1
+        self._create_smtp_credential(
+            sender_email="staff@greenacres.info",
+            app_password="staff-app-password",
+        )
+        fallback_user = User.objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pw",
+        )
+        self._create_smtp_credential(
+            user=fallback_user,
+            sender_email="global-smtp@greenacres.info",
+            app_password="global-app-password",
+        )
+        self._set_global_smtp_user(fallback_user)
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "recipient": "monitor@greenacres.info",
+                "body": "Edited CrossCut SMTP test body.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_connection.assert_called_once_with(
+            username="global-smtp@greenacres.info",
+            password="global-app-password",
+            fail_silently=False,
+        )
+        self.assertEqual(
+            mock_send_mail.call_args.args[2], "global-smtp@greenacres.info"
+        )
+
     def test_post_sends_preview_email(self):
         self._create_smtp_credential()
         self.client.force_login(self.staff)

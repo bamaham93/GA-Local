@@ -1,11 +1,16 @@
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
+from django.utils.html import format_html
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from maintenance.forms import DatabaseBackupEmailForm
 from maintenance.services import send_sqlite_backup_email
+from inventory.services.operational_notifications import (
+    resend_sold_shed_email_from_attempt,
+    shed_for_sold_email_attempt,
+)
 
 from .models import (
     BuildsheetLayout,
@@ -71,6 +76,7 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         "smtp_username",
         "sent_count",
         "error",
+        "resend_sold_shed_email",
     )
     list_filter = ("status", "log_label", "attempted_at")
     search_fields = (
@@ -106,6 +112,11 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.email_database_backup_view),
                 name="inventory_operationalemailattempt_email_database_backup",
             ),
+            path(
+                "<int:attempt_id>/resend-sold-shed-email/",
+                self.admin_site.admin_view(self.resend_sold_shed_email_view),
+                name="inventory_operationalemailattempt_resend_sold_shed_email",
+            ),
         ]
         return custom + urls
 
@@ -121,6 +132,22 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         return bool(
             request.user and request.user.is_active and request.user.is_superuser
         )
+
+    def has_resend_sold_shed_email_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    @admin.display(description="Sold-shed email")
+    def resend_sold_shed_email(self, obj):
+        shed = shed_for_sold_email_attempt(obj)
+        if not shed:
+            return "-"
+        url = reverse(
+            "admin:inventory_operationalemailattempt_resend_sold_shed_email",
+            args=[obj.pk],
+        )
+        return format_html('<a class="button" href="{}">Resend</a>', url)
 
     def email_database_backup_view(self, request):
         if not self.has_database_backup_permission(request):
@@ -171,6 +198,52 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         return render(
             request,
             "admin/inventory/operationalemailattempt/email_database_backup.html",
+            context,
+        )
+
+    def resend_sold_shed_email_view(self, request, attempt_id):
+        if not self.has_resend_sold_shed_email_permission(request):
+            raise PermissionDenied
+
+        attempt = get_object_or_404(OperationalEmailAttempt, pk=attempt_id)
+        shed = shed_for_sold_email_attempt(attempt)
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        if not shed:
+            self.message_user(
+                request,
+                "Could not find a CrossCut shed for this sold-shed email attempt.",
+                level=messages.ERROR,
+            )
+            return redirect(changelist_url)
+
+        if request.method == "POST":
+            result = resend_sold_shed_email_from_attempt(attempt, user=request.user)
+            if result.get("accepted"):
+                self.message_user(
+                    request,
+                    "Sold-shed email resent to "
+                    f"{result.get('target', '')}.",
+                    level=messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"Sold-shed email resend failed: {result.get('message', '')}",
+                    level=messages.ERROR,
+                )
+            return redirect(changelist_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Resend sold-shed email",
+            "attempt": attempt,
+            "shed": shed,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/resend_sold_shed_email.html",
             context,
         )
 

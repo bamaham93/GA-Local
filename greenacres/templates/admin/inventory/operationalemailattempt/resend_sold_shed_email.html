@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{{ changelist_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; Resend sold-shed email
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <p>
+      This resends the sold-shed email using the current sold-shed recipient list
+      and the current operational SMTP credential.
+    </p>
+    <fieldset class="module aligned">
+      <div class="form-row">
+        <div>
+          <label>Shed:</label>
+          <div class="readonly">{{ shed.serial }}</div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Original attempt:</label>
+          <div class="readonly">{{ attempt.attempted_at }} - {{ attempt.status }}</div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Original recipient:</label>
+          <div class="readonly">{{ attempt.recipient|default:"None" }}</div>
+        </div>
+      </div>
+      {% if attempt.error %}
+        <div class="form-row">
+          <div>
+            <label>Original error:</label>
+            <div class="readonly">{{ attempt.error }}</div>
+          </div>
+        </div>
+      {% endif %}
+    </fieldset>
+    <form method="post">
+      {% csrf_token %}
+      <div class="submit-row">
+        <input type="submit" value="Resend sold-shed email" class="default">
+        <a href="{{ changelist_url }}" class="button cancel-link">Cancel</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

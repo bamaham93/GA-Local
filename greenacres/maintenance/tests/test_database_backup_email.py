@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.mail import get_connection as django_get_connection
 from django.test import TestCase, override_settings
 
 from inventory.models import OperationalEmailAttempt
@@ -36,13 +37,15 @@ class DatabaseBackupEmailServiceTests(TestCase):
             "timestamp": "20260826-120000",
         }
 
-    @patch("maintenance.services.resolve_user_smtp_sender")
+    @patch("maintenance.services.get_connection")
+    @patch("maintenance.services.resolve_operational_smtp_sender")
     @patch("maintenance.services.create_sqlite_backup_artifact")
     def test_sends_backup_attachment_and_records_attempt(
-        self, create_artifact, resolve_sender
+        self, create_artifact, resolve_sender, get_connection
     ):
         metadata = self._backup_artifact()
         create_artifact.return_value = metadata
+        get_connection.side_effect = django_get_connection
         resolve_sender.return_value = {
             "configured": True,
             "from_email": "admin@greenacres.info",
@@ -60,6 +63,11 @@ class DatabaseBackupEmailServiceTests(TestCase):
         self.assertEqual(sent_count, 1)
         self.assertEqual(error_message, "")
         self.assertEqual(result, metadata)
+        get_connection.assert_called_once_with(
+            username="admin@greenacres.info",
+            password="app-password",
+            fail_silently=False,
+        )
         self.assertEqual(len(mail.outbox), 1)
         message = mail.outbox[0]
         self.assertEqual(message.to, ["backup@example.com"])
@@ -75,7 +83,7 @@ class DatabaseBackupEmailServiceTests(TestCase):
         self.assertEqual(attempt.recipient, "backup@example.com")
         self.assertEqual(attempt.details["size_bytes"], metadata["size_bytes"])
 
-    @patch("maintenance.services.resolve_user_smtp_sender")
+    @patch("maintenance.services.resolve_operational_smtp_sender")
     @patch("maintenance.services.create_sqlite_backup_artifact")
     def test_missing_smtp_credential_records_failure_without_backup(
         self, create_artifact, resolve_sender
@@ -104,3 +112,33 @@ class DatabaseBackupEmailServiceTests(TestCase):
         self.assertEqual(
             attempt.details["error_type"], "CredentialConfigurationError"
         )
+
+    @override_settings(
+        EMAIL_HOST_USER="settings-user@greenacres.info",
+        EMAIL_HOST_PASSWORD="account-password",
+        DEFAULT_FROM_EMAIL="settings-user@greenacres.info",
+    )
+    @patch("maintenance.services.get_connection")
+    @patch("maintenance.services.resolve_operational_smtp_sender")
+    @patch("maintenance.services.create_sqlite_backup_artifact")
+    def test_backup_email_does_not_fall_back_to_settings_password(
+        self, create_artifact, resolve_sender, get_connection
+    ):
+        resolve_sender.return_value = {
+            "configured": False,
+            "error": "No global SMTP fallback user is configured in Django Admin.",
+            "sender_source": "global",
+        }
+
+        accepted, sent_count, error_message, result = send_sqlite_backup_email(
+            actor=self.actor,
+            recipient="backup@example.com",
+        )
+
+        self.assertFalse(accepted)
+        self.assertEqual(sent_count, 0)
+        self.assertIn("No global SMTP fallback user", error_message)
+        self.assertEqual(result, {})
+        self.assertEqual(mail.outbox, [])
+        get_connection.assert_not_called()
+        create_artifact.assert_not_called()
