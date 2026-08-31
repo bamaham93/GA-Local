@@ -9,6 +9,7 @@ from maintenance.forms import DatabaseBackupEmailForm
 from maintenance.services import send_sqlite_backup_email
 from inventory.services.operational_notifications import (
     resend_sold_shed_email_from_attempt,
+    send_sold_shed_ntfy_test,
     shed_for_sold_email_attempt,
 )
 
@@ -41,6 +42,7 @@ from .models import (
 
 @admin.register(NotificationDelivery)
 class NotificationDeliveryAdmin(admin.ModelAdmin):
+    change_list_template = "admin/inventory/notificationdelivery/change_list.html"
     list_display = (
         "event_type",
         "channel",
@@ -62,6 +64,76 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "send-ntfy-test/",
+                self.admin_site.admin_view(self.send_ntfy_test_view),
+                name="inventory_notificationdelivery_send_ntfy_test",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        if self.has_send_ntfy_test_permission(request):
+            extra_context["send_ntfy_test_url"] = reverse(
+                "admin:inventory_notificationdelivery_send_ntfy_test"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def has_send_ntfy_test_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    def send_ntfy_test_view(self, request):
+        if not self.has_send_ntfy_test_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_notificationdelivery_changelist")
+        if request.method == "POST":
+            delivery = send_sold_shed_ntfy_test()
+            if delivery.status == NotificationDelivery.Status.SENT:
+                self.message_user(
+                    request,
+                    f"TEST ntfy notification sent to {delivery.target}.",
+                    level=messages.SUCCESS,
+                )
+                return redirect(changelist_url)
+            if delivery.status == NotificationDelivery.Status.SKIPPED:
+                self.message_user(
+                    request,
+                    (
+                        "TEST ntfy notification was skipped. Verify "
+                        "NTFY_ENABLED=true and NTFY_EVENT_TYPES includes shed_sold."
+                    ),
+                    level=messages.ERROR,
+                )
+                return redirect(changelist_url)
+            self.message_user(
+                request,
+                (
+                    f"TEST ntfy notification failed for {delivery.target}: "
+                    f"{delivery.error or 'unknown error'}"
+                ),
+                level=messages.ERROR,
+            )
+            return redirect(changelist_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Send TEST ntfy notification",
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/notificationdelivery/send_ntfy_test.html",
+            context,
+        )
 
 
 @admin.register(OperationalEmailAttempt)

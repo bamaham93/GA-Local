@@ -37,7 +37,10 @@ silently deploy without the intended sold-shed notification channel.
 
 ## Smoke Test
 
-Send a non-mutating test notification from the production checkout:
+To send one non-mutating test notification from Django Admin, open Inventory ->
+Notification Deliveries and click `Send TEST ntfy`.
+
+You can also run the same smoke test from the production checkout:
 
 ```bash
 cd /home/bamaham93/Documents/GA-Local/greenacres

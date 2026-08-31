@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from inventory.models import OperationalEmailAttempt, Shed
+from inventory.models import NotificationDelivery, OperationalEmailAttempt, Shed
 
 
 User = get_user_model()
@@ -29,6 +29,12 @@ class DatabaseBackupAdminTests(TestCase):
         )
         self.backup_url = reverse(
             "admin:inventory_operationalemailattempt_email_database_backup"
+        )
+        self.notification_changelist_url = reverse(
+            "admin:inventory_notificationdelivery_changelist"
+        )
+        self.ntfy_test_url = reverse(
+            "admin:inventory_notificationdelivery_send_ntfy_test"
         )
 
     def _create_shed(self):
@@ -62,6 +68,14 @@ class DatabaseBackupAdminTests(TestCase):
 
         self.assertContains(response, "Email DB backup")
         self.assertContains(response, self.backup_url)
+
+    def test_notification_changelist_shows_ntfy_test_button_to_superuser(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(self.notification_changelist_url)
+
+        self.assertContains(response, "Send TEST ntfy")
+        self.assertContains(response, self.ntfy_test_url)
 
     def test_changelist_shows_resend_for_sent_and_failed_sold_shed_attempts(self):
         sent_attempt = self._create_sold_email_attempt(
@@ -241,4 +255,41 @@ class DatabaseBackupAdminTests(TestCase):
         self.assertContains(
             response,
             "SQLite database backup email failed: SMTP email failed: unavailable",
+        )
+
+    def test_ntfy_test_form_requires_superuser(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.ntfy_test_url)
+
+        self.assertEqual(response.status_code, 403)
+
+    @patch("inventory.admin.send_sold_shed_ntfy_test")
+    def test_get_ntfy_test_form_does_not_send(self, send_ntfy_test):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(self.ntfy_test_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Send TEST ntfy notification")
+        self.assertContains(response, "No shed records are")
+        send_ntfy_test.assert_not_called()
+
+    @patch("inventory.admin.send_sold_shed_ntfy_test")
+    def test_post_ntfy_test_sends_once_and_redirects(self, send_ntfy_test):
+        send_ntfy_test.return_value = NotificationDelivery(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+            status=NotificationDelivery.Status.SENT,
+            target="crosscut_shed_notify",
+        )
+        self.client.force_login(self.superuser)
+
+        response = self.client.post(self.ntfy_test_url, follow=True)
+
+        self.assertRedirects(response, self.notification_changelist_url)
+        send_ntfy_test.assert_called_once_with()
+        self.assertContains(
+            response,
+            "TEST ntfy notification sent to crosscut_shed_notify.",
         )
