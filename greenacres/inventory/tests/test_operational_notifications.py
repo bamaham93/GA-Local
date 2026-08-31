@@ -18,6 +18,7 @@ from inventory.models import (
     TruckLoad,
 )
 from inventory.services.operational_notifications import (
+    notify_load_received,
     resend_sold_shed_email_from_attempt,
     send_sold_shed_workflow_test_email,
 )
@@ -30,6 +31,7 @@ NTFY_SETTINGS = {
     "NTFY_ENABLED": True,
     "NTFY_SERVER_URL": "https://ntfy.example.test",
     "NTFY_TOPIC": "crosscut_shed_notify",
+    "NTFY_EVENT_TYPES": {"shed_sold", "load_received"},
     "NTFY_TOKEN": "test-token",
     "NTFY_TIMEOUT_SECONDS": 2,
 }
@@ -84,18 +86,23 @@ class ShedSoldNotificationTests(TestCase):
 
     @override_settings(**NTFY_SETTINGS)
     @patch("inventory.services.operational_notifications.requests.post")
-    def test_sold_transition_uses_low_priority_and_no_sensitive_details(self, post):
+    def test_sold_transition_sends_email_body_to_ntfy_with_low_priority(self, post):
         post.return_value = successful_response()
-        self.shed.customer_code = "SECRET-CUSTOMER"
+        self.shed.customer_code = "CUSTOMER-123"
         self.shed.status = Shed.Status.SOLD
         self.shed.save()
 
         post.assert_called_once()
         args, kwargs = post.call_args
         self.assertEqual(args[0], "https://ntfy.example.test/crosscut_shed_notify")
+        self.assertEqual(kwargs["headers"]["Title"], "NTFY-SHED-1 Monterey 10x16")
         self.assertEqual(kwargs["headers"]["Priority"], "low")
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer test-token")
-        self.assertNotIn(b"SECRET-CUSTOMER", kwargs["data"])
+        body = kwargs["data"].decode("utf-8")
+        self.assertIn("We've sold shed NTFY-SHED-1", body)
+        self.assertIn("Customer Code: CUSTOMER-123", body)
+        self.assertIn("Size / Style: 10x16 Monterey", body)
+        self.assertIn("Website Listing: Not on website", body)
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
             channel=NotificationDelivery.Channel.NTFY,
@@ -112,6 +119,28 @@ class ShedSoldNotificationTests(TestCase):
             ).count(),
             1,
         )
+
+    @override_settings(NTFY_ENABLED=True, NTFY_TOKEN="", NTFY_TIMEOUT_SECONDS=2)
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_enabled_channel_uses_configured_crosscut_ntfy_defaults(self, post):
+        post.return_value = successful_response()
+        self.shed.customer_code = "CUSTOMER-123"
+        self.shed.status = Shed.Status.SOLD
+        self.shed.save()
+
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(
+            args[0],
+            "https://notify.jacob-mcgowin.us/crosscut_shed_notify",
+        )
+        self.assertNotIn("Authorization", kwargs["headers"])
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+        )
+        self.assertEqual(delivery.target, "crosscut_shed_notify")
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
 
     @override_settings(
         **NTFY_SETTINGS,
@@ -560,6 +589,26 @@ class ShedSoldNotificationTests(TestCase):
 
 
 class LoadReceivedNotificationTests(TestCase):
+    @override_settings(NTFY_ENABLED=True, NTFY_EVENT_TYPES={"shed_sold"})
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_load_received_is_skipped_until_event_type_is_enabled(self, post):
+        load = TruckLoad.objects.create(
+            year=2026,
+            load_number=356,
+            pickup_date=date.today(),
+            received_date=date.today(),
+        )
+
+        notify_load_received(load)
+
+        post.assert_not_called()
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.LOAD_RECEIVED,
+            channel=NotificationDelivery.Channel.NTFY,
+        )
+        self.assertEqual(delivery.target, "crosscut_shed_notify")
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
+
     @override_settings(**NTFY_SETTINGS)
     @patch("inventory.services.operational_notifications.requests.post")
     def test_received_transition_uses_default_priority_once(self, post):
