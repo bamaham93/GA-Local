@@ -652,6 +652,140 @@ class CopyShedToOrderViewTests(TestCase):
         self.assertEqual(Shed.objects.count(), 1)
 
 
+class ToOrderLoadAssignmentViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="planner", password="testpass")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(
+            year=2026,
+            load_number=12,
+            pickup_date=date(2026, 9, 4),
+        )
+        self.shed = Shed.objects.create(
+            serial="LOADPLAN1",
+            customer_code="CUST1",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+        )
+
+    def test_wishlist_to_order_table_shows_load_column_and_assignment_select(self):
+        response = self.client.get(reverse("wishlist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<th>Load</th>", html=True)
+        self.assertContains(
+            response,
+            reverse("update_to_order_load", args=[self.shed.pk]),
+        )
+        self.assertContains(response, "2026 Load #12")
+        self.assertContains(response, "Sep 4")
+
+    def test_wishlist_load_choices_include_current_assignment(self):
+        received_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=3,
+            pickup_date=date(2026, 8, 1),
+            received_date=date(2026, 8, 5),
+        )
+        self.shed.load = received_load
+        self.shed.pickup_date = received_load.pickup_date
+        self.shed.save(update_fields=["load", "pickup_date"])
+
+        response = self.client.get(reverse("wishlist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "2026 Load #3")
+        self.assertContains(
+            response,
+            f'<option value="{received_load.id}" selected>2026 Load #3 - Aug 1</option>',
+            html=True,
+        )
+
+    def test_post_assigns_to_order_shed_to_selected_load(self):
+        response = self.client.post(
+            reverse("update_to_order_load", args=[self.shed.pk]),
+            {"load": str(self.load.pk)},
+        )
+
+        self.assertRedirects(response, f"{reverse('wishlist')}#to-order-stage")
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.load, self.load)
+        self.assertEqual(self.shed.pickup_date, self.load.pickup_date)
+
+    def test_post_preserves_current_received_load_assignment(self):
+        received_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=3,
+            pickup_date=date(2026, 8, 1),
+            received_date=date(2026, 8, 5),
+        )
+        self.shed.load = received_load
+        self.shed.pickup_date = received_load.pickup_date
+        self.shed.save(update_fields=["load", "pickup_date"])
+
+        response = self.client.post(
+            reverse("update_to_order_load", args=[self.shed.pk]),
+            {"load": str(received_load.pk)},
+        )
+
+        self.assertRedirects(response, f"{reverse('wishlist')}#to-order-stage")
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.load, received_load)
+        self.assertEqual(self.shed.pickup_date, received_load.pickup_date)
+
+    def test_post_rejects_new_received_load_assignment(self):
+        received_load = TruckLoad.objects.create(
+            year=2026,
+            load_number=3,
+            pickup_date=date(2026, 8, 1),
+            received_date=date(2026, 8, 5),
+        )
+
+        response = self.client.post(
+            reverse("update_to_order_load", args=[self.shed.pk]),
+            {"load": str(received_load.pk)},
+        )
+
+        self.assertRedirects(response, f"{reverse('wishlist')}#to-order-stage")
+        self.shed.refresh_from_db()
+        self.assertIsNone(self.shed.load)
+
+    def test_post_can_clear_to_order_shed_load_assignment(self):
+        self.shed.load = self.load
+        self.shed.pickup_date = self.load.pickup_date
+        self.shed.planner_assigned_deck = "lower"
+        self.shed.save()
+
+        response = self.client.post(
+            reverse("update_to_order_load", args=[self.shed.pk]), {"load": ""}
+        )
+
+        self.assertRedirects(response, f"{reverse('wishlist')}#to-order-stage")
+        self.shed.refresh_from_db()
+        self.assertIsNone(self.shed.load)
+        self.assertIsNone(self.shed.pickup_date)
+        self.assertIsNone(self.shed.planner_assigned_deck)
+
+    def test_post_rejects_non_to_order_shed(self):
+        self.shed.status = Shed.Status.WISH_LIST
+        self.shed.save(update_fields=["status"])
+
+        response = self.client.post(
+            reverse("update_to_order_load", args=[self.shed.pk]),
+            {"load": str(self.load.pk)},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.shed.refresh_from_db()
+        self.assertIsNone(self.shed.load)
+
+
 class DeleteShedViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="testuser", password="testpass")

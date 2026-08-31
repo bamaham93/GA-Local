@@ -85,6 +85,11 @@ urlpatterns = [
     path("edit_shed/<int:shed_id>", views.edit_shed, name="edit_shed"),
     path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),
     path("to_order/<int:shed_id>", views.to_order, name="to_order"),
+    path(
+        "to_order/<int:shed_id>/load/",
+        views.update_to_order_load,
+        name="update_to_order_load",
+    ),
     path("ordered_shed/<int:shed_id>", views.ordered_shed, name="ordered_shed"),
     path(
         "copy_shed_to_order/<int:shed_id>",
