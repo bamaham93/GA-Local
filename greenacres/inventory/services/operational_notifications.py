@@ -46,6 +46,19 @@ def _create_delivery_once(*, event_key: str, event_type: str, channel: str, **fi
         ), False
 
 
+def _ntfy_event_type_enabled(event_type: str) -> bool:
+    configured = getattr(settings, "NTFY_EVENT_TYPES", {event_type})
+    if isinstance(configured, str):
+        enabled_types = {
+            value.strip().lower() for value in configured.split(",") if value.strip()
+        }
+    else:
+        enabled_types = {
+            str(value).strip().lower() for value in configured if str(value).strip()
+        }
+    return "*" in enabled_types or str(event_type).strip().lower() in enabled_types
+
+
 def _publish_ntfy(
     *, event_key: str, event_type: str, title: str, message: str, priority: str
 ) -> None:
@@ -62,6 +75,8 @@ def _publish_ntfy(
         return
 
     if not getattr(settings, "NTFY_ENABLED", False):
+        return
+    if not _ntfy_event_type_enabled(event_type):
         return
 
     try:
@@ -92,11 +107,12 @@ def _publish_ntfy(
 
 def notify_shed_sold(shed, status_log_id: int) -> str:
     event_key = f"shed_sold:{shed.pk}:{status_log_id}"
+    context = build_sold_email_context(shed)
     _publish_ntfy(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
-        title="Shed sold",
-        message=f"Shed {shed.serial} was sold.",
+        title=_sold_shed_email_subject(shed),
+        message=build_sold_email_text(context),
         priority="low",
     )
     return event_key
