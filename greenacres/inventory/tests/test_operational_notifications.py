@@ -1,4 +1,5 @@
 from datetime import date
+from io import StringIO
 import smtplib
 from unittest.mock import Mock, patch
 
@@ -6,6 +7,8 @@ from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core import mail
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -650,3 +653,41 @@ class LoadReceivedNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
         self.assertEqual(delivery.target, "crosscut_shed_notify")
+
+
+class NtfySmokeTestCommandTests(TestCase):
+    @override_settings(NTFY_ENABLED=True, NTFY_TOKEN="", NTFY_TIMEOUT_SECONDS=2)
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_send_ntfy_test_marks_title_and_body_as_test(self, post):
+        post.return_value = successful_response()
+        out = StringIO()
+
+        call_command("send_ntfy_test", stdout=out)
+
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(
+            args[0],
+            "https://notify.jacob-mcgowin.us/crosscut_shed_notify",
+        )
+        self.assertEqual(kwargs["headers"]["Title"], "TEST - TEST-SOLD Monterey 10x16")
+        body = kwargs["data"].decode("utf-8")
+        self.assertTrue(body.startswith("TEST NOTIFICATION - "))
+        self.assertIn("We've sold shed TEST-SOLD", body)
+        self.assertIn("Customer Code: TEST", body)
+        self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
+        self.assertIn("Sent ntfy test notification", out.getvalue())
+
+    @override_settings(NTFY_ENABLED=False, NTFY_TOPIC="crosscut_shed_notify")
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_send_ntfy_test_fails_when_ntfy_is_disabled(self, post):
+        with self.assertRaises(CommandError) as context:
+            call_command("send_ntfy_test")
+
+        post.assert_not_called()
+        self.assertIn("ntfy test notification was skipped", str(context.exception))
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+        )
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)

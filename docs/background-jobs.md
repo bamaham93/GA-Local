@@ -49,6 +49,8 @@ BACKUP_DIR=/var/lib/ga-local/backups
 ```
 
 See `.env.example` at the repository root for a full reference.
+For ntfy-specific production setup and smoke testing, see
+`docs/ntfy-notifications.md`.
 
 The production web process also loads `/etc/ga-local/env` through
 `run_prod.sh`. After adding or changing values in that file, restart the web
