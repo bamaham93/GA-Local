@@ -212,8 +212,19 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(len(sent.alternatives), 1)
         html_body, mimetype = sent.alternatives[0]
         self.assertEqual(mimetype, "text/html")
-        self.assertIn("Sold Shed Notification", html_body)
+        self.assertNotIn("Sold Shed Notification", html_body)
+        self.assertNotIn(
+            "Please update the website and marketing workflow for this sold shed.",
+            html_body,
+        )
+        self.assertNotIn(">Website Listing<", html_body)
         self.assertIn("We've sold shed NTFY-SHED-1", html_body)
+        self.assertIn("<th>Serial</th>", html_body)
+        self.assertIn("<th>Customer Code</th>", html_body)
+        self.assertIn("<th>Size / Style</th>", html_body)
+        self.assertIn("<td>NTFY-SHED-1</td>", html_body)
+        self.assertIn("<td>ABC123</td>", html_body)
+        self.assertIn("<td>10x16 Monterey</td>", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
@@ -531,7 +542,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(len(sent.alternatives), 1)
         html_body, mimetype = sent.alternatives[0]
         self.assertEqual(mimetype, "text/html")
-        self.assertIn("Sold Shed Notification", html_body)
+        self.assertNotIn("Sold Shed Notification", html_body)
+        self.assertNotIn(
+            "Please update the website and marketing workflow for this sold shed.",
+            html_body,
+        )
+        self.assertNotIn(">Website Listing<", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,

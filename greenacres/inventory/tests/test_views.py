@@ -445,6 +445,26 @@ class SellShedViewTests(TestCase):
         self.assertIn("- Trim: Black", sent.body)
         self.assertIn("- Roof: Dual Black", sent.body)
         self.assertIn("Website Listing: Not on website", sent.body)
+        html_body, mimetype = sent.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertNotIn("Sold Shed Notification", html_body)
+        self.assertNotIn(
+            "Please update the website and marketing workflow for this sold shed.",
+            html_body,
+        )
+        self.assertNotIn(">Website Listing<", html_body)
+        self.assertIn("<th>Serial</th>", html_body)
+        self.assertIn("<th>Customer Code</th>", html_body)
+        self.assertIn("<th>Size / Style</th>", html_body)
+        self.assertIn("<td>LS000100</td>", html_body)
+        self.assertIn("<td>ABC123</td>", html_body)
+        self.assertIn("<td>12x20 Monterey</td>", html_body)
+        self.assertIn("<th>Siding</th>", html_body)
+        self.assertIn("<th>Trim</th>", html_body)
+        self.assertIn("<th>Roof</th>", html_body)
+        self.assertIn("<td>White</td>", html_body)
+        self.assertIn("<td>Black</td>", html_body)
+        self.assertIn("<td>Dual Black</td>", html_body)
 
         self.shed.refresh_from_db()
         self.assertEqual(self.shed.status, Shed.Status.SOLD)
@@ -477,6 +497,16 @@ class SellShedViewTests(TestCase):
         self.assertIn(
             "Thumbnail: https://www.greenacresoutdoor.com/images/ls000100.jpg",
             sent.body,
+        )
+        html_body, _mimetype = sent.alternatives[0]
+        self.assertIn(
+            '<a href="https://www.greenacresoutdoor.com/sheds/ls000100/" class="button">Open Listing</a>',
+            html_body,
+        )
+        self.assertNotIn("Open Website Listing", html_body)
+        self.assertEqual(
+            html_body.count("https://www.greenacresoutdoor.com/sheds/ls000100/"),
+            1,
         )
 
     def test_sell_shed_normalizes_customer_code_to_uppercase(self):
