@@ -18,6 +18,15 @@ SCOPE_TO_STATUSES = {
     "sold": [Shed.Status.SOLD],
 }
 
+GARAGE_STYLE_FILTER = "garages"
+GARAGE_STYLE_VALUES = (
+    Shed.Style.A_FRAME_GARAGE,
+    Shed.Style.CAPE_COD_GARAGE,
+    Shed.Style.DUTCH_BARN_GARAGE,
+    Shed.Style.DOUBLE_WIDE_GARAGE,
+    Shed.Style.CLASSIC_GARAGE,
+)
+
 ALLOWED_FIELDS = {
     # “simple” filters
     "width": "width",
@@ -144,7 +153,7 @@ def parse_params(get) -> ExplorerParams:
 
 
 def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
-    # Base: statuses per scope. Sold never included because it's not in the scope sets.
+    # Base: statuses per scope.
     scope = _clean_scope(params.scope)
     statuses = SCOPE_TO_STATUSES[scope]
 
@@ -222,7 +231,9 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
         if param_field in {"width", "length"}:
             continue
         value = getattr(params, param_field)
-        if value is not None and value != "":
+        if param_field == "style" and value == GARAGE_STYLE_FILTER:
+            qs = qs.filter(style__in=GARAGE_STYLE_VALUES)
+        elif value is not None and value != "":
             qs = qs.filter(**{model_field: value})
 
     # Simple search (AND with other filters)

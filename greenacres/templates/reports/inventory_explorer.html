@@ -600,7 +600,13 @@
       if (!matchesScope(shed, f.scope)) return false;
       if (!compareNumber(shed.width, f.width, f.width_op)) return false;
       if (!compareNumber(shed.length, f.length, f.length_op)) return false;
-      if (f.style && shed.style !== f.style) return false;
+      if (f.style) {
+        if (f.style === 'garages') {
+          if (!shed.is_garage) return false;
+        } else if (shed.style !== f.style) {
+          return false;
+        }
+      }
       if (f.lp_smart_siding !== '') {
         if (shed.lp_smart_siding !== (f.lp_smart_siding === 'true')) return false;
       }

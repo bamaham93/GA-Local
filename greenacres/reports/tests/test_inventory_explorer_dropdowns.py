@@ -43,6 +43,8 @@ class InventoryExplorerDropdownTests(TestCase):
 
         # Style: check a couple representative styles by stored value
         self.assertIn('name="style"', html)
+        self.assertIn('value="garages"', html)
+        self.assertIn("All Garages", html)
         self.assertIn('value="M"', html)  # Monterey
         self.assertIn('value="DBarn"', html)  # Dutch Barn
 

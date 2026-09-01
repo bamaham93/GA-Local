@@ -52,6 +52,14 @@ class SoldReportFilterTests(TestCase):
             status="sold",
             pickup_date=date(2024, 2, 20),
         )
+        Shed.objects.create(
+            serial="SOLD_GARAGE",
+            width=12,
+            length=20,
+            style=Shed.Style.A_FRAME_GARAGE,
+            status="sold",
+            pickup_date=date(2024, 3, 1),
+        )
 
         # Non-sold sheds (should never appear in sold-scope JSON results)
         Shed.objects.create(
@@ -96,7 +104,7 @@ class SoldReportFilterTests(TestCase):
         sheds = self._get_json_sheds()
         serials = {s["serial"] for s in sheds}
 
-        for s in ("SOLD0", "SOLD1", "SOLD2", "SOLD3"):
+        for s in ("SOLD0", "SOLD1", "SOLD2", "SOLD3", "SOLD_GARAGE"):
             self.assertIn(s, serials)
 
         # Wishlist sheds must not appear
@@ -105,6 +113,13 @@ class SoldReportFilterTests(TestCase):
         # Inventory and ordered sheds are present (needed for those scopes)
         self.assertIn("INV1", serials)
         self.assertIn("ORD1", serials)
+
+    def test_sold_garage_data_exposes_garage_flag_for_client_filtering(self):
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+
+        self.assertTrue(sold["SOLD_GARAGE"]["is_garage"])
+        self.assertFalse(sold["SOLD3"]["is_garage"])
 
     def test_inventory_sheds_include_website_url_when_available(self):
         """JSON includes stored website URLs for client-side result links."""
