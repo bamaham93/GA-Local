@@ -330,7 +330,7 @@ class ShedSoldNotificationTests(TestCase):
         send_mail.assert_called_once()
         self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
 
-    def test_sold_shed_native_email_prefers_global_operational_credential(self):
+    def test_sold_shed_native_email_uses_actor_before_global_fallback(self):
         self._create_smtp_credential(
             self.user,
             sender_email="user-sender@greenacres.info",
@@ -361,15 +361,15 @@ class ShedSoldNotificationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["native_email"]["sender_source"], "global")
+        self.assertEqual(data["native_email"]["sender_source"], "user")
         self.assertTrue(data["native_email"]["accepted"])
         get_connection.assert_called_once_with(
-            username="global-sender@greenacres.info",
-            password="global app password",
+            username="user-sender@greenacres.info",
+            password="user app password",
             fail_silently=False,
         )
         send_mail.assert_called_once()
-        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
 
     @patch(
         "inventory.services.operational_email.send_mail",
@@ -449,7 +449,9 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(attempt.error_type, "CredentialConfigurationError")
         self.assertIn("No SMTP credential is saved", attempt.error)
 
-    def test_resend_sold_shed_email_from_attempt_uses_current_global_credential(self):
+    def test_resend_sold_shed_email_from_attempt_uses_actor_before_global_fallback(
+        self,
+    ):
         attempt = OperationalEmailAttempt.objects.create(
             log_label="CrossCut sold-shed SMTP email",
             status=OperationalEmailAttempt.Status.FAILED,
@@ -459,6 +461,11 @@ class ShedSoldNotificationTests(TestCase):
             smtp_username="old-sender@greenacres.info",
             error="SMTP 535: old credentials failed",
             details={"shed_id": self.shed.pk, "shed_serial": self.shed.serial},
+        )
+        self._create_smtp_credential(
+            self.user,
+            sender_email="user-sender@greenacres.info",
+            app_password="user app password",
         )
         global_user = User.objects.create_user(username="global-smtp", password="test")
         self._create_smtp_credential(
@@ -483,12 +490,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertTrue(result["accepted"])
         self.assertEqual(result["target"], SOLD_SHED_RECIPIENT)
         get_connection.assert_called_once_with(
-            username="global-sender@greenacres.info",
-            password="global app password",
+            username="user-sender@greenacres.info",
+            password="user app password",
             fail_silently=False,
         )
         send_mail.assert_called_once()
-        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
         resend_attempt = OperationalEmailAttempt.objects.filter(
             log_label="CrossCut sold-shed SMTP email",
             details__resend=True,

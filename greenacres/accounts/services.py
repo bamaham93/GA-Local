@@ -134,8 +134,30 @@ def resolve_user_smtp_sender(user) -> dict[str, object]:
 
 
 def resolve_operational_smtp_sender(user) -> dict[str, object]:
+    global_credential = global_smtp_credential()
+    actor_credential = user_smtp_credential(user)
+    actor_is_global_fallback = (
+        actor_credential is not None
+        and global_credential is not None
+        and actor_credential.user_id == global_credential.user_id
+    )
+
+    if not actor_is_global_fallback:
+        actor_sender = _credential_sender(
+            actor_credential,
+            source="user",
+            missing_message=(
+                "No SMTP credential is saved for your account. Configure one on "
+                "your account or ask an admin to set a global SMTP fallback user."
+            ),
+        )
+        if actor_sender["configured"]:
+            return actor_sender
+    else:
+        actor_sender = None
+
     global_sender = _credential_sender(
-        global_smtp_credential(),
+        global_credential,
         source="global",
         missing_message=(
             "No global SMTP fallback user is configured in Django Admin."
@@ -144,20 +166,14 @@ def resolve_operational_smtp_sender(user) -> dict[str, object]:
     if global_sender["configured"]:
         return global_sender
 
-    actor_sender = _credential_sender(
-        user_smtp_credential(user),
-        source="user",
-        missing_message=(
-            "No SMTP credential is saved for your account. Configure one on "
-            "your account or ask an admin to set a global SMTP fallback user."
-        ),
+    actor_error = (
+        actor_sender["error"]
+        if actor_sender is not None
+        else "The acting user is the configured global SMTP fallback user."
     )
-    if actor_sender["configured"]:
-        return actor_sender
-
     return {
         "configured": False,
-        "error": f"{global_sender['error']} {actor_sender['error']}",
+        "error": f"{actor_error} {global_sender['error']}",
         "sender_source": "global",
     }
 
