@@ -14,7 +14,7 @@ from cryptography.fernet import Fernet
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from inventory.models import Shed
+from inventory.models import NotificationDelivery, Shed
 
 from .adapters import CrossCutGoogleWorkspaceSocialAccountAdapter
 from .admin import UserEmailCredentialAdminForm
@@ -395,6 +395,39 @@ class UserEmailCredentialTests(TestCase):
                 "SMTP server accepted the sold-shed workflow test email to "
                 "jacob@greenacres.info, monitor@greenacres.info."
             ),
+        )
+
+    def test_non_staff_profile_does_not_show_ntfy_test_button(self):
+        response = self.client.get(reverse("account_profile"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Send NTFY Test")
+
+    @patch("accounts.views.send_sold_shed_ntfy_test")
+    def test_staff_profile_can_send_ntfy_test(self, send_ntfy_test):
+        staff_user = get_user_model().objects.create_user(
+            username="staff-profile",
+            password="pass",
+            is_staff=True,
+        )
+        self.client.force_login(staff_user)
+        send_ntfy_test.return_value = NotificationDelivery(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+            status=NotificationDelivery.Status.SENT,
+            target="crosscut_shed_notify",
+        )
+
+        response = self.client.post(
+            reverse("account_profile"),
+            {"action": "test_sold_shed_ntfy"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        send_ntfy_test.assert_called_once_with()
+        self.assertContains(
+            response,
+            "TEST ntfy notification sent to crosscut_shed_notify.",
         )
 
     def test_smtp_credential_test_handles_missing_encryption_key(self):

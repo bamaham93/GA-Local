@@ -7,6 +7,7 @@ VENV_BIN="$APP_DIR/venv/bin"
 BRANCH="main"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
+CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
 
 require_twenty_sync_config() {
@@ -69,6 +70,26 @@ install_twenty_sync_service() {
   sudo systemctl enable "$TWENTY_SYNC_SERVICE"
   sudo systemctl restart "$TWENTY_SYNC_SERVICE"
   sudo systemctl is-active --quiet "$TWENTY_SYNC_SERVICE"
+}
+
+install_crosscut_service() {
+  local service_user service_group
+
+  service_user="$(stat -c '%U' "$APP_DIR")"
+  service_group="$(stat -c '%G' "$APP_DIR")"
+
+  sed \
+    -e "s|__SERVICE_USER__|$service_user|g" \
+    -e "s|__SERVICE_GROUP__|$service_group|g" \
+    -e "s|__APP_DIR__|$APP_DIR|g" \
+    -e "s|__ENV_FILE__|$ENV_FILE|g" \
+    "$APP_DIR/deploy/systemd/crosscut.service" \
+    | sudo tee "/etc/systemd/system/$CROSSCUT_SERVICE.service" >/dev/null
+
+  sudo systemctl daemon-reload
+  sudo systemctl enable "$CROSSCUT_SERVICE"
+  sudo systemctl restart "$CROSSCUT_SERVICE"
+  sudo systemctl is-active --quiet "$CROSSCUT_SERVICE"
 }
 
 resolve_nginx_bin() {
@@ -163,9 +184,8 @@ sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | sudo tee 
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
 
-echo "Restart crosscut (Gunicorn)"
-sudo systemctl restart crosscut
-sudo systemctl is-active --quiet crosscut
+echo "Install/restart CrossCut web service"
+install_crosscut_service
 
 echo "Install/restart Twenty sync worker"
 install_twenty_sync_service
@@ -178,7 +198,7 @@ fi
 sudo systemctl reload nginx
 
 echo "Status"
-sudo systemctl status crosscut --no-pager -l
+sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 

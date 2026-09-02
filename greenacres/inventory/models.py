@@ -842,9 +842,11 @@ class Shed(LifecycleModelMixin, models.Model):
             new_status=self.status,
         )
         if self.status == self.Status.SOLD:
-            from inventory.services.operational_notifications import notify_shed_sold
+            from inventory.services.operational_notifications import sold_shed_event_key
 
-            self._sale_notification_event_key = notify_shed_sold(self, status_log.pk)
+            self._sale_notification_event_key = sold_shed_event_key(
+                self, status_log.pk
+            )
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
     def _maybe_close_load(self) -> None:

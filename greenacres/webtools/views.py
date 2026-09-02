@@ -31,6 +31,7 @@ from inventory.services.operational_email import (
     smtp_backend_status,
 )
 from inventory.services.operational_notifications import (
+    send_sold_shed_ntfy_test,
     send_sold_shed_workflow_test_email,
 )
 from inventory.services.checklist_summaries import annotate_shed_checklist_summaries
@@ -282,6 +283,29 @@ def email_credentials(request):
                     )
                 else:
                     messages.error(request, result["message"])
+        elif action == "test_sold_shed_ntfy":
+            delivery = send_sold_shed_ntfy_test()
+            if delivery.status == delivery.Status.SENT:
+                messages.success(
+                    request,
+                    f"TEST ntfy notification sent to {delivery.target}.",
+                )
+            elif delivery.status == delivery.Status.SKIPPED:
+                messages.error(
+                    request,
+                    (
+                        "TEST ntfy notification was skipped: "
+                        f"{delivery.error or 'check ntfy settings'}"
+                    ),
+                )
+            else:
+                messages.error(
+                    request,
+                    (
+                        f"TEST ntfy notification failed for {delivery.target}: "
+                        f"{delivery.error or 'unknown error'}"
+                    ),
+                )
         else:
             credential_form = StaffUserEmailCredentialForm(
                 request.POST,

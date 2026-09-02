@@ -23,6 +23,7 @@ from inventory.models import (
 from inventory.services.operational_notifications import (
     notify_load_received,
     resend_sold_shed_email_from_attempt,
+    send_sold_shed_native_email,
     send_sold_shed_workflow_test_email,
 )
 
@@ -89,11 +90,15 @@ class ShedSoldNotificationTests(TestCase):
 
     @override_settings(**NTFY_SETTINGS)
     @patch("inventory.services.operational_notifications.requests.post")
-    def test_sold_transition_sends_email_body_to_ntfy_with_low_priority(self, post):
+    def test_sold_email_trigger_sends_email_body_to_ntfy_with_low_priority(self, post):
         post.return_value = successful_response()
         self.shed.customer_code = "CUSTOMER-123"
         self.shed.status = Shed.Status.SOLD
         self.shed.save()
+        event_key = self.shed._sale_notification_event_key
+
+        post.assert_not_called()
+        send_sold_shed_native_email(event_key, self.shed, user=self.user)
 
         post.assert_called_once()
         args, kwargs = post.call_args
@@ -130,6 +135,11 @@ class ShedSoldNotificationTests(TestCase):
         self.shed.customer_code = "CUSTOMER-123"
         self.shed.status = Shed.Status.SOLD
         self.shed.save()
+        send_sold_shed_native_email(
+            self.shed._sale_notification_event_key,
+            self.shed,
+            user=self.user,
+        )
 
         post.assert_called_once()
         args, kwargs = post.call_args
@@ -460,9 +470,13 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(attempt.error_type, "CredentialConfigurationError")
         self.assertIn("No SMTP credential is saved", attempt.error)
 
+    @override_settings(**NTFY_SETTINGS)
+    @patch("inventory.services.operational_notifications.requests.post")
     def test_resend_sold_shed_email_from_attempt_uses_actor_before_global_fallback(
         self,
+        post,
     ):
+        post.return_value = successful_response()
         attempt = OperationalEmailAttempt.objects.create(
             log_label="CrossCut sold-shed SMTP email",
             status=OperationalEmailAttempt.Status.FAILED,
@@ -514,6 +528,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(resend_attempt.status, OperationalEmailAttempt.Status.SENT)
         self.assertEqual(resend_attempt.details["resend_of_attempt_id"], attempt.pk)
         self.assertEqual(resend_attempt.details["shed_id"], self.shed.pk)
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], "https://ntfy.example.test/crosscut_shed_notify")
+        self.assertEqual(kwargs["headers"]["Title"], "NTFY-SHED-1 Monterey 10x16")
+        body = kwargs["data"].decode("utf-8")
+        self.assertIn("We've sold shed NTFY-SHED-1", body)
 
     @override_settings(
         CROSSCUT_DISCOVERY_ENV="production",
@@ -556,7 +576,13 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.SENT)
         self.assertEqual(delivery.target, SOLD_SHED_RECIPIENT)
 
-    def test_sold_shed_workflow_test_uses_sold_email_path_without_db_side_effects(self):
+    @override_settings(**NTFY_SETTINGS)
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_sold_shed_workflow_test_uses_sold_email_path_without_db_side_effects(
+        self,
+        post,
+    ):
+        post.return_value = successful_response()
         self._create_smtp_credential(
             self.user, sender_email="user-sender@greenacres.info"
         )
@@ -612,6 +638,12 @@ class ShedSoldNotificationTests(TestCase):
             attempt.recipient,
             "jacob@greenacres.info, monitor@greenacres.info",
         )
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(kwargs["headers"]["Title"], "TEST - TEST-SOLD Monterey 10x16")
+        body = kwargs["data"].decode("utf-8")
+        self.assertTrue(body.startswith("TEST NOTIFICATION - "))
+        self.assertIn("We've sold shed TEST-SOLD", body)
 
 
 class LoadReceivedNotificationTests(TestCase):
@@ -634,6 +666,10 @@ class LoadReceivedNotificationTests(TestCase):
         )
         self.assertEqual(delivery.target, "crosscut_shed_notify")
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
+        self.assertEqual(
+            delivery.error,
+            "NTFY_EVENT_TYPES does not include load_received.",
+        )
 
     @override_settings(**NTFY_SETTINGS)
     @patch("inventory.services.operational_notifications.requests.post")
@@ -676,6 +712,7 @@ class LoadReceivedNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
         self.assertEqual(delivery.target, "crosscut_shed_notify")
+        self.assertEqual(delivery.error, "NTFY_ENABLED is false.")
 
 
 class NtfySmokeTestCommandTests(TestCase):
@@ -714,3 +751,4 @@ class NtfySmokeTestCommandTests(TestCase):
             channel=NotificationDelivery.Channel.NTFY,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
+        self.assertEqual(delivery.error, "NTFY_ENABLED is false.")
