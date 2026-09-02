@@ -28,6 +28,12 @@ logger = logging.getLogger(__name__)
 SHED_TOPIC = "crosscut_shed_notify"
 SOLD_SHED_EMAIL_LOG_LABEL = "CrossCut sold-shed SMTP email"
 SOLD_SHED_WORKFLOW_TEST_RECIPIENT = "jacob@greenacres.info"
+NTFY_EVENT_FEATURE_FLAGS = {
+    NotificationDelivery.EventType.SHED_SOLD.value: "ntfy_shed_sold_notifications",
+    NotificationDelivery.EventType.LOAD_RECEIVED.value: (
+        "ntfy_load_received_notifications"
+    ),
+}
 
 
 def _create_delivery_once(*, event_key: str, event_type: str, channel: str, **fields):
@@ -46,17 +52,15 @@ def _create_delivery_once(*, event_key: str, event_type: str, channel: str, **fi
         ), False
 
 
+def _ntfy_event_feature_flag(event_type: str) -> str:
+    return NTFY_EVENT_FEATURE_FLAGS.get(str(event_type).strip().lower(), "")
+
+
 def _ntfy_event_type_enabled(event_type: str) -> bool:
-    configured = getattr(settings, "NTFY_EVENT_TYPES", {event_type})
-    if isinstance(configured, str):
-        enabled_types = {
-            value.strip().lower() for value in configured.split(",") if value.strip()
-        }
-    else:
-        enabled_types = {
-            str(value).strip().lower() for value in configured if str(value).strip()
-        }
-    return "*" in enabled_types or str(event_type).strip().lower() in enabled_types
+    feature_flag = _ntfy_event_feature_flag(event_type)
+    if not feature_flag:
+        return False
+    return bool(getattr(settings, "FEATURE_FLAGS", {}).get(feature_flag, False))
 
 
 def _publish_ntfy(
@@ -74,12 +78,13 @@ def _publish_ntfy(
     if not created:
         return
 
-    if not getattr(settings, "NTFY_ENABLED", False):
-        delivery.error = "NTFY_ENABLED is false."
-        delivery.save(update_fields=["error", "updated_at"])
-        return
     if not _ntfy_event_type_enabled(event_type):
-        delivery.error = f"NTFY_EVENT_TYPES does not include {event_type}."
+        feature_flag = _ntfy_event_feature_flag(event_type)
+        delivery.error = (
+            f"Feature flag {feature_flag} is disabled."
+            if feature_flag
+            else f"No ntfy feature flag is configured for {event_type}."
+        )
         delivery.save(update_fields=["error", "updated_at"])
         return
 

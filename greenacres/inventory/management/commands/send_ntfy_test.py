@@ -17,8 +17,8 @@ class Command(BaseCommand):
 
         if delivery.status == NotificationDelivery.Status.SKIPPED:
             raise CommandError(
-                "ntfy test notification was skipped. Verify NTFY_ENABLED=true "
-                "and NTFY_EVENT_TYPES includes shed_sold."
+                "ntfy test notification was skipped. Verify the ntfy feature "
+                "flag and settings."
             )
 
         raise CommandError(

@@ -32,10 +32,12 @@ CREDENTIAL_TEST_KEY = Fernet.generate_key().decode("utf-8")
 SOLD_SHED_RECIPIENT = "Jacob@greenacres.info"
 
 NTFY_SETTINGS = {
-    "NTFY_ENABLED": True,
+    "FEATURE_FLAGS": {
+        "ntfy_shed_sold_notifications": True,
+        "ntfy_load_received_notifications": True,
+    },
     "NTFY_SERVER_URL": "https://ntfy.example.test",
     "NTFY_TOPIC": "crosscut_shed_notify",
-    "NTFY_EVENT_TYPES": {"shed_sold", "load_received"},
     "NTFY_TOKEN": "test-token",
     "NTFY_TIMEOUT_SECONDS": 2,
 }
@@ -128,7 +130,11 @@ class ShedSoldNotificationTests(TestCase):
             1,
         )
 
-    @override_settings(NTFY_ENABLED=True, NTFY_TOKEN="", NTFY_TIMEOUT_SECONDS=2)
+    @override_settings(
+        FEATURE_FLAGS={"ntfy_shed_sold_notifications": True},
+        NTFY_TOKEN="",
+        NTFY_TIMEOUT_SECONDS=2,
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_enabled_channel_uses_configured_crosscut_ntfy_defaults(self, post):
         post.return_value = successful_response()
@@ -647,7 +653,12 @@ class ShedSoldNotificationTests(TestCase):
 
 
 class LoadReceivedNotificationTests(TestCase):
-    @override_settings(NTFY_ENABLED=True, NTFY_EVENT_TYPES={"shed_sold"})
+    @override_settings(
+        FEATURE_FLAGS={
+            "ntfy_shed_sold_notifications": True,
+            "ntfy_load_received_notifications": False,
+        }
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_load_received_is_skipped_until_event_type_is_enabled(self, post):
         load = TruckLoad.objects.create(
@@ -668,7 +679,7 @@ class LoadReceivedNotificationTests(TestCase):
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
         self.assertEqual(
             delivery.error,
-            "NTFY_EVENT_TYPES does not include load_received.",
+            "Feature flag ntfy_load_received_notifications is disabled.",
         )
 
     @override_settings(**NTFY_SETTINGS)
@@ -697,7 +708,13 @@ class LoadReceivedNotificationTests(TestCase):
             1,
         )
 
-    @override_settings(NTFY_ENABLED=False, NTFY_TOPIC="crosscut_shed_notify")
+    @override_settings(
+        FEATURE_FLAGS={
+            "ntfy_shed_sold_notifications": True,
+            "ntfy_load_received_notifications": False,
+        },
+        NTFY_TOPIC="crosscut_shed_notify",
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_disabled_channel_is_tracked_without_network_call(self, post):
         load = TruckLoad.objects.create(
@@ -712,11 +729,18 @@ class LoadReceivedNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
         self.assertEqual(delivery.target, "crosscut_shed_notify")
-        self.assertEqual(delivery.error, "NTFY_ENABLED is false.")
+        self.assertEqual(
+            delivery.error,
+            "Feature flag ntfy_load_received_notifications is disabled.",
+        )
 
 
 class NtfySmokeTestCommandTests(TestCase):
-    @override_settings(NTFY_ENABLED=True, NTFY_TOKEN="", NTFY_TIMEOUT_SECONDS=2)
+    @override_settings(
+        FEATURE_FLAGS={"ntfy_shed_sold_notifications": True},
+        NTFY_TOKEN="",
+        NTFY_TIMEOUT_SECONDS=2,
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_send_ntfy_test_marks_title_and_body_as_test(self, post):
         post.return_value = successful_response()
@@ -738,7 +762,10 @@ class NtfySmokeTestCommandTests(TestCase):
         self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
         self.assertIn("Sent ntfy test notification", out.getvalue())
 
-    @override_settings(NTFY_ENABLED=False, NTFY_TOPIC="crosscut_shed_notify")
+    @override_settings(
+        FEATURE_FLAGS={"ntfy_shed_sold_notifications": False},
+        NTFY_TOPIC="crosscut_shed_notify",
+    )
     @patch("inventory.services.operational_notifications.requests.post")
     def test_send_ntfy_test_fails_when_ntfy_is_disabled(self, post):
         with self.assertRaises(CommandError) as context:
@@ -751,4 +778,7 @@ class NtfySmokeTestCommandTests(TestCase):
             channel=NotificationDelivery.Channel.NTFY,
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
-        self.assertEqual(delivery.error, "NTFY_ENABLED is false.")
+        self.assertEqual(
+            delivery.error,
+            "Feature flag ntfy_shed_sold_notifications is disabled.",
+        )
