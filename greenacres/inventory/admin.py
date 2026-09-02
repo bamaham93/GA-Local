@@ -108,8 +108,8 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
                 self.message_user(
                     request,
                     (
-                        "TEST ntfy notification was skipped. Verify "
-                        "NTFY_ENABLED=true and NTFY_EVENT_TYPES includes shed_sold."
+                        "TEST ntfy notification was skipped. Verify the ntfy "
+                        "feature flag and settings."
                     ),
                     level=messages.ERROR,
                 )

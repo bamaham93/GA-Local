@@ -353,20 +353,18 @@ CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
     "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
 )
 
-# Operational ntfy notifications. Keep authentication material in environment
-# variables; the secure default is disabled until a deployment opts in.
-NTFY_ENABLED = _env_bool("NTFY_ENABLED", default=False)
-NTFY_SERVER_URL = os.environ.get(
-    "NTFY_SERVER_URL", "https://notify.jacob-mcgowin.us"
-)
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "crosscut_shed_notify")
+# Application-owned feature flags. Keep flags here so their state is visible in
+# code review and production deploys do not depend on optional env toggles.
+FEATURE_FLAGS = {
+    "ntfy_shed_sold_notifications": True,
+    "ntfy_load_received_notifications": False,
+}
+
+# Operational ntfy notifications. Keep authentication material in environment.
+NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
+NTFY_TOPIC = "crosscut_shed_notify"
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
-NTFY_EVENT_TYPES = {
-    event_type.strip().lower()
-    for event_type in os.environ.get("NTFY_EVENT_TYPES", "shed_sold").split(",")
-    if event_type.strip()
-}
 
 # Twenty CRM sync. Queueing stays enabled by default so local changes are not
 # missed while the laptop-hosted Twenty container is unavailable. Delivery only

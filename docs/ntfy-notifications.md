@@ -9,22 +9,30 @@ serial, customer code, size/style, colors, website listing, thumbnail when
 available, and the standard footer. Other event hooks can reuse the same ntfy
 publisher later, but only `shed_sold` is enabled by default.
 
+## Feature Flags
+
+ntfy enablement is controlled in `greenacres/settings.py`:
+
+```python
+FEATURE_FLAGS = {
+    "ntfy_shed_sold_notifications": True,
+    "ntfy_load_received_notifications": False,
+}
+```
+
+`ntfy_shed_sold_notifications` is enabled by default. Enable
+`ntfy_load_received_notifications` later if received-load notifications should
+go to ntfy.
+
 ## Production Settings
 
-Production reads `/etc/ga-local/env` through `run_prod.sh`. Set:
+Production reads `/etc/ga-local/env` through `run_prod.sh`. Only credentials and
+timeout overrides belong there:
 
 ```ini
-NTFY_ENABLED=true
-NTFY_SERVER_URL=https://notify.jacob-mcgowin.us
-NTFY_TOPIC=crosscut_shed_notify
-NTFY_EVENT_TYPES=shed_sold
 # NTFY_TOKEN=replace-with-a-token-from-your-ntfy-server
 # NTFY_TIMEOUT_SECONDS=5
 ```
-
-`NTFY_EVENT_TYPES` is comma-separated. Add `load_received` later if received-load
-notifications should go to ntfy, or use `*` to enable all implemented ntfy event
-types.
 
 After changing `/etc/ga-local/env`, restart the web service:
 
@@ -32,8 +40,9 @@ After changing `/etc/ga-local/env`, restart the web service:
 sudo systemctl restart crosscut
 ```
 
-Production deploys validate the ntfy settings above so CrossCut does not
-silently deploy without the intended sold-shed notification channel.
+ntfy delivery is fault-isolated. A missing token, server outage, or delivery
+error creates a `NotificationDelivery` audit row without blocking deploys,
+sales, or native sold-shed email.
 
 ## Smoke Test
 
