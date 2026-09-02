@@ -75,8 +75,12 @@ def _publish_ntfy(
         return
 
     if not getattr(settings, "NTFY_ENABLED", False):
+        delivery.error = "NTFY_ENABLED is false."
+        delivery.save(update_fields=["error", "updated_at"])
         return
     if not _ntfy_event_type_enabled(event_type):
+        delivery.error = f"NTFY_EVENT_TYPES does not include {event_type}."
+        delivery.save(update_fields=["error", "updated_at"])
         return
 
     try:
@@ -121,14 +125,40 @@ def _sold_shed_ntfy_payload(
     }
 
 
+def sold_shed_event_key(shed, status_log_id: int) -> str:
+    return f"shed_sold:{shed.pk}:{status_log_id}"
+
+
 def notify_shed_sold(shed, status_log_id: int) -> str:
-    event_key = f"shed_sold:{shed.pk}:{status_log_id}"
+    event_key = sold_shed_event_key(shed, status_log_id)
     _publish_ntfy(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
         **_sold_shed_ntfy_payload(shed),
     )
     return event_key
+
+
+def _notify_sold_shed_email_mirror(
+    event_key: str,
+    shed,
+    *,
+    is_test_notification: bool = False,
+) -> None:
+    extra_context = None
+    title_prefix = ""
+    if is_test_notification:
+        extra_context = {"is_test_notification": True}
+        title_prefix = "TEST - "
+    _publish_ntfy(
+        event_key=event_key,
+        event_type=NotificationDelivery.EventType.SHED_SOLD,
+        **_sold_shed_ntfy_payload(
+            shed,
+            extra_context=extra_context,
+            title_prefix=title_prefix,
+        ),
+    )
 
 
 def notify_load_received(load) -> str:
@@ -295,6 +325,8 @@ def send_sold_shed_native_email(
     if not event_key:
         return {"attempted": False, "accepted": False, "message": ""}
 
+    _notify_sold_shed_email_mirror(event_key, shed)
+
     delivery, _created = _create_delivery_once(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
@@ -385,6 +417,15 @@ def send_sold_shed_workflow_test_email(
 ) -> dict[str, object]:
     targets = sold_shed_workflow_test_targets(extra_targets)
     test_shed = _build_sold_shed_workflow_test_shed()
+    event_key = (
+        "shed_sold_email_workflow_test:"
+        f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
+    )
+    _notify_sold_shed_email_mirror(
+        event_key,
+        test_shed,
+        is_test_notification=True,
+    )
     return _send_sold_shed_email_messages(
         shed=test_shed,
         user=user,
@@ -393,6 +434,7 @@ def send_sold_shed_workflow_test_email(
         extra_context={"is_test_email": True},
         subject_prefix="TEST EMAIL - ",
         attempt_details={
+            "event_key": event_key,
             "is_test_email": True,
             "shed_serial": test_shed.serial,
             "recipients": targets,
@@ -434,6 +476,8 @@ def resend_sold_shed_email_from_attempt(attempt, *, user) -> dict[str, object]:
             "targets": targets,
             "message": message,
         }
+
+    _notify_sold_shed_email_mirror(event_key, shed)
 
     result = _send_sold_shed_email_messages(
         shed=shed,

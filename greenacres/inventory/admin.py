@@ -49,6 +49,7 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
         "status",
         "priority",
         "target",
+        "error",
         "created_at",
     )
     list_filter = ("event_type", "channel", "status", "priority")

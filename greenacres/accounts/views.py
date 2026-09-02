@@ -9,6 +9,7 @@ from django.views.generic import CreateView
 from allauth.socialaccount.models import SocialAccount
 
 from inventory.services.operational_notifications import (
+    send_sold_shed_ntfy_test,
     send_sold_shed_workflow_test_email,
 )
 
@@ -96,6 +97,35 @@ def account_profile(request):
                     )
                 else:
                     messages.error(request, result["message"])
+        elif action == "test_sold_shed_ntfy":
+            if not request.user.is_staff:
+                messages.error(
+                    request,
+                    "Only staff users can send shared ntfy test notifications.",
+                )
+            else:
+                delivery = send_sold_shed_ntfy_test()
+                if delivery.status == delivery.Status.SENT:
+                    messages.success(
+                        request,
+                        f"TEST ntfy notification sent to {delivery.target}.",
+                    )
+                elif delivery.status == delivery.Status.SKIPPED:
+                    messages.error(
+                        request,
+                        (
+                            "TEST ntfy notification was skipped: "
+                            f"{delivery.error or 'check ntfy settings'}"
+                        ),
+                    )
+                else:
+                    messages.error(
+                        request,
+                        (
+                            f"TEST ntfy notification failed for {delivery.target}: "
+                            f"{delivery.error or 'unknown error'}"
+                        ),
+                    )
         else:
             credential_form = UserEmailCredentialForm(request.POST, instance=credential)
             if credential_form.is_valid():

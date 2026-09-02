@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import UserEmailCredential, UserEmailCredentialSettings
-from inventory.models import OperationalEmailAttempt
+from inventory.models import NotificationDelivery, OperationalEmailAttempt
 
 User = get_user_model()
 CREDENTIAL_TEST_KEY = "_V-oWUaqFi7Mhm2vNA5fWTyEI21Ni9FlMx7YKvz1R-0="
@@ -616,6 +616,38 @@ class EmailCredentialManagementViewTest(TestCase):
                 "jacob@greenacres.info, monitor@greenacres.info."
             ),
         )
+
+    @patch("webtools.views.send_sold_shed_ntfy_test")
+    def test_staff_can_send_ntfy_test(self, send_ntfy_test):
+        send_ntfy_test.return_value = NotificationDelivery(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+            status=NotificationDelivery.Status.SENT,
+            target="crosscut_shed_notify",
+        )
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "test_sold_shed_ntfy",
+                "user": self.user.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        send_ntfy_test.assert_called_once_with()
+        self.assertContains(
+            response,
+            "TEST ntfy notification sent to crosscut_shed_notify.",
+        )
+
+    def test_staff_email_credentials_page_shows_ntfy_test_button(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, "Send NTFY Test")
 
     @patch(
         "inventory.services.operational_email.send_mail",
