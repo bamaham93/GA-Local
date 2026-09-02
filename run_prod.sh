@@ -14,6 +14,6 @@ if [ -f "$ENV_FILE" ]; then
 fi
 
 exec "$VENV_BIN/gunicorn" --chdir "$PROJECT_DIR" greenacres.wsgi:application \
-  --bind 127.0.0.1:8000 \
+  --bind 0.0.0.0:8000 \
   --workers 2 \
   --timeout 60
