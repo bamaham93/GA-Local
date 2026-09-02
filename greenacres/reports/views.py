@@ -11,7 +11,12 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
-from reports.querying.inventory_explorer import build_queryset, parse_params
+from reports.querying.inventory_explorer import (
+    GARAGE_STYLE_FILTER,
+    GARAGE_STYLE_VALUES,
+    build_queryset,
+    parse_params,
+)
 from reports.shed_signs import generate_shed_signs_pdf
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
@@ -213,7 +218,7 @@ def inventory_explorer(request):
         ],
         "width_choices": Shed.Width.choices,
         "length_choices": Shed.Length.choices,
-        "style_choices": Shed.Style.choices,
+        "style_choices": [(GARAGE_STYLE_FILTER, "All Garages"), *Shed.Style.choices],
         "color_choices": Shed.Color.choices,
         "roof_choices": Shed.RoofingColor.choices,
         "door_location_choices": Shed.DoorLocation.choices,
@@ -259,6 +264,7 @@ def inventory_explorer_data(request):
                 "length": shed.length or "",
                 "style": shed.style or "",
                 "style_display": shed.get_style_display(),
+                "is_garage": shed.style in GARAGE_STYLE_VALUES,
                 "siding_color": shed.siding_color or "",
                 "siding_color_display": shed.get_siding_color_display(),
                 "lp_smart_siding": shed.lp_smart_siding,

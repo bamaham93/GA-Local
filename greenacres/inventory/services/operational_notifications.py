@@ -105,15 +105,28 @@ def _publish_ntfy(
     delivery.save(update_fields=["status", "error", "updated_at"])
 
 
+def _sold_shed_ntfy_payload(
+    shed,
+    *,
+    extra_context: dict[str, object] | None = None,
+    title_prefix: str = "",
+) -> dict[str, str]:
+    context = build_sold_email_context(shed)
+    if extra_context:
+        context.update(extra_context)
+    return {
+        "title": f"{title_prefix}{_sold_shed_email_subject(shed)}",
+        "message": build_sold_email_text(context),
+        "priority": "low",
+    }
+
+
 def notify_shed_sold(shed, status_log_id: int) -> str:
     event_key = f"shed_sold:{shed.pk}:{status_log_id}"
-    context = build_sold_email_context(shed)
     _publish_ntfy(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
-        title=_sold_shed_email_subject(shed),
-        message=build_sold_email_text(context),
-        priority="low",
+        **_sold_shed_ntfy_payload(shed),
     )
     return event_key
 
@@ -334,11 +347,8 @@ def sold_shed_workflow_test_targets(extra_targets: list[str]) -> list[str]:
     return _dedupe_targets([SOLD_SHED_WORKFLOW_TEST_RECIPIENT, *extra_targets])
 
 
-def send_sold_shed_workflow_test_email(
-    *, user, extra_targets: list[str]
-) -> dict[str, object]:
-    targets = sold_shed_workflow_test_targets(extra_targets)
-    test_shed = Shed(
+def _build_sold_shed_workflow_test_shed() -> Shed:
+    return Shed(
         serial="TEST-SOLD",
         width=Shed.Width.W10,
         length=Shed.Length.L16,
@@ -350,6 +360,31 @@ def send_sold_shed_workflow_test_email(
         status=Shed.Status.SOLD,
         customer_code="TEST",
     )
+
+
+def send_sold_shed_ntfy_test() -> NotificationDelivery:
+    test_shed = _build_sold_shed_workflow_test_shed()
+    event_key = f"shed_sold_ntfy_test:{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
+    _publish_ntfy(
+        event_key=event_key,
+        event_type=NotificationDelivery.EventType.SHED_SOLD,
+        **_sold_shed_ntfy_payload(
+            test_shed,
+            extra_context={"is_test_notification": True},
+            title_prefix="TEST - ",
+        ),
+    )
+    return NotificationDelivery.objects.get(
+        event_key=event_key,
+        channel=NotificationDelivery.Channel.NTFY,
+    )
+
+
+def send_sold_shed_workflow_test_email(
+    *, user, extra_targets: list[str]
+) -> dict[str, object]:
+    targets = sold_shed_workflow_test_targets(extra_targets)
+    test_shed = _build_sold_shed_workflow_test_shed()
     return _send_sold_shed_email_messages(
         shed=test_shed,
         user=user,

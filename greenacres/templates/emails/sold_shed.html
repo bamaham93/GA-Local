@@ -52,24 +52,11 @@
     .content {
       padding: 24px;
     }
-    .eyebrow {
-      color: #617469;
-      font-size: 12px;
-      font-weight: 700;
-      margin: 0 0 8px;
-      text-transform: uppercase;
-    }
     h1 {
       color: #1f2a24;
       font-size: 26px;
       line-height: 1.25;
       margin: 0 0 10px;
-    }
-    .lead {
-      color: #425047;
-      font-size: 16px;
-      line-height: 1.45;
-      margin: 0 0 20px;
     }
     .notice {
       background: #f8faf8;
@@ -110,6 +97,15 @@
     .details td {
       color: #1f2a24;
       overflow-wrap: anywhere;
+    }
+    .details-grid th,
+    .details-grid td {
+      padding-right: 14px;
+      width: 33.333%;
+    }
+    .details-grid th:last-child,
+    .details-grid td:last-child {
+      padding-right: 0;
     }
     .section-title {
       color: #1f2a24;
@@ -155,57 +151,55 @@
         <p class="brand-sub">Green Acres Outdoor Living</p>
       </div>
       <div class="content">
-        <p class="eyebrow">Sold Shed Notification</p>
         <h1>We've sold shed {{ serial_number }}</h1>
-        <p class="lead">Please update the website and marketing workflow for this sold shed.</p>
         {% if is_test_email %}
         <div class="notice notice-test">TEST EMAIL - do not update the website, marketing workflow, or shed status.</div>
         {% endif %}
         <div class="notice">Thanks, and keep up the good work!</div>
 
         <p class="section-title">Shed Details</p>
-        <table class="details" role="presentation">
-          <tr>
-            <th>Serial</th>
-            <td>{{ serial_number }}</td>
-          </tr>
-          {% if customer_code and customer_code != "N/A" %}
-          <tr>
-            <th>Customer Code</th>
-            <td>{{ customer_code }}</td>
-          </tr>
-          {% endif %}
-          {% if size_style %}
-          <tr>
-            <th>Size / Style</th>
-            <td>{{ size_style }}</td>
-          </tr>
-          {% endif %}
+        <table class="details details-grid" role="presentation">
+          <thead>
+            <tr>
+              <th>Serial</th>
+              {% if customer_code and customer_code != "N/A" %}<th>Customer Code</th>{% endif %}
+              {% if size_style %}<th>Size / Style</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ serial_number }}</td>
+              {% if customer_code and customer_code != "N/A" %}<td>{{ customer_code }}</td>{% endif %}
+              {% if size_style %}<td>{{ size_style }}</td>{% endif %}
+            </tr>
+          </tbody>
         </table>
 
         {% if color_rows %}
         <p class="section-title">Colors</p>
-        <table class="details" role="presentation">
-          {% for label, value in color_rows %}
-          <tr>
-            <th>{{ label }}</th>
-            <td>{{ value }}</td>
-          </tr>
-          {% endfor %}
+        <table class="details details-grid" role="presentation">
+          <thead>
+            <tr>
+              {% for label, value in color_rows %}
+              <th>{{ label }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              {% for label, value in color_rows %}
+              <td>{{ value }}</td>
+              {% endfor %}
+            </tr>
+          </tbody>
         </table>
         {% endif %}
 
-        <p class="section-title">Website Listing</p>
         {% if website_url %}
-          <a href="{{ website_url }}" class="button">Open Website Listing</a>
-          <div style="color: #617469; font-size: 13px; margin-top: 10px; overflow-wrap: anywhere;">{{ website_url }}</div>
-        {% else %}
-          <div style="color: #617469; font-size: 14px;">Not on website</div>
+          <a href="{{ website_url }}" class="button">Open Listing</a>
         {% endif %}
         {% if website_image_url %}
-          {% if website_url %}<a href="{{ website_url }}">{% endif %}
           <img src="{{ website_image_url }}" alt="{{ serial_number }} thumbnail" class="image">
-          {% if website_url %}</a>{% endif %}
         {% endif %}
       </div>
       <div class="footer">

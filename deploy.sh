@@ -12,7 +12,7 @@ TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
 require_twenty_sync_config() {
   if ! sudo test -r "$ENV_FILE"; then
     echo "CrossCut environment file is missing or unreadable: $ENV_FILE"
-    echo "Create it and set TWENTY_SYNC_WEBHOOK_URL before deploying."
+    echo "Create it and set required production integration values before deploying."
     exit 1
   fi
 
@@ -24,6 +24,28 @@ require_twenty_sync_config() {
   if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_WEBHOOK_URL[[:space:]]*=[[:space:]]*https?://[^[:space:]]+(/webhooks/workflow/[^/[:space:]]+|/webhooks/workflows/[^/[:space:]]+/[^/[:space:]]+)[[:space:]]*$' "$ENV_FILE"; then
     echo "A valid TWENTY_SYNC_WEBHOOK_URL is required in $ENV_FILE"
     echo "The deployed CrossCut host must use the network address of the Twenty host, not localhost."
+    exit 1
+  fi
+}
+
+require_ntfy_config() {
+  if ! sudo grep -Eq '^[[:space:]]*NTFY_ENABLED[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$ENV_FILE"; then
+    echo "NTFY_ENABLED=true is required in $ENV_FILE"
+    exit 1
+  fi
+
+  if ! sudo grep -Eq '^[[:space:]]*NTFY_SERVER_URL[[:space:]]*=[[:space:]]*https://notify[.]jacob-mcgowin[.]us/?[[:space:]]*$' "$ENV_FILE"; then
+    echo "NTFY_SERVER_URL=https://notify.jacob-mcgowin.us is required in $ENV_FILE"
+    exit 1
+  fi
+
+  if ! sudo grep -Eq '^[[:space:]]*NTFY_TOPIC[[:space:]]*=[[:space:]]*crosscut_shed_notify[[:space:]]*$' "$ENV_FILE"; then
+    echo "NTFY_TOPIC=crosscut_shed_notify is required in $ENV_FILE"
+    exit 1
+  fi
+
+  if ! sudo grep -Eq '^[[:space:]]*NTFY_EVENT_TYPES[[:space:]]*=[[:space:]]*([^#]*,)?[[:space:]]*(shed_sold|[*])([[:space:]]*,|[[:space:]]*$)' "$ENV_FILE"; then
+    echo "NTFY_EVENT_TYPES must include shed_sold in $ENV_FILE"
     exit 1
   fi
 }
@@ -112,6 +134,7 @@ echo "=== Deploy start: $(date -Iseconds) ==="
 cd "$APP_DIR"
 ensure_nginx_ready
 require_twenty_sync_config
+require_ntfy_config
 
 # Ensure scripts stay runnable even if git flips perms / CRLF
 sed -i 's/\r$//' "$APP_DIR/deploy.sh" "$APP_DIR/run_prod.sh" 2>/dev/null || true

@@ -65,7 +65,14 @@ def build_sold_email_context(shed) -> dict[str, object]:
 
 def build_sold_email_text(context: dict[str, object]) -> str:
     lines = []
-    if context.get("is_test_email"):
+    if context.get("is_test_notification"):
+        lines.extend(
+            [
+                "TEST NOTIFICATION - do not update the website, marketing workflow, or shed status.",
+                "",
+            ]
+        )
+    elif context.get("is_test_email"):
         lines.extend(
             [
                 "TEST EMAIL - do not update the website, marketing workflow, or shed status.",

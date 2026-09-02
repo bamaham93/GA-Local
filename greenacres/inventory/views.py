@@ -8,7 +8,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.core.signing import BadSignature
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -671,12 +671,18 @@ def wishlist(request):
             filter_sheds_by_review(
                 Shed.objects.filter(status=Shed.Status.TO_ORDER)
                 .order_by("serial")
-                .select_related("reviewed_by_1", "reviewed_by_2")
+                .select_related("reviewed_by_1", "reviewed_by_2", "load")
                 .prefetch_related("options"),
                 active_review_filter,
             )
         )
     )
+    assigned_to_order_load_ids = [
+        shed.load_id for shed in sheds_to_order if shed.load_id is not None
+    ]
+    to_order_load_choices = TruckLoad.objects.filter(
+        Q(received_date__isnull=True) | Q(pk__in=assigned_to_order_load_ids),
+    ).order_by("-year", "-load_number")
     ordered_sheds = annotate_review_task_status(
         annotate_duplicate_serial_conflicts(
             filter_sheds_by_review(
@@ -697,6 +703,7 @@ def wishlist(request):
         "shed_list": shed_list,
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
         "sheds_to_order": sheds_to_order,
+        "to_order_load_choices": to_order_load_choices,
         "to_order_count": Shed.objects.all().filter(status="toord").count(),
         "ordered_sheds": ordered_sheds,
         "ordered_count": Shed.objects.all().filter(status="ordd").count(),
@@ -709,6 +716,34 @@ def wishlist(request):
         + len(audit_not_loaded_sheds),
     }
     return render(request, "inventory/wishlist.html", context=context)
+
+
+@login_required()
+@require_POST
+def update_to_order_load(request, shed_id):
+    shed = get_object_or_404(Shed, pk=shed_id, status=Shed.Status.TO_ORDER)
+    load_id = (request.POST.get("load") or "").strip()
+    if load_id:
+        try:
+            load = TruckLoad.objects.get(pk=int(load_id))
+        except (TypeError, ValueError, TruckLoad.DoesNotExist):
+            messages.error(request, "Select a valid unreceived load.")
+            return redirect(f"{reverse('wishlist')}#to-order-stage")
+        if load.received_date and load.pk != shed.load_id:
+            messages.error(request, "Select a valid unreceived load.")
+            return redirect(f"{reverse('wishlist')}#to-order-stage")
+        shed.load = load
+        shed.pickup_date = load.pickup_date
+        shed.save(update_fields=["load", "pickup_date"])
+        messages.success(request, f"Assigned {shed.serial} to {load}.")
+    else:
+        shed.load = None
+        shed.pickup_date = None
+        shed.planner_assigned_deck = None
+        shed.save(update_fields=["load", "pickup_date", "planner_assigned_deck"])
+        messages.success(request, f"Cleared load assignment for {shed.serial}.")
+
+    return redirect(f"{reverse('wishlist')}#to-order-stage")
 
 
 @login_required()

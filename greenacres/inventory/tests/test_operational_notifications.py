@@ -1,4 +1,5 @@
 from datetime import date
+from io import StringIO
 import smtplib
 from unittest.mock import Mock, patch
 
@@ -6,6 +7,8 @@ from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core import mail
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -209,8 +212,19 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(len(sent.alternatives), 1)
         html_body, mimetype = sent.alternatives[0]
         self.assertEqual(mimetype, "text/html")
-        self.assertIn("Sold Shed Notification", html_body)
+        self.assertNotIn("Sold Shed Notification", html_body)
+        self.assertNotIn(
+            "Please update the website and marketing workflow for this sold shed.",
+            html_body,
+        )
+        self.assertNotIn(">Website Listing<", html_body)
         self.assertIn("We've sold shed NTFY-SHED-1", html_body)
+        self.assertIn("<th>Serial</th>", html_body)
+        self.assertIn("<th>Customer Code</th>", html_body)
+        self.assertIn("<th>Size / Style</th>", html_body)
+        self.assertIn("<td>NTFY-SHED-1</td>", html_body)
+        self.assertIn("<td>ABC123</td>", html_body)
+        self.assertIn("<td>10x16 Monterey</td>", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
@@ -327,7 +341,7 @@ class ShedSoldNotificationTests(TestCase):
         send_mail.assert_called_once()
         self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
 
-    def test_sold_shed_native_email_prefers_global_operational_credential(self):
+    def test_sold_shed_native_email_uses_actor_before_global_fallback(self):
         self._create_smtp_credential(
             self.user,
             sender_email="user-sender@greenacres.info",
@@ -358,15 +372,15 @@ class ShedSoldNotificationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["native_email"]["sender_source"], "global")
+        self.assertEqual(data["native_email"]["sender_source"], "user")
         self.assertTrue(data["native_email"]["accepted"])
         get_connection.assert_called_once_with(
-            username="global-sender@greenacres.info",
-            password="global app password",
+            username="user-sender@greenacres.info",
+            password="user app password",
             fail_silently=False,
         )
         send_mail.assert_called_once()
-        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
 
     @patch(
         "inventory.services.operational_email.send_mail",
@@ -446,7 +460,9 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(attempt.error_type, "CredentialConfigurationError")
         self.assertIn("No SMTP credential is saved", attempt.error)
 
-    def test_resend_sold_shed_email_from_attempt_uses_current_global_credential(self):
+    def test_resend_sold_shed_email_from_attempt_uses_actor_before_global_fallback(
+        self,
+    ):
         attempt = OperationalEmailAttempt.objects.create(
             log_label="CrossCut sold-shed SMTP email",
             status=OperationalEmailAttempt.Status.FAILED,
@@ -456,6 +472,11 @@ class ShedSoldNotificationTests(TestCase):
             smtp_username="old-sender@greenacres.info",
             error="SMTP 535: old credentials failed",
             details={"shed_id": self.shed.pk, "shed_serial": self.shed.serial},
+        )
+        self._create_smtp_credential(
+            self.user,
+            sender_email="user-sender@greenacres.info",
+            app_password="user app password",
         )
         global_user = User.objects.create_user(username="global-smtp", password="test")
         self._create_smtp_credential(
@@ -480,12 +501,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertTrue(result["accepted"])
         self.assertEqual(result["target"], SOLD_SHED_RECIPIENT)
         get_connection.assert_called_once_with(
-            username="global-sender@greenacres.info",
-            password="global app password",
+            username="user-sender@greenacres.info",
+            password="user app password",
             fail_silently=False,
         )
         send_mail.assert_called_once()
-        self.assertEqual(send_mail.call_args.args[2], "global-sender@greenacres.info")
+        self.assertEqual(send_mail.call_args.args[2], "user-sender@greenacres.info")
         resend_attempt = OperationalEmailAttempt.objects.filter(
             log_label="CrossCut sold-shed SMTP email",
             details__resend=True,
@@ -521,7 +542,12 @@ class ShedSoldNotificationTests(TestCase):
         self.assertEqual(len(sent.alternatives), 1)
         html_body, mimetype = sent.alternatives[0]
         self.assertEqual(mimetype, "text/html")
-        self.assertIn("Sold Shed Notification", html_body)
+        self.assertNotIn("Sold Shed Notification", html_body)
+        self.assertNotIn(
+            "Please update the website and marketing workflow for this sold shed.",
+            html_body,
+        )
+        self.assertNotIn(">Website Listing<", html_body)
 
         delivery = NotificationDelivery.objects.get(
             event_type=NotificationDelivery.EventType.SHED_SOLD,
@@ -650,3 +676,41 @@ class LoadReceivedNotificationTests(TestCase):
         )
         self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)
         self.assertEqual(delivery.target, "crosscut_shed_notify")
+
+
+class NtfySmokeTestCommandTests(TestCase):
+    @override_settings(NTFY_ENABLED=True, NTFY_TOKEN="", NTFY_TIMEOUT_SECONDS=2)
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_send_ntfy_test_marks_title_and_body_as_test(self, post):
+        post.return_value = successful_response()
+        out = StringIO()
+
+        call_command("send_ntfy_test", stdout=out)
+
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(
+            args[0],
+            "https://notify.jacob-mcgowin.us/crosscut_shed_notify",
+        )
+        self.assertEqual(kwargs["headers"]["Title"], "TEST - TEST-SOLD Monterey 10x16")
+        body = kwargs["data"].decode("utf-8")
+        self.assertTrue(body.startswith("TEST NOTIFICATION - "))
+        self.assertIn("We've sold shed TEST-SOLD", body)
+        self.assertIn("Customer Code: TEST", body)
+        self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
+        self.assertIn("Sent ntfy test notification", out.getvalue())
+
+    @override_settings(NTFY_ENABLED=False, NTFY_TOPIC="crosscut_shed_notify")
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_send_ntfy_test_fails_when_ntfy_is_disabled(self, post):
+        with self.assertRaises(CommandError) as context:
+            call_command("send_ntfy_test")
+
+        post.assert_not_called()
+        self.assertIn("ntfy test notification was skipped", str(context.exception))
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+        )
+        self.assertEqual(delivery.status, NotificationDelivery.Status.SKIPPED)

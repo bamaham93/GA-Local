@@ -106,6 +106,19 @@ class ShedSignsPDFTests(TestCase):
         self.assertIn("10' WIDE", text)
         self.assertNotIn("Dutch Barn", text)
 
+    def test_pdf_uses_all_garages_inventory_explorer_filter(self):
+        self.client.force_login(self.user)
+        self._create_shed("SIGN1", style=Shed.Style.A_FRAME_GARAGE)
+        self._create_shed("SIGN2", style=Shed.Style.CAPE_COD_GARAGE)
+        self._create_shed("SIGN3", style="M")
+
+        response = self.client.get(reverse("shed_signs_pdf"), {"style": "garages"})
+
+        text = self._pdf_text(response.content)
+        self.assertIn("A-Frame Garage", text)
+        self.assertIn("Cape Cod Garage", text)
+        self.assertNotIn("Monterey", text)
+
     def test_pdf_places_six_signs_per_page(self):
         self.client.force_login(self.user)
         for index in range(7):

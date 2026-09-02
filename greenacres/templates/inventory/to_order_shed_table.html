@@ -31,6 +31,7 @@
                 <th>Length</th>
                 <th>Style</th>
                 <th>Customer</th>
+                <th>Load</th>
                 <th>Review</th>
                 <th class="table-actions-heading">Actions</th>
             </tr>
@@ -46,6 +47,20 @@
                         <td>{{ shed.length }}</td>
                         <td>{{ shed.get_style_display }}</td>
                         <td>{{ shed.customer_code }}</td>
+                        <td>
+                            <form method="post" action="{% url 'update_to_order_load' shed.id %}" class="d-flex align-items-center gap-2">
+                                {% csrf_token %}
+                                <select name="load" class="form-select form-select-sm" aria-label="Load for {{ shed.serial }}">
+                                    <option value="">Unassigned</option>
+                                    {% for load in to_order_load_choices %}
+                                        <option value="{{ load.id }}"{% if shed.load_id == load.id %} selected{% endif %}>
+                                            {{ load }}{% if load.pickup_date %} - {{ load.pickup_date|date:"M j" }}{% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Save</button>
+                            </form>
+                        </td>
                         <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
                         <td class="table-actions-cell">
                             <div class="table-actions">

@@ -227,7 +227,9 @@ class UserEmailCredentialTests(TestCase):
         reloaded = UserEmailCredentialSettings.load()
         self.assertEqual(reloaded.global_smtp_user, fallback_user)
 
-    def test_operational_sender_prefers_global_smtp_app_password(self):
+    def test_operational_sender_prefers_actor_smtp_app_password_before_global_fallback(
+        self,
+    ):
         actor_credential = UserEmailCredential.objects.create(
             user=self.user,
             sender_email="actor@greenacres.info",
@@ -254,9 +256,52 @@ class UserEmailCredentialTests(TestCase):
         smtp_sender = resolve_operational_smtp_sender(self.user)
 
         self.assertTrue(smtp_sender["configured"])
+        self.assertEqual(smtp_sender["sender_source"], "user")
+        self.assertEqual(smtp_sender["smtp_username"], "actor@greenacres.info")
+        self.assertEqual(smtp_sender["smtp_password"], "actor-app-password")
+
+    def test_operational_sender_uses_global_smtp_app_password_when_actor_missing(self):
+        fallback_user = get_user_model().objects.create_user(
+            username="global-smtp",
+            email="global-smtp@greenacres.info",
+            password="pass",
+        )
+        global_credential = UserEmailCredential.objects.create(
+            user=fallback_user,
+            sender_email="global-smtp@greenacres.info",
+            is_enabled=True,
+        )
+        global_credential.set_app_password("global-app-password")
+        global_credential.save()
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = fallback_user
+        settings_obj.save()
+
+        smtp_sender = resolve_operational_smtp_sender(self.user)
+
+        self.assertTrue(smtp_sender["configured"])
         self.assertEqual(smtp_sender["sender_source"], "global")
         self.assertEqual(smtp_sender["smtp_username"], "global-smtp@greenacres.info")
         self.assertEqual(smtp_sender["smtp_password"], "global-app-password")
+
+    def test_operational_sender_uses_global_source_for_fallback_user(self):
+        global_credential = UserEmailCredential.objects.create(
+            user=self.user,
+            sender_email="jacob@greenacres.info",
+            is_enabled=True,
+        )
+        global_credential.set_app_password("jacob-app-password")
+        global_credential.save()
+        settings_obj = UserEmailCredentialSettings.load()
+        settings_obj.global_smtp_user = self.user
+        settings_obj.save()
+
+        smtp_sender = resolve_operational_smtp_sender(self.user)
+
+        self.assertTrue(smtp_sender["configured"])
+        self.assertEqual(smtp_sender["sender_source"], "global")
+        self.assertEqual(smtp_sender["smtp_username"], "jacob@greenacres.info")
+        self.assertEqual(smtp_sender["smtp_password"], "jacob-app-password")
 
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")

@@ -142,7 +142,7 @@ class EmailTestViewTest(TestCase):
 
     @patch("inventory.services.operational_email.get_connection")
     @patch("inventory.services.operational_email.send_mail")
-    def test_post_prefers_global_operational_credential(
+    def test_post_uses_current_user_before_global_fallback(
         self, mock_send_mail, mock_get_connection
     ):
         mock_send_mail.return_value = 1
@@ -173,13 +173,11 @@ class EmailTestViewTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         mock_get_connection.assert_called_once_with(
-            username="global-smtp@greenacres.info",
-            password="global-app-password",
+            username="staff@greenacres.info",
+            password="staff-app-password",
             fail_silently=False,
         )
-        self.assertEqual(
-            mock_send_mail.call_args.args[2], "global-smtp@greenacres.info"
-        )
+        self.assertEqual(mock_send_mail.call_args.args[2], "staff@greenacres.info")
 
     def test_post_sends_preview_email(self):
         self._create_smtp_credential()
