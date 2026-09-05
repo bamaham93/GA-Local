@@ -6,9 +6,11 @@
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="fw-bold text-primary">Upcoming Loads</h1>
     <div class="d-flex gap-2">
+      {% if is_management %}
       <a href="{% url 'po_shipping_pdf_import' %}" class="btn btn-outline-secondary">
         PO Shipping PDF
       </a>
+      {% endif %}
       <a href="{% url 'add_extra_load_item' %}" class="btn btn-outline-primary">
         ➕ Extra Load Item
       </a>
