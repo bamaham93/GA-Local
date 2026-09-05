@@ -57,6 +57,11 @@ NAV_LINKS: list[dict] = [
         "url_name": "management:revenue_dashboard",
         "management_only": True,
     },
+    {
+        "label": "PO Shipping PDF Import",
+        "url_name": "po_shipping_pdf_import",
+        "management_only": True,
+    },
 ]
 
 
