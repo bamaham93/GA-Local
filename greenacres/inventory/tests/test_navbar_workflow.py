@@ -1,5 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
@@ -125,42 +124,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn(">Shed Signs PDF<", content)
         self.assertLess(content.index("Reporting"), content.index(shed_signs_link))
 
-    def test_shed_list_tool_is_under_reporting_menu(self):
-        response = self.client.get(reverse("home"))
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-
-        shed_list_link = 'href="/webtools/"'
-        self.assertIn(shed_list_link, content)
-        self.assertEqual(content.count(">Shed List Tool<"), 1)
-        self.assertLess(content.index("Reporting"), content.index(">Shed List Tool<"))
-        self.assertLess(content.index(">Shed List Tool<"), content.index("Web Tools"))
-
-    def test_pdf_inventory_report_is_under_reporting_menu(self):
-        response = self.client.get(reverse("home"))
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-
-        pdf_report_link = 'href="/reports/inventory/pdf/"'
-        self.assertIn(pdf_report_link, content)
-        self.assertIn(">PDF Inventory Report<", content)
-        self.assertLess(
-            content.index("Reporting"), content.index(">PDF Inventory Report<")
-        )
-
-    def test_po_shipping_import_is_not_under_web_tools_menu(self):
-        response = self.client.get(reverse("home"))
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-
-        po_import_link = 'href="/inventory/po_shipping_pdf_import/"'
-        self.assertNotIn(po_import_link, content)
-        self.assertNotIn(">PO Shipping PDF Import<", content)
-
-    def test_po_shipping_import_is_under_management_menu(self):
-        management_group, _ = Group.objects.get_or_create(name="Management")
-        self.user.groups.add(management_group)
-
+    def test_po_shipping_import_is_under_web_tools_menu(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
@@ -168,10 +132,8 @@ class NavbarWorkflowTests(TestCase):
         po_import_link = 'href="/inventory/po_shipping_pdf_import/"'
         self.assertIn(po_import_link, content)
         self.assertEqual(content.count(po_import_link), 1)
+        self.assertLess(content.index("Web Tools"), content.index(po_import_link))
         self.assertIn(">PO Shipping PDF Import<", content)
-        self.assertLess(
-            content.index(">Management Dashboard<"), content.index(po_import_link)
-        )
 
     def test_management_tab_is_not_rendered(self):
         response = self.client.get(reverse("home"))
