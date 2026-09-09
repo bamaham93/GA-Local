@@ -5,7 +5,8 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
-from inventory.models import Shed
+from django.utils import timezone
+from inventory.models import Shed, ShedStatusLog
 
 User = get_user_model()
 
@@ -120,6 +121,38 @@ class SoldShedsViewTests(TestCase):
         self.assertIn("CUST001", html)
         self.assertIn("CUST002", html)
         self.assertIn("CUST003", html)
+
+    def test_sold_sheds_display_sold_status_change_date(self):
+        """Sold date comes from the status-change audit log."""
+        audited_sold = Shed.objects.create(
+            serial="AUDIT001",
+            width="10",
+            length="12",
+            style="M",
+            status=Shed.Status.INVENTORY,
+            customer_code="AUD001",
+        )
+        audited_sold.status = Shed.Status.SOLD
+        audited_sold._status_changed_by = self.user
+        audited_sold.save()
+
+        log = ShedStatusLog.objects.get(
+            shed=audited_sold,
+            new_status=Shed.Status.SOLD,
+        )
+        expected_date = timezone.localtime(log.timestamp).date().isoformat()
+
+        response = self.client.get("/inventory/sold_sheds")
+
+        self.assertContains(response, "Sold Date")
+        self.assertContains(response, "AUDIT001")
+        self.assertContains(response, expected_date)
+
+    def test_sold_sheds_display_missing_sold_status_change_date(self):
+        """Older sold rows without audit history get an explicit fallback."""
+        response = self.client.get("/inventory/sold_sheds")
+
+        self.assertContains(response, "Not recorded")
 
     def test_sold_sheds_handles_missing_customer_code(self):
         """Test that sheds without customer codes are still displayed."""

@@ -33,24 +33,6 @@ from .forms import (
     ShedOptionFormSet,
     ShedSoldForm,
 )
-from .services.po_shipping_pdf import (
-    POShippingPdfParseError,
-    compare_po_shipping_link_options,
-    compare_po_shipping_rows,
-    extract_po_shipping_rows_from_pdf,
-    is_ls_po_number,
-    normalize_po_number,
-    parse_snapshot_shipping_date,
-    po_shipping_row_snapshot,
-)
-from .services.checklist_summaries import annotate_shed_checklist_summaries
-from .services.duplicate_serials import annotate_duplicate_serial_conflicts
-from .services.review_hub import (
-    annotate_review_task_status,
-    build_review_task_hub,
-    filter_sheds_by_review,
-    normalize_review_filter,
-)
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -66,6 +48,25 @@ from .models import (
     ShedOption,
     ShedOptionAssignment,
     TruckLoad,
+)
+from .selectors import annotate_sold_status_changed_at
+from .services.checklist_summaries import annotate_shed_checklist_summaries
+from .services.duplicate_serials import annotate_duplicate_serial_conflicts
+from .services.po_shipping_pdf import (
+    POShippingPdfParseError,
+    compare_po_shipping_link_options,
+    compare_po_shipping_rows,
+    extract_po_shipping_rows_from_pdf,
+    is_ls_po_number,
+    normalize_po_number,
+    parse_snapshot_shipping_date,
+    po_shipping_row_snapshot,
+)
+from .services.review_hub import (
+    annotate_review_task_status,
+    build_review_task_hub,
+    filter_sheds_by_review,
+    normalize_review_filter,
 )
 
 logger = logging.getLogger(__name__)
@@ -1283,7 +1284,9 @@ def sold_sheds(request):
     active_review_filter = normalize_review_filter(request.GET.get("review"))
     sheds = annotate_review_task_status(
         filter_sheds_by_review(
-            Shed.objects.filter(status=Shed.Status.SOLD)
+            annotate_sold_status_changed_at(
+                Shed.objects.filter(status=Shed.Status.SOLD)
+            )
             .order_by("serial")
             .select_related("reviewed_by_1", "reviewed_by_2")
             .prefetch_related("options"),

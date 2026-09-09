@@ -18,12 +18,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.contrib.auth.models import User
-from django.db.models import QuerySet
+from django.db.models import OuterRef, QuerySet, Subquery
 
 if TYPE_CHECKING:
     from stores.models import Store
 
-from .models import ExtraLoadItem, ShadeStructure, Shed
+from .models import ExtraLoadItem, ShadeStructure, Shed, ShedStatusLog
 
 
 # ---------------------------------------------------------------------------
@@ -92,3 +92,15 @@ def get_extra_load_items_for_user(user: User) -> QuerySet:
     if store is None:
         return ExtraLoadItem.objects.all()
     return get_extra_load_items_for_store(store)
+
+
+def annotate_sold_status_changed_at(sheds: QuerySet) -> QuerySet:
+    """Annotate each shed with the latest audit timestamp for entering Sold."""
+    sold_status_log = (
+        ShedStatusLog.objects.filter(shed=OuterRef("pk"), new_status=Shed.Status.SOLD)
+        .order_by("-timestamp")
+        .values("timestamp")
+    )
+    return sheds.annotate(
+        sold_status_changed_at=Subquery(sold_status_log[:1]),
+    )

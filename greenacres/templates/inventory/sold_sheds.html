@@ -32,6 +32,7 @@
                 <th>Width</th>
                 <th>Length</th>
                 <th class="disable">Sold To:</th>
+                <th>Sold Date</th>
                 <th>Review</th>
             </tr>
             </thead>
@@ -42,6 +43,13 @@
                         <td>{{ shed.width }}</td>
                         <td>{{ shed.length }}</td>
                         <td>{% if shed.customer_code %}{{ shed.customer_code }}{% endif %}</td>
+                        <td>
+                            {% if shed.sold_status_changed_at %}
+                                {{ shed.sold_status_changed_at|date:"Y-m-d" }}
+                            {% else %}
+                                Not recorded
+                            {% endif %}
+                        </td>
                         <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
                     </tr>
                 {% endfor %}

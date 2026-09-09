@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     ExtraLoadItem,
@@ -16,6 +17,7 @@ from .models import (
     Shed,
     TruckLoad,
 )
+from .selectors import annotate_sold_status_changed_at
 
 
 def _load_query(query):
@@ -76,6 +78,16 @@ def _date_label(value):
     return value.strftime("%Y-%m-%d") if value else "TBD"
 
 
+def _sold_status_changed_label(shed):
+    if shed.status != Shed.Status.SOLD:
+        return ""
+
+    sold_at = getattr(shed, "sold_status_changed_at", None)
+    if not sold_at:
+        return " | Sold Date: Not recorded"
+    return f" | Sold Date: {timezone.localtime(sold_at).date().isoformat()}"
+
+
 def _customer_order_sort_key(result):
     sort_date = result["sort_date"]
     return (
@@ -110,16 +122,20 @@ def search_sheds(request):
             },
         )
 
-    sheds = Shed.objects.filter(
-        Q(serial__icontains=query)
-        | Q(customer_code__icontains=query)
-        | Q(width__icontains=query)
-        | Q(length__icontains=query)
-        | Q(style__icontains=query)
-        | Q(notes__icontains=query)
-        | Q(load__load_number__icontains=query)
-        | Q(load__year__icontains=query)
-    ).select_related("load", "reviewed_by_1", "reviewed_by_2").prefetch_related("options")
+    sheds = annotate_sold_status_changed_at(
+        Shed.objects.filter(
+            Q(serial__icontains=query)
+            | Q(customer_code__icontains=query)
+            | Q(width__icontains=query)
+            | Q(length__icontains=query)
+            | Q(style__icontains=query)
+            | Q(notes__icontains=query)
+            | Q(load__load_number__icontains=query)
+            | Q(load__year__icontains=query)
+        )
+    ).select_related("load", "reviewed_by_1", "reviewed_by_2").prefetch_related(
+        "options"
+    )
     sheds = sheds.order_by("-status", "serial")
 
     loads = TruckLoad.objects.filter(_load_query(query)).order_by(
@@ -185,6 +201,7 @@ def search_sheds(request):
                 f"Customer: {shed.customer_code or 'No customer'} | "
                 f"ETA: {_date_label(_estimated_arrival_date(shed))} | "
                 f"{shed.width}x{shed.length} | {shed.get_status_display()}"
+                f"{_sold_status_changed_label(shed)}"
             ),
             reverse("edit_shed", args=[shed.id]),
             [
@@ -273,6 +290,7 @@ def search_sheds(request):
                         (
                             f"{shed.customer_code or 'No customer'} | "
                             f"{shed.width}x{shed.length} | {shed.get_status_display()}"
+                            f"{_sold_status_changed_label(shed)}"
                         ),
                         reverse("edit_shed", args=[shed.id]),
                         [
