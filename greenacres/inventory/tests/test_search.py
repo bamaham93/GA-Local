@@ -7,11 +7,13 @@ from datetime import date
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from inventory.models import (
     ExtraLoadItem,
     HistoricalInventoryItem,
     ShadeStructure,
     Shed,
+    ShedStatusLog,
     TruckLoad,
 )
 
@@ -208,6 +210,36 @@ class SearchViewTests(TestCase):
         )
         self.assertContains(response, 'target="_blank"')
         self.assertContains(response, 'rel="noopener noreferrer"')
+
+    def test_search_sold_shed_displays_sold_status_change_date(self):
+        """Sold shed search results include the status-change audit date."""
+        shed = Shed.objects.create(
+            serial="DATE-SOLD",
+            customer_code="DATECUST",
+            width=Shed.Width.W10,
+            length=Shed.Length.L12,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.INVENTORY,
+        )
+        shed.status = Shed.Status.SOLD
+        shed.save()
+        log = ShedStatusLog.objects.get(shed=shed, new_status=Shed.Status.SOLD)
+        expected_date = timezone.localtime(log.timestamp).date().isoformat()
+
+        response = self.client.get(reverse("search_sheds"), {"q": "DATECUST"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"Sold Date: {expected_date}")
+
+    def test_search_sold_shed_without_status_log_uses_fallback(self):
+        """Existing sold sheds without audit history still render clearly."""
+        response = self.client.get(reverse("search_sheds"), {"q": "CUST002"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sold Date: Not recorded")
 
     def test_search_by_load_number(self):
         """Search by load number should find all sheds on that load."""
