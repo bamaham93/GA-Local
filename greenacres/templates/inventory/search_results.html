@@ -122,6 +122,16 @@
                 {% endif %}">
                 {{ shed.get_status_display }}
               </span>
+              {% if shed.status == 'sold' %}
+                <div class="small text-muted">
+                  Sold Date:
+                  {% if shed.sold_status_changed_at %}
+                    {{ shed.sold_status_changed_at|date:"Y-m-d" }}
+                  {% else %}
+                    Not recorded
+                  {% endif %}
+                </div>
+              {% endif %}
             </td>
             <td>
               {% if shed.load %}
