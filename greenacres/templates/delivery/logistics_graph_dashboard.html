@@ -91,6 +91,147 @@
     height: 100%;
   }
 
+  .logistics-locate {
+    padding: .85rem;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    background: #eff6ff;
+  }
+
+  .logistics-locate .form-label {
+    margin-top: 0;
+    color: #1e3a8a;
+  }
+
+  .logistics-map-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 520px;
+  }
+
+  .logistics-map-outline {
+    fill: #f8fafc;
+    stroke: #94a3b8;
+    stroke-width: 2;
+  }
+
+  .logistics-map-grid {
+    stroke: #dbe3ec;
+    stroke-width: 1;
+    stroke-dasharray: 4 8;
+  }
+
+  .logistics-map-route {
+    fill: none;
+    stroke-linecap: round;
+    opacity: .72;
+    cursor: pointer;
+    transition: opacity .15s ease, stroke-width .15s ease;
+  }
+
+  .logistics-map-route:hover,
+  .logistics-map-route:focus {
+    opacity: 1;
+    outline: none;
+  }
+
+  .logistics-map-location {
+    cursor: pointer;
+  }
+
+  .logistics-map-location circle {
+    stroke: #ffffff;
+    stroke-width: 3;
+    filter: drop-shadow(0 2px 3px rgba(15, 23, 42, .25));
+  }
+
+  .logistics-map-location text {
+    fill: #0f172a;
+    font-size: 13px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: rgba(248, 250, 252, .96);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+
+  .logistics-map-location.vendor circle { fill: #7c3aed; }
+  .logistics-map-location.hub circle { fill: #d97706; }
+  .logistics-map-location.facility circle { fill: #2563eb; }
+
+  .logistics-map-location.is-current circle {
+    stroke: #0f172a;
+    animation: logistics-map-pulse 1.7s ease-in-out infinite;
+  }
+
+  .logistics-map-route-label {
+    fill: #334155;
+    font-size: 12px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: #f8fafc;
+    stroke-width: 3px;
+  }
+
+  .logistics-map-empty {
+    display: grid;
+    height: 100%;
+    min-height: 520px;
+    place-items: center;
+    padding: 2rem;
+    text-align: center;
+    color: #64748b;
+  }
+
+  .logistics-map-note {
+    position: absolute;
+    left: .75rem;
+    bottom: .75rem;
+    z-index: 2;
+    max-width: min(34rem, calc(100% - 1.5rem));
+    padding: .45rem .65rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .92);
+    color: #475569;
+    font-size: .8rem;
+  }
+
+  .logistics-legend {
+    display: grid;
+    gap: .55rem;
+  }
+
+  .logistics-legend-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .85rem;
+  }
+
+  .logistics-legend-swatch {
+    width: .8rem;
+    height: .8rem;
+    border-radius: 999px;
+    background: var(--legend-color);
+  }
+
+  .logistics-order-result {
+    display: grid;
+    grid-template-columns: minmax(170px, .9fr) minmax(220px, 1.5fr) minmax(220px, 1.5fr) auto;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .logistics-order-result .badge {
+    width: fit-content;
+  }
+
+  @keyframes logistics-map-pulse {
+    50% { stroke-width: 8; stroke-opacity: .28; }
+  }
+
   .logistics-empty {
     display: grid;
     min-height: 520px;
@@ -247,7 +388,8 @@
 
     .logistics-gantt-row,
     .logistics-progress-row,
-    .logistics-critical-row {
+    .logistics-critical-row,
+    .logistics-order-result {
       grid-template-columns: 1fr;
     }
   }
@@ -262,8 +404,8 @@
 >
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-      <h2 class="fw-bold text-primary mb-1">Logistics Graph</h2>
-      <div class="text-muted">Live flow for loads, sheds, shade structures, extra load items, stores, dates, lot moves, and customer handoff.</div>
+      <h2 class="fw-bold text-primary mb-1">Where Is My Order?</h2>
+      <div class="text-muted">Locate current inventory and fulfillment work from the vendor through CrossCut's shipping network.</div>
     </div>
     <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">Load Planning</a>
   </div>
@@ -272,12 +414,12 @@
     <div class="logistics-toolbar">
       <div class="logistics-toolbar-section">
         <h3 class="h6 mb-3">Filters</h3>
-        <label class="form-label" for="logistics-mode">View</label>
-        <select id="logistics-mode" class="form-select form-select-sm" data-filter="mode">
-          <option value="bottlenecks">Bottlenecks</option>
-          <option value="location">Location Flow</option>
-          <option value="workload">Workload Planning</option>
-        </select>
+        <div class="logistics-locate">
+          <label class="form-label" for="logistics-query">Find an order</label>
+          <input id="logistics-query" class="form-control" data-filter="q" placeholder="Serial, customer code, SKU, or load">
+          <div class="form-text">Example: LS264021, ABC123, or 2026 Load #44</div>
+          <button type="button" class="btn btn-primary btn-sm mt-2 w-100" data-logistics-refresh>Locate order</button>
+        </div>
 
         <label class="form-label" for="logistics-type">Item Type</label>
         <select id="logistics-type" class="form-select form-select-sm" data-filter="type">
@@ -325,33 +467,33 @@
           <input id="logistics-unassigned-only" class="form-check-input" type="checkbox" data-filter="unassigned_only">
           <label class="form-check-label" for="logistics-unassigned-only">Unassigned only</label>
         </div>
+        <div class="form-check">
+          <input id="logistics-include-completed" class="form-check-input" type="checkbox" data-filter="include_completed">
+          <label class="form-check-label" for="logistics-include-completed">Include sold/completed</label>
+        </div>
         <div class="d-flex gap-2 mt-3">
-          <button type="button" class="btn btn-primary btn-sm" data-logistics-refresh>Refresh</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" data-logistics-refresh>Apply filters</button>
           <button type="button" class="btn btn-outline-secondary btn-sm" data-logistics-reset>Reset</button>
         </div>
       </div>
 
       <div class="logistics-toolbar-section">
-        <h3 class="h6 mb-3">Graph Layout</h3>
-        <label class="form-label" for="logistics-spacing">Node Spacing</label>
-        <input id="logistics-spacing" class="form-range" type="range" min="1" max="3" step=".25" value="1.5" data-layout-control="spacing">
-
-        <label class="form-label" for="logistics-repulsion">Repulsion</label>
-        <input id="logistics-repulsion" class="form-range" type="range" min="3000" max="18000" step="1000" value="9000" data-layout-control="repulsion">
-
-        <label class="form-label" for="logistics-edge-length">Edge Length</label>
-        <input id="logistics-edge-length" class="form-range" type="range" min="70" max="220" step="10" value="130" data-layout-control="edgeLength">
-
-        <div class="form-check mt-3">
-          <input id="logistics-show-labels" class="form-check-input" type="checkbox" data-layout-control="showLabels" checked>
-          <label class="form-check-label" for="logistics-show-labels">Show labels</label>
+        <h3 class="h6 mb-3">Map key</h3>
+        <div class="logistics-legend">
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#7c3aed"></span>Vendor</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#d97706"></span>Shipping hub</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>CrossCut facility</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#ef4444"></span>In transit</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#f59e0b"></span>Pickup scheduled</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#8b5cf6"></span>At vendor</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#16a34a"></span>At facility</div>
         </div>
       </div>
     </div>
 
     <div class="logistics-graph-shell">
       <div class="logistics-graph-status" data-logistics-status aria-live="polite"></div>
-      <div id="logistics-graph" role="img" aria-label="Logistics network graph">
+      <div id="logistics-graph" role="img" aria-label="Logistics flow map">
         <div class="logistics-skeleton-map" data-logistics-skeleton>
           <div class="logistics-skeleton-map-panel">
             <div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div>
@@ -360,18 +502,26 @@
           </div>
         </div>
       </div>
+      <div class="logistics-map-note" data-map-note>Locations are approximate and managed in Admin.</div>
     </div>
   </div>
 
+  <div class="card mb-3 d-none" data-order-results-panel>
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
+      <span class="fw-semibold" data-order-results-title>Order location</span>
+      <span class="small text-muted" data-order-results-count></span>
+    </div>
+    <div class="list-group list-group-flush" data-order-results></div>
+  </div>
+
   <div class="logistics-summary mb-3" aria-live="polite">
-    <div class="logistics-stat"><span class="text-muted small">Stuck</span><strong data-summary="stuck">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Unassigned</span><strong data-summary="unassigned">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Current records</span><strong data-summary="total">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Awaiting order</span><strong data-summary="awaiting_order">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">At vendor</span><strong data-summary="at_vendor">0</strong></div>
     <div class="logistics-stat"><span class="text-muted small">Scheduled</span><strong data-summary="scheduled">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Received</span><strong data-summary="received">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Completed</span><strong data-summary="completed">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Warnings</span><strong data-summary="warnings">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Checklist Open</span><strong data-summary="checklist_open">0</strong></div>
-    <div class="logistics-stat"><span class="text-muted small">Critical Path</span><strong data-summary="critical_path_open">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">In transit</span><strong data-summary="in_transit">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">At facility</span><strong data-summary="at_facility">0</strong></div>
+    <div class="logistics-stat"><span class="text-muted small">Needs attention</span><strong data-summary="attention">0</strong></div>
   </div>
 
   <div class="card mb-3" data-bottleneck-panel>
@@ -427,6 +577,5 @@
 {% block footer %}{% endblock %}
 
 {% block section3 %}
-<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
 <script src="{% static 'js/logistics_graph.js' %}"></script>
 {% endblock %}
