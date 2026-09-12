@@ -426,3 +426,85 @@ class LogisticsGraphTests(TestCase):
 
         self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
         self.assertNotIn(f"shed:{other.id}", self._node_ids(payload))
+
+    def test_where_is_my_order_search_accepts_year_load_number(self):
+        matching_load = self._load(num=44, pickup=date(2027, 1, 15))
+        prior_year_load = TruckLoad.objects.create(year=2025, load_number=44)
+        matching = self._shed("LOADMATCH", load=matching_load)
+        prior_year = self._shed("LOADPRIOR", load=prior_year_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "2026-44"},
+        ).json()
+
+        self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{prior_year.id}", self._node_ids(payload))
+
+    def test_where_is_my_order_search_accepts_explicit_load_number(self):
+        current_load = self._load(num=44, pickup=date(2027, 1, 15))
+        prior_year_load = TruckLoad.objects.create(year=2025, load_number=44)
+        current = self._shed("LOADCURRENT", load=current_load)
+        prior_year = self._shed("LOADPRIOR", load=prior_year_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "Load #44"},
+        ).json()
+
+        self.assertIn(f"shed:{current.id}", self._node_ids(payload))
+        self.assertIn(f"shed:{prior_year.id}", self._node_ids(payload))
+
+    def test_order_search_does_not_treat_customer_digits_as_a_load(self):
+        unrelated_load = self._load(num=123, pickup=date(2027, 1, 15))
+        matching = self._shed("CUSTOMER-MATCH", customer_code="ABC123")
+        unrelated = self._shed("UNRELATED-LOAD", load=unrelated_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "ABC123"},
+        ).json()
+
+        self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{unrelated.id}", self._node_ids(payload))
+
+    def test_order_search_does_not_treat_sku_digits_as_a_load(self):
+        unrelated_load = self._load(num=1000, pickup=date(2027, 1, 15))
+        matching = ExtraLoadItem.objects.create(name="Matching furniture")
+        POLineItem.objects.create(
+            extra_load_item=matching,
+            sku="P0-1000",
+            quantity=1,
+            vendor="Berlin Gardens",
+        )
+        unrelated = ExtraLoadItem.objects.create(
+            name="Unrelated load item",
+            load=unrelated_load,
+        )
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "P0-1000"},
+        ).json()
+
+        self.assertIn(f"extra_load_item:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(
+            f"extra_load_item:{unrelated.id}",
+            self._node_ids(payload),
+        )
+
+    def test_text_search_does_not_match_internal_load_id(self):
+        internal_id_load = TruckLoad.objects.create(
+            id=123,
+            year=2026,
+            load_number=77,
+            pickup_date=date(2027, 1, 15),
+        )
+        unrelated = self._shed("INTERNAL-ID", load=internal_id_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "Load #123"},
+        ).json()
+
+        self.assertNotIn(f"shed:{unrelated.id}", self._node_ids(payload))
