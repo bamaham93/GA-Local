@@ -398,7 +398,7 @@ class HistoricalInventoryItemAdmin(admin.ModelAdmin):
 class ShedAdmin(admin.ModelAdmin):
     """ """
 
-    list_display = ["serial", "width", "length", "style", "status", "checklist_type", "store"]
+    list_display = ["serial", "manufacturer", "width", "length", "style", "status", "checklist_type", "store"]
     exclude = ("reviewed_at_1", "reviewed_at_2")
     readonly_fields = (
         "reviewed_by_1",
@@ -407,9 +407,9 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
-    autocomplete_fields = ["contained_in_shed"]
+    autocomplete_fields = ["contained_in_shed", "manufacturer"]
     search_fields = ["serial", "customer_code"]
-    list_filter = ["store", "status", "style"]
+    list_filter = ["store", "manufacturer", "status", "style"]
 
 
 @admin.register(ShedHeightProfile)
@@ -440,9 +440,10 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "order_date",
         "load",
         "checklist_type",
+        "manufacturer",
         "store",
     ]
-    list_filter = ["store", "structure_style", "shape", "kit", "checklist_type", "load"]
+    list_filter = ["store", "manufacturer", "structure_style", "shape", "kit", "checklist_type", "load"]
     search_fields = [
         "serial",
         "customer_code",
@@ -458,7 +459,7 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         ),
         (
             "Structure Details",
-            {"fields": ("structure_style", "shape", "width", "length", "checklist_type")},
+            {"fields": ("structure_style", "shape", "width", "length", "checklist_type", "manufacturer")},
         ),
         (
             "Kit Information",
@@ -559,11 +560,13 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
         "length",
         "load",
         "on_deck",
+        "manufacturer",
         "store",
     ]
-    list_filter = ["store", "load", "category", "checklist_type"]
+    list_filter = ["store", "manufacturer", "load", "category", "checklist_type"]
     search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
+    autocomplete_fields = ["manufacturer"]
     inlines = [PalletEstimateInline, POLineItemInline]
 
     def estimate_summary(self, obj):
