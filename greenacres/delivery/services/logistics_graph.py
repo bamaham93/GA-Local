@@ -25,6 +25,9 @@ from stores.models import Store
 
 DATE_FORMAT = "%Y-%m-%d"
 
+PIPELINE_STATUSES = (Shed.Status.TO_ORDER, Shed.Status.ORDERED)
+INVENTORY_PIPELINE_STATUSES = (Shed.Status.INVENTORY, *PIPELINE_STATUSES)
+
 
 @dataclass
 class GraphBuilder:
@@ -662,7 +665,11 @@ def _filter_sheds(qs, allowed_store_ids, filters):
     qs = _apply_store_scope(qs, allowed_store_ids)
     if filters["item_types"] and "shed" not in filters["item_types"]:
         return qs.none()
-    if filters["status"]:
+    if filters["status"] == "pipeline":
+        qs = qs.filter(status__in=PIPELINE_STATUSES)
+    elif filters["status"] == "inventory_pipeline":
+        qs = qs.filter(status__in=INVENTORY_PIPELINE_STATUSES)
+    elif filters["status"]:
         qs = qs.filter(status=filters["status"])
     if filters["store_id"]:
         qs = qs.filter(store_id=filters["store_id"])
@@ -672,6 +679,9 @@ def _filter_sheds(qs, allowed_store_ids, filters):
         qs = qs.filter(customer_code__icontains=filters["customer_code"])
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True).exclude(status=Shed.Status.INVENTORY)
+    if filters["scope"] == "active" and filters["status"] != Shed.Status.SOLD:
+        qs = qs.exclude(load__isnull=True, status=Shed.Status.SOLD)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["pickup_date", "order_date", "load__pickup_date", "load__received_date"])
     return qs.order_by("status", "serial", "id")
 
@@ -689,6 +699,7 @@ def _filter_structures(qs, allowed_store_ids, filters):
         qs = qs.filter(customer_code__icontains=filters["customer_code"])
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["order_date", "load__pickup_date", "load__received_date"])
     return qs.order_by("serial", "id")
 
@@ -703,6 +714,7 @@ def _filter_extra_items(qs, allowed_store_ids, filters):
         qs = qs.filter(load_id=filters["load_id"])
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["load__pickup_date", "load__received_date"])
     return qs.order_by("category", "name", "id")
 
@@ -720,6 +732,7 @@ def _filter_shed_parts(qs, allowed_store_ids, filters):
         qs = qs.filter(shed__customer_code__icontains=filters["customer_code"])
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["load__pickup_date", "load__received_date"])
     return qs.order_by("shed__serial", "part_name", "id")
 
@@ -731,6 +744,7 @@ def _filter_loads(qs, visible_load_ids: set[int], allowed_store_ids, filters):
         qs = qs.filter(id__in=visible_load_ids)
     if filters["unassigned_only"]:
         qs = qs.none()
+    qs = _apply_scope(qs, filters, "received_date")
     qs = _apply_date_window(qs, filters, ["pickup_date", "received_date"])
     return qs.order_by("-year", "-load_number")
 
@@ -739,6 +753,15 @@ def _apply_store_scope(qs, allowed_store_ids, *, store_path: str = "store_id"):
     if allowed_store_ids is None:
         return qs
     return qs.filter(Q(**{f"{store_path}__in": allowed_store_ids}) | Q(**{f"{store_path}__isnull": True}))
+
+
+def _apply_scope(qs, filters, received_date_path: str):
+    scope = filters["scope"]
+    if scope == "active":
+        return qs.filter(**{f"{received_date_path}__isnull": True})
+    if scope == "received":
+        return qs.filter(**{f"{received_date_path}__isnull": False})
+    return qs
 
 
 def _apply_date_window(qs, filters, field_names: list[str]):
@@ -762,6 +785,9 @@ def _parse_filters(params) -> dict:
     if not item_types and params.get("types"):
         item_types = {value for value in params.get("types", "").split(",") if value}
     return {
+        "scope": params.get("scope", "active").strip().lower()
+        if params.get("scope", "active").strip().lower() in {"active", "all", "received"}
+        else "active",
         "item_types": item_types,
         "status": params.get("status", "").strip(),
         "store_id": _to_int(params.get("store")),
