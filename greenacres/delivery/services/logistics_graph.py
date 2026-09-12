@@ -1157,12 +1157,30 @@ def _apply_date_window(qs, filters, field_names: list[str]):
 
 
 def _load_search_query(value: str) -> Q:
-    numbers = [int(number) for number in re.findall(r"\d+", value)]
-    if not numbers:
-        return Q(pk__in=[])
-    if len(numbers) >= 2 and numbers[0] >= 2000:
-        return Q(load__year=numbers[0], load__load_number=numbers[-1])
-    return Q(load__load_number=numbers[-1]) | Q(load_id=numbers[-1])
+    """Match only recognizable load labels, never digits embedded in another identifier."""
+    year_and_number = re.fullmatch(
+        r"(?:(?:truck\s+)?load\s*#?\s*)?"
+        r"(?P<year>\d{4})\s*"
+        r"(?:[-/]\s*|(?:truck\s+)?load\s*#?\s*)"
+        r"(?P<number>\d+)",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+    if year_and_number:
+        return Q(
+            load__year=int(year_and_number.group("year")),
+            load__load_number=int(year_and_number.group("number")),
+        )
+
+    number_only = re.fullmatch(
+        r"(?:truck\s+)?load(?:\s*#\s*|\s+)(?P<number>\d+)",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+    if number_only:
+        return Q(load__load_number=int(number_only.group("number")))
+
+    return Q(pk__in=[])
 
 
 def _parse_filters(params) -> dict:
