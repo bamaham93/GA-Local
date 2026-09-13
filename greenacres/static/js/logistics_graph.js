@@ -478,7 +478,7 @@
       } else if (control.type === "checkbox") {
         control.checked = false;
       } else {
-        control.value = "";
+        control.value = control.dataset.defaultValue || "";
       }
     });
     refreshGraph();

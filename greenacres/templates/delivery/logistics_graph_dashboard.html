@@ -279,6 +279,13 @@
           <option value="workload">Workload Planning</option>
         </select>
 
+        <label class="form-label" for="logistics-scope">Load Scope</label>
+        <select id="logistics-scope" class="form-select form-select-sm" data-filter="scope" data-default-value="active">
+          <option value="active" selected>Active Work</option>
+          <option value="all">All Loads</option>
+          <option value="received">Received / History</option>
+        </select>
+
         <label class="form-label" for="logistics-type">Item Type</label>
         <select id="logistics-type" class="form-select form-select-sm" data-filter="type">
           <option value="">All</option>
@@ -295,6 +302,8 @@
           <option value="toord">To Order</option>
           <option value="ordd">Ordered</option>
           <option value="inv">Inventory</option>
+          <option value="pipeline">Pipeline</option>
+          <option value="inventory_pipeline">Inventory + Pipeline</option>
           <option value="sold">Sold</option>
         </select>
 

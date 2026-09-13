@@ -84,6 +84,11 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, "Location Flow")
         self.assertContains(response, "Workload Planning")
+        self.assertContains(response, 'id="logistics-scope"')
+        self.assertContains(response, "Active Work")
+        self.assertContains(response, "Received / History")
+        self.assertContains(response, "Pipeline")
+        self.assertContains(response, "Inventory + Pipeline")
         content = response.content.decode()
         self.assertLess(content.index('id="logistics-graph"'), content.index("Bottleneck Timeline"))
 
@@ -110,6 +115,67 @@ class LogisticsGraphTests(TestCase):
             set(payload["edges"][0].keys()),
             {"id", "source", "target", "type", "label", "severity"},
         )
+
+    def test_data_defaults_to_active_scope_and_all_scope_restores_history(self):
+        active_load = self._load(num=1, pickup=date(2026, 7, 1))
+        received_load = self._load(
+            num=2, pickup=date(2026, 7, 2), received=date(2026, 7, 5)
+        )
+        active_shed = self._shed("ACTIVE", load=active_load)
+        received_shed = self._shed("RECEIVED", load=received_load)
+
+        payload = self.client.get(reverse("logistics_graph_data")).json()
+        node_ids = self._node_ids(payload)
+        self.assertIn(f"load:{active_load.id}", node_ids)
+        self.assertIn(f"shed:{active_shed.id}", node_ids)
+        self.assertNotIn(f"load:{received_load.id}", node_ids)
+        self.assertNotIn(f"shed:{received_shed.id}", node_ids)
+
+        all_payload = self.client.get(
+            reverse("logistics_graph_data"), {"scope": "all"}
+        ).json()
+        all_node_ids = self._node_ids(all_payload)
+        self.assertIn(f"load:{received_load.id}", all_node_ids)
+        self.assertIn(f"shed:{received_shed.id}", all_node_ids)
+
+        received_payload = self.client.get(
+            reverse("logistics_graph_data"), {"scope": "received"}
+        ).json()
+        received_node_ids = self._node_ids(received_payload)
+        self.assertIn(f"load:{received_load.id}", received_node_ids)
+        self.assertIn(f"shed:{received_shed.id}", received_node_ids)
+        self.assertNotIn(f"load:{active_load.id}", received_node_ids)
+
+    def test_shed_status_pipeline_and_inventory_pipeline_filters(self):
+        pipeline_to_order = self._shed("PIPE-TO-ORDER", status=Shed.Status.TO_ORDER)
+        pipeline_ordered = self._shed("PIPE-ORDERED", status=Shed.Status.ORDERED)
+        inventory = self._shed("PIPE-INVENTORY", status=Shed.Status.INVENTORY)
+        wishlist = self._shed("PIPE-WISHLIST", status=Shed.Status.WISH_LIST)
+        sold = self._shed("PIPE-SOLD", status=Shed.Status.SOLD)
+
+        pipeline_payload = self.client.get(
+            reverse("logistics_graph_data"), {"status": "pipeline"}
+        ).json()
+        pipeline_ids = self._node_ids(pipeline_payload)
+        self.assertIn(f"shed:{pipeline_to_order.id}", pipeline_ids)
+        self.assertIn(f"shed:{pipeline_ordered.id}", pipeline_ids)
+        self.assertNotIn(f"shed:{inventory.id}", pipeline_ids)
+        self.assertNotIn(f"shed:{wishlist.id}", pipeline_ids)
+
+        both_payload = self.client.get(
+            reverse("logistics_graph_data"), {"status": "inventory_pipeline"}
+        ).json()
+        both_ids = self._node_ids(both_payload)
+        self.assertIn(f"shed:{pipeline_to_order.id}", both_ids)
+        self.assertIn(f"shed:{pipeline_ordered.id}", both_ids)
+        self.assertIn(f"shed:{inventory.id}", both_ids)
+        self.assertNotIn(f"shed:{wishlist.id}", both_ids)
+        self.assertNotIn(f"shed:{sold.id}", both_ids)
+
+        sold_payload = self.client.get(
+            reverse("logistics_graph_data"), {"status": Shed.Status.SOLD}
+        ).json()
+        self.assertIn(f"shed:{sold.id}", self._node_ids(sold_payload))
 
     def test_unassigned_ordered_shed_is_warning_and_counted(self):
         shed = self._shed("S200")

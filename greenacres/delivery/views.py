@@ -29,6 +29,7 @@ LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 LOAD_PALETTE_COUNT = 8
 LOAD_PLANNING_HISTORY_MONTHS = 6
+LOAD_PLANNING_SCOPES = {"active", "all", "no_date", "scheduled", "received"}
 LOAD_CALENDAR_PALETTE = [
     {"dark": "#14532d", "light": "#dcfce7", "border": "#86efac", "text": "#052e16"},
     {"dark": "#1e3a8a", "light": "#dbeafe", "border": "#93c5fd", "text": "#172554"},
@@ -56,6 +57,23 @@ def load_planning_history_start():
 def load_planning_window_filter():
     history_start = load_planning_history_start()
     return Q(pickup_date__isnull=True) | Q(pickup_date__gte=history_start)
+
+
+def load_planning_scope_filter(scope):
+    if scope == "active":
+        return Q(received_date__isnull=True)
+    if scope == "no_date":
+        return Q(pickup_date__isnull=True)
+    if scope == "scheduled":
+        return Q(pickup_date__isnull=False, received_date__isnull=True)
+    if scope == "received":
+        return Q(pickup_date__isnull=False, received_date__isnull=False)
+    return Q()
+
+
+def normalize_load_planning_scope(scope, default="active"):
+    scope = (scope or default).lower()
+    return scope if scope in LOAD_PLANNING_SCOPES else default
 
 
 def index(request):
@@ -424,14 +442,13 @@ def load_planning_dashboard(request):
     and warnings for missing pickup dates or validation failures.
 
     Supports ?scope= filtering:
-        all       – every load (default)
+        active    – loads not yet received (default)
+        all       – every load in the planning window
         no_date   – loads missing a pickup date
         scheduled – loads with a pickup date but not yet received
         received  – loads that have been received
     """
-    scope = (request.GET.get("scope") or "all").lower()
-    if scope not in ("all", "no_date", "scheduled", "received"):
-        scope = "all"
+    scope = normalize_load_planning_scope(request.GET.get("scope"))
 
     qs = TruckLoad.objects.filter(load_planning_window_filter()).order_by(
         "-year", "-load_number"
@@ -442,13 +459,7 @@ def load_planning_dashboard(request):
         "shed_shipment_parts",
     )
 
-    if scope == "no_date":
-        qs = qs.filter(pickup_date__isnull=True)
-    elif scope == "scheduled":
-        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
-    elif scope == "received":
-        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
-    # "all" keeps the full queryset
+    qs = qs.filter(load_planning_scope_filter(scope))
     loads = list(qs)
     calendar_dates_by_load_id = assign_load_calendar_dates(loads)
 
@@ -533,6 +544,7 @@ def load_planning_dashboard(request):
     all_loads_qs = TruckLoad.objects.filter(load_planning_window_filter())
     summary = {
         "total": all_loads_qs.count(),
+        "active": all_loads_qs.filter(received_date__isnull=True).count(),
         "no_date": all_loads_qs.filter(pickup_date__isnull=True).count(),
         "scheduled": all_loads_qs.filter(
             pickup_date__isnull=False, received_date__isnull=True
@@ -617,10 +629,13 @@ def load_planning_calendar_events(request):
     if date_mode not in {"pickup", "delivery"}:
         date_mode = "pickup"
 
+    scope = normalize_load_planning_scope(request.GET.get("scope"))
     planning_window_filter = load_planning_window_filter()
     loads_for_calendar = list(
         TruckLoad.objects.filter(
-            planning_window_filter, pickup_date__isnull=False
+            planning_window_filter,
+            load_planning_scope_filter(scope),
+            pickup_date__isnull=False,
         ).order_by("pickup_date", "year", "load_number")
     )
     load_ids_for_calendar = [load.id for load in loads_for_calendar]
@@ -672,10 +687,15 @@ def load_planning_calendar_events(request):
             )
 
     if include_all_types or "shed" in selected_types:
+        shed_scope = Q(load_id__in=load_ids_for_calendar)
+        if scope in {"active", "all"}:
+            shed_scope |= Q(
+                load__isnull=True,
+                pickup_date__gte=load_planning_history_start(),
+            )
         sheds = (
             Shed.objects.filter(
-                Q(load_id__in=load_ids_for_calendar)
-                | Q(load__isnull=True, pickup_date__gte=load_planning_history_start()),
+                shed_scope,
                 contained_in_shed__isnull=True,
             )
             .select_related("load")
@@ -715,10 +735,15 @@ def load_planning_calendar_events(request):
             )
 
     if include_all_types or "shade_structure" in selected_types:
+        structure_scope = Q(load_id__in=load_ids_for_calendar)
+        if scope in {"active", "all"}:
+            structure_scope |= Q(
+                load__isnull=True,
+                order_date__gte=load_planning_history_start(),
+            )
         structures = (
             ShadeStructure.objects.filter(
-                Q(load_id__in=load_ids_for_calendar)
-                | Q(load__isnull=True, order_date__gte=load_planning_history_start()),
+                structure_scope,
                 contained_in_shed__isnull=True,
             )
             .select_related("load")
