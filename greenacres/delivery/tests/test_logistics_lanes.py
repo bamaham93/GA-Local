@@ -154,3 +154,37 @@ class LogisticsLaneTests(TestCase):
         self.assertIsNone(self.load.current_lane)
         self.assertIsNotNone(self.load.lane_updated_at)
         self.assertIsNotNone(self.load.received_date)
+
+    def test_editable_received_date_clears_confirmed_lane(self):
+        self.load.pickup_date = date.today()
+        self.load.current_lane = self.first_lane
+        self.load.save(update_fields=["pickup_date", "current_lane"])
+
+        response = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "ordered": "",
+                "order_date": "",
+                "pickup_date": date.today().isoformat(),
+                "received_date": date.today().isoformat(),
+            },
+        )
+
+        self.assertRedirects(response, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        self.assertIsNotNone(self.load.received_date)
+        self.assertIsNone(self.load.current_lane)
+        self.assertIsNotNone(self.load.lane_updated_at)
+
+    def test_automatic_load_close_clears_confirmed_lane(self):
+        self.load.pickup_date = date.today()
+        self.load.current_lane = self.first_lane
+        self.load.save(update_fields=["pickup_date", "current_lane"])
+
+        self.shed.status = Shed.Status.INVENTORY
+        self.shed.save(update_fields=["status"])
+
+        self.load.refresh_from_db()
+        self.assertIsNotNone(self.load.received_date)
+        self.assertIsNone(self.load.current_lane)
+        self.assertIsNotNone(self.load.lane_updated_at)

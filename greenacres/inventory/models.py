@@ -273,6 +273,21 @@ class TruckLoad(LifecycleModelMixin, models.Model):
 
         notify_load_received(self)
 
+    @hook(AFTER_UPDATE)
+    def _clear_confirmed_lane_when_received(self) -> None:
+        """Clear the illustrative lane whenever a load becomes received."""
+        old_date = getattr(self, "_pre_update_received_date", None)
+        if old_date is not None or self.received_date is None:
+            return
+
+        cleared_at = timezone.now()
+        TruckLoad.objects.filter(pk=self.pk).update(
+            current_lane=None,
+            lane_updated_at=cleared_at,
+        )
+        self.current_lane_id = None
+        self.lane_updated_at = cleared_at
+
     @hook(AFTER_SAVE)
     def _sync_calendar_events(self) -> None:
         """Keep CalendarEvent records in sync after any TruckLoad save."""
