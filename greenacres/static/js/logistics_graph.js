@@ -429,8 +429,13 @@
 
   function resetFilters() {
     root.querySelectorAll("[data-filter]").forEach((control) => {
-      if (control.type === "checkbox") control.checked = false;
-      else control.value = "";
+      if (control.dataset.filter === "mode") {
+        control.value = "bottlenecks";
+      } else if (control.type === "checkbox") {
+        control.checked = false;
+      } else {
+        control.value = control.dataset.defaultValue || "";
+      }
     });
     refreshGraph();
   }

@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
+from stores.decorators import management_required
 from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
@@ -1999,7 +2000,7 @@ def add_shade_structure(request):
     )
 
 
-@login_required
+@management_required
 def po_shipping_pdf_import(request):
     form = POShippingPdfImportForm(
         request.POST or None,
@@ -2058,7 +2059,7 @@ def po_shipping_pdf_import(request):
     )
 
 
-@login_required
+@management_required
 @require_POST
 def po_shed_link_create(request):
     try:
@@ -2113,7 +2114,7 @@ def po_shed_link_create(request):
     return JsonResponse({"ok": True, "link": _po_shed_link_json(link)})
 
 
-@login_required
+@management_required
 @require_POST
 def po_extra_load_item_create(request):
     form = ExtraLoadItemForm(request.POST)
