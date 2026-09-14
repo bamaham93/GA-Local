@@ -1,11 +1,26 @@
 from django.contrib import admin
 
 from .models import (
+    LogisticsLane,
     LoadRecommendationBatch,
     LoadRecommendationItem,
     LoadRecommendationScoringProfile,
     LoadRule,
 )
+
+
+@admin.register(LogisticsLane)
+class LogisticsLaneAdmin(admin.ModelAdmin):
+    list_display = (
+        "label",
+        "start_location_key",
+        "end_location_key",
+        "sequence",
+        "active",
+    )
+    list_filter = ("active",)
+    list_editable = ("sequence", "active")
+    search_fields = ("label", "start_location_key", "end_location_key")
 
 
 @admin.register(LoadRule)

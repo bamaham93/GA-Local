@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
   );
   const dateModeToggle = document.getElementById('calendar-date-mode');
   const eventsUrl = calendarEl.dataset.eventsUrl;
+  const scope = calendarEl.dataset.scope || 'active';
 
   function getDateMode() {
     return dateModeToggle && dateModeToggle.checked ? 'delivery' : 'pickup';
@@ -21,6 +22,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function getEventsUrl() {
     const params = new URLSearchParams();
     params.set('date_mode', getDateMode());
+    params.set('scope', scope);
     filters.forEach(function (checkbox) {
       if (checkbox.checked) {
         params.append('types', checkbox.value);

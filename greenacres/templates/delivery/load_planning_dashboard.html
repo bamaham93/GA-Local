@@ -103,13 +103,24 @@
     </div>
     <div class="card-body">
       <div id="load-planning-calendar"
-           data-events-url="{% url 'load_planning_calendar_events' %}"></div>
+           data-events-url="{% url 'load_planning_calendar_events' %}"
+           data-scope="{{ scope }}"></div>
     </div>
   </div>
 
   <!-- Summary stats bar -->
   <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg">
+      <a href="?scope=active" class="text-decoration-none">
+        <div class="card text-center {% if scope == 'active' %}border-primary{% endif %}">
+          <div class="card-body py-2">
+            <div class="fs-4 fw-bold text-primary">{{ summary.active }}</div>
+            <div class="small text-muted">Active Work</div>
+          </div>
+        </div>
+      </a>
+    </div>
+    <div class="col-6 col-lg">
       <a href="?scope=all" class="text-decoration-none">
         <div class="card text-center {% if scope == 'all' %}border-primary{% endif %}">
           <div class="card-body py-2">
@@ -119,7 +130,7 @@
         </div>
       </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg">
       <a href="?scope=no_date" class="text-decoration-none">
         <div class="card text-center {% if scope == 'no_date' %}border-danger{% endif %}">
           <div class="card-body py-2">
@@ -129,7 +140,7 @@
         </div>
       </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg">
       <a href="?scope=scheduled" class="text-decoration-none">
         <div class="card text-center {% if scope == 'scheduled' %}border-warning{% endif %}">
           <div class="card-body py-2">
@@ -139,7 +150,7 @@
         </div>
       </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg">
       <a href="?scope=received" class="text-decoration-none">
         <div class="card text-center {% if scope == 'received' %}border-success{% endif %}">
           <div class="card-body py-2">
@@ -153,6 +164,14 @@
 
   <!-- Scope filter tabs -->
   <ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+      <a class="nav-link {% if scope == 'active' %}active{% endif %}" href="?scope=active">
+        Active Work
+        {% if summary.active %}
+          <span class="badge bg-primary">{{ summary.active }}</span>
+        {% endif %}
+      </a>
+    </li>
     <li class="nav-item">
       <a class="nav-link {% if scope == 'all' %}active{% endif %}" href="?scope=all">All</a>
     </li>

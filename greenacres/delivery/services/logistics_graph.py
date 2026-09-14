@@ -4,6 +4,12 @@ from dataclasses import dataclass, field
 from datetime import date
 import re
 
+from delivery.models import LogisticsLane
+from delivery.services.logistics_lanes import (
+    flow_path,
+    item_manufacturers,
+    manufacturer_indexes,
+)
 from delivery.validators import LoadValidator
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
@@ -26,6 +32,9 @@ from stores.models import Store
 
 
 DATE_FORMAT = "%Y-%m-%d"
+
+PIPELINE_STATUSES = (Shed.Status.TO_ORDER, Shed.Status.ORDERED)
+INVENTORY_PIPELINE_STATUSES = (Shed.Status.INVENTORY, *PIPELINE_STATUSES)
 
 
 @dataclass
@@ -139,7 +148,12 @@ def build_logistics_graph(user, params) -> dict:
     sheds = list(
         _filter_sheds(
             Shed.objects.select_related(
-                "load", "store", "store__default_logistics_hub", "current_lot_zone", "manufacturer"
+                "load",
+                "load__current_lane",
+                "store",
+                "store__default_logistics_hub",
+                "current_lot_zone",
+                "manufacturer",
             ),
             allowed_store_ids,
             filters,
@@ -148,7 +162,11 @@ def build_logistics_graph(user, params) -> dict:
     structures = list(
         _filter_structures(
             ShadeStructure.objects.select_related(
-                "load", "store", "store__default_logistics_hub", "manufacturer"
+                "load",
+                "load__current_lane",
+                "store",
+                "store__default_logistics_hub",
+                "manufacturer",
             ),
             allowed_store_ids,
             filters,
@@ -157,7 +175,11 @@ def build_logistics_graph(user, params) -> dict:
     extra_items = list(
         _filter_extra_items(
             ExtraLoadItem.objects.select_related(
-                "load", "store", "store__default_logistics_hub", "manufacturer"
+                "load",
+                "load__current_lane",
+                "store",
+                "store__default_logistics_hub",
+                "manufacturer",
             ).prefetch_related("po_line_items"),
             allowed_store_ids,
             filters,
@@ -167,6 +189,7 @@ def build_logistics_graph(user, params) -> dict:
         _filter_shed_parts(
             ShedShipmentPart.objects.select_related(
                 "load",
+                "load__current_lane",
                 "shed",
                 "shed__store",
                 "shed__store__default_logistics_hub",
@@ -182,7 +205,14 @@ def build_logistics_graph(user, params) -> dict:
         for item in [*sheds, *structures, *extra_items, *shed_parts]
         if item.load_id
     }
-    loads = list(_filter_loads(TruckLoad.objects.all(), visible_load_ids, allowed_store_ids, filters))
+    loads = list(
+        _filter_loads(
+            TruckLoad.objects.select_related("current_lane"),
+            visible_load_ids,
+            allowed_store_ids,
+            filters,
+        )
+    )
     visible_load_ids.update(load.id for load in loads)
     calendar_dates_by_load_id = assign_load_calendar_dates(loads)
     checklist_by_key = _checklist_snapshots(sheds, structures, extra_items)
@@ -229,6 +259,7 @@ def build_logistics_graph(user, params) -> dict:
         structures,
         extra_items,
         shed_parts,
+        loads,
     )
     payload = _warnings_only_payload(builder) if filters["warnings_only"] else builder.as_payload()
     payload["flow_map"] = flow_map
@@ -253,16 +284,9 @@ def _build_flow_map(
     structures: list[ShadeStructure],
     extra_items: list[ExtraLoadItem],
     shed_parts: list[ShedShipmentPart],
+    loads: list[TruckLoad],
 ) -> dict:
-    manufacturers = list(Manufacturer.objects.all().order_by("name"))
-    manufacturer_by_code = {
-        manufacturer.code.strip().upper(): manufacturer
-        for manufacturer in manufacturers
-    }
-    manufacturer_by_name = {
-        manufacturer.name.strip().upper(): manufacturer
-        for manufacturer in manufacturers
-    }
+    manufacturers, manufacturer_by_code, manufacturer_by_name = manufacturer_indexes()
     store_by_id = {store.id: store for store in stores}
     locations = [
         _manufacturer_location(manufacturer)
@@ -304,7 +328,7 @@ def _build_flow_map(
     ]
 
     for item_type, item, label, store in item_rows:
-        manufacturers_for_item = _item_manufacturers(
+        manufacturers_for_item = item_manufacturers(
             item_type,
             item,
             manufacturer_by_code,
@@ -315,7 +339,7 @@ def _build_flow_map(
         node = builder.nodes.get(f"{item_type}:{item.id}", {})
         route_paths = []
         for manufacturer in manufacturers_for_item:
-            path = _flow_path(manufacturer, store)
+            path = flow_path(manufacturer, store)
             route_paths.append(path)
             for source, target in zip(path, path[1:]):
                 _add_flow_segment(routes, source, target, stage, item_type, item.id)
@@ -333,9 +357,74 @@ def _build_flow_map(
             )
         )
 
+    location_ids = {location["id"] for location in locations}
+    lane_models = list(
+        LogisticsLane.objects.filter(
+            Q(active=True) | Q(current_loads__id__in=[load.id for load in loads])
+        )
+        .distinct()
+        .order_by("sequence", "label", "id")
+    )
+    lane_models = [
+        lane
+        for lane in lane_models
+        if lane.start_location_key in location_ids
+        and lane.end_location_key in location_ids
+    ]
+    lane_by_id = {lane.id: lane for lane in lane_models}
+    orders_by_load_id: dict[int, list[dict]] = {}
+    for order in orders:
+        if order["load_id"]:
+            orders_by_load_id.setdefault(order["load_id"], []).append(order)
+
+    lane_groups: dict[int, dict] = {}
+    for load in loads:
+        lane = lane_by_id.get(load.current_lane_id)
+        if not lane:
+            continue
+        group = lane_groups.setdefault(
+            lane.id,
+            {
+                "lane_id": lane.id,
+                "lane_label": lane.label,
+                "load_count": 0,
+                "order_count": 0,
+                "loads": [],
+                "order_ids": [],
+            },
+        )
+        load_orders = orders_by_load_id.get(load.id, [])
+        group["load_count"] += 1
+        group["order_count"] += len(load_orders)
+        group["order_ids"].extend(order["id"] for order in load_orders)
+        group["loads"].append(
+            {
+                "id": load.id,
+                "label": f"{load.year} Load #{load.load_number}",
+                "url": reverse("review_load", args=[load.id]),
+                "lane_updated_at": (
+                    load.lane_updated_at.isoformat() if load.lane_updated_at else ""
+                ),
+            }
+        )
+
+    lanes = [
+        {
+            "id": lane.id,
+            "label": lane.label,
+            "source": lane.start_location_key,
+            "target": lane.end_location_key,
+            "sequence": lane.sequence,
+            "active": lane.active,
+        }
+        for lane in lane_models
+    ]
+
     return {
         "locations": locations,
         "routes": list(routes.values()),
+        "lanes": lanes,
+        "lane_groups": list(lane_groups.values()),
         "orders": sorted(
             orders,
             key=lambda row: (
@@ -394,33 +483,6 @@ def _coordinate(value) -> float | None:
     return float(value) if value is not None else None
 
 
-def _item_manufacturers(item_type, item, manufacturer_by_code, manufacturer_by_name):
-    direct = getattr(item, "manufacturer", None)
-    if direct:
-        return [direct]
-    if item_type == "shed_shipment_part":
-        return _item_manufacturers(
-            "shed", item.shed, manufacturer_by_code, manufacturer_by_name
-        )
-    if item_type == "shed":
-        serial = (item.serial or "").upper()
-        if serial.startswith("LS") and manufacturer_by_code.get("LANSTR"):
-            return [manufacturer_by_code["LANSTR"]]
-        if serial.startswith("GR") and manufacturer_by_code.get("LANCO"):
-            return [manufacturer_by_code["LANCO"]]
-    if item_type == "shade_structure" and manufacturer_by_code.get("COULAN"):
-        return [manufacturer_by_code["COULAN"]]
-    if item_type == "extra_load_item":
-        matched = {}
-        for line in item.po_line_items.all():
-            vendor = (line.vendor or "").strip().upper()
-            manufacturer = manufacturer_by_code.get(vendor) or manufacturer_by_name.get(vendor)
-            if manufacturer:
-                matched[manufacturer.id] = manufacturer
-        return sorted(matched.values(), key=lambda manufacturer: manufacturer.name)
-    return []
-
-
 def _flow_stage(item_type: str, item) -> str:
     if item_type == "shed_shipment_part":
         status = item.shed.status
@@ -431,6 +493,8 @@ def _flow_stage(item_type: str, item) -> str:
         return "completed"
     if status == Shed.Status.INVENTORY or (load and load.received_date):
         return "at_facility"
+    if load and load.current_lane_id:
+        return "in_transit"
     if load and load.pickup_date and load.pickup_date <= date.today():
         return "in_transit"
     if load and load.pickup_date:
@@ -440,17 +504,6 @@ def _flow_stage(item_type: str, item) -> str:
     if status == Shed.Status.TO_ORDER:
         return "ready_to_order"
     return "at_vendor"
-
-
-def _flow_path(manufacturer: Manufacturer, store: Store | None) -> list[str]:
-    path = [f"manufacturer:{manufacturer.id}"]
-    if not store:
-        return path
-    hub = store.default_logistics_hub
-    if hub and hub.id != store.id:
-        path.append(f"store:{hub.id}")
-    path.append(f"store:{store.id}")
-    return path
 
 
 def _add_flow_segment(routes, source, target, stage, item_type, item_id):
@@ -509,7 +562,17 @@ def _flow_order(
         "store_label": store.name if store else "",
         "route_labels": route_labels,
         "route_paths": route_paths,
+        "load_id": load.id if load else None,
         "load_label": f"{load.year} Load #{load.load_number}" if load else "",
+        "current_lane_id": load.current_lane_id if load else None,
+        "current_lane_label": (
+            load.current_lane.label if load and load.current_lane_id else ""
+        ),
+        "lane_updated_at": (
+            load.lane_updated_at.isoformat()
+            if load and load.lane_updated_at
+            else ""
+        ),
         "pickup_date": _iso(load.pickup_date) if load else "",
         "received_date": _iso(load.received_date) if load else "",
         "severity": node.get("severity", "normal"),
@@ -522,6 +585,11 @@ def _flow_explanation(stage, manufacturers, store, load):
     vendor_label = ", ".join(manufacturer.name for manufacturer in manufacturers) or "Vendor not assigned"
     store_label = store.name if store else "receiving facility not assigned"
     load_label = f"{load.year} Load #{load.load_number}" if load else ""
+    if load and load.current_lane_id and not load.received_date:
+        return (
+            f"On {load.current_lane.label}",
+            "Confirm the next logistics lane or receive the load",
+        )
     if stage == "wish_list":
         return "CrossCut wish list", "Complete review and move the order to To Order"
     if stage == "ready_to_order":
@@ -1023,11 +1091,15 @@ def _add_date_node(builder: GraphBuilder, value: date, label_prefix: str) -> Non
 def _filter_sheds(qs, allowed_store_ids, filters):
     qs = qs.filter(contained_in_shed__isnull=True)
     qs = _apply_store_scope(qs, allowed_store_ids)
-    if not filters["include_completed"]:
+    if not filters["include_completed"] and filters["status"] != Shed.Status.SOLD:
         qs = qs.exclude(status=Shed.Status.SOLD)
     if filters["item_types"] and "shed" not in filters["item_types"]:
         return qs.none()
-    if filters["status"]:
+    if filters["status"] == "pipeline":
+        qs = qs.filter(status__in=PIPELINE_STATUSES)
+    elif filters["status"] == "inventory_pipeline":
+        qs = qs.filter(status__in=INVENTORY_PIPELINE_STATUSES)
+    elif filters["status"]:
         qs = qs.filter(status=filters["status"])
     if filters["store_id"]:
         qs = qs.filter(store_id=filters["store_id"])
@@ -1042,6 +1114,13 @@ def _filter_sheds(qs, allowed_store_ids, filters):
         qs = qs.filter(search)
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True).exclude(status=Shed.Status.INVENTORY)
+    if (
+        filters["scope"] == "active"
+        and filters["status"] != Shed.Status.SOLD
+        and not filters["include_completed"]
+    ):
+        qs = qs.exclude(load__isnull=True, status=Shed.Status.SOLD)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["pickup_date", "order_date", "load__pickup_date", "load__received_date"])
     return qs.order_by("status", "serial", "id")
 
@@ -1064,6 +1143,7 @@ def _filter_structures(qs, allowed_store_ids, filters):
         qs = qs.filter(search)
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["order_date", "load__pickup_date", "load__received_date"])
     return qs.order_by("serial", "id")
 
@@ -1091,6 +1171,7 @@ def _filter_extra_items(qs, allowed_store_ids, filters):
         qs = qs.filter(search).distinct()
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["load__pickup_date", "load__received_date"])
     return qs.order_by("category", "name", "id")
 
@@ -1119,6 +1200,7 @@ def _filter_shed_parts(qs, allowed_store_ids, filters):
         qs = qs.filter(search)
     if filters["unassigned_only"]:
         qs = qs.filter(load__isnull=True)
+    qs = _apply_scope(qs, filters, "load__received_date")
     qs = _apply_date_window(qs, filters, ["load__pickup_date", "load__received_date"])
     return qs.order_by("shed__serial", "part_name", "id")
 
@@ -1130,6 +1212,7 @@ def _filter_loads(qs, visible_load_ids: set[int], allowed_store_ids, filters):
         qs = qs.filter(id__in=visible_load_ids)
     if filters["unassigned_only"]:
         qs = qs.none()
+    qs = _apply_scope(qs, filters, "received_date")
     qs = _apply_date_window(qs, filters, ["pickup_date", "received_date"])
     return qs.order_by("-year", "-load_number")
 
@@ -1138,6 +1221,19 @@ def _apply_store_scope(qs, allowed_store_ids, *, store_path: str = "store_id"):
     if allowed_store_ids is None:
         return qs
     return qs.filter(Q(**{f"{store_path}__in": allowed_store_ids}) | Q(**{f"{store_path}__isnull": True}))
+
+
+def _apply_scope(qs, filters, received_date_path: str):
+    scope = filters["scope"]
+    if scope == "active" and (
+        filters["include_completed"] or filters["status"] == Shed.Status.SOLD
+    ):
+        return qs
+    if scope == "active":
+        return qs.filter(**{f"{received_date_path}__isnull": True})
+    if scope == "received":
+        return qs.filter(**{f"{received_date_path}__isnull": False})
+    return qs
 
 
 def _apply_date_window(qs, filters, field_names: list[str]):
@@ -1188,6 +1284,9 @@ def _parse_filters(params) -> dict:
     if not item_types and params.get("types"):
         item_types = {value for value in params.get("types", "").split(",") if value}
     return {
+        "scope": params.get("scope", "active").strip().lower()
+        if params.get("scope", "active").strip().lower() in {"active", "all", "received"}
+        else "active",
         "item_types": item_types,
         "status": params.get("status", "").strip(),
         "store_id": _to_int(params.get("store")),

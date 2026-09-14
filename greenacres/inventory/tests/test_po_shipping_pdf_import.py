@@ -3,6 +3,7 @@ from io import BytesIO
 
 from accounts.models import UserProfile
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core import signing
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
@@ -531,6 +532,8 @@ class POShippingComparisonTests(TestCase):
 class POShippingPdfImportViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="poimporter")
+        self.management_group, _ = Group.objects.get_or_create(name="Management")
+        self.user.groups.add(self.management_group)
         self.client.force_login(self.user)
         self.store, _ = Store.objects.get_or_create(name="Marietta", code="marietta")
         UserProfile.objects.create(user=self.user, default_store=self.store)
@@ -566,6 +569,59 @@ class POShippingPdfImportViewTests(TestCase):
 
         self.assertContains(response, reverse("po_shipping_pdf_import"))
         self.assertContains(response, "PO Shipping PDF")
+
+    def test_loads_page_hides_po_shipping_pdf_import_for_non_management_user(self):
+        regular_user = User.objects.create_user(username="regularpo")
+        UserProfile.objects.create(user=regular_user, default_store=self.store)
+        self.client.force_login(regular_user)
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertNotContains(response, reverse("po_shipping_pdf_import"))
+        self.assertNotContains(response, "PO Shipping PDF")
+
+    def test_po_shipping_import_requires_management_user(self):
+        regular_user = User.objects.create_user(username="regularimport")
+        self.client.force_login(regular_user)
+
+        response = self.client.get(reverse("po_shipping_pdf_import"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_shed_link_endpoint_requires_management_user(self):
+        regular_user = User.objects.create_user(username="regularlink")
+        self.client.force_login(regular_user)
+        shed = self._create_shed("LS260001")
+        row = POShippingRow("LS260001", None, "PO LS260001")
+
+        response = self.client.post(
+            reverse("po_shed_link_create"),
+            data={
+                "shed_id": shed.id,
+                "payload": self._signed_link_payload(row),
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(POShippingShedLink.objects.count(), 0)
+
+    def test_extra_load_item_endpoint_requires_management_user(self):
+        regular_user = User.objects.create_user(username="regularextra")
+        self.client.force_login(regular_user)
+
+        response = self.client.post(
+            reverse("po_extra_load_item_create"),
+            data={
+                "name": "PO 55555",
+                "category": ExtraLoadItem.Category.FURNITURE,
+                "checklist_type": "ordered_shed",
+                "load": self.load.id,
+                "store": self.store.id,
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(ExtraLoadItem.objects.filter(name="PO 55555").count(), 0)
 
     def test_post_compares_uploaded_pdf_without_creating_extra_load_items(self):
         ExtraLoadItem.objects.create(

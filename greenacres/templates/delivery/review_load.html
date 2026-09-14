@@ -57,6 +57,47 @@
     </div>
   </div>
 
+  <div class="card mb-4">
+    <div class="card-header"><strong>Confirmed Logistics Position</strong></div>
+    <div class="card-body">
+      {% if load.current_lane %}
+        <p class="mb-1"><strong>{{ load.current_lane.label }}</strong></p>
+        <p class="text-muted small mb-3">
+          Last confirmed {{ load.lane_updated_at|date:"M j, Y g:i A"|default:"time not recorded" }}.
+          This is an illustrative logistics step, not GPS tracking.
+        </p>
+      {% elif load.received_date %}
+        <p class="mb-0 text-success">This load has been received and is no longer on an active lane.</p>
+      {% else %}
+        <p class="text-muted mb-3">No lane has been confirmed for this load.</p>
+      {% endif %}
+
+      {% if is_management and not load.received_date %}
+        {% if next_logistics_lanes %}
+          <form method="post" action="{% url 'advance_load_logistics_lane' load.id %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-sm-8 col-lg-6">
+              <label for="load-logistics-lane" class="form-label">Next confirmed lane</label>
+              <select id="load-logistics-lane" name="lane_id" class="form-select" required>
+                <option value="">Select a lane</option>
+                {% for lane in next_logistics_lanes %}
+                  <option value="{{ lane.id }}">{{ lane.label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-primary">
+                {% if load.current_lane %}Advance Lane{% else %}Confirm Departure Lane{% endif %}
+              </button>
+            </div>
+          </form>
+        {% else %}
+          <p class="mb-0 text-warning">No valid next lane is configured for this load. Check its vendor, destination, and Logistics Lanes in Admin.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
   <div class="alert alert-info" role="note">
     <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
     deck. Use the handle icon to grab a shed and drop it into another list.
