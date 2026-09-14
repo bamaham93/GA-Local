@@ -5,10 +5,14 @@ from .models import CategoryRevenue, MonthlyRevenue, Store
 
 @admin.register(Store)
 class StoreAdmin(admin.ModelAdmin):
-    list_display = ["name", "code", "stock_shed_target", "active"]
-    list_filter = ["active"]
-    search_fields = ["name", "code"]
+    list_display = ["name", "code", "is_logistics_hub", "default_logistics_hub", "is_map_ready", "stock_shed_target", "active"]
+    list_filter = ["active", "is_logistics_hub"]
+    search_fields = ["name", "code", "city", "state", "postal_code"]
     prepopulated_fields = {"code": ("name",)}
+
+    @admin.display(boolean=True, description="Mapped")
+    def is_map_ready(self, obj):
+        return obj.is_map_ready
 
 
 @admin.register(MonthlyRevenue)

@@ -9,12 +9,14 @@ from inventory.models import (
     ChecklistTemplate,
     ChecklistTemplateItem,
     ExtraLoadItem,
+    POLineItem,
     Shed,
     ShedShipmentPart,
     ShadeStructure,
     TruckLoad,
 )
 from lot.models import LotMoveTask, LotZone
+from leadtime.models import Manufacturer
 from stores.models import Store
 
 
@@ -26,6 +28,14 @@ class LogisticsGraphAuthTests(TestCase):
 
     def test_data_requires_login(self):
         response = self.client.get(reverse("logistics_graph_data"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login", response["Location"])
+
+    def test_advance_lane_requires_login(self):
+        response = self.client.post(
+            reverse("advance_load_logistics_lane", args=[1]),
+            {"lane_id": 1},
+        )
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login", response["Location"])
 
@@ -74,7 +84,9 @@ class LogisticsGraphTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="logistics-graph"')
         self.assertContains(response, reverse("logistics_graph_data"))
-        self.assertContains(response, "Bottlenecks")
+        self.assertContains(response, "Where Is My Order?")
+        self.assertContains(response, "Find an order")
+        self.assertContains(response, "Include sold/completed")
         self.assertContains(response, "Bottleneck Timeline")
         self.assertContains(response, "Checklist Burndown by Load")
         self.assertContains(response, "Critical Path First Pass")
@@ -82,6 +94,11 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-skeleton")
         self.assertContains(response, 'class="logistics-dashboard is-loading"')
         self.assertContains(response, "data-logistics-status")
+        self.assertContains(response, 'aria-label="Interactive logistics flow map"')
+        self.assertContains(response, "leaflet@1.9.4")
+        self.assertContains(response, "logistics_graph.js?v=leaflet-lanes-v1")
+        self.assertContains(response, "not GPS tracking")
+        self.assertNotContains(response, "cytoscape")
         self.assertContains(response, "Location Flow")
         self.assertContains(response, "Workload Planning")
         self.assertContains(response, 'id="logistics-scope"')
@@ -364,3 +381,209 @@ class LogisticsGraphTests(TestCase):
         self.assertTrue(
             any(row["id"] == f"shed:{shed.id}" and row["checklist_open"] == 1 for row in payload["critical_path"])
         )
+
+    def test_flow_map_answers_where_a_scheduled_lantz_shed_is(self):
+        manufacturer = Manufacturer.objects.get(code="LANSTR")
+        manufacturer.latitude = "40.087900"
+        manufacturer.longitude = "-76.184400"
+        manufacturer.save(update_fields=["latitude", "longitude"])
+        store = self._store("Logistics Test Easton")
+        store.latitude = "40.688400"
+        store.longitude = "-75.220700"
+        store.save(update_fields=["latitude", "longitude"])
+        load = self._load(num=44, pickup=date(2027, 1, 15))
+        shed = self._shed("LS279999", load=load, store=store, customer_code="FINDME")
+
+        payload = self.client.get(reverse("logistics_graph_data"), {"q": "FINDME"}).json()
+        flow = payload["flow_map"]
+        order = next(row for row in flow["orders"] if row["id"] == f"shed:{shed.id}")
+
+        self.assertEqual(order["stage"], "scheduled")
+        self.assertEqual(order["last_known"], "Lantz Structures")
+        self.assertIn("2027-01-15", order["next_step"])
+        self.assertEqual(order["route_labels"], ["Lantz Structures → Logistics Test Easton"])
+        self.assertTrue(
+            any(
+                route["source"] == f"manufacturer:{manufacturer.id}"
+                and route["target"] == f"store:{store.id}"
+                for route in flow["routes"]
+            )
+        )
+
+    def test_flow_map_infers_in_transit_from_pickup_without_receipt(self):
+        store = self._store("Logistics Test Hamburg")
+        load = self._load(num=45, pickup=date(2025, 1, 15))
+        shed = self._shed("LS250001", load=load, store=store)
+
+        flow = self.client.get(reverse("logistics_graph_data"), {"q": shed.serial}).json()["flow_map"]
+        order = next(row for row in flow["orders"] if row["id"] == f"shed:{shed.id}")
+
+        self.assertEqual(order["stage"], "in_transit")
+        self.assertIn("In transit from Lantz Structures", order["last_known"])
+        self.assertIn("Receive 2026 Load #45", order["next_step"])
+
+    def test_flow_map_uses_country_lane_for_shade_structures(self):
+        structure = ShadeStructure.objects.create(
+            serial="CL27001",
+            customer_code="SHADE1",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+        )
+
+        flow = self.client.get(reverse("logistics_graph_data"), {"q": "SHADE1"}).json()["flow_map"]
+        order = next(row for row in flow["orders"] if row["id"] == f"shade_structure:{structure.id}")
+
+        self.assertEqual(order["manufacturer_labels"], ["Country Lane"])
+        self.assertEqual(order["last_known"], "Country Lane")
+
+    def test_flow_map_uses_lanco_for_gr_sheds(self):
+        shed = self._shed("GR270001", customer_code="LANCO1")
+
+        flow = self.client.get(
+            reverse("logistics_graph_data"), {"q": "LANCO1"}
+        ).json()["flow_map"]
+        order = next(row for row in flow["orders"] if row["id"] == f"shed:{shed.id}")
+
+        self.assertEqual(order["manufacturer_labels"], ["LANCO"])
+        self.assertEqual(order["last_known"], "LANCO")
+
+    def test_flow_map_uses_extra_load_po_vendor(self):
+        item = ExtraLoadItem.objects.create(
+            name="Dining Set",
+            serial="BG-100",
+            customer_code="EXTRA1",
+        )
+        POLineItem.objects.create(
+            extra_load_item=item,
+            sku="P0-1000",
+            quantity=1,
+            vendor="Berlin Gardens",
+        )
+
+        flow = self.client.get(
+            reverse("logistics_graph_data"), {"q": "P0-1000"}
+        ).json()["flow_map"]
+        order = next(
+            row
+            for row in flow["orders"]
+            if row["id"] == f"extra_load_item:{item.id}"
+        )
+
+        self.assertEqual(order["manufacturer_labels"], ["Berlin Gardens"])
+        self.assertEqual(order["last_known"], "Berlin Gardens")
+
+    def test_sold_sheds_are_hidden_until_completed_is_requested(self):
+        sold = self._shed("SOLD100", status=Shed.Status.SOLD)
+
+        current_payload = self.client.get(reverse("logistics_graph_data"), {"q": sold.serial}).json()
+        completed_payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": sold.serial, "include_completed": "1"},
+        ).json()
+
+        self.assertNotIn(f"shed:{sold.id}", self._node_ids(current_payload))
+        self.assertIn(f"shed:{sold.id}", self._node_ids(completed_payload))
+        completed_order = next(
+            row
+            for row in completed_payload["flow_map"]["orders"]
+            if row["id"] == f"shed:{sold.id}"
+        )
+        self.assertEqual(completed_order["stage"], "completed")
+
+    def test_where_is_my_order_search_accepts_load_label(self):
+        matching_load = self._load(num=44, pickup=date(2027, 1, 15))
+        other_load = self._load(num=45, pickup=date(2027, 1, 22))
+        matching = self._shed("LOADMATCH", load=matching_load)
+        other = self._shed("LOADOTHER", load=other_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "2026 Load #44"},
+        ).json()
+
+        self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{other.id}", self._node_ids(payload))
+
+    def test_where_is_my_order_search_accepts_year_load_number(self):
+        matching_load = self._load(num=44, pickup=date(2027, 1, 15))
+        prior_year_load = TruckLoad.objects.create(year=2025, load_number=44)
+        matching = self._shed("LOADMATCH", load=matching_load)
+        prior_year = self._shed("LOADPRIOR", load=prior_year_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "2026-44"},
+        ).json()
+
+        self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{prior_year.id}", self._node_ids(payload))
+
+    def test_where_is_my_order_search_accepts_explicit_load_number(self):
+        current_load = self._load(num=44, pickup=date(2027, 1, 15))
+        prior_year_load = TruckLoad.objects.create(year=2025, load_number=44)
+        current = self._shed("LOADCURRENT", load=current_load)
+        prior_year = self._shed("LOADPRIOR", load=prior_year_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "Load #44"},
+        ).json()
+
+        self.assertIn(f"shed:{current.id}", self._node_ids(payload))
+        self.assertIn(f"shed:{prior_year.id}", self._node_ids(payload))
+
+    def test_order_search_does_not_treat_customer_digits_as_a_load(self):
+        unrelated_load = self._load(num=123, pickup=date(2027, 1, 15))
+        matching = self._shed("CUSTOMER-MATCH", customer_code="ABC123")
+        unrelated = self._shed("UNRELATED-LOAD", load=unrelated_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "ABC123"},
+        ).json()
+
+        self.assertIn(f"shed:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(f"shed:{unrelated.id}", self._node_ids(payload))
+
+    def test_order_search_does_not_treat_sku_digits_as_a_load(self):
+        unrelated_load = self._load(num=1000, pickup=date(2027, 1, 15))
+        matching = ExtraLoadItem.objects.create(name="Matching furniture")
+        POLineItem.objects.create(
+            extra_load_item=matching,
+            sku="P0-1000",
+            quantity=1,
+            vendor="Berlin Gardens",
+        )
+        unrelated = ExtraLoadItem.objects.create(
+            name="Unrelated load item",
+            load=unrelated_load,
+        )
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "P0-1000"},
+        ).json()
+
+        self.assertIn(f"extra_load_item:{matching.id}", self._node_ids(payload))
+        self.assertNotIn(
+            f"extra_load_item:{unrelated.id}",
+            self._node_ids(payload),
+        )
+
+    def test_text_search_does_not_match_internal_load_id(self):
+        internal_id_load = TruckLoad.objects.create(
+            id=123,
+            year=2026,
+            load_number=77,
+            pickup_date=date(2027, 1, 15),
+        )
+        unrelated = self._shed("INTERNAL-ID", load=internal_id_load)
+
+        payload = self.client.get(
+            reverse("logistics_graph_data"),
+            {"q": "Load #123"},
+        ).json()
+
+        self.assertNotIn(f"shed:{unrelated.id}", self._node_ids(payload))

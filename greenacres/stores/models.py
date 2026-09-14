@@ -15,12 +15,50 @@ class Store(models.Model):
         help_text="Target number of stock sheds this store should keep in inventory.",
     )
     active = models.BooleanField(default=True)
+    street_address = models.CharField(max_length=160, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    state = models.CharField(max_length=2, blank=True)
+    postal_code = models.CharField(max_length=10, blank=True)
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        help_text="Approximate latitude used by the Logistics Flow Map.",
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        help_text="Approximate longitude used by the Logistics Flow Map.",
+    )
+    is_logistics_hub = models.BooleanField(
+        default=False,
+        help_text="This facility commonly receives freight before it moves to another store.",
+    )
+    default_logistics_hub = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="default_hub_destinations",
+        help_text="Usual hub for freight headed to this facility. Leave blank for direct shipments.",
+    )
 
     class Meta:
         ordering = ["name"]
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def logistics_location(self):
+        return ", ".join(value for value in [self.city, self.state] if value)
+
+    @property
+    def is_map_ready(self):
+        return self.latitude is not None and self.longitude is not None
 
 
 class MonthlyRevenue(models.Model):

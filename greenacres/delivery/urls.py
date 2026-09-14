@@ -34,5 +34,10 @@ urlpatterns = [
         views.mark_load_ordered,
         name="mark_load_ordered",
     ),
+    path(
+        "loads/<int:load_id>/advance-lane/",
+        views.advance_load_logistics_lane,
+        name="advance_load_logistics_lane",
+    ),
     path("assign/<int:shed_id>/<str:deck>/", views.reassign_shed, name="reassign_shed"),
 ]

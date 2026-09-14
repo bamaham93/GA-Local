@@ -83,7 +83,9 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
         received_date = today
 
     load.received_date = received_date
-    load.save(update_fields=["received_date"])
+    load.current_lane = None
+    load.lane_updated_at = timezone.now()
+    load.save(update_fields=["received_date", "current_lane", "lane_updated_at"])
 
     pending_sheds = Shed.objects.filter(
         Q(load=load) | Q(contained_in_shed__load=load),

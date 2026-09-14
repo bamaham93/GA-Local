@@ -124,6 +124,15 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    current_lane = models.ForeignKey(
+        "delivery.LogisticsLane",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="current_loads",
+        help_text="Last operator-confirmed logistics lane; this is illustrative, not GPS.",
+    )
+    lane_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.year} Load #{self.load_number}"
@@ -525,6 +534,14 @@ class Shed(LifecycleModelMixin, models.Model):
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
+    )
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sheds",
+        help_text="Vendor that built this shed. The logistics map can infer legacy LS and GR serials.",
     )
     notes = models.TextField(null=True, blank=True)
     order_date = models.DateField(blank=True, null=True)
@@ -1002,6 +1019,15 @@ class ShadeStructure(models.Model):
         related_name="shade_structures",
     )
 
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shade_structures",
+        help_text="Vendor that built this structure. Legacy records default to Country Lane on the logistics map.",
+    )
+
     store = models.ForeignKey(
         "stores.Store",
         on_delete=models.PROTECT,
@@ -1146,6 +1172,14 @@ class ExtraLoadItem(models.Model):
         blank=True,
         null=True,
         related_name="extra_load_items",
+    )
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="extra_load_items",
+        help_text="Primary vendor for this item. PO line vendors remain available for mixed-vendor loads.",
     )
     contained_in_sheds = models.ManyToManyField(
         "Shed",
