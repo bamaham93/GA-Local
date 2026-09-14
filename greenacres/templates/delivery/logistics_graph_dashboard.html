@@ -2,6 +2,12 @@
 {% load static %}
 
 {% block extra_css %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+>
 <style>
   .logistics-workspace {
     display: grid;
@@ -63,7 +69,7 @@
     position: absolute;
     top: .75rem;
     right: .75rem;
-    z-index: 2;
+    z-index: 1000;
     display: none;
     align-items: center;
     gap: .5rem;
@@ -91,6 +97,36 @@
     height: 100%;
   }
 
+  #logistics-graph.leaflet-container {
+    background: #e8eef3;
+    font-family: inherit;
+  }
+
+  .logistics-lane-chip-wrapper {
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .logistics-lane-chip {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+    padding: .35rem .55rem;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    color: #ffffff;
+    background: #0d6efd;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .35);
+    font-size: .75rem;
+    font-weight: 700;
+  }
+
+  .logistics-lane-popup ul {
+    max-height: 12rem;
+    overflow: auto;
+  }
+
   .logistics-locate {
     padding: .85rem;
     border: 1px solid #bfdbfe;
@@ -101,77 +137,6 @@
   .logistics-locate .form-label {
     margin-top: 0;
     color: #1e3a8a;
-  }
-
-  .logistics-map-svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    min-height: 520px;
-  }
-
-  .logistics-map-outline {
-    fill: #f8fafc;
-    stroke: #94a3b8;
-    stroke-width: 2;
-  }
-
-  .logistics-map-grid {
-    stroke: #dbe3ec;
-    stroke-width: 1;
-    stroke-dasharray: 4 8;
-  }
-
-  .logistics-map-route {
-    fill: none;
-    stroke-linecap: round;
-    opacity: .72;
-    cursor: pointer;
-    transition: opacity .15s ease, stroke-width .15s ease;
-  }
-
-  .logistics-map-route:hover,
-  .logistics-map-route:focus {
-    opacity: 1;
-    outline: none;
-  }
-
-  .logistics-map-location {
-    cursor: pointer;
-  }
-
-  .logistics-map-location circle {
-    stroke: #ffffff;
-    stroke-width: 3;
-    filter: drop-shadow(0 2px 3px rgba(15, 23, 42, .25));
-  }
-
-  .logistics-map-location text {
-    fill: #0f172a;
-    font-size: 13px;
-    font-weight: 700;
-    paint-order: stroke;
-    stroke: rgba(248, 250, 252, .96);
-    stroke-width: 4px;
-    stroke-linejoin: round;
-  }
-
-  .logistics-map-location.vendor circle { fill: #7c3aed; }
-  .logistics-map-location.hub circle { fill: #d97706; }
-  .logistics-map-location.facility circle { fill: #2563eb; }
-
-  .logistics-map-location.is-current circle {
-    stroke: #0f172a;
-    animation: logistics-map-pulse 1.7s ease-in-out infinite;
-  }
-
-  .logistics-map-route-label {
-    fill: #334155;
-    font-size: 12px;
-    font-weight: 700;
-    paint-order: stroke;
-    stroke: #f8fafc;
-    stroke-width: 3px;
   }
 
   .logistics-map-empty {
@@ -188,7 +153,7 @@
     position: absolute;
     left: .75rem;
     bottom: .75rem;
-    z-index: 2;
+    z-index: 1000;
     max-width: min(34rem, calc(100% - 1.5rem));
     padding: .45rem .65rem;
     border: 1px solid #cbd5e1;
@@ -226,10 +191,6 @@
 
   .logistics-order-result .badge {
     width: fit-content;
-  }
-
-  @keyframes logistics-map-pulse {
-    50% { stroke-width: 8; stroke-opacity: .28; }
   }
 
   .logistics-empty {
@@ -404,10 +365,10 @@
 >
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-      <h2 class="fw-bold text-primary mb-1">Where Is My Order?</h2>
-      <div class="text-muted">Locate current inventory and fulfillment work from the vendor through CrossCut's shipping network.</div>
+      <h2 class="fw-bold text-primary mb-1">Location Flow</h2>
+      <div class="text-muted"><strong>Where Is My Order?</strong> Locate current inventory and fulfillment work from the vendor through CrossCut's shipping network.</div>
     </div>
-    <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">Load Planning</a>
+    <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-secondary btn-sm">Workload Planning</a>
   </div>
 
   <div class="logistics-workspace mb-3">
@@ -492,6 +453,8 @@
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#7c3aed"></span>Vendor</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#d97706"></span>Shipping hub</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>CrossCut facility</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#0d6efd"></span>Confirmed load position</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#64748b"></span>Configured lane</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#ef4444"></span>In transit</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#f59e0b"></span>Pickup scheduled</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#8b5cf6"></span>At vendor</div>
@@ -502,7 +465,7 @@
 
     <div class="logistics-graph-shell">
       <div class="logistics-graph-status" data-logistics-status aria-live="polite"></div>
-      <div id="logistics-graph" role="img" aria-label="Logistics flow map">
+      <div id="logistics-graph" role="region" aria-label="Interactive logistics flow map">
         <div class="logistics-skeleton-map" data-logistics-skeleton>
           <div class="logistics-skeleton-map-panel">
             <div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div>
@@ -511,7 +474,7 @@
           </div>
         </div>
       </div>
-      <div class="logistics-map-note" data-map-note>Locations are approximate and managed in Admin.</div>
+      <div class="logistics-map-note" data-map-note>Illustrative position from the last confirmed logistics step; not GPS tracking.</div>
     </div>
   </div>
 
@@ -586,5 +549,10 @@
 {% block footer %}{% endblock %}
 
 {% block section3 %}
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
 <script src="{% static 'js/logistics_graph.js' %}"></script>
 {% endblock %}

@@ -496,10 +496,13 @@ class AdminTruckLoad(admin.ModelAdmin):
         "order_date",
         "pickup_date",
         "received_date",
+        "current_lane",
+        "lane_updated_at",
         "shed_count",
         "shade_structure_count",
     ]
-    readonly_fields = []
+    readonly_fields = ["lane_updated_at"]
+    autocomplete_fields = ["current_lane"]
 
     # REQUIRED for autocomplete_fields on CalendarEventAdmin
     search_fields = (

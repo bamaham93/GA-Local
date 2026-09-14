@@ -31,6 +31,14 @@ class LogisticsGraphAuthTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login", response["Location"])
 
+    def test_advance_lane_requires_login(self):
+        response = self.client.post(
+            reverse("advance_load_logistics_lane", args=[1]),
+            {"lane_id": 1},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login", response["Location"])
+
 
 class LogisticsGraphTests(TestCase):
     def setUp(self):
@@ -86,7 +94,9 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-skeleton")
         self.assertContains(response, 'class="logistics-dashboard is-loading"')
         self.assertContains(response, "data-logistics-status")
-        self.assertContains(response, 'aria-label="Logistics flow map"')
+        self.assertContains(response, 'aria-label="Interactive logistics flow map"')
+        self.assertContains(response, "leaflet@1.9.4")
+        self.assertContains(response, "not GPS tracking")
         self.assertNotContains(response, "cytoscape")
         self.assertContains(response, "Location Flow")
         self.assertContains(response, "Workload Planning")

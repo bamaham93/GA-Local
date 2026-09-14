@@ -3,13 +3,22 @@ from calendar import monthrange
 from decimal import Decimal
 
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
-from delivery.services.logistics_graph import available_logistics_stores, build_logistics_graph
+from delivery.models import LogisticsLane
+from delivery.services.logistics_graph import (
+    available_logistics_stores,
+    build_logistics_graph,
+)
+from delivery.services.logistics_lanes import (
+    advance_load_lane,
+    valid_next_lanes_for_load,
+)
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db.models import Max, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -20,7 +29,15 @@ from inventory.calendar_utils import (
     assign_load_calendar_dates,
     build_shed_calendar_details,
 )
-from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure, TruckLoad
+from inventory.models import (
+    ExtraLoadItem,
+    Shed,
+    ShedShipmentPart,
+    ShadeStructure,
+    TruckLoad,
+)
+from stores.decorators import management_required
+from stores.helpers import is_management
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
@@ -157,8 +174,15 @@ def get_item_serial(item):
 
 
 def review_load(request, load_id):
-    load = get_object_or_404(TruckLoad, id=load_id)
+    load = get_object_or_404(
+        TruckLoad.objects.select_related("current_lane"), id=load_id
+    )
     dates_form = TruckLoadDatesForm(instance=load)
+    next_logistics_lanes = (
+        valid_next_lanes_for_load(load)
+        if is_management(request.user) and not load.received_date
+        else []
+    )
 
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(
@@ -338,6 +362,7 @@ def review_load(request, load_id):
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
+            "next_logistics_lanes": next_logistics_lanes,
         },
     )
 
@@ -430,6 +455,22 @@ def mark_load_ordered(request, load_id):
             "Extra Load Items were not changed."
         ),
     )
+    return redirect("review_load", load_id=load_id)
+
+
+@management_required
+@require_POST
+def advance_load_logistics_lane(request, load_id):
+    load = get_object_or_404(
+        TruckLoad.objects.select_related("current_lane"), id=load_id
+    )
+    lane = get_object_or_404(LogisticsLane, id=request.POST.get("lane_id"))
+    try:
+        advance_load_lane(load, lane)
+    except ValidationError as error:
+        messages.error(request, "; ".join(error.messages))
+    else:
+        messages.success(request, f"{load} is now confirmed on {lane.label}.")
     return redirect("review_load", load_id=load_id)
 
 

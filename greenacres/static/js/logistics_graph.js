@@ -12,9 +12,8 @@
   const dataUrl = root.dataset.dataUrl;
   let pendingRequest = null;
   let requestToken = 0;
+  let leafletMap = null;
 
-  const mapWidth = 1200;
-  const mapHeight = 640;
   const stageColors = {
     wish_list: "#64748b",
     ready_to_order: "#0ea5e9",
@@ -32,14 +31,6 @@
     "wish_list",
     "at_facility",
     "completed"
-  ];
-  const continentalOutline = [
-    [-124.7, 48.4], [-117, 49], [-104, 49], [-96, 49], [-89, 47.8],
-    [-82, 46], [-75, 45], [-67, 47], [-69, 44], [-72, 42], [-74, 40],
-    [-75.5, 37], [-78, 34], [-80.5, 32], [-80, 26], [-82, 25],
-    [-84, 29], [-88, 30], [-90.5, 29], [-94, 29], [-97, 26],
-    [-100, 29], [-106, 31], [-111, 31], [-114, 32], [-117, 32.5],
-    [-120, 34], [-122, 37], [-124, 42]
   ];
 
   function filterValues() {
@@ -59,190 +50,149 @@
     return root.querySelector("[data-filter='q']").value.trim();
   }
 
-  function project(longitude, latitude) {
-    const x = 34 + ((longitude + 125) / 59) * (mapWidth - 68);
-    const y = 34 + ((50 - latitude) / 26) * (mapHeight - 68);
-    return { x, y };
-  }
-
-  function positionLocations(locations) {
-    const positions = new Map();
-    const occupied = [];
-    locations
-      .filter((location) => location.latitude !== null && location.longitude !== null)
-      .sort((a, b) => a.longitude - b.longitude || b.latitude - a.latitude || a.label.localeCompare(b.label))
-      .forEach((location) => {
-      if (location.latitude === null || location.longitude === null) return;
-      const raw = project(location.longitude, location.latitude);
-      let point = { x: raw.x, y: raw.y };
-      const isClear = (candidate) => occupied.every((other) => Math.hypot(candidate.x - other.x, candidate.y - other.y) >= 76);
-      for (let attempt = 0; attempt < 64 && !isClear(point); attempt += 1) {
-        const ring = Math.floor(attempt / 10) + 1;
-        const angle = attempt * 2.4;
-        const radius = ring * 48;
-        point = {
-          x: Math.max(55, Math.min(mapWidth - 55, raw.x + Math.cos(angle) * radius)),
-          y: Math.max(55, Math.min(mapHeight - 55, raw.y + Math.sin(angle) * radius))
-        };
-      }
-      occupied.push(point);
-      positions.set(location.id, {
-        x: point.x,
-        y: point.y,
-        rawX: raw.x,
-        rawY: raw.y
-      });
-      });
-    return positions;
-  }
-
-  function mapPath(points) {
-    return points.map(([longitude, latitude], index) => {
-      const point = project(longitude, latitude);
-      return `${index ? "L" : "M"}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
-    }).join(" ") + " Z";
-  }
-
-  function curvedRoute(source, target) {
-    const dx = target.x - source.x;
-    const dy = target.y - source.y;
-    const distance = Math.hypot(dx, dy) || 1;
-    const curve = Math.min(68, Math.max(18, distance * .14));
-    const midX = (source.x + target.x) / 2 - (dy / distance) * curve;
-    const midY = (source.y + target.y) / 2 + (dx / distance) * curve;
-    return {
-      path: `M${source.x.toFixed(1)},${source.y.toFixed(1)} Q${midX.toFixed(1)},${midY.toFixed(1)} ${target.x.toFixed(1)},${target.y.toFixed(1)}`,
-      labelX: midX,
-      labelY: midY
-    };
-  }
-
   function dominantStage(route) {
     return stagePriority.find((stage) => (route.stage_counts[stage] || 0) > 0) || "at_vendor";
   }
 
-  function currentLocationIds(flow) {
-    if (!currentQuery()) return new Set();
-    const ids = new Set();
-    flow.orders.forEach((order) => {
-      order.route_paths.forEach((path) => {
-        if (["at_vendor", "scheduled"].includes(order.stage) && path.length) ids.add(path[0]);
-        if (["at_facility", "completed"].includes(order.stage) && path.length) ids.add(path[path.length - 1]);
-      });
-    });
-    return ids;
+  function mappedLocation(location) {
+    return location.latitude !== null && location.longitude !== null;
+  }
+
+  function laneKey(source, target) {
+    return `${source}::${target}`;
+  }
+
+  function locationColor(type) {
+    if (type === "vendor") return "#7c3aed";
+    if (type === "hub") return "#d97706";
+    return "#2563eb";
+  }
+
+  function lanePopup(group) {
+    const loads = group.loads.map((load) => {
+      const timestamp = load.lane_updated_at
+        ? new Date(load.lane_updated_at).toLocaleString()
+        : "Time not recorded";
+      return `<li><a href="${escapeHtml(load.url)}">${escapeHtml(load.label)}</a><span class="d-block small text-muted">${escapeHtml(timestamp)}</span></li>`;
+    }).join("");
+    return `<div class="logistics-lane-popup"><strong>${escapeHtml(group.lane_label)}</strong><div class="small text-muted mb-2">Last confirmed logistics step; not GPS tracking.</div><ul class="mb-0 ps-3">${loads}</ul></div>`;
   }
 
   function renderFlowMap(payload) {
-    const flow = payload.flow_map || { locations: [], routes: [], orders: [], unmapped_locations: [] };
+    const flow = payload.flow_map || { locations: [], routes: [], lanes: [], lane_groups: [], orders: [], unmapped_locations: [] };
     const locations = flow.locations || [];
     const locationById = new Map(locations.map((location) => [location.id, location]));
-    const positions = positionLocations(locations);
-    const mappedRoutes = (flow.routes || []).filter((route) => positions.has(route.source) && positions.has(route.target));
-    const mappedLocations = locations.filter((location) => positions.has(location.id));
-    const currentIds = currentLocationIds(flow);
+    const mappedLocations = locations.filter(mappedLocation);
 
-    if (!mappedLocations.length) {
+    if (!mappedLocations.length || typeof window.L === "undefined") {
       graphEl.innerHTML = `
         <div class="logistics-map-empty">
           <div>
-            <strong class="d-block text-dark mb-2">Map locations need setup</strong>
-            Add latitude and longitude to vendors and stores in Admin. Order status details remain available below.
+            <strong class="d-block text-dark mb-2">${mappedLocations.length ? "Map library did not load" : "Map locations need setup"}</strong>
+            ${mappedLocations.length ? "Reload the page or check the Leaflet CDN connection." : "Add latitude and longitude to vendors and stores in Admin. Order status details remain available below."}
           </div>
         </div>`;
       updateMapNote(flow);
       return;
     }
 
-    const gridLines = [-120, -110, -100, -90, -80, -70].map((longitude) => {
-      const start = project(longitude, 49);
-      const end = project(longitude, 25);
-      return `<line class="logistics-map-grid" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"></line>`;
-    }).join("") + [30, 35, 40, 45].map((latitude) => {
-      const start = project(-124, latitude);
-      const end = project(-68, latitude);
-      return `<line class="logistics-map-grid" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"></line>`;
-    }).join("");
+    if (leafletMap) leafletMap.remove();
+    graphEl.innerHTML = "";
+    leafletMap = window.L.map(graphEl, { scrollWheelZoom: false });
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(leafletMap);
 
-    const routeMarkup = mappedRoutes.map((route) => {
-      const stage = dominantStage(route);
-      const curve = curvedRoute(positions.get(route.source), positions.get(route.target));
-      const source = locationById.get(route.source);
-      const target = locationById.get(route.target);
-      const label = `${source.label} to ${target.label}: ${route.count} current record${route.count === 1 ? "" : "s"}`;
-      const width = Math.min(13, 2.4 + Math.log2(route.count + 1) * 2.1);
-      return `
-        <g class="logistics-map-route-group" data-route-id="${escapeHtml(route.id)}" tabindex="0" role="button" aria-label="${escapeHtml(label)}">
-          <path class="logistics-map-route" d="${curve.path}" stroke="${stageColors[stage]}" stroke-width="${width}" marker-end="url(#arrow-${stage})"></path>
-          <text class="logistics-map-route-label" x="${curve.labelX}" y="${curve.labelY - 7}" text-anchor="middle">${route.count}</text>
-          <title>${escapeHtml(label)}</title>
-        </g>`;
-    }).join("");
-
-    const nodeMarkup = mappedLocations.map((location) => {
-      const point = positions.get(location.id);
-      const radius = location.type === "hub" ? 12 : 9;
-      const currentClass = currentIds.has(location.id) ? " is-current" : "";
-      const subtitle = location.location ? ` (${location.location})` : "";
-      const labelOnLeft = point.x > mapWidth - 210;
-      const labelX = labelOnLeft ? -(radius + 6) : radius + 6;
-      const labelAnchor = labelOnLeft ? "end" : "start";
-      return `
-        <g class="logistics-map-location ${escapeHtml(location.type)}${currentClass}" data-location-id="${escapeHtml(location.id)}" transform="translate(${point.x},${point.y})" tabindex="0" role="button" aria-label="${escapeHtml(location.label + subtitle)}">
-          ${point.rawX !== point.x || point.rawY !== point.y ? `<line x1="0" y1="0" x2="${point.rawX - point.x}" y2="${point.rawY - point.y}" stroke="#94a3b8" stroke-width="1"></line>` : ""}
-          <circle r="${radius}"></circle>
-          <text x="${labelX}" y="4" text-anchor="${labelAnchor}">${escapeHtml(location.label)}</text>
-          <title>${escapeHtml(location.label + subtitle)}</title>
-        </g>`;
-    }).join("");
-
-    const markers = Object.entries(stageColors).map(([stage, color]) => `
-      <marker id="arrow-${stage}" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse">
-        <path d="M0,0 L0,6 L7,3 z" fill="${color}"></path>
-      </marker>`).join("");
-
-    graphEl.innerHTML = `
-      <svg class="logistics-map-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" role="img" aria-label="Current vendor, hub, and CrossCut facility flow map">
-        <defs>${markers}</defs>
-        <path class="logistics-map-outline" d="${mapPath(continentalOutline)}"></path>
-        ${gridLines}
-        ${routeMarkup}
-        ${nodeMarkup}
-      </svg>`;
-    bindMapInteractions(flow);
-    updateMapNote(flow);
-  }
-
-  function bindMapInteractions(flow) {
-    graphEl.querySelectorAll("[data-route-id]").forEach((element) => {
-      const show = () => {
-        const route = flow.routes.find((row) => row.id === element.dataset.routeId);
-        const ids = new Set(route ? route.order_ids : []);
-        renderOrderResults(flow.orders.filter((order) => ids.has(order.id)), "Orders on this route");
-      };
-      element.addEventListener("click", show);
-      element.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") show();
-      });
-    });
-    graphEl.querySelectorAll("[data-location-id]").forEach((element) => {
-      const show = () => {
-        const locationId = element.dataset.locationId;
-        const orders = flow.orders.filter((order) => order.route_paths.some((path) => path.includes(locationId)));
+    const bounds = [];
+    mappedLocations.forEach((location) => {
+      const latLng = [location.latitude, location.longitude];
+      bounds.push(latLng);
+      const marker = window.L.circleMarker(latLng, {
+        radius: location.type === "hub" ? 9 : 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: locationColor(location.type),
+        fillOpacity: 1
+      }).addTo(leafletMap);
+      marker.bindTooltip(`${escapeHtml(location.label)}${location.location ? ` (${escapeHtml(location.location)})` : ""}`, { direction: "top" });
+      marker.on("click", () => {
+        const orders = flow.orders.filter((order) => order.route_paths.some((path) => path.includes(location.id)));
         renderOrderResults(orders, "Orders through this location");
-      };
-      element.addEventListener("click", show);
-      element.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") show();
       });
     });
+
+    const laneGroups = new Map((flow.lane_groups || []).map((group) => [group.lane_id, group]));
+    const explicitPairs = new Set();
+    const lines = [];
+    (flow.lanes || []).forEach((lane) => {
+      explicitPairs.add(laneKey(lane.source, lane.target));
+      lines.push({ ...lane, explicit: true, group: laneGroups.get(lane.id) || null });
+    });
+    (flow.routes || []).forEach((route) => {
+      if (!explicitPairs.has(laneKey(route.source, route.target))) {
+        lines.push({ ...route, explicit: false, group: null });
+      }
+    });
+
+    lines.forEach((line) => {
+      const source = locationById.get(line.source);
+      const target = locationById.get(line.target);
+      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
+      const group = line.group;
+      const color = group ? "#0d6efd" : (line.explicit ? "#64748b" : stageColors[dominantStage(line)]);
+      const polyline = window.L.polyline(
+        [[source.latitude, source.longitude], [target.latitude, target.longitude]],
+        {
+          color,
+          weight: group ? 6 : 3,
+          opacity: group ? 0.9 : 0.65,
+          dashArray: line.explicit ? null : "7 6"
+        }
+      ).addTo(leafletMap);
+      const label = line.label || `${source.label} to ${target.label}`;
+      polyline.bindTooltip(escapeHtml(label), { sticky: true });
+      polyline.on("click", () => {
+        const orderIds = new Set(group ? group.order_ids : (line.order_ids || []));
+        renderOrderResults(flow.orders.filter((order) => orderIds.has(order.id)), group ? "Confirmed orders on this lane" : "Orders on this route");
+      });
+    });
+
+    (flow.lane_groups || []).forEach((group) => {
+      const lane = (flow.lanes || []).find((candidate) => candidate.id === group.lane_id);
+      if (!lane) return;
+      const source = locationById.get(lane.source);
+      const target = locationById.get(lane.target);
+      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
+      const midpoint = [
+        (source.latitude + target.latitude) / 2,
+        (source.longitude + target.longitude) / 2
+      ];
+      const label = `${group.load_count} load${group.load_count === 1 ? "" : "s"} · ${group.order_count} order${group.order_count === 1 ? "" : "s"}`;
+      const icon = window.L.divIcon({
+        className: "logistics-lane-chip-wrapper",
+        html: `<span class="logistics-lane-chip">${escapeHtml(label)}</span>`,
+        iconSize: null
+      });
+      const marker = window.L.marker(midpoint, { icon, title: group.lane_label }).addTo(leafletMap);
+      marker.bindPopup(lanePopup(group));
+      marker.on("click", () => {
+        const orderIds = new Set(group.order_ids);
+        renderOrderResults(flow.orders.filter((order) => orderIds.has(order.id)), "Confirmed orders on this lane");
+      });
+    });
+
+    if (bounds.length === 1) leafletMap.setView(bounds[0], 8);
+    else leafletMap.fitBounds(bounds, { padding: [32, 32], maxZoom: 9 });
+    setTimeout(() => leafletMap && leafletMap.invalidateSize(), 0);
+    updateMapNote(flow);
   }
 
   function updateMapNote(flow) {
     const missing = flow.unmapped_locations || [];
     mapNote.textContent = missing.length
-      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Locations shown are approximate.`
-      : "Locations are approximate and managed in Admin.";
+      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Positions use the last confirmed logistics step, not GPS.`
+      : "Illustrative position from the last confirmed logistics step; not GPS tracking.";
   }
 
   function updateSummary(summary) {
@@ -381,6 +331,10 @@
 
   function renderLoading() {
     setLoadingState(true);
+    if (leafletMap) {
+      leafletMap.remove();
+      leafletMap = null;
+    }
     graphEl.innerHTML = '<div class="logistics-skeleton-map" data-logistics-skeleton><div class="logistics-skeleton-map-panel"><div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div><div class="logistics-skeleton logistics-skeleton-text"></div><span class="visually-hidden">Logistics data is loading in the background.</span></div></div>';
     root.querySelector("[data-warning-list]").innerHTML = skeletonRows(2);
     root.querySelector("[data-burndown-list]").innerHTML = skeletonRows(2);

@@ -124,6 +124,15 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    current_lane = models.ForeignKey(
+        "delivery.LogisticsLane",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="current_loads",
+        help_text="Last operator-confirmed logistics lane; this is illustrative, not GPS.",
+    )
+    lane_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.year} Load #{self.load_number}"

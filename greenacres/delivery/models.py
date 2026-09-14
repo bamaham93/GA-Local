@@ -1,8 +1,77 @@
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+
+
+class LogisticsLane(models.Model):
+    """A fixed, illustrative lane between two existing logistics locations."""
+
+    label = models.CharField(max_length=120)
+    start_location_key = models.CharField(
+        max_length=80,
+        help_text="Existing map key such as manufacturer:3 or store:5.",
+    )
+    end_location_key = models.CharField(
+        max_length=80,
+        help_text="Existing map key such as manufacturer:3 or store:5.",
+    )
+    sequence = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Display and transition order when a route contains multiple lanes.",
+    )
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sequence", "label", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["start_location_key", "end_location_key"],
+                name="uniq_logistics_lane_endpoints",
+            ),
+            models.CheckConstraint(
+                condition=~Q(start_location_key=models.F("end_location_key")),
+                name="logistics_lane_distinct_endpoints",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.label
+
+    @staticmethod
+    def resolve_location_key(value: str):
+        try:
+            kind, raw_id = value.split(":", 1)
+            object_id = int(raw_id)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if object_id < 1:
+            return None
+        if kind == "manufacturer":
+            from leadtime.models import Manufacturer
+
+            return Manufacturer.objects.filter(pk=object_id).first()
+        if kind == "store":
+            from stores.models import Store
+
+            return Store.objects.filter(pk=object_id).first()
+        return None
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        for field_name in ("start_location_key", "end_location_key"):
+            value = getattr(self, field_name)
+            if self.resolve_location_key(value) is None:
+                errors[field_name] = (
+                    "Use an existing manufacturer:<id> or store:<id> map location."
+                )
+        if self.start_location_key == self.end_location_key:
+            errors["end_location_key"] = "A lane must end at a different location."
+        if errors:
+            raise ValidationError(errors)
 
 
 class LoadRule(models.Model):
