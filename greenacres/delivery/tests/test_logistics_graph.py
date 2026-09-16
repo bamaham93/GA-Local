@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from django.contrib.auth.models import Group, User
@@ -17,7 +17,7 @@ from inventory.models import (
     TruckLoad,
 )
 from lot.models import LotMoveTask, LotZone
-from leadtime.models import Manufacturer
+from leadtime.models import LeadTime, Manufacturer
 from stores.models import Store
 
 
@@ -97,7 +97,9 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
         self.assertContains(response, "leaflet@1.9.4")
-        self.assertContains(response, "logistics_graph.js?v=multistop-lanes-v3")
+        self.assertContains(response, "logistics_graph.js?v=logistics-bubbles-v3")
+        self.assertContains(response, "data-logistics-map-modal")
+        self.assertContains(response, "Thought bubble: shed, furniture PO, or load")
         self.assertContains(response, "not GPS tracking")
         self.assertNotContains(response, "cytoscape")
         self.assertContains(response, "Location Flow")
@@ -521,6 +523,78 @@ class LogisticsGraphTests(TestCase):
 
         self.assertEqual(order["manufacturer_labels"], ["Berlin Gardens"])
         self.assertEqual(order["last_known"], "Berlin Gardens")
+
+    def test_flow_map_adds_load_bubbles_and_vendor_work_progress(self):
+        manufacturer = Manufacturer.objects.get(code="LANSTR")
+        manufacturer.latitude = "40.087900"
+        manufacturer.longitude = "-76.184400"
+        manufacturer.save(update_fields=["latitude", "longitude"])
+        LeadTime.objects.create(
+            manufacturer=manufacturer,
+            product_line="Sheds",
+            leadtime_units="wks",
+            lead_time="4",
+        )
+        store = self._store("Logistics Bubble Store")
+        store.latitude = "40.688400"
+        store.longitude = "-75.220700"
+        store.save(update_fields=["latitude", "longitude"])
+        ordered_date = date.today() - timedelta(days=14)
+        load = self._load(num=77, pickup=date.today() + timedelta(days=7))
+        shed = self._shed(
+            "LS-BUBBLE-1",
+            load=load,
+            manufacturer=manufacturer,
+            store=store,
+            order_date=ordered_date,
+        )
+        furniture = ExtraLoadItem.objects.create(
+            name="Bubble Patio Set",
+            category=ExtraLoadItem.Category.FURNITURE,
+            manufacturer=manufacturer,
+            store=store,
+        )
+        POLineItem.objects.create(
+            extra_load_item=furniture,
+            sku="BUBBLE-PO",
+            quantity=1,
+            vendor="LANSTR",
+            order_date=ordered_date,
+        )
+        stock_shed = self._shed(
+            "LS-BUBBLE-STOCK",
+            status=Shed.Status.INVENTORY,
+            manufacturer=manufacturer,
+            store=store,
+        )
+
+        flow = self.client.get(reverse("logistics_graph_data")).json()["flow_map"]
+        load_bubble = next(
+            bubble for bubble in flow["bubbles"] if bubble["kind"] == "load"
+        )
+        self.assertEqual(load_bubble["label"], "Load #77")
+        self.assertEqual(
+            load_bubble["position"]["location_id"], f"manufacturer:{manufacturer.id}"
+        )
+        self.assertEqual(load_bubble["contents"][0]["id"], f"shed:{shed.id}")
+        stock_bubble = next(
+            bubble
+            for bubble in flow["bubbles"]
+            if bubble["kind"] == "item" and bubble["label"] == stock_shed.serial
+        )
+        self.assertEqual(stock_bubble["bubble_type"], "shed")
+        self.assertEqual(stock_bubble["position"]["location_id"], f"store:{store.id}")
+
+        vendor = next(
+            location
+            for location in flow["locations"]
+            if location["id"] == f"manufacturer:{manufacturer.id}"
+        )
+        furniture_work = next(
+            row for row in vendor["vendor_work"] if row["id"] == f"extra_load_item:{furniture.id}"
+        )
+        self.assertEqual(furniture_work["type_label"], "Furniture PO")
+        self.assertEqual(furniture_work["percent_elapsed"], 50)
 
     def test_sold_sheds_are_hidden_until_completed_is_requested(self):
         sold = self._shed("SOLD100", status=Shed.Status.SOLD)

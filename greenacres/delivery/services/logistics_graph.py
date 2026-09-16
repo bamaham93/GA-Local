@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 import re
 
 from delivery.models import LogisticsLane
@@ -25,7 +26,7 @@ from inventory.models import (
     ShadeStructure,
     TruckLoad,
 )
-from leadtime.models import Manufacturer
+from leadtime.models import LeadTime, Manufacturer
 from lot.models import LotMoveTask
 from stores.helpers import get_user_stores
 from stores.models import Store
@@ -287,6 +288,9 @@ def _build_flow_map(
     loads: list[TruckLoad],
 ) -> dict:
     manufacturers, manufacturer_by_code, manufacturer_by_name = manufacturer_indexes()
+    lead_times_by_manufacturer = defaultdict(list)
+    for lead_time in LeadTime.objects.select_related("manufacturer"):
+        lead_times_by_manufacturer[lead_time.manufacturer_id].append(lead_time)
     store_by_id = {store.id: store for store in stores}
     routes: dict[tuple[str, str], dict] = {}
     orders = []
@@ -354,6 +358,7 @@ def _build_flow_map(
                 stage,
                 node,
                 store_by_id,
+                lead_times_by_manufacturer,
             )
         )
 
@@ -426,12 +431,15 @@ def _build_flow_map(
         }
         for lane in lane_models
     ]
+    _attach_vendor_work(locations, orders)
+    bubbles = _flow_bubbles(orders, loads, lane_by_id)
 
     return {
         "locations": locations,
         "routes": list(routes.values()),
         "lanes": lanes,
         "lane_groups": list(lane_groups.values()),
+        "bubbles": bubbles,
         "orders": sorted(
             orders,
             key=lambda row: (
@@ -541,6 +549,7 @@ def _flow_order(
     stage,
     node,
     store_by_id,
+    lead_times_by_manufacturer,
 ):
     load = getattr(item, "load", None)
     if item_type == "shed_shipment_part":
@@ -559,6 +568,8 @@ def _flow_order(
     return {
         "id": f"{item_type}:{item.id}",
         "type": item_type,
+        "type_label": _item_type_label(item_type, item),
+        "bubble_type": _item_bubble_type(item_type, item),
         "label": label,
         "customer_code": customer_code,
         "stage": stage,
@@ -567,6 +578,7 @@ def _flow_order(
         "next_step": next_step,
         "manufacturer_labels": [manufacturer.name for manufacturer in manufacturers],
         "store_label": store.name if store else "",
+        "store_location_id": f"store:{store.id}" if store else "",
         "route_labels": route_labels,
         "route_paths": route_paths,
         "load_id": load.id if load else None,
@@ -585,7 +597,280 @@ def _flow_order(
         "severity": node.get("severity", "normal"),
         "checklist_open": checklist.get("open", 0),
         "url": node.get("url", ""),
+        "vendor_work": _vendor_work_entries(
+            item_type,
+            item,
+            manufacturers,
+            load,
+            lead_times_by_manufacturer,
+        ),
     }
+
+
+def _item_type_label(item_type, item) -> str:
+    if item_type == "shed":
+        return "Shed"
+    if item_type == "extra_load_item":
+        if item.category == ExtraLoadItem.Category.FURNITURE:
+            return "Furniture PO"
+        return "Cargo PO"
+    if item_type == "shade_structure":
+        return "Shade structure"
+    return "Shed part"
+
+
+def _item_bubble_type(item_type, item) -> str:
+    if item_type == "shed":
+        return "shed"
+    if item_type == "extra_load_item":
+        if item.category == ExtraLoadItem.Category.FURNITURE:
+            return "furniture"
+        return "cargo"
+    if item_type == "shade_structure":
+        return "structure"
+    return "shed_part"
+
+
+def _vendor_work_entries(
+    item_type,
+    item,
+    manufacturers,
+    load,
+    lead_times_by_manufacturer,
+) -> list[dict]:
+    return [
+        {
+            "vendor_location_id": f"manufacturer:{manufacturer.id}",
+            **_vendor_work_timing(
+                item_type,
+                item,
+                manufacturer,
+                load,
+                lead_times_by_manufacturer.get(manufacturer.id, []),
+            ),
+        }
+        for manufacturer in manufacturers
+    ]
+
+
+def _vendor_work_timing(item_type, item, manufacturer, load, lead_times) -> dict:
+    po_lines = []
+    if item_type == "extra_load_item":
+        vendor_names = {
+            manufacturer.code.strip().casefold(),
+            manufacturer.name.strip().casefold(),
+        }
+        po_lines = [
+            line
+            for line in item.po_line_items.all()
+            if line.vendor.strip().casefold() in vendor_names
+        ]
+
+    order_dates = [line.order_date for line in po_lines if line.order_date]
+    order_date = min(order_dates) if order_dates else _item_order_date(item_type, item, load)
+    eta_dates = [line.eta_date for line in po_lines if line.eta_date]
+    expected_date = max(eta_dates) if eta_dates else None
+    estimate_source = "PO ETA" if expected_date else ""
+
+    if not expected_date and order_date and len(lead_times) == 1:
+        lead_time = lead_times[0]
+        lead_time_days = _lead_time_days(lead_time)
+        if lead_time_days is not None:
+            expected_date = order_date + timedelta(days=lead_time_days)
+            estimate_source = (
+                f"{lead_time.lead_time} "
+                f"{LeadTime.time_unit_choices[lead_time.leadtime_units].lower()} lead time"
+            )
+
+    percent_elapsed = None
+    if order_date and expected_date and expected_date > order_date:
+        percent_elapsed = min(
+            100,
+            max(
+                0,
+                round(
+                    100
+                    * (date.today() - order_date).days
+                    / (expected_date - order_date).days
+                ),
+            ),
+        )
+
+    return {
+        "order_date": _iso(order_date),
+        "expected_date": _iso(expected_date),
+        "estimate_source": estimate_source,
+        "percent_elapsed": percent_elapsed,
+        "past_due": bool(expected_date and date.today() > expected_date),
+    }
+
+
+def _item_order_date(item_type, item, load) -> date | None:
+    if item_type == "shed_shipment_part":
+        order_date = item.shed.order_date
+    else:
+        order_date = getattr(item, "order_date", None)
+    return order_date or (load.order_date if load else None)
+
+
+def _lead_time_days(lead_time: LeadTime) -> int | None:
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*", lead_time.lead_time or "")
+    if not match:
+        return None
+    unit_days = {"days": 1, "wks": 7, "months": 30}.get(lead_time.leadtime_units)
+    if not unit_days:
+        return None
+    return round(float(match.group(1)) * unit_days)
+
+
+def _attach_vendor_work(locations: list[dict], orders: list[dict]) -> None:
+    location_by_id = {location["id"]: location for location in locations}
+    for order in orders:
+        if order["stage"] not in {"at_vendor", "scheduled"}:
+            continue
+        for timing in order["vendor_work"]:
+            location = location_by_id.get(timing["vendor_location_id"])
+            if not location or location["type"] != "vendor":
+                continue
+            location.setdefault("vendor_work", []).append(
+                {
+                    "id": order["id"],
+                    "label": order["label"],
+                    "type_label": order["type_label"],
+                    "stage_label": order["stage_label"],
+                    "url": order["url"],
+                    **timing,
+                }
+            )
+
+
+def _flow_bubbles(orders: list[dict], loads: list[TruckLoad], lane_by_id: dict) -> list[dict]:
+    bubbles = []
+    orders_by_load_id = defaultdict(list)
+    for order in orders:
+        if order["load_id"]:
+            orders_by_load_id[order["load_id"]].append(order)
+        elif order["stage"] == "at_facility":
+            position = _order_route_endpoint(order)
+            if position:
+                bubbles.append(
+                    {
+                        "id": f"item:{order['id']}",
+                        "kind": "item",
+                        "bubble_type": order["bubble_type"],
+                        "label": order["label"],
+                        "type_label": order["type_label"],
+                        "stage_label": order["stage_label"],
+                        "position": position,
+                        "contents": [_bubble_content(order)],
+                    }
+                )
+
+    for load in loads:
+        load_orders = orders_by_load_id.get(load.id, [])
+        if not load_orders:
+            continue
+        lane = lane_by_id.get(load.current_lane_id)
+        for position, positioned_orders in _load_bubble_positions(load, load_orders, lane):
+            bubbles.append(
+                {
+                    "id": f"load:{load.id}:{position['key']}",
+                    "kind": "load",
+                    "bubble_type": "load",
+                    "label": f"Load #{load.load_number}",
+                    "type_label": f"{load.year} Load #{load.load_number}",
+                    "stage_label": _load_stage_label(load),
+                    "position": position,
+                    "contents": [_bubble_content(order) for order in positioned_orders],
+                    "load_contents": [_bubble_content(order) for order in load_orders],
+                }
+            )
+    return bubbles
+
+
+def _load_bubble_positions(load, orders: list[dict], lane) -> list[tuple[dict, list[dict]]]:
+    if lane:
+        route = getattr(
+            lane,
+            "location_keys",
+            [lane.start_location_key, lane.end_location_key],
+        )
+        return [
+            (
+                {"kind": "route", "key": f"lane:{lane.id}", "route_path": route},
+                orders,
+            )
+        ]
+
+    if load.received_date:
+        return _group_load_orders(orders, _order_route_endpoint)
+    if load.pickup_date and load.pickup_date <= date.today():
+        return _group_load_orders(orders, _order_route_path)
+    return _group_load_orders(orders, _order_route_start)
+
+
+def _group_load_orders(orders: list[dict], position_getter) -> list[tuple[dict, list[dict]]]:
+    groups = {}
+    for order in orders:
+        position = position_getter(order)
+        if position:
+            key = _position_key(position)
+            groups.setdefault(key, (position, []))[1].append(order)
+    return list(groups.values())
+
+
+def _order_route_start(order: dict) -> dict | None:
+    if not order["route_paths"] or not order["route_paths"][0]:
+        return None
+    location_id = order["route_paths"][0][0]
+    return {"kind": "location", "key": location_id, "location_id": location_id}
+
+
+def _order_route_endpoint(order: dict) -> dict | None:
+    if order["route_paths"] and order["route_paths"][0]:
+        location_id = order["route_paths"][0][-1]
+    else:
+        location_id = order.get("store_location_id")
+    if not location_id:
+        return None
+    return {"kind": "location", "key": location_id, "location_id": location_id}
+
+
+def _order_route_path(order: dict) -> dict | None:
+    if not order["route_paths"] or len(order["route_paths"][0]) < 2:
+        return None
+    route_path = order["route_paths"][0]
+    return {
+        "kind": "route",
+        "key": "route:" + ":".join(route_path),
+        "route_path": route_path,
+    }
+
+
+def _position_key(position: dict) -> str:
+    return position["key"]
+
+
+def _bubble_content(order: dict) -> dict:
+    return {
+        "id": order["id"],
+        "label": order["label"],
+        "type_label": order["type_label"],
+        "stage_label": order["stage_label"],
+        "url": order["url"],
+    }
+
+
+def _load_stage_label(load) -> str:
+    if load.received_date:
+        return "Received at CrossCut"
+    if load.current_lane_id:
+        return "Confirmed in transit"
+    if load.pickup_date and load.pickup_date <= date.today():
+        return "In transit"
+    if load.pickup_date:
+        return "Pickup scheduled"
+    return "Planned load"
 
 
 def _flow_explanation(stage, manufacturers, store, load):
