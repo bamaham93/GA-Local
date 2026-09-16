@@ -14,10 +14,13 @@
   const mapModalSubtitle = root.querySelector("[data-logistics-map-modal-subtitle]");
   const mapModalBody = root.querySelector("[data-logistics-map-modal-body]");
   const dataUrl = root.dataset.dataUrl;
+  const mapLayersUrl = root.dataset.mapLayersUrl;
   let pendingRequest = null;
   let requestToken = 0;
   let leafletMap = null;
   let flowLayer = null;
+  let mapLayersData = null;
+  let mapLayersControl = null;
 
   const stageColors = {
     wish_list: "#64748b",
@@ -229,6 +232,7 @@
     if (leafletMap) leafletMap.remove();
     leafletMap = null;
     flowLayer = null;
+    mapLayersControl = null;
   }
 
   function ensureFlowMap() {
@@ -242,6 +246,69 @@
       referrerPolicy: "strict-origin-when-cross-origin"
     }).addTo(leafletMap);
     flowLayer = window.L.layerGroup().addTo(leafletMap);
+    applyMapLayers();
+  }
+
+  function referenceLayerStyle(color) {
+    return { color, weight: 2, fillColor: color, fillOpacity: 0.35 };
+  }
+
+  function referenceLayerPointToLayer(color) {
+    return (feature, latLng) => window.L.circleMarker(latLng, {
+      radius: 6,
+      color: "#ffffff",
+      weight: 1,
+      fillColor: color,
+      fillOpacity: 1
+    });
+  }
+
+  function referenceLayerFeatureBinder() {
+    return (feature, layer) => {
+      const properties = feature.properties || {};
+      const label = properties.name || properties.Name || properties.label || "";
+      const details = Object.entries(properties)
+        .filter(([key]) => !["name", "Name", "label", "__layer"].includes(key))
+        .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(value)}`)
+        .join("<br>");
+      const content = [label ? `<strong>${escapeHtml(label)}</strong>` : "", details]
+        .filter(Boolean)
+        .join("<br>");
+      if (content) layer.bindPopup(content);
+    };
+  }
+
+  function applyMapLayers() {
+    if (!leafletMap || !mapLayersData || typeof window.L === "undefined") return;
+    if (mapLayersControl) {
+      leafletMap.removeControl(mapLayersControl);
+      mapLayersControl = null;
+    }
+    const overlays = {};
+    (mapLayersData.layers || []).forEach((layer) => {
+      const geoLayer = window.L.geoJSON(layer.geojson, {
+        style: referenceLayerStyle(layer.color),
+        pointToLayer: referenceLayerPointToLayer(layer.color),
+        onEachFeature: referenceLayerFeatureBinder()
+      });
+      overlays[layer.name] = geoLayer;
+      if (layer.default_visible) geoLayer.addTo(leafletMap);
+    });
+    if (Object.keys(overlays).length) {
+      mapLayersControl = window.L.control.layers(null, overlays, { collapsed: false }).addTo(leafletMap);
+    }
+  }
+
+  function fetchMapLayersOnce() {
+    if (!mapLayersUrl || mapLayersData) return;
+    fetch(mapLayersUrl, { headers: { Accept: "application/json" } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        if (!payload) return;
+        mapLayersData = payload;
+        applyMapLayers();
+      })
+      .catch(() => {});
   }
 
   function renderFlowMap(payload) {
@@ -326,6 +393,7 @@
       const polyline = canAnimateFlow
         ? window.L.polyline.antPath(coords, {
           ...lineOptions,
+          dashArray: line.explicit ? [10, 20] : [7, 6],
           pulseColor: "#ffffff",
           delay: line.explicit ? 800 : 1400,
           hardwareAccelerated: true
@@ -623,8 +691,10 @@
   function scheduleInitialLoad() {
     if ("requestIdleCallback" in window) {
       window.requestIdleCallback(refreshGraph, { timeout: 1000 });
+      window.requestIdleCallback(fetchMapLayersOnce, { timeout: 1000 });
     } else {
       window.setTimeout(refreshGraph, 100);
+      window.setTimeout(fetchMapLayersOnce, 100);
     }
   }
 

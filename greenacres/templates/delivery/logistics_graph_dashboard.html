@@ -425,6 +425,7 @@
   class="logistics-dashboard is-loading"
   data-logistics-graph
   data-data-url="{{ data_url }}"
+  data-map-layers-url="{{ map_layers_url }}"
 >
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
@@ -642,5 +643,5 @@
   integrity="sha256-tAYlAN1qth0gHGwN3e85JLm82kzjYc4ozrVjBfO+7nM="
   crossorigin=""
 ></script>
-<script src="{% static 'js/logistics_graph.js' %}?v=logistics-bubble-groups-v1"></script>
+<script src="{% static 'js/logistics_graph.js' %}?v=logistics-map-layers-v1"></script>
 {% endblock %}
