@@ -97,7 +97,7 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
         self.assertContains(response, "leaflet@1.9.4")
-        self.assertContains(response, "logistics_graph.js?v=logistics-bubbles-v3")
+        self.assertContains(response, "logistics_graph.js?v=logistics-route-colors-v1")
         self.assertContains(response, "data-logistics-map-modal")
         self.assertContains(response, "Thought bubble: shed, furniture PO, or load")
         self.assertContains(response, "not GPS tracking")

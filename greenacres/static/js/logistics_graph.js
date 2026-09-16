@@ -37,6 +37,21 @@
     "at_facility",
     "completed"
   ];
+  const sequencePalette = [
+    "#E69F00",
+    "#0072B2",
+    "#009E73",
+    "#CC79A7",
+    "#D55E00",
+    "#56B4E9",
+    "#946200",
+    "#44AA99"
+  ];
+
+  function sequenceColor(sequence) {
+    const normalized = Number.isFinite(sequence) ? Math.max(0, Math.trunc(sequence)) : 0;
+    return sequencePalette[normalized % sequencePalette.length];
+  }
 
   function filterValues() {
     const params = new URLSearchParams();
@@ -106,7 +121,7 @@
     const routeLocations = (position.route_path || [])
       .map((locationId) => locationById.get(locationId));
     if (routeLocations.length < 2 || routeLocations.some((location) => !location || !mappedLocation(location))) return null;
-    return window.L.polyline(
+    return window.L.latLngBounds(
       routeLocations.map((location) => [location.latitude, location.longitude])
     ).getCenter();
   }
@@ -197,6 +212,7 @@
     const locations = flow.locations || [];
     const locationById = new Map(locations.map((location) => [location.id, location]));
     const mappedLocations = locations.filter(mappedLocation);
+    updateLaneLegend(flow.lanes || []);
 
     if (!mappedLocations.length || typeof window.L === "undefined") {
       destroyFlowMap();
@@ -253,6 +269,7 @@
       }
     });
 
+    const canAnimateFlow = typeof window.L.polyline.antPath === "function";
     lines.forEach((line) => {
       const lineLocations = laneLocationKeys(line)
         .map((locationKey) => locationById.get(locationKey));
@@ -260,16 +277,23 @@
       const [source, ...remainingLocations] = lineLocations;
       const target = remainingLocations[remainingLocations.length - 1];
       const group = line.group;
-      const color = group ? "#0d6efd" : (line.explicit ? "#64748b" : stageColors[dominantStage(line)]);
-      const polyline = window.L.polyline(
-        lineLocations.map((location) => [location.latitude, location.longitude]),
-        {
-          color,
-          weight: group ? 6 : 3,
-          opacity: group ? 0.9 : 0.65,
-          dashArray: line.explicit ? null : "7 6"
-        }
-      ).addTo(flowLayer);
+      // Route direction runs departure -> destination in lineLocations order, matching the CrossCut lane/route data model.
+      const color = line.explicit ? sequenceColor(line.sequence) : stageColors[dominantStage(line)];
+      const coords = lineLocations.map((location) => [location.latitude, location.longitude]);
+      const lineOptions = {
+        color,
+        weight: group ? 6 : 3,
+        opacity: group ? 0.95 : 0.65,
+        dashArray: line.explicit ? null : "7 6"
+      };
+      const polyline = canAnimateFlow
+        ? window.L.polyline.antPath(coords, {
+          ...lineOptions,
+          pulseColor: "#ffffff",
+          delay: line.explicit ? 800 : 1400,
+          hardwareAccelerated: true
+        }).addTo(flowLayer)
+        : window.L.polyline(coords, lineOptions).addTo(flowLayer);
       const label = line.label || `${source.label} to ${target.label}`;
       polyline.bindTooltip(escapeHtml(label), { sticky: true });
       polyline.on("click", () => {
@@ -297,7 +321,7 @@
       const laneLocations = laneLocationKeys(lane)
         .map((locationKey) => locationById.get(locationKey));
       if (laneLocations.some((location) => !location || !mappedLocation(location))) return;
-      const midpoint = window.L.polyline(
+      const midpoint = window.L.latLngBounds(
         laneLocations.map((location) => [location.latitude, location.longitude])
       ).getCenter();
       const label = `${group.load_count} load${group.load_count === 1 ? "" : "s"} · ${group.order_count} order${group.order_count === 1 ? "" : "s"}`;
@@ -323,8 +347,19 @@
   function updateMapNote(flow) {
     const missing = flow.unmapped_locations || [];
     mapNote.textContent = missing.length
-      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Thought bubbles show items and active loads; vendor markers open active POs.`
-      : "Thought bubbles show items and active loads. Vendor markers open active POs and estimated-time progress; not GPS tracking.";
+      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Thought bubbles show items and active loads; vendor markers open active POs. Animated arrows show travel direction.`
+      : "Thought bubbles show items and active loads. Vendor markers open active POs and estimated-time progress; not GPS tracking. Animated arrows show travel direction.";
+  }
+
+  function updateLaneLegend(lanes) {
+    const container = root.querySelector("[data-legend-lanes]");
+    if (!container) return;
+    const sequences = Array.from(new Set((lanes || []).map((lane) => lane.sequence))).sort((a, b) => a - b);
+    if (!sequences.length) {
+      container.innerHTML = '<div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#64748b"></span>Configured lane</div>';
+      return;
+    }
+    container.innerHTML = sequences.map((sequence) => `<div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:${sequenceColor(sequence)}"></span>Route sequence ${escapeHtml(sequence)}</div>`).join("");
   }
 
   function updateSummary(summary) {
