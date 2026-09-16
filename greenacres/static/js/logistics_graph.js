@@ -326,6 +326,7 @@
       const polyline = canAnimateFlow
         ? window.L.polyline.antPath(coords, {
           ...lineOptions,
+          dashArray: line.explicit ? [10, 20] : [7, 6],
           pulseColor: "#ffffff",
           delay: line.explicit ? 800 : 1400,
           hardwareAccelerated: true
