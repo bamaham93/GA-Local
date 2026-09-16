@@ -437,6 +437,39 @@ class LogisticsGraphTests(TestCase):
         self.assertIn("In transit from Lantz Structures", order["last_known"])
         self.assertIn("Receive 2026 Load #45", order["next_step"])
 
+    def test_flow_map_hides_unreferenced_inactive_vendor_and_keeps_history(self):
+        inactive = Manufacturer.objects.create(
+            code="INACTMAP", name="Inactive Map Vendor", active=False
+        )
+        store = self._store("Logistics Test Inactive Vendor")
+        received_load = self._load(
+            num=46, pickup=date(2026, 1, 15), received=date(2026, 1, 22)
+        )
+        self._shed(
+            "INACTMAP1",
+            load=received_load,
+            store=store,
+            manufacturer=inactive,
+        )
+
+        active_locations = {
+            location["id"]
+            for location in self.client.get(reverse("logistics_graph_data")).json()["flow_map"]["locations"]
+        }
+        history_flow = self.client.get(
+            reverse("logistics_graph_data"), {"scope": "all"}
+        ).json()["flow_map"]
+        history_locations = {location["id"] for location in history_flow["locations"]}
+
+        self.assertNotIn(f"manufacturer:{inactive.id}", active_locations)
+        self.assertIn(f"manufacturer:{inactive.id}", history_locations)
+        self.assertTrue(
+            any(
+                route["source"] == f"manufacturer:{inactive.id}"
+                for route in history_flow["routes"]
+            )
+        )
+
     def test_flow_map_uses_country_lane_for_shade_structures(self):
         structure = ShadeStructure.objects.create(
             serial="CL27001",
