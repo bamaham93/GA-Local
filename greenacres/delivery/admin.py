@@ -14,14 +14,6 @@ from .models import (
 )
 
 
-class LogisticsLaneStopInline(admin.TabularInline):
-    model = LogisticsLaneStop
-    extra = 1
-    fields = ("sequence", "location_key")
-    verbose_name = "intermediate stop"
-    verbose_name_plural = "intermediate stops"
-
-
 def _active_locations(model):
     """Return active locations when that lifecycle field is available."""
 
@@ -61,6 +53,25 @@ def logistics_location_choices():
     ]
 
 
+def logistics_location_choices_with_unavailable(*location_keys):
+    choices = logistics_location_choices()
+    choice_keys = {
+        value
+        for _group_label, group_choices in choices
+        for value, _label in group_choices
+    }
+    unavailable_choices = [
+        (location_key, f"Unavailable location ({location_key})")
+        for location_key in location_keys
+        if location_key and location_key not in choice_keys
+    ]
+
+    choices = [("", "Select a location"), *choices]
+    if unavailable_choices:
+        choices.append(("Unavailable locations", unavailable_choices))
+    return choices
+
+
 def logistics_location_display(location_key):
     location = LogisticsLane.resolve_location_key(location_key)
     if location is None:
@@ -81,27 +92,35 @@ class LogisticsLaneAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        choices = logistics_location_choices()
-        choice_keys = {
-            value
-            for _group_label, group_choices in choices
-            for value, _label in group_choices
-        }
-        unavailable_choices = []
-        for location_key in {
+        choices = logistics_location_choices_with_unavailable(
             self.instance.start_location_key,
             self.instance.end_location_key,
-        }:
-            if location_key and location_key not in choice_keys:
-                unavailable_choices.append(
-                    (location_key, f"Unavailable location ({location_key})")
-                )
-
-        choices = [("", "Select a location"), *choices]
-        if unavailable_choices:
-            choices.append(("Unavailable locations", unavailable_choices))
+        )
         self.fields["start_location_key"].choices = choices
         self.fields["end_location_key"].choices = choices
+
+
+class LogisticsLaneStopInlineForm(forms.ModelForm):
+    location_key = forms.ChoiceField(label="Location")
+
+    class Meta:
+        model = LogisticsLaneStop
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["location_key"].choices = (
+            logistics_location_choices_with_unavailable(self.instance.location_key)
+        )
+
+
+class LogisticsLaneStopInline(admin.TabularInline):
+    model = LogisticsLaneStop
+    form = LogisticsLaneStopInlineForm
+    extra = 1
+    fields = ("sequence", "location_key")
+    verbose_name = "intermediate stop"
+    verbose_name_plural = "intermediate stops"
 
 
 @admin.register(LogisticsLane)

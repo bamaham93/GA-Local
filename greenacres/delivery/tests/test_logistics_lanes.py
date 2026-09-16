@@ -9,7 +9,11 @@ from django.urls import reverse
 
 from delivery.models import LogisticsLane, LogisticsLaneStop
 from delivery.services.logistics_lanes import valid_next_lanes_for_load
-from delivery.admin import LogisticsLaneAdmin, LogisticsLaneAdminForm
+from delivery.admin import (
+    LogisticsLaneAdmin,
+    LogisticsLaneAdminForm,
+    LogisticsLaneStopInlineForm,
+)
 from inventory.models import Shed, TruckLoad
 from inventory.services.shed_transitions import receive_load
 from leadtime.models import Manufacturer
@@ -146,6 +150,24 @@ class LogisticsLaneTests(TestCase):
             )
         )
 
+    def test_admin_lane_stop_inline_uses_named_location_dropdown(self):
+        stop = self.multi_stop_lane.stops.get()
+        form = LogisticsLaneStopInlineForm(instance=stop)
+
+        self.assertIsInstance(form.fields["location_key"], forms.ChoiceField)
+        store_choices = dict(
+            next(
+                choices
+                for group, choices in form.fields["location_key"].choices
+                if group == "Stores"
+            )
+        )
+        self.assertTrue(
+            store_choices[f"store:{self.hub.id}"].startswith(
+                "Lane Test Hub (lane-test-hub)"
+            )
+        )
+
     def test_admin_lane_list_uses_readable_location_names(self):
         admin_view = LogisticsLaneAdmin(LogisticsLane, admin.site)
 
@@ -166,11 +188,15 @@ class LogisticsLaneTests(TestCase):
         self.user.save(update_fields=["is_staff", "is_superuser"])
 
         response = self.client.get(
-            reverse("admin:delivery_logisticslane_change", args=[self.first_lane.id])
+            reverse(
+                "admin:delivery_logisticslane_change",
+                args=[self.multi_stop_lane.id],
+            )
         )
 
         self.assertContains(response, '<select name="start_location_key"', html=False)
         self.assertContains(response, '<select name="end_location_key"', html=False)
+        self.assertContains(response, '<select name="stops-0-location_key"', html=False)
         self.assertContains(response, "Lantz Structures (LANSTR)")
         self.assertContains(response, "Lane Test Hub (lane-test-hub)")
 
