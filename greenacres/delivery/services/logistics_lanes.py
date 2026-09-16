@@ -115,35 +115,46 @@ def load_route_paths(load: TruckLoad) -> list[list[str]]:
     return paths
 
 
+def _route_at(path: list[str], route: list[str], start_index: int) -> bool:
+    return path[start_index : start_index + len(route)] == route
+
+
+def _lane_can_start_route(path: list[str], lane: LogisticsLane) -> bool:
+    return _route_at(path, lane.location_keys, 0)
+
+
+def _lane_can_follow_route(
+    path: list[str], current_lane: LogisticsLane, lane: LogisticsLane
+) -> bool:
+    current_route = current_lane.location_keys
+    lane_route = lane.location_keys
+    if lane_route[0] != current_route[-1]:
+        return False
+
+    for index in range(len(path) - len(current_route) + 1):
+        if not _route_at(path, current_route, index):
+            continue
+        return _route_at(path, lane_route, index + len(current_route) - 1)
+    return False
+
+
 def valid_next_lanes_for_load(load: TruckLoad):
     paths = load_route_paths(load)
     if not paths:
         return LogisticsLane.objects.none()
 
-    allowed_pairs = {
-        (source, target)
-        for path in paths
-        for source, target in zip(path, path[1:])
-    }
-    lanes = [
-        lane
-        for lane in LogisticsLane.objects.filter(active=True)
-        if (lane.start_location_key, lane.end_location_key) in allowed_pairs
-    ]
+    lanes = LogisticsLane.objects.filter(active=True).prefetch_related("stops")
     if load.current_lane_id:
-        lanes = [
+        return [
             lane
             for lane in lanes
-            if lane.start_location_key == load.current_lane.end_location_key
+            if any(_lane_can_follow_route(path, load.current_lane, lane) for path in paths)
         ]
-    else:
-        first_pairs = {(path[0], path[1]) for path in paths}
-        lanes = [
-            lane
-            for lane in lanes
-            if (lane.start_location_key, lane.end_location_key) in first_pairs
-        ]
-    return lanes
+    return [
+        lane
+        for lane in lanes
+        if any(_lane_can_start_route(path, lane) for path in paths)
+    ]
 
 
 def advance_load_lane(load: TruckLoad, lane: LogisticsLane) -> None:

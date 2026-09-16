@@ -92,7 +92,11 @@
             </div>
           </form>
         {% else %}
-          <p class="mb-0 text-warning">No valid next lane is configured for this load. Check its vendor, destination, and Logistics Lanes in Admin.</p>
+          {% if load.current_lane %}
+            <p class="mb-0 text-muted">No additional configured lane follows this position. Receive the load when it arrives.</p>
+          {% else %}
+            <p class="mb-0 text-warning">No valid departure lane is configured for this load. Check its vendor, destination, and Logistics Lanes in Admin.</p>
+          {% endif %}
         {% endif %}
       {% endif %}
     </div>

@@ -6,11 +6,20 @@ from stores.models import Store
 
 from .models import (
     LogisticsLane,
+    LogisticsLaneStop,
     LoadRecommendationBatch,
     LoadRecommendationItem,
     LoadRecommendationScoringProfile,
     LoadRule,
 )
+
+
+class LogisticsLaneStopInline(admin.TabularInline):
+    model = LogisticsLaneStop
+    extra = 1
+    fields = ("sequence", "location_key")
+    verbose_name = "intermediate stop"
+    verbose_name_plural = "intermediate stops"
 
 
 def _active_locations(model):
@@ -108,6 +117,7 @@ class LogisticsLaneAdmin(admin.ModelAdmin):
     list_filter = ("active",)
     list_editable = ("sequence", "active")
     search_fields = ("label", "start_location_key", "end_location_key")
+    inlines = [LogisticsLaneStopInline]
 
     @admin.display(description="Start location", ordering="start_location_key")
     def start_location(self, obj):

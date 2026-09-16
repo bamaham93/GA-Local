@@ -97,7 +97,7 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
         self.assertContains(response, "leaflet@1.9.4")
-        self.assertContains(response, "logistics_graph.js?v=osm-tile-policy-v1")
+        self.assertContains(response, "logistics_graph.js?v=multistop-lanes-v3")
         self.assertContains(response, "not GPS tracking")
         self.assertNotContains(response, "cytoscape")
         self.assertContains(response, "Location Flow")

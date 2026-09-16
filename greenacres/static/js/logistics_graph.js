@@ -63,6 +63,10 @@
     return `${source}::${target}`;
   }
 
+  function laneLocationKeys(lane) {
+    return lane.location_keys || [lane.source, lane.target];
+  }
+
   function locationColor(type) {
     if (type === "vendor") return "#7c3aed";
     if (type === "hub") return "#d97706";
@@ -142,7 +146,10 @@
     const explicitPairs = new Set();
     const lines = [];
     (flow.lanes || []).forEach((lane) => {
-      explicitPairs.add(laneKey(lane.source, lane.target));
+      const locationKeys = laneLocationKeys(lane);
+      locationKeys.slice(0, -1).forEach((source, index) => {
+        explicitPairs.add(laneKey(source, locationKeys[index + 1]));
+      });
       lines.push({ ...lane, explicit: true, group: laneGroups.get(lane.id) || null });
     });
     (flow.routes || []).forEach((route) => {
@@ -152,13 +159,15 @@
     });
 
     lines.forEach((line) => {
-      const source = locationById.get(line.source);
-      const target = locationById.get(line.target);
-      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
+      const lineLocations = laneLocationKeys(line)
+        .map((locationKey) => locationById.get(locationKey));
+      if (lineLocations.some((location) => !location || !mappedLocation(location))) return;
+      const [source, ...remainingLocations] = lineLocations;
+      const target = remainingLocations[remainingLocations.length - 1];
       const group = line.group;
       const color = group ? "#0d6efd" : (line.explicit ? "#64748b" : stageColors[dominantStage(line)]);
       const polyline = window.L.polyline(
-        [[source.latitude, source.longitude], [target.latitude, target.longitude]],
+        lineLocations.map((location) => [location.latitude, location.longitude]),
         {
           color,
           weight: group ? 6 : 3,
@@ -177,13 +186,12 @@
     (flow.lane_groups || []).forEach((group) => {
       const lane = (flow.lanes || []).find((candidate) => candidate.id === group.lane_id);
       if (!lane) return;
-      const source = locationById.get(lane.source);
-      const target = locationById.get(lane.target);
-      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
-      const midpoint = [
-        (source.latitude + target.latitude) / 2,
-        (source.longitude + target.longitude) / 2
-      ];
+      const laneLocations = laneLocationKeys(lane)
+        .map((locationKey) => locationById.get(locationKey));
+      if (laneLocations.some((location) => !location || !mappedLocation(location))) return;
+      const midpoint = window.L.polyline(
+        laneLocations.map((location) => [location.latitude, location.longitude])
+      ).getCenter();
       const label = `${group.load_count} load${group.load_count === 1 ? "" : "s"} · ${group.order_count} order${group.order_count === 1 ? "" : "s"}`;
       const icon = window.L.divIcon({
         className: "logistics-lane-chip-wrapper",
