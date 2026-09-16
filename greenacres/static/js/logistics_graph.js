@@ -9,6 +9,10 @@
   const orderResultsTitle = root.querySelector("[data-order-results-title]");
   const orderResultsCount = root.querySelector("[data-order-results-count]");
   const mapNote = root.querySelector("[data-map-note]");
+  const mapModalEl = root.querySelector("[data-logistics-map-modal]");
+  const mapModalTitle = root.querySelector("[data-logistics-map-modal-title]");
+  const mapModalSubtitle = root.querySelector("[data-logistics-map-modal-subtitle]");
+  const mapModalBody = root.querySelector("[data-logistics-map-modal-body]");
   const dataUrl = root.dataset.dataUrl;
   let pendingRequest = null;
   let requestToken = 0;
@@ -78,8 +82,94 @@
     return `<div class="logistics-lane-popup"><strong>${escapeHtml(group.lane_label)}</strong><div class="small text-muted mb-2">Last confirmed logistics step; not GPS tracking.</div><ul class="mb-0 ps-3">${loads}</ul></div>`;
   }
 
+  function showMapModal(title, subtitle, body) {
+    mapModalTitle.textContent = title;
+    mapModalSubtitle.textContent = subtitle || "";
+    mapModalSubtitle.classList.toggle("d-none", !subtitle);
+    mapModalBody.innerHTML = body;
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(mapModalEl).show();
+    }
+  }
+
+  function bubblePosition(position, locationById) {
+    if (position.kind === "location") {
+      const location = locationById.get(position.location_id);
+      if (!location || !mappedLocation(location)) return null;
+      return [location.latitude, location.longitude];
+    }
+    const routeLocations = (position.route_path || [])
+      .map((locationId) => locationById.get(locationId));
+    if (routeLocations.length < 2 || routeLocations.some((location) => !location || !mappedLocation(location))) return null;
+    return window.L.polyline(
+      routeLocations.map((location) => [location.latitude, location.longitude])
+    ).getCenter();
+  }
+
+  function bubbleIcon(bubble, offset) {
+    const itemCount = bubble.kind === "load" ? bubble.contents.length : 1;
+    const countLabel = `${itemCount} item${itemCount === 1 ? "" : "s"}`;
+    const bubbleType = ["shed", "furniture", "cargo", "structure", "shed_part", "load"].includes(bubble.bubble_type)
+      ? bubble.bubble_type
+      : "cargo";
+    return window.L.divIcon({
+      className: "logistics-thought-bubble-wrapper",
+      html: `<span class="logistics-thought-bubble is-${bubbleType}" style="--bubble-x:${offset.x}px;--bubble-y:${offset.y}px"><strong>${escapeHtml(bubble.label)}</strong><span>${escapeHtml(bubble.kind === "load" ? countLabel : bubble.type_label)}</span></span>`,
+      iconSize: null
+    });
+  }
+
+  function bubbleOffsets(bubbles) {
+    const offsets = new Map();
+    const counts = new Map();
+    bubbles.forEach((bubble) => {
+      const position = bubble.position || {};
+      const key = position.kind === "location"
+        ? `location:${position.location_id}`
+        : `route:${(position.route_path || []).join(":")}`;
+      const index = counts.get(key) || 0;
+      counts.set(key, index + 1);
+      offsets.set(bubble.id, {
+        x: (index % 3 - 1) * 42,
+        y: -Math.floor(index / 3) * 46
+      });
+    });
+    return offsets;
+  }
+
+  function bubbleContents(contents) {
+    if (!contents.length) return '<p class="text-muted mb-0">No visible items are on this load.</p>';
+    return `<div class="list-group list-group-flush">${contents.map((item) => {
+      const href = item.url ? ` href="${escapeHtml(item.url)}"` : "";
+      return `<a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3"${href}><span><strong class="d-block">${escapeHtml(item.label)}</strong><span class="small text-muted">${escapeHtml(item.type_label)}</span></span><span class="badge text-bg-secondary">${escapeHtml(item.stage_label)}</span></a>`;
+    }).join("")}</div>`;
+  }
+
+  function showBubbleModal(bubble) {
+    const contents = bubble.load_contents || bubble.contents || [];
+    const title = bubble.kind === "load" ? bubble.type_label : bubble.label;
+    const subtitle = bubble.kind === "load"
+      ? `${bubble.stage_label} · ${bubble.contents.length} item${bubble.contents.length === 1 ? "" : "s"} at this map position`
+      : bubble.stage_label;
+    showMapModal(title, subtitle, bubbleContents(contents));
+  }
+
+  function showVendorWorkModal(location) {
+    const rows = location.vendor_work || [];
+    const body = rows.length
+      ? `<div class="list-group list-group-flush">${rows.map((row) => {
+        const href = row.url ? ` href="${escapeHtml(row.url)}"` : "";
+        const progress = Number.isInteger(row.percent_elapsed)
+          ? `<div class="progress mt-2" role="progressbar" aria-label="Estimated time elapsed" aria-valuenow="${row.percent_elapsed}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-${row.past_due ? "danger" : "primary"}" style="width:${row.percent_elapsed}%">${row.percent_elapsed}%</div></div><span class="small text-muted d-block mt-1">${row.percent_elapsed}% of estimated time elapsed${row.expected_date ? ` · expected ${escapeHtml(shortDate(row.expected_date))}` : ""}</span>`
+          : `<span class="small text-muted d-block mt-2">${row.order_date ? "ETA or a single vendor lead time is not recorded" : "Order date is not recorded"}</span>`;
+        return `<a class="list-group-item list-group-item-action"${href}><span class="d-flex justify-content-between align-items-start gap-3"><span><strong class="d-block">${escapeHtml(row.label)}</strong><span class="small text-muted">${escapeHtml(row.type_label)} · ${escapeHtml(row.stage_label)}</span></span>${row.estimate_source ? `<span class="badge text-bg-light border text-dark">${escapeHtml(row.estimate_source)}</span>` : ""}</span>${progress}</a>`;
+      }).join("")}</div>`
+      : '<p class="text-muted mb-0">No POs currently in work are visible for this vendor.</p>';
+    showMapModal(`${location.label} POs in work`, `${rows.length} visible PO${rows.length === 1 ? "" : "s"}`, body);
+  }
+
   function renderFlowMap(payload) {
-    const flow = payload.flow_map || { locations: [], routes: [], lanes: [], lane_groups: [], orders: [], unmapped_locations: [] };
+    const flow = payload.flow_map || { locations: [], routes: [], lanes: [], lane_groups: [], bubbles: [], orders: [], unmapped_locations: [] };
     const locations = flow.locations || [];
     const locationById = new Map(locations.map((location) => [location.id, location]));
     const mappedLocations = locations.filter(mappedLocation);
@@ -115,8 +205,13 @@
         fillColor: locationColor(location.type),
         fillOpacity: 1
       }).addTo(leafletMap);
-      marker.bindTooltip(`${escapeHtml(location.label)}${location.location ? ` (${escapeHtml(location.location)})` : ""}`, { direction: "top" });
+      const vendorWork = location.vendor_work || [];
+      marker.bindTooltip(`${escapeHtml(location.label)}${vendorWork.length ? ` · ${vendorWork.length} PO${vendorWork.length === 1 ? "" : "s"} in work` : ""}${location.location ? ` (${escapeHtml(location.location)})` : ""}`, { direction: "top" });
       marker.on("click", () => {
+        if (location.type === "vendor" && vendorWork.length) {
+          showVendorWorkModal(location);
+          return;
+        }
         const orders = flow.orders.filter((order) => order.route_paths.some((path) => path.includes(location.id)));
         renderOrderResults(orders, "Orders through this location");
       });
@@ -158,28 +253,17 @@
       });
     });
 
-    (flow.lane_groups || []).forEach((group) => {
-      const lane = (flow.lanes || []).find((candidate) => candidate.id === group.lane_id);
-      if (!lane) return;
-      const source = locationById.get(lane.source);
-      const target = locationById.get(lane.target);
-      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
-      const midpoint = [
-        (source.latitude + target.latitude) / 2,
-        (source.longitude + target.longitude) / 2
-      ];
-      const label = `${group.load_count} load${group.load_count === 1 ? "" : "s"} · ${group.order_count} order${group.order_count === 1 ? "" : "s"}`;
-      const icon = window.L.divIcon({
-        className: "logistics-lane-chip-wrapper",
-        html: `<span class="logistics-lane-chip">${escapeHtml(label)}</span>`,
-        iconSize: null
-      });
-      const marker = window.L.marker(midpoint, { icon, title: group.lane_label }).addTo(leafletMap);
-      marker.bindPopup(lanePopup(group));
-      marker.on("click", () => {
-        const orderIds = new Set(group.order_ids);
-        renderOrderResults(flow.orders.filter((order) => orderIds.has(order.id)), "Confirmed orders on this lane");
-      });
+    const bubbles = flow.bubbles || [];
+    const offsets = bubbleOffsets(bubbles);
+    bubbles.forEach((bubble) => {
+      const latLng = bubblePosition(bubble.position || {}, locationById);
+      if (!latLng) return;
+      const marker = window.L.marker(latLng, {
+        icon: bubbleIcon(bubble, offsets.get(bubble.id) || { x: 0, y: 0 }),
+        title: bubble.label
+      }).addTo(leafletMap);
+      marker.bindTooltip(`${escapeHtml(bubble.type_label)} · ${escapeHtml(bubble.stage_label)}`, { direction: "top" });
+      marker.on("click", () => showBubbleModal(bubble));
     });
 
     if (bounds.length === 1) leafletMap.setView(bounds[0], 8);
@@ -191,8 +275,8 @@
   function updateMapNote(flow) {
     const missing = flow.unmapped_locations || [];
     mapNote.textContent = missing.length
-      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Positions use the last confirmed logistics step, not GPS.`
-      : "Illustrative position from the last confirmed logistics step; not GPS tracking.";
+      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Thought bubbles show items and active loads; vendor markers open active POs.`
+      : "Thought bubbles show items and active loads. Vendor markers open active POs and estimated-time progress; not GPS tracking.";
   }
 
   function updateSummary(summary) {

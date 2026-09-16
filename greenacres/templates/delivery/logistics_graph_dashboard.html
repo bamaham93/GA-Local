@@ -127,6 +127,59 @@
     overflow: auto;
   }
 
+  .logistics-thought-bubble-wrapper {
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .logistics-thought-bubble {
+    display: grid;
+    gap: .1rem;
+    min-width: 7.5rem;
+    transform: translate(-50%, -100%) translate(var(--bubble-x), var(--bubble-y));
+    padding: .42rem .58rem;
+    border: 2px solid #ffffff;
+    border-radius: 1rem;
+    color: #ffffff;
+    background: #475569;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .34);
+    font-size: .72rem;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .logistics-thought-bubble::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -10px;
+    width: 13px;
+    height: 13px;
+    border-right: 2px solid #ffffff;
+    border-bottom: 2px solid #ffffff;
+    background: inherit;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  .logistics-thought-bubble strong,
+  .logistics-thought-bubble span {
+    position: relative;
+    z-index: 1;
+  }
+
+  .logistics-thought-bubble span {
+    opacity: .88;
+    font-size: .67rem;
+  }
+
+  .logistics-thought-bubble.is-shed { background: #2563eb; }
+  .logistics-thought-bubble.is-furniture { background: #7c3aed; }
+  .logistics-thought-bubble.is-cargo { background: #64748b; }
+  .logistics-thought-bubble.is-structure { background: #0f766e; }
+  .logistics-thought-bubble.is-shed_part { background: #a16207; }
+  .logistics-thought-bubble.is-load { background: #0d6efd; }
+
   .logistics-locate {
     padding: .85rem;
     border: 1px solid #bfdbfe;
@@ -454,6 +507,7 @@
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#d97706"></span>Shipping hub</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>CrossCut facility</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#0d6efd"></span>Confirmed load position</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>Thought bubble: shed, furniture PO, or load</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#64748b"></span>Configured lane</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#ef4444"></span>In transit</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#f59e0b"></span>Pickup scheduled</div>
@@ -484,6 +538,21 @@
       <span class="small text-muted" data-order-results-count></span>
     </div>
     <div class="list-group list-group-flush" data-order-results></div>
+  </div>
+
+  <div class="modal fade" tabindex="-1" aria-labelledby="logistics-map-modal-title" aria-hidden="true" data-logistics-map-modal>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title fs-5" id="logistics-map-modal-title" data-logistics-map-modal-title>Logistics details</h3>
+            <p class="small text-muted mb-0" data-logistics-map-modal-subtitle></p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" data-logistics-map-modal-body></div>
+      </div>
+    </div>
   </div>
 
   <div class="logistics-summary mb-3" aria-live="polite">
@@ -554,5 +623,5 @@
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
   crossorigin=""
 ></script>
-<script src="{% static 'js/logistics_graph.js' %}?v=leaflet-lanes-v1"></script>
+<script src="{% static 'js/logistics_graph.js' %}?v=logistics-bubbles-v2"></script>
 {% endblock %}
