@@ -155,6 +155,11 @@ class LogisticsLaneTests(TestCase):
         form = LogisticsLaneStopInlineForm(instance=stop)
 
         self.assertIsInstance(form.fields["location_key"], forms.ChoiceField)
+        self.assertEqual(form.fields["sequence"].label, "Stop order")
+        self.assertIn(
+            "1 is the first intermediate stop after the start location",
+            form.fields["sequence"].help_text,
+        )
         store_choices = dict(
             next(
                 choices
@@ -199,6 +204,11 @@ class LogisticsLaneTests(TestCase):
         self.assertContains(response, '<select name="stops-0-location_key"', html=False)
         self.assertContains(response, "Lantz Structures (LANSTR)")
         self.assertContains(response, "Lane Test Hub (lane-test-hub)")
+        self.assertContains(response, "Stop order")
+        self.assertContains(
+            response,
+            "1 is the first intermediate stop after the start location",
+        )
 
     def test_management_user_advances_only_in_route_order(self):
         skipped = self.client.post(

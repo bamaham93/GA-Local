@@ -109,6 +109,11 @@ class LogisticsLaneStopInlineForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["sequence"].label = "Stop order"
+        self.fields["sequence"].help_text = (
+            "1 is the first intermediate stop after the start location; "
+            "the final destination is the lane's End location."
+        )
         self.fields["location_key"].choices = (
             logistics_location_choices_with_unavailable(self.instance.location_key)
         )
