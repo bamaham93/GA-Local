@@ -573,7 +573,7 @@ def _flow_order(
         "label": label,
         "customer_code": customer_code,
         "stage": stage,
-        "stage_label": FLOW_STAGE_LABELS[stage],
+        "stage_label": f"At {store.name}" if stage == "at_facility" and store else FLOW_STAGE_LABELS[stage],
         "last_known": last_known,
         "next_step": next_step,
         "manufacturer_labels": [manufacturer.name for manufacturer in manufacturers],
