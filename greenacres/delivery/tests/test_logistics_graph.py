@@ -1,4 +1,5 @@
 from datetime import date
+from pathlib import Path
 
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
@@ -96,7 +97,7 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
         self.assertContains(response, "leaflet@1.9.4")
-        self.assertContains(response, "logistics_graph.js?v=leaflet-lanes-v1")
+        self.assertContains(response, "logistics_graph.js?v=osm-tile-policy-v1")
         self.assertContains(response, "not GPS tracking")
         self.assertNotContains(response, "cytoscape")
         self.assertContains(response, "Location Flow")
@@ -108,6 +109,20 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "Inventory + Pipeline")
         content = response.content.decode()
         self.assertLess(content.index('id="logistics-graph"'), content.index("Bottleneck Timeline"))
+
+    def test_flow_map_uses_policy_compliant_tiles_without_recreating_the_base_map(self):
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "static"
+            / "js"
+            / "logistics_graph.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"', source)
+        self.assertIn("OpenStreetMap</a> contributors", source)
+        self.assertIn('referrerPolicy: "strict-origin-when-cross-origin"', source)
+        self.assertIn("flowLayer.clearLayers();", source)
+        self.assertNotIn("if (leafletMap) leafletMap.remove();\n    graphEl.innerHTML", source)
 
     def test_data_includes_stable_shape_for_load_and_shed(self):
         load = self._load(pickup=date(2026, 7, 1))

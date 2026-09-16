@@ -13,6 +13,7 @@
   let pendingRequest = null;
   let requestToken = 0;
   let leafletMap = null;
+  let flowLayer = null;
 
   const stageColors = {
     wish_list: "#64748b",
@@ -78,6 +79,25 @@
     return `<div class="logistics-lane-popup"><strong>${escapeHtml(group.lane_label)}</strong><div class="small text-muted mb-2">Last confirmed logistics step; not GPS tracking.</div><ul class="mb-0 ps-3">${loads}</ul></div>`;
   }
 
+  function destroyFlowMap() {
+    if (leafletMap) leafletMap.remove();
+    leafletMap = null;
+    flowLayer = null;
+  }
+
+  function ensureFlowMap() {
+    if (leafletMap) return;
+
+    graphEl.innerHTML = "";
+    leafletMap = window.L.map(graphEl, { scrollWheelZoom: false });
+    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      referrerPolicy: "strict-origin-when-cross-origin"
+    }).addTo(leafletMap);
+    flowLayer = window.L.layerGroup().addTo(leafletMap);
+  }
+
   function renderFlowMap(payload) {
     const flow = payload.flow_map || { locations: [], routes: [], lanes: [], lane_groups: [], orders: [], unmapped_locations: [] };
     const locations = flow.locations || [];
@@ -85,6 +105,7 @@
     const mappedLocations = locations.filter(mappedLocation);
 
     if (!mappedLocations.length || typeof window.L === "undefined") {
+      destroyFlowMap();
       graphEl.innerHTML = `
         <div class="logistics-map-empty">
           <div>
@@ -96,13 +117,8 @@
       return;
     }
 
-    if (leafletMap) leafletMap.remove();
-    graphEl.innerHTML = "";
-    leafletMap = window.L.map(graphEl, { scrollWheelZoom: false });
-    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(leafletMap);
+    ensureFlowMap();
+    flowLayer.clearLayers();
 
     const bounds = [];
     mappedLocations.forEach((location) => {
@@ -114,7 +130,7 @@
         weight: 2,
         fillColor: locationColor(location.type),
         fillOpacity: 1
-      }).addTo(leafletMap);
+      }).addTo(flowLayer);
       marker.bindTooltip(`${escapeHtml(location.label)}${location.location ? ` (${escapeHtml(location.location)})` : ""}`, { direction: "top" });
       marker.on("click", () => {
         const orders = flow.orders.filter((order) => order.route_paths.some((path) => path.includes(location.id)));
@@ -149,7 +165,7 @@
           opacity: group ? 0.9 : 0.65,
           dashArray: line.explicit ? null : "7 6"
         }
-      ).addTo(leafletMap);
+      ).addTo(flowLayer);
       const label = line.label || `${source.label} to ${target.label}`;
       polyline.bindTooltip(escapeHtml(label), { sticky: true });
       polyline.on("click", () => {
@@ -174,7 +190,7 @@
         html: `<span class="logistics-lane-chip">${escapeHtml(label)}</span>`,
         iconSize: null
       });
-      const marker = window.L.marker(midpoint, { icon, title: group.lane_label }).addTo(leafletMap);
+      const marker = window.L.marker(midpoint, { icon, title: group.lane_label }).addTo(flowLayer);
       marker.bindPopup(lanePopup(group));
       marker.on("click", () => {
         const orderIds = new Set(group.order_ids);
@@ -331,11 +347,9 @@
 
   function renderLoading() {
     setLoadingState(true);
-    if (leafletMap) {
-      leafletMap.remove();
-      leafletMap = null;
+    if (!leafletMap) {
+      graphEl.innerHTML = '<div class="logistics-skeleton-map" data-logistics-skeleton><div class="logistics-skeleton-map-panel"><div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div><div class="logistics-skeleton logistics-skeleton-text"></div><span class="visually-hidden">Logistics data is loading in the background.</span></div></div>';
     }
-    graphEl.innerHTML = '<div class="logistics-skeleton-map" data-logistics-skeleton><div class="logistics-skeleton-map-panel"><div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div><div class="logistics-skeleton logistics-skeleton-text"></div><span class="visually-hidden">Logistics data is loading in the background.</span></div></div>';
     root.querySelector("[data-warning-list]").innerHTML = skeletonRows(2);
     root.querySelector("[data-burndown-list]").innerHTML = skeletonRows(2);
     root.querySelector("[data-critical-path-list]").innerHTML = skeletonRows(2);
@@ -377,7 +391,7 @@
         pendingRequest = null;
         setLoadingState(false);
         setStatus("Could not load current logistics data.", "error");
-        graphEl.innerHTML = '<div class="logistics-map-empty">Could not load current logistics data.</div>';
+        if (!leafletMap) graphEl.innerHTML = '<div class="logistics-map-empty">Could not load current logistics data.</div>';
       });
   }
 
