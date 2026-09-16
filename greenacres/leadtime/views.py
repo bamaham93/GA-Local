@@ -6,8 +6,10 @@ from .models import LeadTime
 
 
 def leadtime_index(request):
-    lead_times = LeadTime.objects.select_related("manufacturer").order_by(
-        "manufacturer__name", "product_line"
+    lead_times = (
+        LeadTime.objects.filter(manufacturer__active=True)
+        .select_related("manufacturer")
+        .order_by("manufacturer__name", "product_line")
     )
 
     # Group in backend to keep the template clean

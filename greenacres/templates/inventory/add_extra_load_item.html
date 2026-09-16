@@ -24,15 +24,20 @@
           </div>
         </div>
         <div class="row">
-          <div class="col-md-6 mb-3">
+          <div class="col-md-4 mb-3">
             <label for="{{ form.category.id_for_label }}" class="form-label">Category</label>
             {{ form.category }}
             {{ form.category.errors }}
           </div>
-          <div class="col-md-6 mb-3">
+          <div class="col-md-4 mb-3">
             <label for="{{ form.checklist_type.id_for_label }}" class="form-label">Checklist Variant</label>
             {{ form.checklist_type }}
             {{ form.checklist_type.errors }}
+          </div>
+          <div class="col-md-4 mb-3">
+            <label for="{{ form.manufacturer.id_for_label }}" class="form-label">Vendor</label>
+            {{ form.manufacturer }}
+            {{ form.manufacturer.errors }}
           </div>
         </div>
       </div>
