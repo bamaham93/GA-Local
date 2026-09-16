@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.shortcuts import redirect, render
 
 from stores.helpers import is_management
@@ -14,8 +15,12 @@ def ebms(request):
 
 
 def vendor_links(request):
-    vendors = VendorLink.objects.select_related("manufacturer").prefetch_related(
-        "manufacturer__lead_times"
+    vendors = (
+        VendorLink.objects.filter(
+            Q(manufacturer__isnull=True) | Q(manufacturer__active=True)
+        )
+        .select_related("manufacturer")
+        .prefetch_related("manufacturer__lead_times")
     )
     if not is_management(request.user):
         vendors = vendors.filter(management_only=False)

@@ -113,20 +113,25 @@
           </div>
         </div>
         <div class="row">
-          <div class="col-md-4 mb-3">
+          <div class="col-md-3 mb-3">
             <label for="{{ form.checklist_type.id_for_label }}">Checklist Variant</label>
             {{ form.checklist_type }}
             {{ form.checklist_type.errors }}
           </div>
-          <div class="col-md-4 mb-3">
+          <div class="col-md-3 mb-3">
             <label for="{{ form.store.id_for_label }}">Store</label>
             {{ form.store }}
             {{ form.store.errors }}
           </div>
-          <div class="col-md-4 mb-3">
+          <div class="col-md-3 mb-3">
             <label for="{{ form.load.id_for_label }}">Truck Load</label>
             {{ form.load }}
             {{ form.load.errors }}
+          </div>
+          <div class="col-md-3 mb-3">
+            <label for="{{ form.manufacturer.id_for_label }}">Vendor</label>
+            {{ form.manufacturer }}
+            {{ form.manufacturer.errors }}
           </div>
         </div>
         <div class="row">

@@ -292,12 +292,9 @@ def _build_flow_map(
     for lead_time in LeadTime.objects.select_related("manufacturer"):
         lead_times_by_manufacturer[lead_time.manufacturer_id].append(lead_time)
     store_by_id = {store.id: store for store in stores}
-    locations = [
-        _manufacturer_location(manufacturer)
-        for manufacturer in manufacturers
-    ] + [_store_location(store) for store in stores]
     routes: dict[tuple[str, str], dict] = {}
     orders = []
+    visible_manufacturer_ids = set()
     stage_counts = {stage: 0 for stage in FLOW_STAGE_LABELS}
 
     item_rows = [
@@ -338,6 +335,9 @@ def _build_flow_map(
             manufacturer_by_code,
             manufacturer_by_name,
         )
+        visible_manufacturer_ids.update(
+            manufacturer.id for manufacturer in manufacturers_for_item
+        )
         stage = _flow_stage(item_type, item)
         stage_counts[stage] += 1
         node = builder.nodes.get(f"{item_type}:{item.id}", {})
@@ -362,6 +362,12 @@ def _build_flow_map(
             )
         )
 
+    locations = [
+        _manufacturer_location(manufacturer)
+        for manufacturer in manufacturers
+        if manufacturer.active or manufacturer.id in visible_manufacturer_ids
+    ] + [_store_location(store) for store in stores]
+
     location_ids = {location["id"] for location in locations}
     lane_models = list(
         LogisticsLane.objects.filter(
@@ -369,12 +375,12 @@ def _build_flow_map(
         )
         .distinct()
         .order_by("sequence", "label", "id")
+        .prefetch_related("stops")
     )
     lane_models = [
         lane
         for lane in lane_models
-        if lane.start_location_key in location_ids
-        and lane.end_location_key in location_ids
+        if all(location_key in location_ids for location_key in lane.location_keys)
     ]
     lane_by_id = {lane.id: lane for lane in lane_models}
     orders_by_load_id: dict[int, list[dict]] = {}
@@ -419,6 +425,7 @@ def _build_flow_map(
             "label": lane.label,
             "source": lane.start_location_key,
             "target": lane.end_location_key,
+            "location_keys": lane.location_keys,
             "sequence": lane.sequence,
             "active": lane.active,
         }

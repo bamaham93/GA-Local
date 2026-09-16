@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
@@ -96,7 +97,7 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
         self.assertContains(response, "leaflet@1.9.4")
-        self.assertContains(response, "logistics_graph.js?v=logistics-bubbles-v2")
+        self.assertContains(response, "logistics_graph.js?v=logistics-bubbles-v3")
         self.assertContains(response, "data-logistics-map-modal")
         self.assertContains(response, "Thought bubble: shed, furniture PO, or load")
         self.assertContains(response, "not GPS tracking")
@@ -110,6 +111,20 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, "Inventory + Pipeline")
         content = response.content.decode()
         self.assertLess(content.index('id="logistics-graph"'), content.index("Bottleneck Timeline"))
+
+    def test_flow_map_uses_policy_compliant_tiles_without_recreating_the_base_map(self):
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "static"
+            / "js"
+            / "logistics_graph.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"', source)
+        self.assertIn("OpenStreetMap</a> contributors", source)
+        self.assertIn('referrerPolicy: "strict-origin-when-cross-origin"', source)
+        self.assertIn("flowLayer.clearLayers();", source)
+        self.assertNotIn("if (leafletMap) leafletMap.remove();\n    graphEl.innerHTML", source)
 
     def test_data_includes_stable_shape_for_load_and_shed(self):
         load = self._load(pickup=date(2026, 7, 1))
@@ -423,6 +438,39 @@ class LogisticsGraphTests(TestCase):
         self.assertEqual(order["stage"], "in_transit")
         self.assertIn("In transit from Lantz Structures", order["last_known"])
         self.assertIn("Receive 2026 Load #45", order["next_step"])
+
+    def test_flow_map_hides_unreferenced_inactive_vendor_and_keeps_history(self):
+        inactive = Manufacturer.objects.create(
+            code="INACTMAP", name="Inactive Map Vendor", active=False
+        )
+        store = self._store("Logistics Test Inactive Vendor")
+        received_load = self._load(
+            num=46, pickup=date(2026, 1, 15), received=date(2026, 1, 22)
+        )
+        self._shed(
+            "INACTMAP1",
+            load=received_load,
+            store=store,
+            manufacturer=inactive,
+        )
+
+        active_locations = {
+            location["id"]
+            for location in self.client.get(reverse("logistics_graph_data")).json()["flow_map"]["locations"]
+        }
+        history_flow = self.client.get(
+            reverse("logistics_graph_data"), {"scope": "all"}
+        ).json()["flow_map"]
+        history_locations = {location["id"] for location in history_flow["locations"]}
+
+        self.assertNotIn(f"manufacturer:{inactive.id}", active_locations)
+        self.assertIn(f"manufacturer:{inactive.id}", history_locations)
+        self.assertTrue(
+            any(
+                route["source"] == f"manufacturer:{inactive.id}"
+                for route in history_flow["routes"]
+            )
+        )
 
     def test_flow_map_uses_country_lane_for_shade_structures(self):
         structure = ShadeStructure.objects.create(

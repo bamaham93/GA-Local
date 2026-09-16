@@ -336,13 +336,17 @@
           <div class="modal-body">
             <div id="po-extra-load-item-errors" class="alert alert-danger d-none"></div>
             <div class="row">
-              <div class="col-md-8 mb-3">
+              <div class="col-md-6 mb-3">
                 <label for="{{ modal_create_form.name.id_for_label }}" class="form-label">Name</label>
                 {{ modal_create_form.name }}
               </div>
-              <div class="col-md-4 mb-3">
+              <div class="col-md-3 mb-3">
                 <label for="{{ modal_create_form.category.id_for_label }}" class="form-label">Category</label>
                 {{ modal_create_form.category }}
+              </div>
+              <div class="col-md-3 mb-3">
+                <label for="{{ modal_create_form.manufacturer.id_for_label }}" class="form-label">Vendor</label>
+                {{ modal_create_form.manufacturer }}
               </div>
             </div>
             <div class="row">

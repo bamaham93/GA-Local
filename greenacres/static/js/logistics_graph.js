@@ -17,6 +17,7 @@
   let pendingRequest = null;
   let requestToken = 0;
   let leafletMap = null;
+  let flowLayer = null;
 
   const stageColors = {
     wish_list: "#64748b",
@@ -64,6 +65,10 @@
 
   function laneKey(source, target) {
     return `${source}::${target}`;
+  }
+
+  function laneLocationKeys(lane) {
+    return lane.location_keys || [lane.source, lane.target];
   }
 
   function locationColor(type) {
@@ -168,6 +173,25 @@
     showMapModal(`${location.label} POs in work`, `${rows.length} visible PO${rows.length === 1 ? "" : "s"}`, body);
   }
 
+  function destroyFlowMap() {
+    if (leafletMap) leafletMap.remove();
+    leafletMap = null;
+    flowLayer = null;
+  }
+
+  function ensureFlowMap() {
+    if (leafletMap) return;
+
+    graphEl.innerHTML = "";
+    leafletMap = window.L.map(graphEl, { scrollWheelZoom: false });
+    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      referrerPolicy: "strict-origin-when-cross-origin"
+    }).addTo(leafletMap);
+    flowLayer = window.L.layerGroup().addTo(leafletMap);
+  }
+
   function renderFlowMap(payload) {
     const flow = payload.flow_map || { locations: [], routes: [], lanes: [], lane_groups: [], bubbles: [], orders: [], unmapped_locations: [] };
     const locations = flow.locations || [];
@@ -175,6 +199,7 @@
     const mappedLocations = locations.filter(mappedLocation);
 
     if (!mappedLocations.length || typeof window.L === "undefined") {
+      destroyFlowMap();
       graphEl.innerHTML = `
         <div class="logistics-map-empty">
           <div>
@@ -186,13 +211,8 @@
       return;
     }
 
-    if (leafletMap) leafletMap.remove();
-    graphEl.innerHTML = "";
-    leafletMap = window.L.map(graphEl, { scrollWheelZoom: false });
-    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(leafletMap);
+    ensureFlowMap();
+    flowLayer.clearLayers();
 
     const bounds = [];
     mappedLocations.forEach((location) => {
@@ -204,7 +224,7 @@
         weight: 2,
         fillColor: locationColor(location.type),
         fillOpacity: 1
-      }).addTo(leafletMap);
+      }).addTo(flowLayer);
       const vendorWork = location.vendor_work || [];
       marker.bindTooltip(`${escapeHtml(location.label)}${vendorWork.length ? ` · ${vendorWork.length} PO${vendorWork.length === 1 ? "" : "s"} in work` : ""}${location.location ? ` (${escapeHtml(location.location)})` : ""}`, { direction: "top" });
       marker.on("click", () => {
@@ -221,7 +241,10 @@
     const explicitPairs = new Set();
     const lines = [];
     (flow.lanes || []).forEach((lane) => {
-      explicitPairs.add(laneKey(lane.source, lane.target));
+      const locationKeys = laneLocationKeys(lane);
+      locationKeys.slice(0, -1).forEach((source, index) => {
+        explicitPairs.add(laneKey(source, locationKeys[index + 1]));
+      });
       lines.push({ ...lane, explicit: true, group: laneGroups.get(lane.id) || null });
     });
     (flow.routes || []).forEach((route) => {
@@ -231,20 +254,22 @@
     });
 
     lines.forEach((line) => {
-      const source = locationById.get(line.source);
-      const target = locationById.get(line.target);
-      if (!source || !target || !mappedLocation(source) || !mappedLocation(target)) return;
+      const lineLocations = laneLocationKeys(line)
+        .map((locationKey) => locationById.get(locationKey));
+      if (lineLocations.some((location) => !location || !mappedLocation(location))) return;
+      const [source, ...remainingLocations] = lineLocations;
+      const target = remainingLocations[remainingLocations.length - 1];
       const group = line.group;
       const color = group ? "#0d6efd" : (line.explicit ? "#64748b" : stageColors[dominantStage(line)]);
       const polyline = window.L.polyline(
-        [[source.latitude, source.longitude], [target.latitude, target.longitude]],
+        lineLocations.map((location) => [location.latitude, location.longitude]),
         {
           color,
           weight: group ? 6 : 3,
           opacity: group ? 0.9 : 0.65,
           dashArray: line.explicit ? null : "7 6"
         }
-      ).addTo(leafletMap);
+      ).addTo(flowLayer);
       const label = line.label || `${source.label} to ${target.label}`;
       polyline.bindTooltip(escapeHtml(label), { sticky: true });
       polyline.on("click", () => {
@@ -261,9 +286,32 @@
       const marker = window.L.marker(latLng, {
         icon: bubbleIcon(bubble, offsets.get(bubble.id) || { x: 0, y: 0 }),
         title: bubble.label
-      }).addTo(leafletMap);
+      }).addTo(flowLayer);
       marker.bindTooltip(`${escapeHtml(bubble.type_label)} · ${escapeHtml(bubble.stage_label)}`, { direction: "top" });
       marker.on("click", () => showBubbleModal(bubble));
+    });
+
+    (flow.lane_groups || []).forEach((group) => {
+      const lane = (flow.lanes || []).find((candidate) => candidate.id === group.lane_id);
+      if (!lane) return;
+      const laneLocations = laneLocationKeys(lane)
+        .map((locationKey) => locationById.get(locationKey));
+      if (laneLocations.some((location) => !location || !mappedLocation(location))) return;
+      const midpoint = window.L.polyline(
+        laneLocations.map((location) => [location.latitude, location.longitude])
+      ).getCenter();
+      const label = `${group.load_count} load${group.load_count === 1 ? "" : "s"} · ${group.order_count} order${group.order_count === 1 ? "" : "s"}`;
+      const icon = window.L.divIcon({
+        className: "logistics-lane-chip-wrapper",
+        html: `<span class="logistics-lane-chip">${escapeHtml(label)}</span>`,
+        iconSize: null
+      });
+      const marker = window.L.marker(midpoint, { icon, title: group.lane_label }).addTo(flowLayer);
+      marker.bindPopup(lanePopup(group));
+      marker.on("click", () => {
+        const orderIds = new Set(group.order_ids);
+        renderOrderResults(flow.orders.filter((order) => orderIds.has(order.id)), "Confirmed orders on this lane");
+      });
     });
 
     if (bounds.length === 1) leafletMap.setView(bounds[0], 8);
@@ -415,11 +463,9 @@
 
   function renderLoading() {
     setLoadingState(true);
-    if (leafletMap) {
-      leafletMap.remove();
-      leafletMap = null;
+    if (!leafletMap) {
+      graphEl.innerHTML = '<div class="logistics-skeleton-map" data-logistics-skeleton><div class="logistics-skeleton-map-panel"><div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div><div class="logistics-skeleton logistics-skeleton-text"></div><span class="visually-hidden">Logistics data is loading in the background.</span></div></div>';
     }
-    graphEl.innerHTML = '<div class="logistics-skeleton-map" data-logistics-skeleton><div class="logistics-skeleton-map-panel"><div class="logistics-skeleton logistics-skeleton-text medium mb-2"></div><div class="logistics-skeleton logistics-skeleton-text"></div><span class="visually-hidden">Logistics data is loading in the background.</span></div></div>';
     root.querySelector("[data-warning-list]").innerHTML = skeletonRows(2);
     root.querySelector("[data-burndown-list]").innerHTML = skeletonRows(2);
     root.querySelector("[data-critical-path-list]").innerHTML = skeletonRows(2);
@@ -461,7 +507,7 @@
         pendingRequest = null;
         setLoadingState(false);
         setStatus("Could not load current logistics data.", "error");
-        graphEl.innerHTML = '<div class="logistics-map-empty">Could not load current logistics data.</div>';
+        if (!leafletMap) graphEl.innerHTML = '<div class="logistics-map-empty">Could not load current logistics data.</div>';
       });
   }
 

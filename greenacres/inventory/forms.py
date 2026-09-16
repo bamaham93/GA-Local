@@ -2,6 +2,7 @@
 from django import forms
 from django.core.validators import FileExtensionValidator
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
+from leadtime.models import Manufacturer
 
 from .config_checker import (
     build_configuration_context,
@@ -20,7 +21,18 @@ US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
 HTML5_DATE_FORMAT = "%Y-%m-%d"
 
 
-class ShedForm(ModelForm):
+class ActiveManufacturerFormMixin:
+    """Keep inactive vendors out of new entry while preserving old assignments."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "manufacturer" in self.fields:
+            self.fields["manufacturer"].queryset = Manufacturer.selectable(
+                getattr(self.instance, "manufacturer_id", None)
+            )
+
+
+class ShedForm(ActiveManufacturerFormMixin, ModelForm):
     order_date = forms.DateField(
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
@@ -93,6 +105,7 @@ class ShedForm(ModelForm):
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
             "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
         }
 
     def clean_checklist_type(self):
@@ -310,7 +323,7 @@ class ShedCopyToOrderForm(ShedSoldForm):
     )
 
 
-class ShadeStructureForm(ModelForm):
+class ShadeStructureForm(ActiveManufacturerFormMixin, ModelForm):
     order_date = forms.DateField(
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
@@ -353,6 +366,7 @@ class ShadeStructureForm(ModelForm):
             "customer_code",
             "order_date",
             "checklist_type",
+            "manufacturer",
             "store",
             "width",
             "length",
@@ -380,6 +394,7 @@ class ShadeStructureForm(ModelForm):
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
             "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }
@@ -388,7 +403,7 @@ class ShadeStructureForm(ModelForm):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
 
 
-class ExtraLoadItemForm(ModelForm):
+class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
     checklist_type = forms.ChoiceField(
         choices=ChecklistVariant.choices,
         required=False,
@@ -404,6 +419,7 @@ class ExtraLoadItemForm(ModelForm):
             "checklist_type",
             "serial",
             "customer_code",
+            "manufacturer",
             "width",
             "length",
             "store",
@@ -425,6 +441,7 @@ class ExtraLoadItemForm(ModelForm):
             "width": forms.TextInput(attrs={"class": "form-control"}),
             "length": forms.TextInput(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
             "contained_in_sheds": forms.SelectMultiple(
                 attrs={"class": "form-control", "size": 6}
