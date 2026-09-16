@@ -2,11 +2,20 @@ from django.contrib import admin
 
 from .models import (
     LogisticsLane,
+    LogisticsLaneStop,
     LoadRecommendationBatch,
     LoadRecommendationItem,
     LoadRecommendationScoringProfile,
     LoadRule,
 )
+
+
+class LogisticsLaneStopInline(admin.TabularInline):
+    model = LogisticsLaneStop
+    extra = 1
+    fields = ("sequence", "location_key")
+    verbose_name = "intermediate stop"
+    verbose_name_plural = "intermediate stops"
 
 
 @admin.register(LogisticsLane)
@@ -21,6 +30,7 @@ class LogisticsLaneAdmin(admin.ModelAdmin):
     list_filter = ("active",)
     list_editable = ("sequence", "active")
     search_fields = ("label", "start_location_key", "end_location_key")
+    inlines = [LogisticsLaneStopInline]
 
 
 @admin.register(LoadRule)

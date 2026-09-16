@@ -7,7 +7,7 @@ from django.db.models import Q
 
 
 class LogisticsLane(models.Model):
-    """A fixed, illustrative lane between two existing logistics locations."""
+    """A fixed, illustrative lane through existing logistics locations."""
 
     label = models.CharField(max_length=120)
     start_location_key = models.CharField(
@@ -70,6 +70,80 @@ class LogisticsLane(models.Model):
                 )
         if self.start_location_key == self.end_location_key:
             errors["end_location_key"] = "A lane must end at a different location."
+        if self.pk:
+            stop_keys = set(self.stops.values_list("location_key", flat=True))
+            if self.start_location_key in stop_keys:
+                errors["start_location_key"] = (
+                    "A lane's start cannot also be an intermediate stop."
+                )
+            if self.end_location_key in stop_keys:
+                errors["end_location_key"] = (
+                    "A lane's end cannot also be an intermediate stop."
+                )
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def location_keys(self) -> list[str]:
+        """The ordered route, including endpoints and intermediate stops."""
+        return [
+            self.start_location_key,
+            *(stop.location_key for stop in self.stops.all()),
+            self.end_location_key,
+        ]
+
+
+class LogisticsLaneStop(models.Model):
+    """An ordered intermediate stop on an illustrative logistics lane."""
+
+    lane = models.ForeignKey(
+        LogisticsLane,
+        on_delete=models.CASCADE,
+        related_name="stops",
+    )
+    location_key = models.CharField(
+        max_length=80,
+        help_text="Existing map key such as manufacturer:3 or store:5.",
+    )
+    sequence = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="Stop order after the lane's starting location.",
+    )
+
+    class Meta:
+        ordering = ["sequence", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lane", "sequence"],
+                name="uniq_logistics_lane_stop_sequence",
+            ),
+            models.UniqueConstraint(
+                fields=["lane", "location_key"],
+                name="uniq_logistics_lane_stop_location",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.lane}: stop {self.sequence}"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if LogisticsLane.resolve_location_key(self.location_key) is None:
+            errors["location_key"] = (
+                "Use an existing manufacturer:<id> or store:<id> map location."
+            )
+
+        lane = self._state.fields_cache.get("lane")
+        if lane is None and self.lane_id:
+            lane = self.lane
+        if lane and self.location_key in {
+            lane.start_location_key,
+            lane.end_location_key,
+        }:
+            errors["location_key"] = (
+                "An intermediate stop cannot duplicate the lane's start or end."
+            )
         if errors:
             raise ValidationError(errors)
 
