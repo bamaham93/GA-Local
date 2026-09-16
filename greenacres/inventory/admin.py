@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
@@ -7,6 +8,7 @@ from django.utils.html import format_html
 # from .models.shed_option import ShedOption, ShedOptionAssignment
 from maintenance.forms import DatabaseBackupEmailForm
 from maintenance.services import send_sqlite_backup_email
+from leadtime.models import Manufacturer
 from inventory.services.operational_notifications import (
     resend_sold_shed_email_from_attempt,
     send_sold_shed_ntfy_test,
@@ -394,6 +396,17 @@ class HistoricalInventoryItemAdmin(admin.ModelAdmin):
 
 
 # Register your models here.
+class ActiveManufacturerAdminForm(forms.ModelForm):
+    """Prevent assigning inactive vendors while leaving historical records editable."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "manufacturer" in self.fields:
+            self.fields["manufacturer"].queryset = Manufacturer.selectable(
+                getattr(self.instance, "manufacturer_id", None)
+            )
+
+
 @admin.register(Shed)
 class ShedAdmin(admin.ModelAdmin):
     """ """
@@ -407,6 +420,7 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
+    form = ActiveManufacturerAdminForm
     autocomplete_fields = ["contained_in_shed", "manufacturer"]
     search_fields = ["serial", "customer_code"]
     list_filter = ["store", "manufacturer", "status", "style"]
@@ -428,6 +442,8 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     """
 
     change_list_template = "admin/inventory/shadestructure_changelist.html"
+    form = ActiveManufacturerAdminForm
+    autocomplete_fields = ["manufacturer"]
     
     list_display = [
         "serial",
@@ -570,6 +586,7 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
     search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
     autocomplete_fields = ["manufacturer"]
+    form = ActiveManufacturerAdminForm
     inlines = [PalletEstimateInline, POLineItemInline]
 
     def estimate_summary(self, obj):

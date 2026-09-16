@@ -23,12 +23,27 @@ class Manufacturer(models.Model):
         blank=True,
         help_text="Approximate longitude used by the Logistics Flow Map.",
     )
+    active = models.BooleanField(
+        default=True,
+        help_text=(
+            "Clear this when the vendor is no longer used for new work. "
+            "Existing records and imports remain available."
+        ),
+    )
 
     class Meta:
         ordering = ["name"]
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def selectable(cls, current_id=None):
+        """Return vendors allowed for new work, retaining an existing assignment."""
+        queryset = cls.objects.filter(active=True)
+        if current_id:
+            queryset = cls.objects.filter(models.Q(active=True) | models.Q(pk=current_id))
+        return queryset.order_by("name")
 
     @property
     def logistics_location(self):

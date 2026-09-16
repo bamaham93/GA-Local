@@ -3,6 +3,7 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
+from leadtime.models import Manufacturer
 from .models import VendorLink
 
 
@@ -85,3 +86,17 @@ class VendorLinksPageTests(TestCase):
         response = self.client.get(reverse("reference:vendor_links"))
 
         self.assertContains(response, "Management Vendor")
+
+    def test_vendor_links_page_hides_inactive_vendor_links(self):
+        inactive = Manufacturer.objects.create(
+            code="INACTLINK", name="Inactive Vendor", active=False
+        )
+        VendorLink.objects.create(
+            name="Inactive Vendor Link",
+            url="https://example.com/inactive",
+            manufacturer=inactive,
+        )
+
+        response = self.client.get(reverse("reference:vendor_links"))
+
+        self.assertNotContains(response, "Inactive Vendor Link")

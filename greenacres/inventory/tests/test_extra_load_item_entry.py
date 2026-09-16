@@ -4,8 +4,9 @@ from accounts.models import UserProfile
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from inventory.forms import ExtraLoadItemForm
-from inventory.models import ChecklistVariant, ExtraLoadItem, TruckLoad
+from inventory.forms import ExtraLoadItemForm, ShadeStructureForm, ShedForm
+from inventory.models import ChecklistVariant, ExtraLoadItem, Shed, TruckLoad
+from leadtime.models import Manufacturer
 from stores.models import Store
 
 User = get_user_model()
@@ -25,6 +26,38 @@ class ExtraLoadItemFormTests(TestCase):
         self.assertEqual(
             form.fields["customer_code"].widget.attrs.get("class"), "form-control"
         )
+
+    def test_forms_exclude_inactive_vendors_for_new_work_and_retain_history(self):
+        active = Manufacturer.objects.create(code="FORMACTIVE", name="Active Vendor")
+        inactive = Manufacturer.objects.create(
+            code="FORMINACT", name="Inactive Vendor", active=False
+        )
+
+        new_shed_form = ShedForm()
+        new_choice_ids = set(new_shed_form.fields["manufacturer"].queryset.values_list("id", flat=True))
+        self.assertIn(active.id, new_choice_ids)
+        self.assertNotIn(inactive.id, new_choice_ids)
+        self.assertIn("manufacturer", ShadeStructureForm().fields)
+        self.assertIn("manufacturer", ExtraLoadItemForm().fields)
+
+        historical_shed = Shed.objects.create(
+            serial="INACTIVE-MFR",
+            width="10",
+            length="12",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.ORDERED,
+            manufacturer=inactive,
+        )
+        historical_choice_ids = set(
+            ShedForm(instance=historical_shed)
+            .fields["manufacturer"]
+            .queryset.values_list("id", flat=True)
+        )
+        self.assertIn(inactive.id, historical_choice_ids)
 
 
 class AddExtraLoadItemViewTests(TestCase):
@@ -46,6 +79,7 @@ class AddExtraLoadItemViewTests(TestCase):
         self.assertEqual(response.context["form"].initial["load"], self.load.id)
         self.assertEqual(response.context["form"].initial["customer_code"], "cust001")
         self.assertContains(response, "Save Extra Load Item")
+        self.assertContains(response, 'name="manufacturer"')
 
     def test_get_without_default_store_keeps_store_unset(self):
         self.user.userprofile.default_store = None
