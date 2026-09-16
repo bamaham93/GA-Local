@@ -1,10 +1,13 @@
 from datetime import date
 
+from django import forms
+from django.contrib import admin
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
+from delivery.admin import LogisticsLaneAdmin, LogisticsLaneAdminForm
 from delivery.models import LogisticsLane
 from inventory.models import Shed, TruckLoad
 from inventory.services.shed_transitions import receive_load
@@ -72,6 +75,63 @@ class LogisticsLaneTests(TestCase):
 
         with self.assertRaises(ValidationError):
             invalid.full_clean()
+
+    def test_admin_lane_form_uses_named_location_dropdowns(self):
+        form = LogisticsLaneAdminForm(instance=self.first_lane)
+
+        self.assertIsInstance(form.fields["start_location_key"], forms.ChoiceField)
+        vendor_choices = dict(
+            next(
+                choices
+                for group, choices in form.fields["start_location_key"].choices
+                if group == "Vendors"
+            )
+        )
+        self.assertTrue(
+            vendor_choices[f"manufacturer:{self.manufacturer.id}"].startswith(
+                "Lantz Structures (LANSTR)"
+            )
+        )
+        store_choices = dict(
+            next(
+                choices
+                for group, choices in form.fields["end_location_key"].choices
+                if group == "Stores"
+            )
+        )
+        self.assertTrue(
+            store_choices[f"store:{self.hub.id}"].startswith(
+                "Lane Test Hub (lane-test-hub)"
+            )
+        )
+
+    def test_admin_lane_list_uses_readable_location_names(self):
+        admin_view = LogisticsLaneAdmin(LogisticsLane, admin.site)
+
+        self.assertTrue(
+            admin_view.start_location(self.first_lane).startswith(
+                "Vendor — Lantz Structures (LANSTR)"
+            )
+        )
+        self.assertTrue(
+            admin_view.end_location(self.first_lane).startswith(
+                "Hub — Lane Test Hub (lane-test-hub)"
+            )
+        )
+
+    def test_admin_change_form_renders_location_dropdowns(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_staff", "is_superuser"])
+
+        response = self.client.get(
+            reverse("admin:delivery_logisticslane_change", args=[self.first_lane.id])
+        )
+
+        self.assertContains(response, '<select name="start_location_key"', html=False)
+        self.assertContains(response, '<select name="end_location_key"', html=False)
+        self.assertContains(response, "Lantz Structures (LANSTR)")
+        self.assertContains(response, "Lane Test Hub (lane-test-hub)")
 
     def test_management_user_advances_only_in_route_order(self):
         skipped = self.client.post(
