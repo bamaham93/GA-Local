@@ -136,7 +136,8 @@
     display: grid;
     gap: .1rem;
     min-width: 7.5rem;
-    transform: translate(-50%, -100%) translate(var(--bubble-x), var(--bubble-y));
+    cursor: pointer;
+    transform: translate(-50%, -100%);
     padding: .42rem .58rem;
     border: 2px solid #ffffff;
     border-radius: 1rem;
@@ -179,6 +180,15 @@
   .logistics-thought-bubble.is-structure { background: #0f766e; }
   .logistics-thought-bubble.is-shed_part { background: #a16207; }
   .logistics-thought-bubble.is-load { background: #0d6efd; }
+
+  .logistics-thought-bubble.is-group {
+    box-shadow:
+      0 2px 8px rgba(15, 23, 42, .34),
+      4px 4px 0 -1px rgba(255, 255, 255, .9),
+      4px 4px 0 rgba(15, 23, 42, .28),
+      8px 8px 0 -2px rgba(255, 255, 255, .85),
+      8px 8px 0 -1px rgba(15, 23, 42, .18);
+  }
 
   .logistics-locate {
     padding: .85rem;
@@ -508,6 +518,7 @@
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>CrossCut facility</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#0d6efd"></span>Confirmed load position</div>
           <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#2563eb"></span>Thought bubble: shed, furniture PO, or load</div>
+          <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#1d4ed8"></span>Stacked bubble: multiple loads/POs at one stop &mdash; tap for a list</div>
           <div data-legend-lanes>
             <div class="logistics-legend-row"><span class="logistics-legend-swatch" style="--legend-color:#64748b"></span>Configured lane</div>
           </div>
@@ -631,5 +642,5 @@
   integrity="sha256-tAYlAN1qth0gHGwN3e85JLm82kzjYc4ozrVjBfO+7nM="
   crossorigin=""
 ></script>
-<script src="{% static 'js/logistics_graph.js' %}?v=logistics-route-colors-v1"></script>
+<script src="{% static 'js/logistics_graph.js' %}?v=logistics-bubble-groups-v1"></script>
 {% endblock %}
