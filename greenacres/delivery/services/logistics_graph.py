@@ -364,12 +364,12 @@ def _build_flow_map(
         )
         .distinct()
         .order_by("sequence", "label", "id")
+        .prefetch_related("stops")
     )
     lane_models = [
         lane
         for lane in lane_models
-        if lane.start_location_key in location_ids
-        and lane.end_location_key in location_ids
+        if all(location_key in location_ids for location_key in lane.location_keys)
     ]
     lane_by_id = {lane.id: lane for lane in lane_models}
     orders_by_load_id: dict[int, list[dict]] = {}
@@ -414,6 +414,7 @@ def _build_flow_map(
             "label": lane.label,
             "source": lane.start_location_key,
             "target": lane.end_location_key,
+            "location_keys": lane.location_keys,
             "sequence": lane.sequence,
             "active": lane.active,
         }
