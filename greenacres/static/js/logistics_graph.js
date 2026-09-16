@@ -126,7 +126,7 @@
     ).getCenter();
   }
 
-  function bubbleIcon(bubble, offset) {
+  function bubbleIcon(bubble) {
     const itemCount = bubble.kind === "load" ? bubble.contents.length : 1;
     const countLabel = `${itemCount} item${itemCount === 1 ? "" : "s"}`;
     const bubbleType = ["shed", "furniture", "cargo", "structure", "shed_part", "load"].includes(bubble.bubble_type)
@@ -134,27 +134,38 @@
       : "cargo";
     return window.L.divIcon({
       className: "logistics-thought-bubble-wrapper",
-      html: `<span class="logistics-thought-bubble is-${bubbleType}" style="--bubble-x:${offset.x}px;--bubble-y:${offset.y}px"><strong>${escapeHtml(bubble.label)}</strong><span>${escapeHtml(bubble.kind === "load" ? countLabel : bubble.type_label)}</span></span>`,
+      html: `<span class="logistics-thought-bubble is-${bubbleType}"><strong>${escapeHtml(bubble.label)}</strong><span>${escapeHtml(bubble.kind === "load" ? countLabel : bubble.type_label)}</span></span>`,
       iconSize: null
     });
   }
 
-  function bubbleOffsets(bubbles) {
-    const offsets = new Map();
-    const counts = new Map();
+  function bubblePositionKey(bubble) {
+    const position = bubble.position || {};
+    return position.kind === "location"
+      ? `location:${position.location_id}`
+      : `route:${(position.route_path || []).join(":")}`;
+  }
+
+  function groupBubbles(bubbles) {
+    const groups = new Map();
     bubbles.forEach((bubble) => {
-      const position = bubble.position || {};
-      const key = position.kind === "location"
-        ? `location:${position.location_id}`
-        : `route:${(position.route_path || []).join(":")}`;
-      const index = counts.get(key) || 0;
-      counts.set(key, index + 1);
-      offsets.set(bubble.id, {
-        x: (index % 3 - 1) * 42,
-        y: -Math.floor(index / 3) * 46
-      });
+      const key = bubblePositionKey(bubble);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(bubble);
     });
-    return offsets;
+    return Array.from(groups.values());
+  }
+
+  function groupBubbleIcon(group) {
+    const bubbleType = ["shed", "furniture", "cargo", "structure", "shed_part", "load"].includes(group[0].bubble_type)
+      ? group[0].bubble_type
+      : "cargo";
+    const allLoads = group.every((bubble) => bubble.kind === "load");
+    return window.L.divIcon({
+      className: "logistics-thought-bubble-wrapper",
+      html: `<span class="logistics-thought-bubble is-group is-${bubbleType}"><strong>${group.length} ${allLoads ? "Loads" : "Items"}</strong><span>Tap to view</span></span>`,
+      iconSize: null
+    });
   }
 
   function bubbleContents(contents) {
@@ -165,13 +176,39 @@
     }).join("")}</div>`;
   }
 
-  function showBubbleModal(bubble) {
+  function showBubbleModal(bubble, group) {
     const contents = bubble.load_contents || bubble.contents || [];
     const title = bubble.kind === "load" ? bubble.type_label : bubble.label;
     const subtitle = bubble.kind === "load"
       ? `${bubble.stage_label} · ${bubble.contents.length} item${bubble.contents.length === 1 ? "" : "s"} at this map position`
       : bubble.stage_label;
-    showMapModal(title, subtitle, bubbleContents(contents));
+    const backLink = group
+      ? '<button type="button" class="btn btn-link btn-sm px-0 mb-2" data-bubble-back>&larr; Back to list</button>'
+      : "";
+    showMapModal(title, subtitle, backLink + bubbleContents(contents));
+    if (group) {
+      mapModalBody.querySelector("[data-bubble-back]").addEventListener("click", () => showBubbleGroupModal(group));
+    }
+  }
+
+  function bubbleGroupTitle(group) {
+    const allLoads = group.every((bubble) => bubble.kind === "load");
+    return `${group.length} ${allLoads ? "loads" : "loads/POs"} at this stop`;
+  }
+
+  function bubbleGroupRows(group) {
+    return `<div class="list-group list-group-flush">${group.map((bubble, index) => {
+      const itemCount = bubble.kind === "load" ? bubble.contents.length : 1;
+      const countLabel = bubble.kind === "load" ? `${itemCount} item${itemCount === 1 ? "" : "s"}` : bubble.type_label;
+      return `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3" data-bubble-index="${index}"><span><strong class="d-block">${escapeHtml(bubble.label)}</strong><span class="small text-muted">${escapeHtml(countLabel)}</span></span><span class="badge text-bg-secondary">${escapeHtml(bubble.stage_label)}</span></button>`;
+    }).join("")}</div>`;
+  }
+
+  function showBubbleGroupModal(group) {
+    showMapModal(bubbleGroupTitle(group), "Select a load or PO for details", bubbleGroupRows(group));
+    mapModalBody.querySelectorAll("[data-bubble-index]").forEach((button) => {
+      button.addEventListener("click", () => showBubbleModal(group[Number(button.dataset.bubbleIndex)], group));
+    });
   }
 
   function showVendorWorkModal(location) {
@@ -303,16 +340,25 @@
     });
 
     const bubbles = flow.bubbles || [];
-    const offsets = bubbleOffsets(bubbles);
-    bubbles.forEach((bubble) => {
-      const latLng = bubblePosition(bubble.position || {}, locationById);
+    groupBubbles(bubbles).forEach((group) => {
+      const latLng = bubblePosition(group[0].position || {}, locationById);
       if (!latLng) return;
+      if (group.length === 1) {
+        const bubble = group[0];
+        const marker = window.L.marker(latLng, {
+          icon: bubbleIcon(bubble),
+          title: bubble.label
+        }).addTo(flowLayer);
+        marker.bindTooltip(`${escapeHtml(bubble.type_label)} · ${escapeHtml(bubble.stage_label)}`, { direction: "top" });
+        marker.on("click", () => showBubbleModal(bubble));
+        return;
+      }
       const marker = window.L.marker(latLng, {
-        icon: bubbleIcon(bubble, offsets.get(bubble.id) || { x: 0, y: 0 }),
-        title: bubble.label
+        icon: groupBubbleIcon(group),
+        title: `${group.length} loads/POs at this stop`
       }).addTo(flowLayer);
-      marker.bindTooltip(`${escapeHtml(bubble.type_label)} · ${escapeHtml(bubble.stage_label)}`, { direction: "top" });
-      marker.on("click", () => showBubbleModal(bubble));
+      marker.bindTooltip(`${group.length} loads/POs · tap for list`, { direction: "top" });
+      marker.on("click", () => showBubbleGroupModal(group));
     });
 
     (flow.lane_groups || []).forEach((group) => {
@@ -347,8 +393,8 @@
   function updateMapNote(flow) {
     const missing = flow.unmapped_locations || [];
     mapNote.textContent = missing.length
-      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Thought bubbles show items and active loads; vendor markers open active POs. Animated arrows show travel direction.`
-      : "Thought bubbles show items and active loads. Vendor markers open active POs and estimated-time progress; not GPS tracking. Animated arrows show travel direction.";
+      ? `${missing.length} vendor or facility location${missing.length === 1 ? " needs" : "s need"} map coordinates in Admin. Thought bubbles show items and active loads; a stacked bubble groups several at one stop, tap it for the list. Vendor markers open active POs. Animated arrows show travel direction.`
+      : "Thought bubbles show items and active loads; a stacked bubble groups several at one stop, tap it for the list. Vendor markers open active POs and estimated-time progress; not GPS tracking. Animated arrows show travel direction.";
   }
 
   function updateLaneLegend(lanes) {
