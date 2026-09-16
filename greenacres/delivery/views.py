@@ -651,6 +651,7 @@ def logistics_graph_dashboard(request):
         {
             "title": "Logistics Graph",
             "data_url": reverse("logistics_graph_data"),
+            "map_layers_url": reverse("maplayers_active_layers"),
             "stores": available_logistics_stores(request.user),
         },
     )
