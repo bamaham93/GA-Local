@@ -30,3 +30,27 @@ class ShedOptionAssignmentFormDefaultsTests(TestCase):
 
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["color"], "")
+        self.assertEqual(form.cleaned_data["window_grid_color"], "")
+
+    def test_window_grid_color_choices_follow_requested_order(self):
+        choices = list(ShedOptionAssignmentForm().fields["window_grid_color"].choices)
+
+        self.assertEqual(
+            choices,
+            [("", "---------"), ("Whi", "White"), ("Brown", "Brown"), ("Black", "Black")],
+        )
+
+    def test_window_grid_color_is_kept_for_window_box(self):
+        option = ShedOption.objects.create(name="Window Box", code="SOWB")
+        form = ShedOptionAssignmentForm(
+            data={
+                "option": option.pk,
+                "quantity": "1",
+                "color": "Whi",
+                "window_grid_color": "Brown",
+                "note": "",
+            }
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["window_grid_color"], "Brown")

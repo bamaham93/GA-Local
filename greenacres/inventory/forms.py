@@ -155,7 +155,7 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
 
 
 class ShedOptionAssignmentForm(ModelForm):
-    # Make both fields optional at the form level so blank rows don't error.
+    # Keep option, quantity, and color fields optional so blank rows don't error.
     option = forms.ModelChoiceField(
         queryset=ShedOption.objects.order_by("name"),
         required=False,
@@ -171,10 +171,15 @@ class ShedOptionAssignmentForm(ModelForm):
         required=False,
         widget=forms.Select(attrs={"class": "w-full"}),
     )
+    window_grid_color = forms.ChoiceField(
+        choices=[("", "---------"), *ShedOptionAssignment.WindowGridColor.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "w-full"}),
+    )
 
     class Meta:
         model = ShedOptionAssignment
-        fields = ["option", "quantity", "color", "note"]
+        fields = ["option", "quantity", "color", "window_grid_color", "note"]
         widgets = {
             "note": forms.TextInput(attrs={"placeholder": "Optional note"}),
         }
@@ -195,6 +200,7 @@ class ShedOptionAssignmentForm(ModelForm):
         # stale value if someone changes Window Box to a different option.
         if not option or option.name.casefold() != "window box":
             cleaned["color"] = ""
+            cleaned["window_grid_color"] = ""
 
         # If an option is chosen but quantity left blank, default to 1.
         if option and not quantity:

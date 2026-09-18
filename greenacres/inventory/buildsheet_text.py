@@ -14,6 +14,7 @@ DYNAMIC_TEXT_FIELDS = (
     ("trim_color", "Trim color"),
     ("window_trim_color", "Window trim color"),
     ("window_box_color", "Window box color"),
+    ("window_grid_color", "Window grid color"),
     ("shutter_color", "Shutter color"),
     ("door_color", "Door color"),
     ("roofing_color", "Roofing color"),
@@ -43,16 +44,21 @@ def _display_value(shed, field_name: str) -> str:
     return str(display_method() if display_method else value).strip()
 
 
-def _window_box_color(shed) -> str:
+def _window_box_assignment(shed):
     if not getattr(shed, "pk", None):
-        return ""
+        return None
     option_links = getattr(shed, "option_links", None)
     if option_links is None:
+        return None
+    return option_links.filter(option__name__iexact="Window Box").first()
+
+
+def _assignment_display_value(assignment, field_name: str) -> str:
+    value = getattr(assignment, field_name, None) if assignment else None
+    if value in (None, ""):
         return ""
-    assignment = option_links.filter(option__name__iexact="Window Box").first()
-    if assignment is None or not assignment.color:
-        return ""
-    return assignment.get_color_display().strip()
+    display_method = getattr(assignment, f"get_{field_name}_display", None)
+    return str(display_method() if display_method else value).strip()
 
 
 def dynamic_text_values(shed) -> dict[str, str]:
@@ -70,6 +76,7 @@ def dynamic_text_values(shed) -> dict[str, str]:
         "trim_color": _display_value(shed, "trim_color"),
         "window_trim_color": _display_value(shed, "window_trim_color"),
         "window_box_color": "",
+        "window_grid_color": "",
         "shutter_color": _display_value(shed, "shutter_color"),
         "door_color": _display_value(shed, "door_color"),
         "roofing_color": _display_value(shed, "roofing_color"),
@@ -88,7 +95,13 @@ def dynamic_text_values(shed) -> dict[str, str]:
     if load:
         values["load_number"] = str(getattr(load, "load_number", "") or "")
 
-    values["window_box_color"] = _window_box_color(shed)
+    window_box_assignment = _window_box_assignment(shed)
+    values["window_box_color"] = _assignment_display_value(
+        window_box_assignment, "color"
+    )
+    values["window_grid_color"] = _assignment_display_value(
+        window_box_assignment, "window_grid_color"
+    )
 
     return values
 

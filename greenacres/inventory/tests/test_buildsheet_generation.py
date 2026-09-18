@@ -820,6 +820,14 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
                     "h": 40,
                     "text": "{{window_box_color}}",
                 },
+                "WindowGridColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1050,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_grid_color}}",
+                },
             },
         )
         drawn_strings = []
@@ -873,6 +881,42 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             Buildsheet(self.shed, layout=layout).generate()
 
         self.assertIn("White", drawn_strings)
+
+    def test_window_grid_color_text_uses_window_box_assignment_value(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        window_box = ShedOption.objects.create(name="Window Box", code="SOWB")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed, option=window_box, window_grid_color="Brown"
+        )
+        layout = BuildsheetLayout.objects.create(
+            name="Window Grid Color",
+            layout_data={
+                "WindowGridColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_grid_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("Brown", drawn_strings)
 
     def test_circle_elements_not_drawn_as_static(self):
         """draw_static_layout_elements must only draw box/text, not circle."""

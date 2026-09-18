@@ -9,6 +9,7 @@
           <th>Option</th>
           <th>Qty</th>
           <th>Color</th>
+          <th>Grid color</th>
           <th>Note</th>
         </tr>
       </thead>
@@ -27,6 +28,10 @@
             <td data-window-box-color-cell hidden>
               {{ f.color.errors }}
               {{ f.color }}
+            </td>
+            <td data-window-box-color-cell hidden>
+              {{ f.window_grid_color.errors }}
+              {{ f.window_grid_color }}
             </td>
             <td>
               {{ f.note.errors }}
@@ -49,6 +54,9 @@
         </td>
         <td data-window-box-color-cell hidden>
           {{ empty_form.color }}
+        </td>
+        <td data-window-box-color-cell hidden>
+          {{ empty_form.window_grid_color }}
         </td>
         <td>
           {{ empty_form.note }}
@@ -86,9 +94,10 @@
 
       const updateWindowBoxColorVisibility = (row) => {
         const optionField = row.querySelector('select[name$="-option"]');
-        const colorCell = row.querySelector("[data-window-box-color-cell]");
+        const colorCells = row.querySelectorAll("[data-window-box-color-cell]");
         const colorField = row.querySelector('select[name$="-color"]');
-        if (!optionField || !colorCell) {
+        const gridColorField = row.querySelector('select[name$="-window_grid_color"]');
+        if (!optionField || !colorCells.length) {
           return;
         }
 
@@ -96,9 +105,14 @@
         const isWindowBox =
           selectedOption &&
           selectedOption.textContent.trim().toLowerCase() === "window box";
-        colorCell.hidden = !isWindowBox;
+        colorCells.forEach((colorCell) => {
+          colorCell.hidden = !isWindowBox;
+        });
         if (!isWindowBox && colorField) {
           colorField.value = "";
+        }
+        if (!isWindowBox && gridColorField) {
+          gridColorField.value = "";
         }
       };
 

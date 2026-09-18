@@ -677,6 +677,8 @@ class BuildsheetLayoutElementTypesTests(TestCase):
         self.assertIn('id="props-dynamic-field"', content)
         self.assertIn('value="{{window_box_color}}"', content)
         self.assertIn("Window box color", content)
+        self.assertIn('value="{{window_grid_color}}"', content)
+        self.assertIn("Window grid color", content)
 
     def test_editor_embeds_pdf_template_when_present(self):
         self.layout.background_pdf.name = "buildsheet_backgrounds/template.pdf"

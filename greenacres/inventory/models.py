@@ -1631,6 +1631,11 @@ class ShedOptionAssignment(models.Model):
     One (shed, option) pair is unique.
     """
 
+    class WindowGridColor(models.TextChoices):
+        WHITE = "Whi", _("White")
+        BROWN = "Brown", _("Brown")
+        BLACK = "Black", _("Black")
+
     shed = models.ForeignKey(
         "inventory.Shed", on_delete=models.CASCADE, related_name="option_links"
     )
@@ -1644,6 +1649,13 @@ class ShedOptionAssignment(models.Model):
         blank=True,
         default="",
         help_text="Color for color-specific options such as Window Box.",
+    )
+    window_grid_color = models.CharField(
+        max_length=10,
+        choices=WindowGridColor.choices,
+        blank=True,
+        default="",
+        verbose_name="Grid color",
     )
     note = models.CharField(max_length=200, blank=True, default="")
 
