@@ -770,6 +770,108 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
 
         self.assertIn("CUSTOM LABEL", drawn_strings)
 
+    def test_dynamic_text_elements_resolve_shed_values(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Dynamic Text",
+            layout_data={
+                "DynamicLabel": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{serial}} - {{siding_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("LS000200 - White", drawn_strings)
+
+    def test_window_box_color_text_stays_blank_without_window_box(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        self.shed.window_trim_color = "Black"
+        self.shed.save(update_fields=["window_trim_color"])
+        layout = BuildsheetLayout.objects.create(
+            name="Window Box Color Without Window Box",
+            layout_data={
+                "WindowBoxColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_box_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertEqual(drawn_strings, [])
+
+    def test_window_box_color_text_uses_window_trim_color_when_present(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        self.shed.window_trim_color = "Black"
+        self.shed.save(update_fields=["window_trim_color"])
+        window_box = ShedOption.objects.create(name="Window Box", code="SOWB")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=window_box)
+        layout = BuildsheetLayout.objects.create(
+            name="Window Box Color With Window Box",
+            layout_data={
+                "WindowBoxColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_box_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("Black", drawn_strings)
+
     def test_circle_elements_not_drawn_as_static(self):
         """draw_static_layout_elements must only draw box/text, not circle."""
         from unittest.mock import patch

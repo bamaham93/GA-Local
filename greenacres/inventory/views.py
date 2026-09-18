@@ -19,6 +19,7 @@ from stores.decorators import management_required
 from stores.helpers import get_default_store
 
 from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
+from .buildsheet_text import dynamic_text_editor_fields
 from .calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -2440,6 +2441,7 @@ def buildsheet_layout_editor(request, pk):
         {
             "layout": layout,
             "elements": elements,
+            "dynamic_text_fields": dynamic_text_editor_fields(),
             "shed_options": [
                 {"id": option.pk, "name": option.name} for option in shed_options
             ],
