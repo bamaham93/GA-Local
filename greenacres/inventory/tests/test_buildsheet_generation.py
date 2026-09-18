@@ -836,7 +836,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
 
         self.assertEqual(drawn_strings, [])
 
-    def test_window_box_color_text_uses_window_trim_color_when_present(self):
+    def test_window_box_color_text_uses_window_box_assignment_color(self):
         from unittest.mock import patch
 
         from inventory.models import BuildsheetLayout
@@ -844,7 +844,9 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         self.shed.window_trim_color = "Black"
         self.shed.save(update_fields=["window_trim_color"])
         window_box = ShedOption.objects.create(name="Window Box", code="SOWB")
-        ShedOptionAssignment.objects.create(shed=self.shed, option=window_box)
+        ShedOptionAssignment.objects.create(
+            shed=self.shed, option=window_box, color="Whi"
+        )
         layout = BuildsheetLayout.objects.create(
             name="Window Box Color With Window Box",
             layout_data={
@@ -870,7 +872,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         ):
             Buildsheet(self.shed, layout=layout).generate()
 
-        self.assertIn("Black", drawn_strings)
+        self.assertIn("White", drawn_strings)
 
     def test_circle_elements_not_drawn_as_static(self):
         """draw_static_layout_elements must only draw box/text, not circle."""

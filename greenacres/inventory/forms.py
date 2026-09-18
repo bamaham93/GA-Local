@@ -166,10 +166,15 @@ class ShedOptionAssignmentForm(ModelForm):
         required=False,
         widget=forms.NumberInput(attrs={"min": 1}),
     )
+    color = forms.ChoiceField(
+        choices=[("", "---------"), *Shed.Color.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "w-full"}),
+    )
 
     class Meta:
         model = ShedOptionAssignment
-        fields = ["option", "quantity", "note"]
+        fields = ["option", "quantity", "color", "note"]
         widgets = {
             "note": forms.TextInput(attrs={"placeholder": "Optional note"}),
         }
@@ -185,6 +190,11 @@ class ShedOptionAssignmentForm(ModelForm):
             # Mark as "to be ignored"
             self.cleaned_data["DELETE"] = True
             return cleaned
+
+        # Only color-specific option rows retain a color. This also clears a
+        # stale value if someone changes Window Box to a different option.
+        if not option or option.name.casefold() != "window box":
+            cleaned["color"] = ""
 
         # If an option is chosen but quantity left blank, default to 1.
         if option and not quantity:

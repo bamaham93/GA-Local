@@ -8,6 +8,7 @@
         <tr>
           <th>Option</th>
           <th>Qty</th>
+          <th>Color</th>
           <th>Note</th>
         </tr>
       </thead>
@@ -22,6 +23,10 @@
             <td>
               {{ f.quantity.errors }}
               {{ f.quantity }}
+            </td>
+            <td data-window-box-color-cell hidden>
+              {{ f.color.errors }}
+              {{ f.color }}
             </td>
             <td>
               {{ f.note.errors }}
@@ -41,6 +46,9 @@
         </td>
         <td>
           {{ empty_form.quantity }}
+        </td>
+        <td data-window-box-color-cell hidden>
+          {{ empty_form.color }}
         </td>
         <td>
           {{ empty_form.note }}
@@ -67,14 +75,36 @@
       }
 
       const rowIsEmpty = (row) => {
-        const optionField = row.querySelector("select");
+        const optionField = row.querySelector('select[name$="-option"]');
         const quantityField = row.querySelector('input[type="number"]');
-        const noteField = row.querySelector('input[type="text"]');
+        const noteField = row.querySelector('input[name$="-note"]');
         const hasOption = optionField && optionField.value;
         const hasQuantity = quantityField && quantityField.value;
         const hasNote = noteField && noteField.value && noteField.value.trim();
         return !(hasOption || hasQuantity || hasNote);
       };
+
+      const updateWindowBoxColorVisibility = (row) => {
+        const optionField = row.querySelector('select[name$="-option"]');
+        const colorCell = row.querySelector("[data-window-box-color-cell]");
+        const colorField = row.querySelector('select[name$="-color"]');
+        if (!optionField || !colorCell) {
+          return;
+        }
+
+        const selectedOption = optionField.selectedOptions[0];
+        const isWindowBox =
+          selectedOption &&
+          selectedOption.textContent.trim().toLowerCase() === "window box";
+        colorCell.hidden = !isWindowBox;
+        if (!isWindowBox && colorField) {
+          colorField.value = "";
+        }
+      };
+
+      rowsContainer
+        .querySelectorAll("[data-shed-option-row]")
+        .forEach(updateWindowBoxColorVisibility);
 
       const addRow = () => {
         const formIndex = Number.parseInt(totalFormsInput.value, 10);
@@ -84,6 +114,7 @@
         const newRow = container.firstElementChild;
         if (newRow) {
           rowsContainer.appendChild(newRow);
+          updateWindowBoxColorVisibility(newRow);
           totalFormsInput.value = formIndex + 1;
         }
       };
@@ -96,7 +127,9 @@
       };
 
       rowsContainer.addEventListener("change", (event) => {
-        if (event.target.closest("[data-shed-option-row]")) {
+        const row = event.target.closest("[data-shed-option-row]");
+        if (row) {
+          updateWindowBoxColorVisibility(row);
           ensureExtraRow();
         }
       });

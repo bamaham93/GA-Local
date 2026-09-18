@@ -13,7 +13,7 @@ DYNAMIC_TEXT_FIELDS = (
     ("siding_color", "Siding color"),
     ("trim_color", "Trim color"),
     ("window_trim_color", "Window trim color"),
-    ("window_box_color", "Window box color (from Window Trim Color)"),
+    ("window_box_color", "Window box color"),
     ("shutter_color", "Shutter color"),
     ("door_color", "Door color"),
     ("roofing_color", "Roofing color"),
@@ -43,13 +43,16 @@ def _display_value(shed, field_name: str) -> str:
     return str(display_method() if display_method else value).strip()
 
 
-def _has_window_box(shed) -> bool:
+def _window_box_color(shed) -> str:
     if not getattr(shed, "pk", None):
-        return False
+        return ""
     option_links = getattr(shed, "option_links", None)
     if option_links is None:
-        return False
-    return option_links.filter(option__name__iexact="Window Box").exists()
+        return ""
+    assignment = option_links.filter(option__name__iexact="Window Box").first()
+    if assignment is None or not assignment.color:
+        return ""
+    return assignment.get_color_display().strip()
 
 
 def dynamic_text_values(shed) -> dict[str, str]:
@@ -85,10 +88,7 @@ def dynamic_text_values(shed) -> dict[str, str]:
     if load:
         values["load_number"] = str(getattr(load, "load_number", "") or "")
 
-    # Window boxes use the shed's existing window-trim color selection. Keep the
-    # text empty when no Window Box option is assigned, or when that color is unset.
-    if _has_window_box(shed):
-        values["window_box_color"] = values["window_trim_color"]
+    values["window_box_color"] = _window_box_color(shed)
 
     return values
 

@@ -1638,6 +1638,13 @@ class ShedOptionAssignment(models.Model):
         ShedOption, on_delete=models.PROTECT, related_name="assignments"
     )
     quantity = models.PositiveIntegerField(default=1)
+    color = models.CharField(
+        max_length=10,
+        choices=Shed.Color.choices,
+        blank=True,
+        default="",
+        help_text="Color for color-specific options such as Window Box.",
+    )
     note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:

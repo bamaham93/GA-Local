@@ -369,7 +369,7 @@ class ShedOptionAssignmentInline(admin.TabularInline):
     model = ShedOptionAssignment
     extra = 0
     autocomplete_fields = ("option",)
-    fields = ("option", "quantity", "note")
+    fields = ("option", "quantity", "color", "note")
     verbose_name_plural = "Applied Options"
 
 
