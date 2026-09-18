@@ -97,6 +97,16 @@
                     <label class="form-label form-label-sm">Text content</label>
                     <input type="text" id="new-elem-text" class="form-control form-control-sm"
                            placeholder="Text to display" maxlength="200">
+                    <div class="input-group input-group-sm mt-1">
+                        <select id="new-elem-dynamic-field" class="form-select">
+                            <option value="">Insert dynamic field…</option>
+                            {% for field in dynamic_text_fields %}
+                                <option value="{{ field.token }}">{{ field.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="btn-insert-new-dynamic-field" class="btn btn-outline-secondary">Insert</button>
+                    </div>
+                    <div class="form-text">Dynamic fields use each shed’s saved values. Missing values leave this text blank.</div>
                 </div>
                 <div class="row g-2 mb-2">
                     <div class="col-6">
@@ -138,6 +148,16 @@
                 <div class="mb-2" id="props-text-row" style="display:none;">
                     <label class="form-label form-label-sm">Text content</label>
                     <input type="text" id="props-text" class="form-control form-control-sm" maxlength="200">
+                    <div class="input-group input-group-sm mt-1">
+                        <select id="props-dynamic-field" class="form-select">
+                            <option value="">Insert dynamic field…</option>
+                            {% for field in dynamic_text_fields %}
+                                <option value="{{ field.token }}">{{ field.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="btn-insert-props-dynamic-field" class="btn btn-outline-secondary">Insert</button>
+                    </div>
+                    <div class="form-text">Dynamic fields use each shed’s saved values. Missing values leave this text blank.</div>
                 </div>
                 <div class="mb-2" id="props-options-row">
                     <label class="form-label form-label-sm">Shed option(s)</label>
@@ -458,6 +478,26 @@
             option.selected = selectedIds.has(option.value);
         });
     }
+
+    function insertDynamicField(inputId, selectId) {
+        const input = document.getElementById(inputId);
+        const select = document.getElementById(selectId);
+        const token = select.value;
+        if (!token) return;
+
+        const start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
+        const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+        input.setRangeText(token, start, end, "end");
+        input.focus();
+        select.selectedIndex = 0;
+    }
+
+    document.getElementById("btn-insert-new-dynamic-field").addEventListener("click", () => {
+        insertDynamicField("new-elem-text", "new-elem-dynamic-field");
+    });
+    document.getElementById("btn-insert-props-dynamic-field").addEventListener("click", () => {
+        insertDynamicField("props-text", "props-dynamic-field");
+    });
 
     function elementLabel(name, elem) {
         const optionNames = (elem.shed_option_ids || [])

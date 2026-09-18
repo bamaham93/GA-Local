@@ -10,6 +10,7 @@ from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from .buildsheet_text import render_dynamic_text
 from .models import Shed
 
 logger = logging.getLogger(__name__)
@@ -580,6 +581,9 @@ class Buildsheet:
             x1, y1, scaled_w, scaled_h = self.element_rect_bounds(elem)
             c.rect(x1, y1, scaled_w, scaled_h)
         elif elem_type == "text":
+            text = render_dynamic_text(text, self.shed)
+            if not text.strip():
+                return
             # Font size: scale with element height, clamp to a readable range.
             # 0.7 factor: approximately 70% of the element height as cap-height.
             # Range 6–24 pt keeps text legible without overflowing small elements.
