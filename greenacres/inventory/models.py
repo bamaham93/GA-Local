@@ -148,7 +148,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             ),
             models.CheckConstraint(
                 name="chk_received_after_pickup",
-                check=(
+                condition=(
                     models.Q(received_date__isnull=True)
                     | (
                         models.Q(pickup_date__isnull=False)
