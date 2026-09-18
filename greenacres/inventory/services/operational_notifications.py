@@ -64,9 +64,18 @@ def _ntfy_event_type_enabled(event_type: str) -> bool:
 
 
 def _publish_ntfy(
-    *, event_key: str, event_type: str, title: str, message: str, priority: str
+    *,
+    event_key: str,
+    event_type: str,
+    title: str,
+    message: str,
+    priority: str,
+    is_test: bool = False,
 ) -> None:
-    topic = getattr(settings, "NTFY_TOPIC", SHED_TOPIC)
+    if is_test:
+        topic = getattr(settings, "NTFY_TEST_TOPIC", f"{SHED_TOPIC}_test")
+    else:
+        topic = getattr(settings, "NTFY_TOPIC", SHED_TOPIC)
     delivery, created = _create_delivery_once(
         event_key=event_key,
         event_type=event_type,
@@ -158,6 +167,7 @@ def _notify_sold_shed_email_mirror(
     _publish_ntfy(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
+        is_test=is_test_notification,
         **_sold_shed_ntfy_payload(
             shed,
             extra_context=extra_context,
@@ -405,6 +415,7 @@ def send_sold_shed_ntfy_test() -> NotificationDelivery:
     _publish_ntfy(
         event_key=event_key,
         event_type=NotificationDelivery.EventType.SHED_SOLD,
+        is_test=True,
         **_sold_shed_ntfy_payload(
             test_shed,
             extra_context={"is_test_notification": True},
