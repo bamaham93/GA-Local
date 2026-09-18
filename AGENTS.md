@@ -31,6 +31,9 @@ Instructions for AI coding agents working in this repository.
 - Use Django migrations for schema changes.
 - Avoid dependency changes unless explicitly requested.
 - Prefer existing project patterns from nearby files.
+- When debugging mismatched records, verify whether an apparent mapping should
+  override an exact source-of-truth match or only act as a fallback; do not
+  assume lookup/alias data has higher precedence than canonical identifiers.
 - All application views must require authentication by default. Use
   `LoginRequiredByDefaultMiddleware` for normal Django views and DRF
   `IsAuthenticated` permissions for API endpoints; only authentication entry

@@ -41,7 +41,7 @@ jobs:
   deploy:
     name: Deploy Crosscut prod
     runs-on: [self-hosted, crosscut, prod]
-    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') }}
     steps:
       - name: Log upstream CI run
         if: ${{ github.event_name == 'workflow_run' }}
@@ -105,9 +105,9 @@ jobs:
               status: 'completed',
               per_page: 10
             });
-            const match = runs.data.workflow_runs.find(r => r.conclusion === 'success');
+            const match = runs.data.workflow_runs.find(r => r.conclusion === 'success' && r.head_branch === 'main');
             if (!match) {
-              core.setFailed(`No successful CI run found for commit ${targetSha}`);
+              core.setFailed(`No successful main CI run found for commit ${targetSha}`);
               return;
             }
 
