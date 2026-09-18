@@ -148,7 +148,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             ),
             models.CheckConstraint(
                 name="chk_received_after_pickup",
-                check=(
+                condition=(
                     models.Q(received_date__isnull=True)
                     | (
                         models.Q(pickup_date__isnull=False)
@@ -1631,6 +1631,11 @@ class ShedOptionAssignment(models.Model):
     One (shed, option) pair is unique.
     """
 
+    class WindowGridColor(models.TextChoices):
+        WHITE = "Whi", _("White")
+        BROWN = "Brown", _("Brown")
+        BLACK = "Black", _("Black")
+
     shed = models.ForeignKey(
         "inventory.Shed", on_delete=models.CASCADE, related_name="option_links"
     )
@@ -1638,6 +1643,20 @@ class ShedOptionAssignment(models.Model):
         ShedOption, on_delete=models.PROTECT, related_name="assignments"
     )
     quantity = models.PositiveIntegerField(default=1)
+    color = models.CharField(
+        max_length=10,
+        choices=Shed.Color.choices,
+        blank=True,
+        default="",
+        help_text="Color for color-specific options such as Window Box.",
+    )
+    window_grid_color = models.CharField(
+        max_length=10,
+        choices=WindowGridColor.choices,
+        blank=True,
+        default="",
+        verbose_name="Grid color",
+    )
     note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
