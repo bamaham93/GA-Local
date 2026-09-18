@@ -34,6 +34,7 @@ django-sekizai==4.1.0
 django-timezone-field==7.2.1
 djangorestframework==3.18.1
 drf-spectacular==0.28.0
+Faker==40.39.0
 filelock==3.20.2
 flake8==7.3.0
 flake8-bugbear==25.11.29
