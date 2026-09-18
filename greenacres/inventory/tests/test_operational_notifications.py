@@ -646,6 +646,7 @@ class ShedSoldNotificationTests(TestCase):
         )
         post.assert_called_once()
         args, kwargs = post.call_args
+        self.assertEqual(args[0], "https://ntfy.example.test/crosscut_shed_notify_test")
         self.assertEqual(kwargs["headers"]["Title"], "TEST - TEST-SOLD Monterey 10x16")
         body = kwargs["data"].decode("utf-8")
         self.assertTrue(body.startswith("TEST NOTIFICATION - "))
@@ -752,7 +753,7 @@ class NtfySmokeTestCommandTests(TestCase):
         args, kwargs = post.call_args
         self.assertEqual(
             args[0],
-            "https://notify.jacob-mcgowin.us/crosscut_shed_notify",
+            "https://notify.jacob-mcgowin.us/crosscut_shed_notify_test",
         )
         self.assertEqual(kwargs["headers"]["Title"], "TEST - TEST-SOLD Monterey 10x16")
         body = kwargs["data"].decode("utf-8")
@@ -761,6 +762,11 @@ class NtfySmokeTestCommandTests(TestCase):
         self.assertIn("Customer Code: TEST", body)
         self.assertFalse(Shed.objects.filter(serial="TEST-SOLD").exists())
         self.assertIn("Sent ntfy test notification", out.getvalue())
+        delivery = NotificationDelivery.objects.get(
+            event_type=NotificationDelivery.EventType.SHED_SOLD,
+            channel=NotificationDelivery.Channel.NTFY,
+        )
+        self.assertEqual(delivery.target, "crosscut_shed_notify_test")
 
     @override_settings(
         FEATURE_FLAGS={"ntfy_shed_sold_notifications": False},

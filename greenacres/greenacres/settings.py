@@ -364,6 +364,9 @@ FEATURE_FLAGS = {
 # Operational ntfy notifications. Keep authentication material in environment.
 NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
 NTFY_TOPIC = "crosscut_shed_notify"
+# Separate topic for TEST-prefixed notifications (send_ntfy_test, workflow test
+# sends) so a subscriber can verify delivery without noise in the real feed.
+NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", f"{NTFY_TOPIC}_test")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
 
