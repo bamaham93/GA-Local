@@ -11,6 +11,7 @@ NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
 CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+DB_BACKUP_UNIT="crosscut-db-backup"
 
 # Post-restart health gate.  A deploy that leaves the site down is a failed
 # deploy even when every command exited 0.
@@ -211,6 +212,25 @@ install_crosscut_service() {
   sudo systemctl is-active --quiet "$CROSSCUT_SERVICE"
 }
 
+install_db_backup_timer() {
+  local service_user service_group
+
+  service_user="$(stat -c '%U' "$APP_DIR")"
+  service_group="$(stat -c '%G' "$APP_DIR")"
+
+  local unit
+  for unit in service timer; do
+    sed       -e "s|__SERVICE_USER__|$service_user|g"       -e "s|__SERVICE_GROUP__|$service_group|g"       -e "s|__PROJECT_DIR__|$PROJECT_DIR|g"       -e "s|__VENV_BIN__|$VENV_BIN|g"       -e "s|__ENV_FILE__|$ENV_FILE|g"       "$APP_DIR/deploy/systemd/$DB_BACKUP_UNIT.$unit"       | sudo tee "/etc/systemd/system/$DB_BACKUP_UNIT.$unit" >/dev/null
+  done
+
+  sudo systemctl daemon-reload
+  # Only the timer is enabled.  The .service is oneshot and is started by the
+  # timer, so enabling it would run a backup on every boot.
+  sudo systemctl enable "$DB_BACKUP_UNIT.timer"
+  sudo systemctl restart "$DB_BACKUP_UNIT.timer"
+  sudo systemctl is-active --quiet "$DB_BACKUP_UNIT.timer"
+}
+
 resolve_nginx_bin() {
   if [ -x "$NGINX_BIN" ]; then
     return
@@ -350,6 +370,10 @@ DEPLOY_STAGE="twenty sync worker"
 echo "Install/restart Twenty sync worker"
 install_twenty_sync_service
 
+DEPLOY_STAGE="db backup timer"
+echo "Install/restart weekly database backup timer"
+install_db_backup_timer
+
 DEPLOY_STAGE="nginx reload"
 echo "Test and reload NGINX"
 if ! sudo "$NGINX_BIN" -t; then
@@ -362,6 +386,7 @@ DEPLOY_STAGE="status"
 echo "Status"
 sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
+sudo systemctl status "$DB_BACKUP_UNIT.timer" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 
 # Deploy succeeded: stand the error trap down so the success alert cannot be

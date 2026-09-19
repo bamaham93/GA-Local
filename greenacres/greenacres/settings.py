@@ -569,3 +569,20 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # Directory where SQLite backup files are written.
 # The process user only needs write access to this single directory.
 BACKUP_DIR = os.environ.get("BACKUP_DIR", str(BASE_DIR / "backups"))
+
+# Recipient for the scheduled weekly database backup.  The admin-triggered
+# send asks for an address; the unattended run has nobody to ask, so it uses
+# this.  Unset means the scheduled backup refuses to run rather than guessing.
+BACKUP_EMAIL_RECIPIENT = os.environ.get("BACKUP_EMAIL_RECIPIENT", "").strip()
+
+# Refuse to send an attachment larger than this.  The database grows, and a
+# backup that silently stops being delivered once it crosses the mail
+# provider's limit is worse than no backup at all -- it looks like it is still
+# working.  Gmail rejects at 25 MB; stop well short and alert instead.
+BACKUP_MAX_ATTACHMENT_BYTES = int(
+    os.environ.get("BACKUP_MAX_ATTACHMENT_BYTES", str(20 * 1024 * 1024))
+)
+
+# How many artifacts to keep on disk.  Nothing pruned them before, and the
+# production host is a Pi on an SD card.
+BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "8"))
