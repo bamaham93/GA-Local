@@ -461,6 +461,54 @@ except Exception:  # pragma: no cover - fallback
 
 
 # ---------------------------------------------------------------------------
+# Error monitoring (Sentry)
+# ---------------------------------------------------------------------------
+
+# Reporting is opt-in: nothing is sent unless SENTRY_DSN is set, so local
+# development and the test suite never talk to Sentry.  Production sets it in
+# /etc/ga-local/env; the dev instance can set it too and is told apart by
+# SENTRY_ENVIRONMENT rather than by a separate code path.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+
+
+def _sentry_release():
+    """Identify the running commit so issues group by deploy.
+
+    deploy.sh writes <repo root>/.release after resetting the tree.
+    CROSSCUT_RELEASE overrides it for hosts started some other way.  An
+    unknown release is not worth failing startup over, so this degrades to
+    an empty string and Sentry simply reports issues untagged.
+    """
+    release = os.environ.get("CROSSCUT_RELEASE", "").strip()
+    if release:
+        return release
+    try:
+        return (BASE_DIR.parent / ".release").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=os.environ.get("SENTRY_ENVIRONMENT", "production"),
+        release=_sentry_release() or None,
+        # This app handles customer names, addresses and invoice data.  Both of
+        # these default to sending more than we want: send_default_pii attaches
+        # request bodies, headers and user identity, and include_local_variables
+        # ships every local in the failing frame -- which here would be customer
+        # records.  Keep both off; the stack trace is what makes an issue
+        # actionable.
+        send_default_pii=False,
+        include_local_variables=False,
+        # Errors only.  Tracing on a Raspberry Pi running two gunicorn workers
+        # costs more than the spans are worth, and spans bill separately.
+        traces_sample_rate=0.0,
+    )
+
+# ---------------------------------------------------------------------------
 # Celery configuration
 # ---------------------------------------------------------------------------
 

@@ -46,6 +46,13 @@ notify() {
   fi
 }
 
+# Record the commit that is actually checked out.  settings.py reads this to
+# tag Sentry issues with a release, so it is rewritten on rollback as well --
+# a stale stamp would blame the wrong commit for the errors that follow.
+stamp_release() {
+  git -C "$APP_DIR" rev-parse --short HEAD >"$APP_DIR/.release" 2>/dev/null || true
+}
+
 wait_for_healthy() {
   local attempt code=""
   for attempt in $(seq 1 "$HEALTHCHECK_RETRIES"); do
@@ -81,7 +88,7 @@ on_error() {
   local outcome="no rollback needed -- working tree was never modified"
   if [ "$TREE_MUTATED" -eq 1 ] && [ -n "$PREV_COMMIT" ]; then
     echo "Rolling back source to $PREV_COMMIT and reinstalling its dependencies"
-    if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
+    if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && stamp_release       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
       if wait_for_healthy; then
         outcome="rolled back to $PREV_COMMIT -- service healthy"
       else
@@ -288,6 +295,7 @@ DEPLOY_STAGE="reset"
 echo "Reset to origin/$BRANCH"
 TREE_MUTATED=1
 git reset --hard "origin/$BRANCH"
+stamp_release
 
 DEPLOY_STAGE="pip install"
 echo "Install Python deps"
