@@ -163,6 +163,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "sekizai.context_processors.sekizai",
                 "greenacres.context_processors.build_info",
+                "greenacres.context_processors.environment_banner",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
                 "greenacres.context_processors.operational_process",

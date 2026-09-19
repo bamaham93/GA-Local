@@ -17,9 +17,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/stylesheet.css' %}?v={{ static_asset_version|urlencode }}">
     <link rel="stylesheet" href="{% static 'greenacres/icons/crosscut-icons.css' %}">
+    <link rel="stylesheet" href="{% static 'css/environment.css' %}?v={{ static_asset_version|urlencode }}">
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body{% if not crosscut_is_production %} class="cc-nonprod"{% endif %}>
 
 {% include 'navbar.html' %}
 {% include 'operations/process_strip.html' %}
