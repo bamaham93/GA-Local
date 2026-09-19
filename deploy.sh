@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# -E propagates the ERR trap into functions and subshells, so a failure inside
+# any helper still triggers the rollback handler instead of exiting silently.
+set -Eeuo pipefail
 
 APP_DIR="/home/bamaham93/Documents/GA-Local"
 PROJECT_DIR="$APP_DIR/greenacres"
@@ -9,6 +11,103 @@ NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
 CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+
+# Post-restart health gate.  A deploy that leaves the site down is a failed
+# deploy even when every command exited 0.
+HEALTHCHECK_URL="${CROSSCUT_HEALTHCHECK_URL:-http://127.0.0.1:8000/accounts/login/}"
+HEALTHCHECK_RETRIES="${CROSSCUT_HEALTHCHECK_RETRIES:-10}"
+
+# Deploy alerts go to their own ntfy topic so failures do not land in the
+# sold-shed feed.  Token is read from ENV_FILE; alerting never fails a deploy.
+NTFY_SERVER_URL="${NTFY_SERVER_URL:-https://notify.jacob-mcgowin.us}"
+NTFY_DEPLOY_TOPIC="${NTFY_DEPLOY_TOPIC:-crosscut_shed_notify_deploy}"
+
+# Rollback bookkeeping, read by on_error().
+DEPLOY_STAGE="startup"
+PREV_COMMIT=""
+TREE_MUTATED=0
+PREFLIGHT_REQ=""
+
+notify() {
+  local title="$1" priority="$2" body="$3"
+  local token="" args=()
+
+  if sudo test -r "$ENV_FILE"; then
+    token="$(sudo sed -n 's/^[[:space:]]*NTFY_TOKEN[[:space:]]*=[[:space:]]*//p' "$ENV_FILE" | tail -n1)"
+  fi
+
+  args=(-fsS --max-time 10 -H "Title: $title" -H "Priority: $priority" -H "Tags: crosscut,deploy")
+  if [ -n "$token" ]; then
+    args+=(-H "Authorization: Bearer $token")
+  fi
+
+  if ! curl "${args[@]}" -d "$body" "$NTFY_SERVER_URL/$NTFY_DEPLOY_TOPIC" >/dev/null 2>&1; then
+    echo "  (ntfy deploy alert could not be delivered)"
+  fi
+}
+
+wait_for_healthy() {
+  local attempt code=""
+  for attempt in $(seq 1 "$HEALTHCHECK_RETRIES"); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HEALTHCHECK_URL" || true)"
+    case "$code" in
+      200|301|302)
+        echo "  health check OK (HTTP $code after ${attempt} attempt(s))"
+        return 0
+        ;;
+    esac
+    sleep 2
+  done
+  echo "  health check FAILED (last HTTP ${code:-000} after $HEALTHCHECK_RETRIES attempts)"
+  return 1
+}
+
+on_error() {
+  local exit_code=$?
+  local line="$1"
+  trap - ERR EXIT
+
+  # Also wired to EXIT so the guard clauses that `exit 1` directly (missing env
+  # file, failed preflight, bad nginx config) alert as well.  A clean exit is
+  # handled on the success path, which stands the trap down first.
+  if [ "$exit_code" -eq 0 ]; then
+    rm -f "$PREFLIGHT_REQ" 2>/dev/null || true
+    return 0
+  fi
+
+  echo
+  echo "!!! Deploy FAILED during stage '$DEPLOY_STAGE' (line $line, exit $exit_code)"
+
+  local outcome="no rollback needed -- working tree was never modified"
+  if [ "$TREE_MUTATED" -eq 1 ] && [ -n "$PREV_COMMIT" ]; then
+    echo "Rolling back source to $PREV_COMMIT and reinstalling its dependencies"
+    if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
+      if wait_for_healthy; then
+        outcome="rolled back to $PREV_COMMIT -- service healthy"
+      else
+        outcome="rolled back to $PREV_COMMIT -- SERVICE STILL UNHEALTHY"
+      fi
+    else
+      outcome="ROLLBACK FAILED -- manual intervention required"
+    fi
+    echo
+    echo "NOTE: applied database migrations are NOT reversed automatically."
+    echo "Reversing them can destroy data, so review them by hand if the failure"
+    echo "occurred at or after the migrate stage."
+  fi
+
+  echo "Result: $outcome"
+  notify "CrossCut deploy FAILED" "urgent" "Host: $(hostname)
+Stage: $DEPLOY_STAGE (line $line, exit $exit_code)
+Target: origin/$BRANCH
+Rollback: $outcome
+Inspect: journalctl -u $CROSSCUT_SERVICE -n 100 --no-pager"
+
+  rm -f "$PREFLIGHT_REQ" 2>/dev/null || true
+  exit "$exit_code"
+}
+
+trap 'on_error $LINENO' ERR EXIT
 
 require_twenty_sync_config() {
   if ! sudo test -r "$ENV_FILE"; then
@@ -25,6 +124,21 @@ require_twenty_sync_config() {
   if ! sudo grep -Eq '^[[:space:]]*TWENTY_SYNC_WEBHOOK_URL[[:space:]]*=[[:space:]]*https?://[^[:space:]]+(/webhooks/workflow/[^/[:space:]]+|/webhooks/workflows/[^/[:space:]]+/[^/[:space:]]+)[[:space:]]*$' "$ENV_FILE"; then
     echo "A valid TWENTY_SYNC_WEBHOOK_URL is required in $ENV_FILE"
     echo "The deployed CrossCut host must use the network address of the Twenty host, not localhost."
+    exit 1
+  fi
+}
+
+require_production_settings() {
+  # DEBUG must be off in production.  settings.py defaults it to True for local
+  # development, so the production host has to opt out explicitly.
+  if ! sudo grep -Eq '^[[:space:]]*DJANGO_DEBUG[[:space:]]*=[[:space:]]*(false|0|no|off)[[:space:]]*$' "$ENV_FILE"; then
+    echo "DJANGO_DEBUG must be set to false in $ENV_FILE before deploying."
+    echo "Add this line, then re-run deploy.sh:"
+    echo
+    echo "  DJANGO_DEBUG=false"
+    echo
+    echo "Running production with DEBUG=True exposes tracebacks and settings"
+    echo "to anyone who can reach the site."
     exit 1
   fi
 }
@@ -131,8 +245,12 @@ ensure_nginx_ready() {
 echo "=== Deploy start: $(date -Iseconds) ==="
 
 cd "$APP_DIR"
+DEPLOY_STAGE="preflight: nginx"
 ensure_nginx_ready
+DEPLOY_STAGE="preflight: twenty sync config"
 require_twenty_sync_config
+DEPLOY_STAGE="preflight: production settings"
+require_production_settings
 
 # Ensure scripts stay runnable even if git flips perms / CRLF
 sed -i 's/\r$//' "$APP_DIR/deploy.sh" "$APP_DIR/run_prod.sh" 2>/dev/null || true
@@ -141,32 +259,70 @@ chmod 755 "$APP_DIR/deploy.sh" "$APP_DIR/run_prod.sh" 2>/dev/null || true
 echo "Fetch origin/$BRANCH"
 git fetch origin "$BRANCH"
 
+# Preflight: resolve the INCOMING requirements against this host's interpreter
+# before mutating the working tree.  deploy.sh runs under `set -e`, so a pip
+# failure after `git reset --hard` aborts the deploy with new source code on
+# disk and a stale venv -- gunicorn workers then crash on import while already
+# running workers keep serving from a cached URLconf.  Fail here instead, while
+# the tree is still the last good deploy.
+DEPLOY_STAGE="preflight: dependencies"
+echo "Preflight: check incoming requirements against $("$VENV_BIN/python" -V)"
+PREFLIGHT_REQ="$(mktemp)"
+git show "origin/$BRANCH:requirements.txt" >"$PREFLIGHT_REQ"
+if ! "$VENV_BIN/pip" install --dry-run --quiet -r "$PREFLIGHT_REQ"; then
+  echo
+  echo "Dependency preflight FAILED -- deploy aborted, nothing was changed."
+  echo "The running deployment is untouched and still serving."
+  echo "Most likely the incoming requirements.txt needs a newer Python than"
+  echo "$("$VENV_BIN/python" -V) in $VENV_BIN. Upgrade the interpreter and"
+  echo "rebuild the venv, or relax the pin, then re-run deploy.sh."
+  exit 1
+fi
+
+# Everything past this point is recoverable: on_error() restores PREV_COMMIT,
+# reinstalls its dependencies and restarts the service.
+PREV_COMMIT="$(git rev-parse HEAD)"
+echo "Rollback point: $PREV_COMMIT"
+
+DEPLOY_STAGE="reset"
 echo "Reset to origin/$BRANCH"
+TREE_MUTATED=1
 git reset --hard "origin/$BRANCH"
 
+DEPLOY_STAGE="pip install"
 echo "Install Python deps"
 "$VENV_BIN/pip" install --upgrade pip
 "$VENV_BIN/pip" install -r "$APP_DIR/requirements.txt"
 
+DEPLOY_STAGE="migrate"
 echo "Migrate"
 cd "$PROJECT_DIR"
 "$VENV_BIN/python" manage.py migrate --noinput
 
+DEPLOY_STAGE="collectstatic"
 echo "Collect static"
 "$VENV_BIN/python" manage.py collectstatic --noinput
 
+DEPLOY_STAGE="nginx site"
 echo "Install/update NGINX site"
 sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
 sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | sudo tee /etc/nginx/sites-available/crosscut >/dev/null
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
 
+DEPLOY_STAGE="crosscut service"
 echo "Install/restart CrossCut web service"
 install_crosscut_service
 
+DEPLOY_STAGE="health check"
+echo "Verify the restarted service actually serves traffic"
+wait_for_healthy
+
+DEPLOY_STAGE="twenty sync worker"
 echo "Install/restart Twenty sync worker"
 install_twenty_sync_service
 
+DEPLOY_STAGE="nginx reload"
 echo "Test and reload NGINX"
 if ! sudo "$NGINX_BIN" -t; then
   echo "NGINX config test failed"
@@ -174,9 +330,20 @@ if ! sudo "$NGINX_BIN" -t; then
 fi
 sudo systemctl reload nginx
 
+DEPLOY_STAGE="status"
 echo "Status"
 sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
 sudo systemctl status nginx --no-pager -l
+
+# Deploy succeeded: stand the error trap down so the success alert cannot be
+# mistaken for a failure, and report the commit now serving.
+trap - ERR EXIT
+rm -f "$PREFLIGHT_REQ" 2>/dev/null || true
+DEPLOYED_COMMIT="$(git -C "$APP_DIR" rev-parse --short HEAD)"
+notify "CrossCut deploy OK" "low" "Host: $(hostname)
+Deployed: $DEPLOYED_COMMIT (origin/$BRANCH)
+Previous: $(git -C "$APP_DIR" rev-parse --short "$PREV_COMMIT")
+Health check passed against $HEALTHCHECK_URL"
 
 echo "=== Deploy complete: $(date -Iseconds) ==="

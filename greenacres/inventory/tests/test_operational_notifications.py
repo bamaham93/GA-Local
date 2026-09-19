@@ -9,6 +9,7 @@ from django.contrib.messages import get_messages
 from django.core import mail
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -734,6 +735,38 @@ class LoadReceivedNotificationTests(TestCase):
             delivery.error,
             "Feature flag ntfy_load_received_notifications is disabled.",
         )
+
+
+class NtfyTopicSeparationTests(TestCase):
+    """TEST sends must never reach the production topic, and vice versa."""
+
+    def test_test_topic_is_distinct_from_production_topic(self):
+        self.assertNotEqual(settings.NTFY_TEST_TOPIC, settings.NTFY_TOPIC)
+
+    @override_settings(
+        FEATURE_FLAGS={"ntfy_shed_sold_notifications": True},
+        NTFY_SERVER_URL="https://ntfy.example.test",
+        NTFY_TOPIC="renamed_production_topic",
+        NTFY_TEST_TOPIC="crosscut_shed_notify_test",
+        NTFY_TOKEN="",
+        NTFY_TIMEOUT_SECONDS=2,
+    )
+    @patch("inventory.services.operational_notifications.requests.post")
+    def test_test_send_ignores_production_topic_renames(self, post):
+        """NTFY_TEST_TOPIC is pinned, not derived from NTFY_TOPIC.
+
+        Renaming the production topic used to rename the test topic with it,
+        which would quietly publish TEST traffic to a channel nobody is
+        subscribed to.
+        """
+        post.return_value = successful_response()
+
+        call_command("send_ntfy_test")
+
+        post.assert_called_once()
+        url = post.call_args.args[0]
+        self.assertEqual(url, "https://ntfy.example.test/crosscut_shed_notify_test")
+        self.assertNotIn("renamed_production_topic", url)
 
 
 class NtfySmokeTestCommandTests(TestCase):

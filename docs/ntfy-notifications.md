@@ -9,6 +9,31 @@ serial, customer code, size/style, colors, website listing, thumbnail when
 available, and the standard footer. Other event hooks can reuse the same ntfy
 publisher later, but only `shed_sold` is enabled by default.
 
+## Channels
+
+Three separate ntfy topics, so one feed's noise never lands in another:
+
+| Topic | Carries | Published by |
+| --- | --- | --- |
+| `crosscut_shed_notify` | Real production events only (e.g. `shed_sold`) | Django |
+| `crosscut_shed_notify_test` | Every TEST send: the `send_ntfy_test` command, the admin "Send TEST ntfy" button, and sold-shed workflow test sends | Django |
+| `crosscut_shed_notify_deploy` | Deploy success and failure alerts | `deploy.sh` |
+
+Topic names are **case-sensitive**. `crosscut_shed_notify_test` and
+`crosscut_Shed_Notify_Test` are different channels, and publishing to the wrong
+case succeeds silently while nobody receives it.
+
+`NTFY_TEST_TOPIC` is pinned in `settings.py` rather than derived from
+`NTFY_TOPIC`. Deriving it meant renaming the production topic silently renamed
+the test topic too. `NtfyTopicSeparationTests` guards this.
+
+Routing is decided by the `is_test` argument to `_publish_ntfy()`. All TEST
+entry points go through `send_sold_shed_ntfy_test()`, which passes
+`is_test=True`; real events leave it at its `False` default.
+
+Each topic can be overridden per host via `/etc/ga-local/env`
+(`NTFY_TEST_TOPIC`, `NTFY_DEPLOY_TOPIC`).
+
 ## Feature Flags
 
 ntfy enablement is controlled in `greenacres/settings.py`:

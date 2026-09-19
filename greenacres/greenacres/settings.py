@@ -31,7 +31,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Defaults to True so local development and the test suite keep working with no
+# extra setup.  Production sets DJANGO_DEBUG=false in /etc/ga-local/env, and
+# deploy.sh refuses to deploy without it -- see require_production_settings().
+#
+# Leaving DEBUG on in production leaks tracebacks and settings to any visitor,
+# and it also breaks error reporting: Django's technical 500 page re-resolves
+# the URLconf, so an exception raised while importing the URLconf raises again
+# while rendering the error page.  The double fault escapes Django entirely and
+# the client gets gunicorn's bare "Internal Server Error" with no traceback.
+DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
 
 ALLOWED_HOSTS = [
     "localhost",
@@ -61,6 +75,9 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
+    # IP-based access, both through nginx (:80) and straight to gunicorn (:8000).
+    "http://100.100.106.69",
+    "http://100.100.106.69:8000",
 ]
 
 
@@ -364,9 +381,18 @@ FEATURE_FLAGS = {
 # Operational ntfy notifications. Keep authentication material in environment.
 NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
 NTFY_TOPIC = "crosscut_shed_notify"
-# Separate topic for TEST-prefixed notifications (send_ntfy_test, workflow test
-# sends) so a subscriber can verify delivery without noise in the real feed.
-NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", f"{NTFY_TOPIC}_test")
+# TEST-prefixed notifications (the send_ntfy_test command, the admin "Send TEST
+# ntfy" button, and sold-shed workflow test sends) publish here and never to
+# NTFY_TOPIC, so a subscriber can verify delivery without noise in the real
+# feed.  Pinned explicitly rather than derived from NTFY_TOPIC: deriving it
+# means renaming the production topic silently renames the test topic too, and
+# ntfy topic names are case-sensitive, so a near-miss delivers to a channel
+# nobody is subscribed to instead of failing loudly.
+NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", "crosscut_shed_notify_test")
+
+# Deploy alerts use a third topic, "crosscut_shed_notify_deploy", published by
+# deploy.sh rather than Django -- see docs/deployment.md.  Keeping deploys off
+# NTFY_TOPIC means a failed deploy cannot be mistaken for a sold shed.
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
 

@@ -281,7 +281,7 @@ class DatabaseBackupAdminTests(TestCase):
             event_type=NotificationDelivery.EventType.SHED_SOLD,
             channel=NotificationDelivery.Channel.NTFY,
             status=NotificationDelivery.Status.SENT,
-            target="crosscut_shed_notify",
+            target="crosscut_shed_notify_test",
         )
         self.client.force_login(self.superuser)
 
@@ -291,5 +291,5 @@ class DatabaseBackupAdminTests(TestCase):
         send_ntfy_test.assert_called_once_with()
         self.assertContains(
             response,
-            "TEST ntfy notification sent to crosscut_shed_notify.",
+            "TEST ntfy notification sent to crosscut_shed_notify_test.",
         )
