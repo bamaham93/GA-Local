@@ -31,7 +31,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Defaults to True so local development and the test suite keep working with no
+# extra setup.  Production sets DJANGO_DEBUG=false in /etc/ga-local/env, and
+# deploy.sh refuses to deploy without it -- see require_production_settings().
+#
+# Leaving DEBUG on in production leaks tracebacks and settings to any visitor,
+# and it also breaks error reporting: Django's technical 500 page re-resolves
+# the URLconf, so an exception raised while importing the URLconf raises again
+# while rendering the error page.  The double fault escapes Django entirely and
+# the client gets gunicorn's bare "Internal Server Error" with no traceback.
+DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
 
 ALLOWED_HOSTS = [
     "localhost",
@@ -61,6 +75,9 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
+    # IP-based access, both through nginx (:80) and straight to gunicorn (:8000).
+    "http://100.100.106.69",
+    "http://100.100.106.69:8000",
 ]
 
 
