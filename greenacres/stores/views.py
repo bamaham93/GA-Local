@@ -2,10 +2,13 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.utils import timezone
+
+from maintenance.forms import ManagementDatabaseBackupForm
 
 from .decorators import management_required
 from .forms import MonthlyRevenueForm, RevenueImportForm
@@ -27,7 +30,11 @@ def management_dashboard(request):
     return render(
         request,
         "management/dashboard.html",
-        {"title": "Management Dashboard"},
+        {
+            "title": "Management Dashboard",
+            "backup_form": ManagementDatabaseBackupForm(),
+            "backup_recipient": getattr(settings, "BACKUP_EMAIL_RECIPIENT", "").strip(),
+        },
     )
 
 

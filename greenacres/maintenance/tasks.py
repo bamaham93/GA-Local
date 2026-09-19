@@ -1,12 +1,15 @@
 """
-Celery tasks for routine maintenance jobs.
+Maintenance jobs, and the backup primitives they share.
 
-Run a worker and beat scheduler to execute these tasks on a schedule:
+``create_sqlite_backup_artifact`` is the primitive: it is called by the
+admin-triggered backup email, by the ``email_db_backup`` management command
+that the weekly systemd timer runs, and by the ``backup_sqlite_db`` Celery
+task below.
 
-    celery -A greenacres worker -Q maintenance -c 1 --loglevel=info
-    celery -A greenacres beat --loglevel=info
-
-Schedules are managed via Django admin → Periodic Tasks (django-celery-beat).
+Note that no Celery worker or beat runs in production -- ``deploy.sh``
+installs only the ``crosscut`` and ``crosscut-twenty-sync`` units -- so the
+task is currently dormant. Scheduled backups go through the systemd timer
+instead; see ``docs/background-jobs.md``.
 """
 
 import gzip
@@ -30,6 +33,40 @@ def _get_backup_dir() -> Path:
     )
     backup_dir.mkdir(parents=True, exist_ok=True)
     return backup_dir
+
+
+def prune_backup_artifacts(keep: int | None = None) -> list[Path]:
+    """Delete all but the newest *keep* backup artifacts.
+
+    Nothing pruned these before, and production is a Pi on an SD card. Returns
+    the paths removed. Failure to delete is logged and skipped: losing a prune
+    must never cost us the backup that was just made.
+    """
+    if keep is None:
+        keep = getattr(settings, "BACKUP_RETENTION_COUNT", 8)
+    if keep <= 0:
+        return []
+
+    artifacts = sorted(
+        _get_backup_dir().glob("greenacres-*.sqlite3.gz"),
+        key=lambda path: path.name,
+        reverse=True,
+    )
+
+    removed = []
+    for stale in artifacts[keep:]:
+        try:
+            stale.unlink()
+        except OSError:
+            logger.warning("Could not prune old backup artifact: %s", stale)
+            continue
+        removed.append(stale)
+
+    if removed:
+        logger.info(
+            "Pruned %s old backup artifact(s), keeping %s", len(removed), keep
+        )
+    return removed
 
 
 def _backup_sqlite(source_path: Path, dest_path: Path) -> None:
@@ -114,6 +151,8 @@ def create_sqlite_backup_artifact() -> dict:
         artifact_path,
         size_bytes,
     )
+
+    prune_backup_artifacts()
     return metadata
 
 
