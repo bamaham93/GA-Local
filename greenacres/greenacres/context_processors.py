@@ -28,6 +28,17 @@ def _static_asset_version(build_number: str) -> str:
     return build_number
 
 
+def environment_banner(request):
+    """Expose whether this host is production, so the rest gets a tinted page.
+
+    DEBUG is the environment marker: production sets DJANGO_DEBUG=false in
+    /etc/ga-local/env and deploy.sh refuses to deploy without it, while every
+    other host keeps the default of True.  Reusing it means there is no second
+    setting to forget on a new dev machine.
+    """
+    return {"crosscut_is_production": not getattr(settings, "DEBUG", False)}
+
+
 def feature_flags(request):
     return {
         "ENABLE_CONFIG_VALIDATION_LAB": bool(

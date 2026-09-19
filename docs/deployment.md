@@ -22,6 +22,14 @@ to `True` so local development and the test suite need no setup, so production
 has to opt out explicitly. Running production with `DEBUG=True` exposes
 tracebacks and settings to anyone who can reach the site.
 
+## Non-production tint
+
+Every host except production renders with a light blue page background so a dev
+or staging tab is never mistaken for the live site. `DJANGO_DEBUG` is the
+marker: `false` means production and renders normally, anything else is tinted.
+That reuses the setting deploy.sh already enforces rather than adding a second
+one to forget on a new dev machine.
+
 ## Deploy stages
 
 The script fails safe. Nothing on disk changes until the dependency preflight
