@@ -381,9 +381,18 @@ FEATURE_FLAGS = {
 # Operational ntfy notifications. Keep authentication material in environment.
 NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
 NTFY_TOPIC = "crosscut_shed_notify"
-# Separate topic for TEST-prefixed notifications (send_ntfy_test, workflow test
-# sends) so a subscriber can verify delivery without noise in the real feed.
-NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", f"{NTFY_TOPIC}_test")
+# TEST-prefixed notifications (the send_ntfy_test command, the admin "Send TEST
+# ntfy" button, and sold-shed workflow test sends) publish here and never to
+# NTFY_TOPIC, so a subscriber can verify delivery without noise in the real
+# feed.  Pinned explicitly rather than derived from NTFY_TOPIC: deriving it
+# means renaming the production topic silently renames the test topic too, and
+# ntfy topic names are case-sensitive, so a near-miss delivers to a channel
+# nobody is subscribed to instead of failing loudly.
+NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", "crosscut_shed_notify_test")
+
+# Deploy alerts use a third topic, "crosscut_shed_notify_deploy", published by
+# deploy.sh rather than Django -- see docs/deployment.md.  Keeping deploys off
+# NTFY_TOPIC means a failed deploy cannot be mistaken for a sold shed.
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
 
