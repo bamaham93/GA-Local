@@ -77,6 +77,88 @@ CROSSCUT_HEALTHCHECK_RETRIES=10
 Alerting never fails a deploy. If ntfy is unreachable the script prints a notice
 and carries on.
 
+## Error monitoring (Sentry)
+
+Runtime errors report to Sentry's hosted service. Reporting is opt-in: with no
+`SENTRY_DSN` set nothing initialises and nothing is sent, which is how local
+development and the test suite run.
+
+```ini
+# /etc/ga-local/env
+SENTRY_DSN=https://<key>@<org>.ingest.us.sentry.io/<project-id>
+```
+
+`SENTRY_ENVIRONMENT` is optional and defaults to `production`. Set it only if a
+second reporting host is ever added. Reporting starts after a restart:
+
+```bash
+sudo systemctl restart crosscut crosscut-twenty-sync
+```
+
+**Production only — do not set a DSN on the dev instance.** Dev runs with
+`DEBUG=True`, so a failure already puts the full traceback in front of whoever
+caused it and aggregation adds nothing. Performance data would be actively
+misleading: dev is Windows running `runserver --noreload` against SQLite on a
+desktop, prod is gunicorn with two workers on a Pi. Sharing a project would
+invite comparisons between two environments that have no reason to resemble
+each other. Verify the integration against prod instead, with the smoke test
+below.
+
+Coverage comes from the SDK's automatic integrations — no per-view wiring:
+
+- unhandled exceptions in Django views and middleware
+- `crosscut-twenty-sync`, which runs `manage.py sync_twenty --watch` under
+  `Restart=always`. An exception there is otherwise invisible: systemd restarts
+  the loop and nobody is watching. Captured via the SDK's `excepthook` and
+  `logging` integrations.
+- any `logger.error` / `logger.exception` record anywhere in the app
+
+The Celery integration loads, but note that no Celery worker or beat runs in
+production — `deploy.sh` installs only `crosscut` and `crosscut-twenty-sync`.
+The `ga-celery-*.service` files in `deploy/systemd/` are not installed by any
+automation and reference a `/opt/ga-local` layout this host does not use. Until
+that changes, `maintenance.tasks.backup_sqlite_db` never executes and Sentry has
+no Celery failures to report.
+
+### Smoke test
+
+With `SENTRY_DSN` set in the environment, on the prod host:
+
+```bash
+cd /home/bamaham93/Documents/GA-Local/greenacres
+../venv/bin/python manage.py shell -c "import sentry_sdk; sentry_sdk.capture_message('crosscut sentry smoke test')"
+```
+
+The event should reach the project within seconds; the `atexit` integration
+flushes on exit.
+
+### Release tagging
+
+`deploy.sh` writes the deployed short SHA to `<repo root>/.release` after the
+reset stage, and rewrites it during rollback so a failed deploy does not leave
+the previous commit blamed for the next errors. `settings.py` reads that file;
+`CROSSCUT_RELEASE` in the environment overrides it for hosts started some other
+way. Issues are then grouped by the commit that was running, which is what makes
+"what did this deploy break" answerable after the fact.
+
+### What is deliberately not sent
+
+`send_default_pii` and `include_local_variables` are both off. This app handles
+customer names, addresses and invoice data, and either option would ship that
+into a third-party service — `include_local_variables` in particular attaches
+every local in the failing frame, which here means whole customer records. The
+stack trace is what makes an issue actionable; the customer data is not.
+
+Tracing is off (`traces_sample_rate=0.0`). Spans bill separately and profiling
+two gunicorn workers on a Pi costs more than the data is worth.
+
+### Quota
+
+The free Developer plan allows 5,000 errors per month with 30-day retention and
+a single seat. Normal volume here is far below that, but a crash loop can burn
+the month's allowance in an afternoon, so leave spike protection enabled in the
+Sentry project settings.
+
 ## Upgrading the Python interpreter
 
 `requirements.txt` tracks the Python version in the README badge. When that
