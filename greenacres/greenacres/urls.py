@@ -61,6 +61,7 @@ urlpatterns = [
     path("notifications/", include("notifications.urls")),
     path("pos/", include("pos.urls")),
     path("management/", include("stores.urls")),
+    path("management/maintenance/", include("maintenance.urls")),
     path("lot/", include("lot.urls")),
     path("maplayers/", include("maplayers.urls")),
     path("wiki/_notify/", include("django_nyt.urls")),

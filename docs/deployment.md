@@ -179,6 +179,37 @@ CROSSCUT_HEALTHCHECK_RETRIES=10
 Alerting never fails a deploy. If ntfy is unreachable the script prints a notice
 and carries on.
 
+## Weekly database backup
+
+A compressed copy of the SQLite database is emailed every Sunday at 03:00 by
+the `crosscut-db-backup` timer, which `deploy.sh` installs and enables. Set the
+recipient in `/etc/ga-local/env`:
+
+```ini
+BACKUP_EMAIL_RECIPIENT=jacob@greenacres.info
+```
+
+Sending uses the global SMTP fallback account configured in Django admin, since
+an unattended run has no logged-in user to borrow credentials from. Without one
+the command exits nonzero and systemd records the run as failed.
+
+```bash
+systemctl list-timers crosscut-db-backup.timer
+journalctl -u crosscut-db-backup.service -n 50
+```
+
+Managers can send one on demand from the management dashboard, which always
+copies `BACKUP_EMAIL_RECIPIENT` and optionally one more address. See
+`docs/background-jobs.md` for the size and retention guards.
+
+**Verify a restore before trusting any of this.** Take a delivered artifact and
+confirm it actually opens:
+
+```bash
+gunzip -c greenacres-<timestamp>.sqlite3.gz > /tmp/restore-check.sqlite3
+sqlite3 /tmp/restore-check.sqlite3 "pragma integrity_check; .tables"
+```
+
 ## Error monitoring (Sentry)
 
 Runtime errors report to Sentry's hosted service. Reporting is opt-in: with no
