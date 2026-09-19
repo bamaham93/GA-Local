@@ -11,6 +11,7 @@ NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
 CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+ALERT_UNIT="crosscut-alert@.service"
 
 # Post-restart health gate.  A deploy that leaves the site down is a failed
 # deploy even when every command exited 0.
@@ -191,6 +192,17 @@ install_twenty_sync_service() {
   sudo systemctl is-active --quiet "$TWENTY_SYNC_SERVICE"
 }
 
+install_alert_unit() {
+  # Installed before the units whose OnFailure= points at it, so a failure
+  # during this very deploy still reaches ntfy.
+  sed     -e "s|__APP_DIR__|$APP_DIR|g"     -e "s|__ENV_FILE__|$ENV_FILE|g"     "$APP_DIR/deploy/systemd/$ALERT_UNIT"     | sudo tee "/etc/systemd/system/$ALERT_UNIT" >/dev/null
+
+  sudo chmod 0755 "$APP_DIR/deploy/notify-unit-failure.sh"
+  sudo systemctl daemon-reload
+  # Template units are not enabled or started; systemd instantiates one on
+  # demand when an OnFailure= fires.
+}
+
 install_crosscut_service() {
   local service_user service_group
 
@@ -337,6 +349,10 @@ sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
 sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | sudo tee /etc/nginx/sites-available/crosscut >/dev/null
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
+
+DEPLOY_STAGE="failure alert unit"
+echo "Install unit-failure ntfy alerting"
+install_alert_unit
 
 DEPLOY_STAGE="crosscut service"
 echo "Install/restart CrossCut web service"
