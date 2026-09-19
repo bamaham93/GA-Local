@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
 try:
     from . import compat  # noqa: F401
@@ -26,9 +28,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Defaults to True so local development and the test suite keep working with no
@@ -46,6 +45,35 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() not in {
     "no",
     "off",
 }
+
+# SECURITY WARNING: keep the secret key used in production secret!
+#
+# Production supplies DJANGO_SECRET_KEY from /etc/ga-local/env and deploy.sh
+# refuses to deploy without it.  Local development and the test suite fall back
+# to the throwaway key below so they need no setup.  That fallback is committed
+# to a public repository: anyone holding it can forge session cookies and
+# password-reset tokens, so a host serving real sessions must never use it.
+# Refusing to start is the only safe failure -- silently falling back would
+# leave production signing with a published key and nothing would look wrong.
+INSECURE_DEVELOPMENT_SECRET_KEY = (
+    "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
+)
+
+
+def _resolve_secret_key(debug: bool) -> str:
+    secret_key = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+    if secret_key:
+        return secret_key
+    if not debug:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set when DEBUG is off. Generate one "
+            "on the host with: python -c 'from django.core.management.utils "
+            "import get_random_secret_key; print(get_random_secret_key())'"
+        )
+    return INSECURE_DEVELOPMENT_SECRET_KEY
+
+
+SECRET_KEY = _resolve_secret_key(DEBUG)
 
 ALLOWED_HOSTS = [
     "localhost",
@@ -279,9 +307,11 @@ _GOOGLE_PROVIDER_SETTINGS = {
     "SCOPE": ["openid", "email", "profile"],
     "AUTH_PARAMS": {
         "access_type": "online",
-        "hd": GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
-        if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
-        else "",
+        "hd": (
+            GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
+            if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
+            else ""
+        ),
     },
     "OAUTH_PKCE_ENABLED": True,
 }
@@ -417,9 +447,9 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,

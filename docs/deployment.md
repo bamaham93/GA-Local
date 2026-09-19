@@ -15,12 +15,30 @@ cd /home/bamaham93/Documents/GA-Local && ./deploy.sh
 TWENTY_SYNC_ENABLED=true
 TWENTY_SYNC_WEBHOOK_URL=https://<twenty-host>/webhooks/workflow/<id>
 DJANGO_DEBUG=false
+DJANGO_SECRET_KEY=<generated per host, never committed>
 ```
 
 `DJANGO_DEBUG=false` is mandatory in production. `settings.py` defaults `DEBUG`
 to `True` so local development and the test suite need no setup, so production
 has to opt out explicitly. Running production with `DEBUG=True` exposes
 tracebacks and settings to anyone who can reach the site.
+
+`DJANGO_SECRET_KEY` is likewise mandatory. `settings.py` falls back to a
+throwaway key for local development and the test suite, and that key is
+committed to this repository -- anyone holding it can forge session cookies and
+password-reset tokens. With `DEBUG` off and no key in the environment the site
+refuses to start rather than sign with the published key, and `deploy.sh`
+rejects both a missing key and the development key pasted into the env file.
+
+Generate one on the host it will serve, so the value never travels:
+
+```bash
+python3 -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
+```
+
+Rotating the key invalidates every active session and outstanding
+password-reset link, so everyone signs in again after the deploy that
+introduces it.
 
 ## Non-production tint
 
@@ -37,7 +55,8 @@ passes:
 
 1. `preflight: nginx` — nginx installed and running
 2. `preflight: twenty sync config` — required env values present
-3. `preflight: production settings` — `DJANGO_DEBUG=false`
+3. `preflight: production settings` — `DJANGO_DEBUG=false` and a real
+   `DJANGO_SECRET_KEY`
 4. `preflight: dependencies` — resolve the **incoming** `requirements.txt`
    against this host's interpreter, *before* touching the working tree
 5. `reset` — `git reset --hard origin/main` (first mutating step)
