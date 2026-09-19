@@ -148,6 +148,26 @@ require_production_settings() {
     echo "to anyone who can reach the site."
     exit 1
   fi
+
+  # A real secret key must come from the environment.  settings.py falls back
+  # to a key committed to a public repository, which would let anyone forge
+  # session cookies and password-reset tokens.
+  if ! sudo grep -Eq '^[[:space:]]*DJANGO_SECRET_KEY[[:space:]]*=[[:space:]]*[^[:space:]]+[[:space:]]*$' "$ENV_FILE"; then
+    echo "DJANGO_SECRET_KEY must be set in $ENV_FILE before deploying."
+    echo "Generate one on this host and add it, then re-run deploy.sh:"
+    echo
+    echo "  python3 -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'"
+    echo
+    echo "settings.py otherwise falls back to a key committed to the"
+    echo "repository, which anyone can use to forge sessions."
+    exit 1
+  fi
+
+  if sudo grep -Eq '^[[:space:]]*DJANGO_SECRET_KEY[[:space:]]*=.*django-insecure' "$ENV_FILE"; then
+    echo "DJANGO_SECRET_KEY in $ENV_FILE is the published development key."
+    echo "Generate a fresh one before deploying."
+    exit 1
+  fi
 }
 
 install_twenty_sync_service() {
