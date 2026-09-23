@@ -179,6 +179,9 @@ class POShippingComparisonTests(TestCase):
         self.assertEqual(get_known_customer_codes(), {"CUST001", "FURN123"})
 
     def test_nonstandard_vendor_codes_are_loaded_from_historical_inventory(self):
+        # Migrations seed manufacturers, some of which are themselves
+        # nonstandard, so compare against the codes this test adds.
+        seeded = get_nonstandard_vendor_codes()
         HistoricalInventoryItem.objects.create(
             vendor_code="BEADAMOUT",
             serial_number="BD-001",
@@ -188,15 +191,16 @@ class POShippingComparisonTests(TestCase):
             serial_number="EC-001",
         )
 
-        self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
+        self.assertEqual(get_nonstandard_vendor_codes() - seeded, {"BEADAMOUT"})
 
     def test_nonstandard_vendor_codes_are_loaded_from_manufacturers(self):
+        seeded = get_nonstandard_vendor_codes()
         Manufacturer.objects.create(
             code="BEADAMOUT",
             name="Beaver Dam Outdoors",
         )
 
-        self.assertEqual(get_nonstandard_vendor_codes(), {"BEADAMOUT"})
+        self.assertEqual(get_nonstandard_vendor_codes() - seeded, {"BEADAMOUT"})
 
     def test_nonstandard_vendor_code_is_promoted_to_comparison_row(self):
         HistoricalInventoryItem.objects.create(
