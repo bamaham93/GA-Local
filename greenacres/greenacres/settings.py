@@ -341,8 +341,6 @@ CROSSCUT_DISCOVERY_HEALTH_PATH = os.environ.get(
     "CROSSCUT_DISCOVERY_HEALTH_PATH", "/api/health/"
 )
 
-TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
-
 # Shed sale / listing notification recipient
 SHED_NOTIFICATION_EMAIL = os.environ.get(
     "SHED_NOTIFICATION_EMAIL",
