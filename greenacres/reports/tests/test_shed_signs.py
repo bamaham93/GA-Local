@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import date
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from inventory.models import Shed
+from inventory.models import Shed, TruckLoad
 from pypdf import PdfReader
 from reports.shed_signs import resolve_shed_sign_fonts
 
@@ -118,6 +119,47 @@ class ShedSignsPDFTests(TestCase):
         self.assertIn("A-Frame Garage", text)
         self.assertIn("Cape Cod Garage", text)
         self.assertNotIn("Monterey", text)
+
+    def test_pdf_filters_to_stock_sheds_on_one_load(self):
+        self.client.force_login(self.user)
+        load = TruckLoad.objects.create(year=2026, load_number=7)
+        other_load = TruckLoad.objects.create(year=2026, load_number=8)
+        on_load = self._create_shed("ONLOAD1", style="DBarn")
+        on_load.load = load
+        on_load.save()
+        incoming = self._create_shed("ONLOAD2", style="CC", status="ordd")
+        incoming.customer_code = "GAGA"
+        incoming.load = load
+        incoming.save()
+        customer = self._create_shed("CUSTSHED", style="M", status="ordd")
+        customer.customer_code = "SMITH"
+        customer.load = load
+        customer.save()
+        elsewhere = self._create_shed("OTHERLOAD", style="M")
+        elsewhere.load = other_load
+        elsewhere.save()
+
+        response = self.client.get(
+            reverse("shed_signs_pdf"), {"scope": "both", "load": load.id}
+        )
+
+        text = self._pdf_text(response.content)
+        self.assertIn("ONLOAD1", text)
+        self.assertIn("ONLOAD2", text)
+        self.assertNotIn("CUSTSHED", text)
+        self.assertNotIn("OTHERLOAD", text)
+
+    def test_loads_page_links_each_load_to_its_shed_signs(self):
+        self.client.force_login(self.user)
+        load = TruckLoad.objects.create(
+            year=2026, load_number=7, pickup_date=date(2026, 10, 1)
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(
+            response, f"{reverse('shed_signs_pdf')}?scope=both&amp;load={load.id}"
+        )
 
     def test_pdf_places_six_signs_per_page(self):
         self.client.force_login(self.user)

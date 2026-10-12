@@ -63,6 +63,12 @@
                 {% cc_icon "load-planning" "brand" %}
                 Plan Load
               </a>
+              <a href="{% url 'shed_signs_pdf' %}?scope=both&amp;load={{ load.id }}"
+                 class="btn btn-outline-secondary btn-sm"
+                 target="_blank" rel="noopener"
+                 title="Print lot signs for the stock sheds on this load">
+                Shed Signs
+              </a>
             </div>
           </div>
         </div>
