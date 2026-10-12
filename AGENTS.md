@@ -32,6 +32,20 @@ Instructions for AI coding agents working in this repository.
   nothing, because unittest will not recurse into `greenacres/` (no
   `__init__.py`).
 
+## Local Hooks
+
+Install once per clone:
+
+```
+pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+- Commit runs black, isort and flake8 on the changed files. These come from
+  pre-commit's own cached environments, so they work whether or not `.venv` is
+  activated.
+- Push runs the whole test suite and blocks pushes to `main`/`master`. The test
+  hook uses the active interpreter, so activate `.venv` before pushing.
+
 ## Guardrails
 
 - Do not delete/overwrite local database files as part of normal task work.
