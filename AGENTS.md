@@ -21,9 +21,30 @@ Instructions for AI coding agents working in this repository.
 
 ## Testing Commands
 
-- Primary: `python -m pytest -q`
-- Alternative: `python manage.py test`
+- Primary: `python -m pytest -q`. This is the whole suite and is what CI runs.
+- Excluding browser tests: `python -m pytest -q -m "not e2e"`
+- Browser tests only: `python -m pytest -q -m e2e` (needs `playwright install`)
 - Targeted app tests: `python -m pytest greenacres/<app>/tests/`
+- `python manage.py test` still works, but pytest is canonical: it collects the
+  pytest-style tests and the e2e suite that the Django runner cannot see. Use
+  the root wrapper, which chdirs into `greenacres/`; running
+  `python greenacres/manage.py test` from the repo root discovers almost
+  nothing, because unittest will not recurse into `greenacres/` (no
+  `__init__.py`).
+
+## Local Hooks
+
+Install once per clone:
+
+```
+pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+- Commit runs black, isort and flake8 on the changed files. These come from
+  pre-commit's own cached environments, so they work whether or not `.venv` is
+  activated.
+- Push runs the whole test suite and blocks pushes to `main`/`master`. The test
+  hook uses the active interpreter, so activate `.venv` before pushing.
 
 ## Guardrails
 

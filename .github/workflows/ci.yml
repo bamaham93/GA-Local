@@ -65,14 +65,14 @@ jobs:
         run: |
           python greenacres/manage.py spectacular --file schema.yml --validate
 
-      - name: Run Django tests
+      - name: Run test suite
         run: |
-          python greenacres/manage.py test
+          pytest -m "not e2e"
 
       - name: Run E2E tests with Playwright
         if: ${{ matrix.python-version == '3.14' }}
         run: |
-          pytest e2e_tests/ -v
+          pytest -m e2e
 
       - name: Upload Playwright screenshots on failure
         if: ${{ failure() && matrix.python-version == '3.14' }}
