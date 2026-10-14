@@ -70,6 +70,7 @@ class ExplorerParams:
     trim_color: Optional[str] = None
     roofing_color: Optional[str] = None
     door_location: Optional[str] = None
+    load_id: Optional[int] = None
 
     # options logic
     opt_all: tuple[int, ...] = ()  # shed must have ALL of these option IDs
@@ -145,6 +146,7 @@ def parse_params(get) -> ExplorerParams:
         width_op=_clean_operator(get.get("width_op"), "eq"),
         length_op=_clean_operator(get.get("length_op"), "eq"),
         lp_smart_siding=lp_smart_siding,
+        load_id=_to_int(get.get("load"), 1),
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
@@ -235,6 +237,9 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
             qs = qs.filter(style__in=GARAGE_STYLE_VALUES)
         elif value is not None and value != "":
             qs = qs.filter(**{model_field: value})
+
+    if params.load_id is not None:
+        qs = qs.filter(load_id=params.load_id)
 
     # Simple search (AND with other filters)
     if params.serial_contains:
