@@ -60,8 +60,10 @@ from .services.po_shipping_pdf import (
     extract_po_shipping_rows_from_pdf,
     is_ls_po_number,
     normalize_po_number,
+    parse_snapshot_received_quantity,
     parse_snapshot_shipping_date,
     po_shipping_row_snapshot,
+    record_received_po_quantities,
 )
 from .services.review_hub import (
     annotate_review_task_status,
@@ -655,6 +657,7 @@ def wishlist(request):
             status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
             load__isnull=True,
         )
+        .exclude(po_shipping_link__received_quantity__gt=0)
         .order_by("serial")
         .prefetch_related("options")
     )
@@ -673,6 +676,7 @@ def wishlist(request):
         annotate_duplicate_serial_conflicts(
             filter_sheds_by_review(
                 Shed.objects.filter(status=Shed.Status.TO_ORDER)
+                .exclude(po_shipping_link__received_quantity__gt=0)
                 .order_by("serial")
                 .select_related("reviewed_by_1", "reviewed_by_2", "load")
                 .prefetch_related("options"),
@@ -690,6 +694,7 @@ def wishlist(request):
         annotate_duplicate_serial_conflicts(
             filter_sheds_by_review(
                 Shed.objects.filter(status=Shed.Status.ORDERED)
+                .exclude(po_shipping_link__received_quantity__gt=0)
                 .order_by("serial")
                 .select_related("reviewed_by_1", "reviewed_by_2", "load")
                 .prefetch_related("options"),
@@ -725,6 +730,14 @@ def wishlist(request):
 @require_POST
 def update_to_order_load(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id, status=Shed.Status.TO_ORDER)
+    if POShippingShedLink.objects.filter(
+        shed=shed, received_quantity__gt=0
+    ).exists():
+        messages.error(
+            request,
+            "This shed has a received quantity on its PO and cannot be assigned to a load.",
+        )
+        return redirect(f"{reverse('wishlist')}#to-order-stage")
     load_id = (request.POST.get("load") or "").strip()
     if load_id:
         try:
@@ -1141,7 +1154,9 @@ def loads(request):
     context = {
         "ready_to_load": Shed.objects.filter(
             status__in=["toord", "ordd"]
-        ).prefetch_related("options"),
+        )
+        .exclude(po_shipping_link__received_quantity__gt=0)
+        .prefetch_related("options"),
         "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
             "options"
         ),
@@ -2017,6 +2032,9 @@ def po_shipping_pdf_import(request):
         except POShippingPdfParseError as exc:
             form.add_error("pdf", str(exc))
         else:
+            updated_extra_items, updated_shed_links = record_received_po_quantities(
+                rows, user=request.user
+            )
             comparisons = compare_po_shipping_rows(rows)
             for comparison in comparisons:
                 if comparison.status == "missing":
@@ -2033,6 +2051,15 @@ def po_shipping_pdf_import(request):
                 messages.warning(
                     request,
                     "No PO shipping rows were found in that PDF.",
+                )
+            elif updated_extra_items or updated_shed_links:
+                messages.info(
+                    request,
+                    (
+                        "Recorded received quantities for "
+                        f"{updated_extra_items} extra load item(s) and "
+                        f"{updated_shed_links} shed link(s)."
+                    ),
                 )
             summary["needs_review_total"] = summary.get(
                 "date_mismatch", 0
@@ -2080,7 +2107,14 @@ def po_shed_link_create(request):
         normalized_po_number=normalized_po_number
     ).select_related("shed").first()
     existing_for_shed = POShippingShedLink.objects.filter(shed=shed).first()
+    received_quantity = parse_snapshot_received_quantity(payload)
     if existing_for_po and existing_for_po.shed_id == shed.id:
+        if received_quantity and (
+            existing_for_po.received_quantity is None
+            or received_quantity != existing_for_po.received_quantity
+        ):
+            existing_for_po.received_quantity = received_quantity
+            existing_for_po.save(update_fields=["received_quantity", "updated_at"])
         return JsonResponse({"ok": True, "link": _po_shed_link_json(existing_for_po)})
     if existing_for_po:
         return _po_shed_link_error(
@@ -2101,6 +2135,7 @@ def po_shed_link_create(request):
                     "po_number": str(payload["po_number"]),
                     "normalized_po_number": normalized_po_number,
                     "shipping_date": parse_snapshot_shipping_date(payload),
+                    "received_quantity": received_quantity,
                     "source_text": str(payload.get("source_text") or ""),
                     "parsed_lines": payload.get("lines") or [],
                     "created_by": request.user,

@@ -77,7 +77,7 @@
         {{ form.pdf }}
         {{ form.pdf.errors }}
         <div class="form-text">
-          The PDF is parsed for PO numbers and shipping dates, then discarded.
+          The PDF is parsed for PO numbers, ETA dates, and received quantities.
         </div>
       </div>
       <div class="card-footer d-flex justify-content-end">
@@ -88,7 +88,7 @@
 
   {% if comparisons is not None %}
     <div class="alert alert-info">
-      This comparison did not save the uploaded PDF or create any Extra Load Items.
+      This comparison does not save the uploaded PDF or create Extra Load Items. Positive received quantities are saved to matching records and removed from future load planning.
     </div>
 
     <div class="row g-3 mb-4">
@@ -122,17 +122,19 @@
       <div class="po-comparison-table-wrap">
         <table class="table table-sm table-striped align-middle po-comparison-table">
           <colgroup>
-            <col style="width: 25%;">
+            <col style="width: 21%;">
             <col style="width: 12%;">
+            <col style="width: 9%;">
             <col style="width: 12%;">
-            <col style="width: 18%;">
             <col style="width: 17%;">
-            <col style="width: 16%;">
+            <col style="width: 15%;">
+            <col style="width: 14%;">
           </colgroup>
           <thead>
             <tr>
               <th>PO Number</th>
               <th>PDF Shipping Date</th>
+              <th>Received</th>
               <th>Matching Load</th>
               <th>CrossCut Match / Existing Items</th>
               <th>Status</th>
@@ -172,6 +174,13 @@
                     {{ comparison.row.shipping_date|date:"F j, Y" }}
                   {% else %}
                     <span class="text-muted">Not found</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if comparison.row.received_quantity %}
+                    {{ comparison.row.received_quantity }}
+                  {% else %}
+                    <span class="text-muted">-</span>
                   {% endif %}
                 </td>
                 <td>
@@ -252,7 +261,9 @@
                   {% endif %}
                 </td>
                 <td data-po-status-cell>
-                  {% if comparison.status == "matched" %}
+                  {% if comparison.status == "received" %}
+                    <span class="badge text-bg-info">Received</span>
+                  {% elif comparison.status == "matched" %}
                     <span class="badge text-bg-success">Matched</span>
                   {% elif comparison.status == "shed_ready" %}
                     <span class="badge text-bg-primary">Shed Match</span>
@@ -274,7 +285,9 @@
                   <div class="small text-muted mt-1 po-cell-scroll">{{ comparison.note }}</div>
                 </td>
                 <td class="po-action-cell" data-po-action-cell>
-                  {% if comparison.status == "shed_ready" and comparison.matched_sheds %}
+                  {% if comparison.status == "received" %}
+                    <span class="text-muted">Already received</span>
+                  {% elif comparison.status == "shed_ready" and comparison.matched_sheds %}
                     {% with shed=comparison.matched_sheds.0 %}
                       <button
                         type="button"

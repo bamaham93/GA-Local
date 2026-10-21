@@ -4,6 +4,7 @@ import re
 from collections import Counter, OrderedDict, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import BinaryIO, Iterable
 
 from django.db.models import Q
@@ -30,6 +31,7 @@ class POShippingPdfParseError(ValueError):
 @dataclass
 class POShippingLine:
     ordered: str = ""
+    received_quantity: Decimal | None = None
     vendor_product_code: str = ""
     vendor_code: str = ""
     vendor_name: str = ""
@@ -50,6 +52,19 @@ class POShippingRow:
     vendor_code: str = ""
     vendor_name: str = ""
     customer_code: str = ""
+
+    @property
+    def received_quantity(self) -> Decimal | None:
+        quantities = [
+            line.received_quantity
+            for line in self.lines
+            if line.received_quantity is not None and line.received_quantity > 0
+        ]
+        return sum(quantities, Decimal("0")) if quantities else None
+
+    @property
+    def is_received(self) -> bool:
+        return self.received_quantity is not None
 
     @property
     def title(self) -> str:
@@ -172,9 +187,10 @@ PO_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 PO_HASH_ROW_RE = re.compile(
-    rf"^\s*(?P<ordered>\d+(?:\.\d+)?)\s+"
+    rf"^\s*(?P<ordered>-?\d+(?:\.\d+)?)\s+"
     rf"PO#(?P<po>[A-Z]{{0,3}}\d{{5,7}})"
     rf"(?P<code>.*?)(?P<date>{DATE_PATTERN})"
+    rf"\s+(?P<received>-|\d+(?:\.\d+)?)"
     rf"\s*(?:-\s*)?(?P<description>.*?)"
     rf"(?P<order_date>\d{{1,2}}[/-]\d{{1,2}}[/-]\d{{2,4}})?\s*$",
     re.IGNORECASE,
@@ -434,6 +450,9 @@ def compare_po_shipping_rows(
                 matched_sheds[0] if len(matched_sheds) == 1 else None,
                 option_lookup,
             )
+            if row.is_received:
+                comparison.status = "received"
+                comparison.note = _received_po_note(row)
             comparisons.append(comparison)
             continue
 
@@ -442,6 +461,8 @@ def compare_po_shipping_rows(
         ]
         matching_loads = loads_by_date.get(row.shipping_date, [])
         status, note = _comparison_status(row, matched_items)
+        if row.is_received:
+            status, note = "received", _received_po_note(row)
         comparisons.append(
             POShippingComparison(
                 row=row,
@@ -471,10 +492,18 @@ def po_shipping_row_snapshot(row: POShippingRow) -> dict[str, object]:
         "po_number": row.po_number,
         "normalized_po_number": normalize_po_number(row.po_number),
         "shipping_date": row.shipping_date.isoformat() if row.shipping_date else "",
+        "received_quantity": (
+            str(row.received_quantity) if row.received_quantity is not None else ""
+        ),
         "source_text": row.source_text,
         "lines": [
             {
                 "ordered": line.ordered,
+                "received_quantity": (
+                    str(line.received_quantity)
+                    if line.received_quantity is not None
+                    else ""
+                ),
                 "vendor_product_code": line.vendor_product_code,
                 "vendor_code": line.vendor_code,
                 "vendor_name": line.vendor_name,
@@ -497,6 +526,121 @@ def parse_snapshot_shipping_date(snapshot: dict[str, object]) -> date | None:
     return _parse_date_token(value) if value else None
 
 
+def parse_snapshot_received_quantity(snapshot: dict[str, object]) -> Decimal | None:
+    return _parse_quantity(str(snapshot.get("received_quantity") or ""))
+
+
+def record_received_po_quantities(
+    rows: Iterable[POShippingRow], *, user=None
+) -> tuple[int, int]:
+    """Persist positive PO receipt quantities for known planner records.
+
+    Rows do not create new ExtraLoadItems: a positive receipt only annotates
+    an existing cargo record, or persists an unambiguous LS shed match. This
+    keeps already-received items out of future load planning.
+    """
+
+    received_rows = [row for row in rows if row.is_received]
+    if not received_rows:
+        return 0, 0
+
+    extra_items = list(ExtraLoadItem.objects.order_by("name", "id"))
+    normalized_items = [
+        (_normalize_match_text(item.name), item)
+        for item in extra_items
+        if _normalize_match_text(item.name)
+    ]
+    updated_item_ids: set[int] = set()
+    updated_shed_links = 0
+
+    for row in received_rows:
+        quantity = row.received_quantity
+        if quantity is None:
+            continue
+
+        if is_ls_po_number(row.po_number):
+            if _record_received_shed_link(row, quantity, user=user):
+                updated_shed_links += 1
+            continue
+
+        po_key = normalize_po_number(row.po_number)
+        for item_key, item in normalized_items:
+            if not po_key or po_key not in item_key:
+                continue
+            if _store_received_quantity(item, quantity):
+                item.save(update_fields=["received_quantity"])
+                updated_item_ids.add(item.id)
+
+    return len(updated_item_ids), updated_shed_links
+
+
+def _store_received_quantity(instance, quantity: Decimal) -> bool:
+    """Store the latest positive reported receipt without re-opening a PO."""
+
+    current = instance.received_quantity
+    if current == quantity:
+        return False
+    instance.received_quantity = quantity
+    return True
+
+
+def _record_received_shed_link(
+    row: POShippingRow, quantity: Decimal, *, user=None
+) -> bool:
+    """Save receipt data for an exact, unambiguous LS PO-to-shed match."""
+
+    po_key = normalize_po_number(row.po_number)
+    matching_sheds = [
+        shed
+        for shed in Shed.objects.filter(serial__istartswith="LS")
+        if normalize_po_number(shed.serial) == po_key
+    ]
+    if len(matching_sheds) != 1:
+        return False
+
+    shed = matching_sheds[0]
+    link_for_po = POShippingShedLink.objects.filter(
+        normalized_po_number=po_key
+    ).first()
+    link_for_shed = POShippingShedLink.objects.filter(shed=shed).first()
+    if link_for_po and link_for_po.shed_id != shed.id:
+        return False
+    if link_for_shed and link_for_shed.normalized_po_number != po_key:
+        return False
+
+    link = link_for_po or link_for_shed
+    if link is None:
+        POShippingShedLink.objects.create(
+            shed=shed,
+            po_number=row.po_number,
+            normalized_po_number=po_key,
+            shipping_date=row.shipping_date,
+            received_quantity=quantity,
+            source_text=row.source_text,
+            parsed_lines=po_shipping_row_snapshot(row)["lines"],
+            created_by=user,
+        )
+        return True
+
+    update_fields = []
+    if _store_received_quantity(link, quantity):
+        update_fields.append("received_quantity")
+    if row.shipping_date and link.shipping_date != row.shipping_date:
+        link.shipping_date = row.shipping_date
+        update_fields.append("shipping_date")
+    if row.source_text and link.source_text != row.source_text:
+        link.source_text = row.source_text
+        update_fields.append("source_text")
+    line_snapshot = po_shipping_row_snapshot(row)["lines"]
+    if line_snapshot and link.parsed_lines != line_snapshot:
+        link.parsed_lines = line_snapshot
+        update_fields.append("parsed_lines")
+    if update_fields:
+        link.save(update_fields=[*update_fields, "updated_at"])
+        return True
+    return False
+
+
 def compare_po_shipping_link_options(
     link: POShippingShedLink,
 ) -> list[POShippingOptionMatch]:
@@ -507,6 +651,9 @@ def compare_po_shipping_link_options(
         lines=[
             POShippingLine(
                 ordered=str(line.get("ordered") or ""),
+                received_quantity=_parse_quantity(
+                    str(line.get("received_quantity") or "")
+                ),
                 vendor_product_code=str(line.get("vendor_product_code") or ""),
                 vendor_code=str(line.get("vendor_code") or ""),
                 vendor_name=str(line.get("vendor_name") or ""),
@@ -792,6 +939,7 @@ def _parse_po_hash_report_line(
     )
     line_item = POShippingLine(
         ordered=match.group("ordered").strip(),
+        received_quantity=_parse_quantity(match.group("received")),
         vendor_product_code=vendor_product_code,
         customer_code=customer_code,
         shipping_date=shipping_date,
@@ -980,6 +1128,17 @@ def _parse_date_token(value: str) -> date | None:
     return None
 
 
+def _parse_quantity(value: str) -> Decimal | None:
+    value = value.strip()
+    if value in {"", "-"}:
+        return None
+    try:
+        quantity = Decimal(value)
+    except InvalidOperation:
+        return None
+    return quantity if quantity > 0 else None
+
+
 def _comparison_status(
     row: POShippingRow, matched_items: list[ExtraLoadItem]
 ) -> tuple[str, str]:
@@ -998,6 +1157,13 @@ def _comparison_status(
     ):
         return "matched", "Matched to an Extra Load Item on the same shipping date."
     return "date_mismatch", "PO exists, but it is not assigned to a load on this shipping date."
+
+
+def _received_po_note(row: POShippingRow) -> str:
+    return (
+        f"Reported received quantity: {row.received_quantity}. "
+        "This PO is not eligible for load placement."
+    )
 
 
 def _dedupe_rows(rows: list[POShippingRow]) -> list[POShippingRow]:
