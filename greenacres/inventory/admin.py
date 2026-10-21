@@ -444,7 +444,7 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     change_list_template = "admin/inventory/shadestructure_changelist.html"
     form = ActiveManufacturerAdminForm
     autocomplete_fields = ["manufacturer"]
-    
+
     list_display = [
         "serial",
         "customer_code",
@@ -575,6 +575,7 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
         "category",
         "checklist_type",
         "estimate_summary",
+        "received_quantity",
         "width",
         "length",
         "load",
@@ -607,6 +608,7 @@ class POShippingShedLinkAdmin(admin.ModelAdmin):
         "po_number",
         "shed",
         "shipping_date",
+        "received_quantity",
         "created_by",
         "created_at",
         "updated_at",

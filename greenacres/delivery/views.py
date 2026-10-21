@@ -31,6 +31,7 @@ from inventory.calendar_utils import (
 )
 from inventory.models import (
     ExtraLoadItem,
+    POShippingShedLink,
     Shed,
     ShedShipmentPart,
     ShadeStructure,
@@ -202,12 +203,16 @@ def review_load(request, load_id):
         status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
         load__isnull=True,
         contained_in_shed__isnull=True,
+    ).exclude(
+        po_shipping_link__received_quantity__gt=0
     ).prefetch_related("options", "option_links__option")
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
     unassigned_shade_structures = ShadeStructure.objects.filter(
         load__isnull=True, contained_in_shed__isnull=True
     )
-    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True)
+    unassigned_extra_items = ExtraLoadItem.objects.filter(
+        load__isnull=True
+    ).exclude(received_quantity__gt=0)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
 
     top_deck = []
@@ -406,6 +411,12 @@ def reassign_shed(request, shed_id, deck):
         try:
             load = TruckLoad.objects.get(id=int(load_id))
             if shed:
+                if POShippingShedLink.objects.filter(
+                    shed=shed, received_quantity__gt=0
+                ).exists():
+                    return HttpResponseBadRequest(
+                        "This shed has a received quantity on its PO and cannot be assigned to a load."
+                    )
                 shed.planner_assigned_deck = deck
                 shed.load = load
                 shed.pickup_date = load.pickup_date
