@@ -1,5 +1,6 @@
 # inventory/forms.py
 from django import forms
+from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 from leadtime.models import Manufacturer
@@ -476,6 +477,19 @@ class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
+
+    def clean(self):
+        cleaned_data = super().clean()
+        requested_load = cleaned_data.get("load")
+        if (
+            requested_load
+            and self.instance.is_received
+            and requested_load.pk != self.instance.load_id
+        ):
+            raise ValidationError(
+                "This item has a received quantity on its PO and cannot be assigned to a load."
+            )
+        return cleaned_data
 
 
 class POShippingPdfImportForm(forms.Form):

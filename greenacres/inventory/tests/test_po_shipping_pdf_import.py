@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from io import BytesIO
 
 from accounts.models import UserProfile
@@ -101,6 +102,23 @@ class POShippingPdfParserTests(SimpleTestCase):
         )
         self.assertEqual(rows[0].lines[1].description, "Harbor 48 Round Table")
         self.assertEqual(rows[0].lines[1].order_date, date(2026, 7, 5))
+
+    def test_parses_received_quantities_from_purchase_orders_by_eta_report(self):
+        rows = parse_po_shipping_rows(
+            """
+            Product ID PO NumberVendor IDReceivedETA Date
+            Purchase Orders by ETA
+            DescriptionOrderedOrder Date
+            1.00 PO#LS260001LANSTRSPMB1012 09/30/2026 1.00 Deluxe Shed LS26000109/02/2026
+            2.00 PO#M181356BERGARBGCHAIR 10/05/2026 - Patio Chair08/29/2026
+            """
+        )
+
+        self.assertEqual(rows[0].received_quantity, Decimal("1.00"))
+        self.assertTrue(rows[0].is_received)
+        self.assertEqual(rows[0].lines[0].received_quantity, Decimal("1.00"))
+        self.assertIsNone(rows[1].received_quantity)
+        self.assertFalse(rows[1].is_received)
 
     def test_nonstandard_vendor_codes_are_checked_before_standard_shape(self):
         rows = parse_po_shipping_rows(
@@ -683,6 +701,60 @@ class POShippingPdfImportViewTests(TestCase):
         self.assertContains(response, "po-source-text")
         self.assertNotContains(response, "table-responsive")
         self.assertEqual(ExtraLoadItem.objects.count(), 2)
+
+    def test_received_extra_load_item_is_recorded_and_not_offered_for_load_planning(self):
+        item = ExtraLoadItem.objects.create(name="PO M777777 Patio Chairs")
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "Product ID PO NumberVendor IDReceivedETA Date",
+                    "1.00 PO#M777777BERGARBGCHAIR 08/12/2026 1.00 Patio Chair07/05/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Received")
+        self.assertContains(response, "Already received")
+        self.assertNotContains(response, 'data-name="PO M777777')
+        item.refresh_from_db()
+        self.assertEqual(item.received_quantity, Decimal("1.00"))
+
+        planner_response = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertNotIn(item, planner_response.context["unassigned_extra_items"])
+
+    def test_received_ls_po_is_linked_and_not_offered_for_load_planning(self):
+        shed = self._create_shed("LS260001")
+        upload = SimpleUploadedFile(
+            "po-shipping.pdf",
+            _build_pdf(
+                [
+                    "Product ID PO NumberVendor IDReceivedETA Date",
+                    "1.00 PO#LS260001LANSTRSPMB1012 08/12/2026 1.00 Deluxe Shed LS26000107/18/2026",
+                ]
+            ),
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            reverse("po_shipping_pdf_import"),
+            data={"pdf": upload},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Already received")
+        link = POShippingShedLink.objects.get(shed=shed)
+        self.assertEqual(link.received_quantity, Decimal("1.00"))
+
+        planner_response = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertNotIn(shed, planner_response.context["unassigned_sheds"])
 
     def test_missing_po_modal_notes_include_each_report_line(self):
         upload = SimpleUploadedFile(
