@@ -172,7 +172,7 @@ Deploy alerts use their own topic so they do not land in the sold-shed feed:
 ```ini
 # optional overrides in /etc/ga-local/env
 NTFY_DEPLOY_TOPIC=crosscut_shed_notify_deploy
-CROSSCUT_HEALTHCHECK_URL=http://127.0.0.1:8000/accounts/login/
+CROSSCUT_HEALTHCHECK_URL=http://127.0.0.1:8001/accounts/login/
 CROSSCUT_HEALTHCHECK_RETRIES=10
 ```
 

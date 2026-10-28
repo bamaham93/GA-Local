@@ -16,7 +16,7 @@ ALERT_UNIT="crosscut-alert@.service"
 
 # Post-restart health gate.  A deploy that leaves the site down is a failed
 # deploy even when every command exited 0.
-HEALTHCHECK_URL="${CROSSCUT_HEALTHCHECK_URL:-http://127.0.0.1:8000/accounts/login/}"
+HEALTHCHECK_URL="${CROSSCUT_HEALTHCHECK_URL:-http://127.0.0.1:8001/accounts/login/}"
 HEALTHCHECK_RETRIES="${CROSSCUT_HEALTHCHECK_RETRIES:-10}"
 
 # Deploy alerts go to their own ntfy topic so failures do not land in the

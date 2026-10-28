@@ -18,9 +18,9 @@ http://crosscut.local
   ↓
 Avahi / mDNS resolves crosscut.local to the Raspberry Pi
   ↓
-NGINX listens on port 80
+NGINX listens on ports 80 and 8000
   ↓
-NGINX proxies to Gunicorn on 127.0.0.1:8000
+NGINX proxies to Gunicorn on 127.0.0.1:8001
   ↓
 Django / greenacres.wsgi
 ```
@@ -82,8 +82,9 @@ health checks.
 
 ### 4. Gunicorn listens only on localhost
 
-`$APP_DIR/run_prod.sh` now binds Gunicorn to
-`127.0.0.1:8000` so it is no longer exposed directly to the LAN.
+`$APP_DIR/run_prod.sh` binds Gunicorn to `127.0.0.1:8001`, so it is never
+exposed directly to the LAN. NGINX owns both public ports: `:80` and `:8000`,
+so existing IP-based access at `http://<server-ip>:8000` continues to work.
 
 ### 5. Install the NGINX site config
 
@@ -152,8 +153,8 @@ chmod o+x "$PROJECT_DIR"
 | Windows 10/11 | ✅ Built-in mDNS component (enabled by default) |
 
 If `crosscut.local` does not resolve on a particular client, fall back to the
-server IP address (for example `http://192.168.1.25` if NGINX is installed, or
-`http://192.168.1.25:8000` when reaching Gunicorn directly during setup).
+server IP address (for example `http://192.168.1.25` or
+`http://192.168.1.25:8000`; both are handled by NGINX).
 
 ---
 
