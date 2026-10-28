@@ -127,6 +127,9 @@
             {% if po_shipping_link.shipping_date %}
               <span class="text-muted">Imported ETA {{ po_shipping_link.shipping_date|date:"n/j/Y" }}</span>
             {% endif %}
+            {% if po_shipping_link.received_quantity %}
+              <span class="badge text-bg-info">Received {{ po_shipping_link.received_quantity }}</span>
+            {% endif %}
           </div>
           {% if po_shipping_option_matches %}
             <div class="table-responsive">

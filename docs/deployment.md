@@ -15,12 +15,113 @@ cd /home/bamaham93/Documents/GA-Local && ./deploy.sh
 TWENTY_SYNC_ENABLED=true
 TWENTY_SYNC_WEBHOOK_URL=https://<twenty-host>/webhooks/workflow/<id>
 DJANGO_DEBUG=false
+DJANGO_SECRET_KEY=<generated per host, never committed>
 ```
 
 `DJANGO_DEBUG=false` is mandatory in production. `settings.py` defaults `DEBUG`
 to `True` so local development and the test suite need no setup, so production
 has to opt out explicitly. Running production with `DEBUG=True` exposes
 tracebacks and settings to anyone who can reach the site.
+
+`DJANGO_SECRET_KEY` is likewise mandatory. `settings.py` falls back to a
+throwaway key for local development and the test suite, and that key is
+committed to this repository -- anyone holding it can forge session cookies and
+password-reset tokens. With `DEBUG` off and no key in the environment the site
+refuses to start rather than sign with the published key, and `deploy.sh`
+rejects both a missing key and the development key pasted into the env file.
+
+Generate one on the host it will serve, so the value never travels:
+
+```bash
+python3 -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
+```
+
+Rotating the key invalidates every active session and outstanding
+password-reset link, so everyone signs in again after the deploy that
+introduces it.
+
+## How the environment file is read
+
+`/etc/ga-local/env` is read **once**, by systemd, and is **never executed**.
+
+Every unit declares `EnvironmentFile=/etc/ga-local/env`, so systemd parses it
+with its own `KEY=value` reader and hands the values to the process before it
+starts. That parser treats values literally: no expansion, no substitution, and
+a line it dislikes is skipped with a warning rather than aborting the start.
+
+`run_prod.sh` used to `source` the same file a second time. That took
+production down on 2026-09-19. `source` *executes* the file, so a generated
+`DJANGO_SECRET_KEY` containing `)` was a bash syntax error, `set -e` killed the
+script before `exec gunicorn`, and `Restart=always` looped it for fifteen
+minutes behind a 502 -- while the value systemd had already parsed correctly
+sat unused in the environment. A replacement key containing `$(...)` was worse:
+bash ran the contents as a command. `crosscut` was the only unit that routed
+through a shell, and the only one that broke.
+
+`run_prod.sh` now parses the file literally instead, and only for a hand-run
+outside systemd: it splits each line on the first `=`, strips one layer of
+matching quotes exactly as systemd does, and exports the rest verbatim.
+Variables already in the environment are never overwritten, so the copy systemd
+loaded always wins.
+
+**Quote anything with punctuation anyway.** systemd and the loader both handle
+it, but the file is easier to reason about, and anyone who reaches for
+`source` out of habit is not punished for it:
+
+```ini
+DJANGO_SECRET_KEY='x9)k&m$q(2z!7w-EXAMPLE-ONLY'
+```
+
+Single quotes, not double: `"` still lets `$` and backticks through in a shell.
+Better still, generate keys without shell metacharacters at all --
+64 alphanumeric characters carry more entropy than Django's 50-character
+default and are inert under every parser:
+
+```bash
+python3 -c "import secrets, string; print(''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(64)))"
+```
+
+## Unit failure alerts
+
+`crosscut` and `crosscut-twenty-sync` post an urgent ntfy alert when they enter
+the failed state, via `OnFailure=crosscut-alert@%n.service`. The alert names the
+unit, its state, and the last twelve journal lines, and gives the command to
+bring it back.
+
+This needed a change to how the units give up. `Restart=always` on its own
+retries forever, and a unit that is perpetually about to restart never reaches
+the `failed` state -- which is why the outage above ran for eighty-nine restarts
+with nobody told. Both units now carry `StartLimitIntervalSec=300` and
+`StartLimitBurst=5`: after five failures in five minutes systemd stops, which is
+what makes the alert fire.
+
+The trade-off is deliberate. A persistent fault now stays down until someone
+acts, instead of flapping silently -- nothing about a sixth restart was going to
+fix a syntax error. Transient faults still recover inside the five attempts.
+Recovery is:
+
+```bash
+sudo systemctl reset-failed crosscut && sudo systemctl start crosscut
+```
+
+Alerts reuse the deploy topic by default, since it is the same operator and the
+same kind of message; set `NTFY_ALERT_TOPIC` to split them. The notifier never
+fails loudly: delivery problems go to the journal under the `crosscut-alert`
+tag and it always exits 0, so a broken notifier cannot itself become a failed
+unit raising alerts about the alerting.
+
+Note that **Sentry cannot see this class of failure.** These processes die
+during settings import, before `sentry_sdk.init()` runs; there is no SDK in
+memory to report anything. Sentry covers errors inside a running app, and these
+alerts cover the app not running at all.
+
+## Non-production tint
+
+Every host except production renders with a light blue page background so a dev
+or staging tab is never mistaken for the live site. `DJANGO_DEBUG` is the
+marker: `false` means production and renders normally, anything else is tinted.
+That reuses the setting deploy.sh already enforces rather than adding a second
+one to forget on a new dev machine.
 
 ## Deploy stages
 
@@ -29,7 +130,8 @@ passes:
 
 1. `preflight: nginx` — nginx installed and running
 2. `preflight: twenty sync config` — required env values present
-3. `preflight: production settings` — `DJANGO_DEBUG=false`
+3. `preflight: production settings` — `DJANGO_DEBUG=false` and a real
+   `DJANGO_SECRET_KEY`
 4. `preflight: dependencies` — resolve the **incoming** `requirements.txt`
    against this host's interpreter, *before* touching the working tree
 5. `reset` — `git reset --hard origin/main` (first mutating step)

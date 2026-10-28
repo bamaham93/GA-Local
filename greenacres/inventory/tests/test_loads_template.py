@@ -167,6 +167,22 @@ class LoadScheduleTemplateTests(TestCase):
         self.assertContains(response, "1 items")
         self.assertContains(response, "10 wide · 14 ft")
 
+    def test_load_cards_show_ordered_status_badges(self):
+        TruckLoad.objects.create(
+            year=2025,
+            load_number=14,
+            pickup_date=date(2025, 9, 3),
+            ordered=True,
+        )
+        TruckLoad.objects.create(
+            year=2025, load_number=15, pickup_date=date(2025, 9, 4)
+        )
+
+        response = self.client.get(reverse("loads"))
+
+        self.assertContains(response, "✓ Ordered")
+        self.assertContains(response, "Not ordered")
+
     def test_load_summary_shows_incomplete_checklist_tasks(self):
         load = TruckLoad.objects.create(
             year=2025, load_number=18, pickup_date=date(2025, 9, 8)

@@ -34,6 +34,9 @@
                 📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
               </div>
               <div class="small mt-2 d-flex flex-wrap gap-2">
+                <span class="badge {% if load.ordered %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+                  {% if load.ordered %}✓ Ordered{% else %}Not ordered{% endif %}
+                </span>
                 <span class="badge text-bg-light">{{ load.summary_item_count }} items</span>
                 {% if load.summary_total_feet %}
                   <span class="badge text-bg-light">
@@ -62,6 +65,12 @@
               <a href="{% url 'review_load' load.id %}" class="btn btn-outline-secondary btn-sm">
                 {% cc_icon "load-planning" "brand" %}
                 Plan Load
+              </a>
+              <a href="{% url 'shed_signs_pdf' %}?scope=both&amp;load={{ load.id }}"
+                 class="btn btn-outline-secondary btn-sm"
+                 target="_blank" rel="noopener"
+                 title="Print lot signs for the stock sheds on this load">
+                Shed Signs
               </a>
             </div>
           </div>

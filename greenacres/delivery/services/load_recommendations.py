@@ -29,6 +29,8 @@ def candidate_queryset():
         status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
         load__isnull=True,
         contained_in_shed__isnull=True,
+    ).exclude(
+        po_shipping_link__received_quantity__gt=0
     ).prefetch_related("options", "option_links__option")
 
 

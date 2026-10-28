@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -1166,6 +1167,16 @@ class ExtraLoadItem(models.Model):
     width = models.CharField(max_length=10, db_index=True, blank=True)
     length = models.CharField(max_length=10, db_index=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    received_quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Quantity reported as received on the PO. Received items are not "
+            "eligible for future load planning."
+        ),
+    )
     load = models.ForeignKey(
         "TruckLoad",
         on_delete=models.SET_NULL,
@@ -1197,7 +1208,14 @@ class ExtraLoadItem(models.Model):
 
     @property
     def on_deck(self) -> bool:
-        return self.contained_in_sheds.count() == 0
+        return not self.is_received and self.contained_in_sheds.count() == 0
+
+    @property
+    def is_received(self) -> bool:
+        return bool(
+            self.received_quantity is not None
+            and self.received_quantity > Decimal("0")
+        )
 
     def save(self, *args, **kwargs):
         if self.customer_code:
@@ -1523,6 +1541,16 @@ class POShippingShedLink(models.Model):
     po_number = models.CharField(max_length=30)
     normalized_po_number = models.CharField(max_length=30, db_index=True)
     shipping_date = models.DateField(null=True, blank=True)
+    received_quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Quantity reported as received on the PO. A linked shed with a "
+            "received quantity is not eligible for future load planning."
+        ),
+    )
     source_text = models.TextField(blank=True)
     parsed_lines = models.JSONField(default=list, blank=True)
     created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)

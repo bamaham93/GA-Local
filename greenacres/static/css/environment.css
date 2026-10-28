@@ -1,0 +1,11 @@
+/* Non-production environment tint.
+ *
+ * Applied by `greenacres.context_processors.environment_banner` as a body
+ * class on every host running with DEBUG on -- that is, everything except
+ * production -- so a dev or staging tab is recognisable at a glance.
+ * Production renders without the class and keeps the normal palette.
+ */
+body.cc-nonprod {
+  --bs-light-bg: #D6E9F8; /* Non-production light blue */
+  background-color: var(--bs-light-bg);
+}
