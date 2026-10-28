@@ -103,7 +103,7 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
-    # IP-based access, both through nginx (:80) and straight to gunicorn (:8000).
+    # IP-based access through nginx on both :80 and :8000.
     "http://100.100.106.69",
     "http://100.100.106.69:8000",
 ]

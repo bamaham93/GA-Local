@@ -72,7 +72,9 @@ load_env_file() {
 
 load_env_file "$ENV_FILE"
 
+# NGINX is the public listener for both :80 and :8000. Keeping Gunicorn on
+# loopback means incomplete client requests cannot consume its workers.
 exec "$VENV_BIN/gunicorn" --chdir "$PROJECT_DIR" greenacres.wsgi:application \
-  --bind 0.0.0.0:8000 \
+  --bind 127.0.0.1:8001 \
   --workers 2 \
   --timeout 60
