@@ -323,6 +323,16 @@ def review_load(request, load_id):
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
     recommended_sheds = recommendation_items.filter(recommended=True)
+    recommendations_by_shed_id = {
+        recommendation.shed_id: recommendation for recommendation in recommendation_items
+    }
+    unassigned_shed_rows = [
+        {
+            "shed": shed,
+            "recommendation": recommendations_by_shed_id.get(shed.id),
+        }
+        for shed in unassigned_sheds
+    ]
     suggested_sheds = Shed.objects.filter(
         id__in=recommended_sheds.values_list("shed_id", flat=True)
     )
@@ -365,6 +375,7 @@ def review_load(request, load_id):
             "suggested_sheds": suggested_sheds,
             "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
+            "unassigned_shed_rows": unassigned_shed_rows,
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
             "unassigned_shed_parts": unassigned_shed_parts,
