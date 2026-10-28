@@ -38,6 +38,7 @@
 
 <script>
   (() => {
+    const modalEl = document.getElementById('extra-load-item-plan-modal');
     const dragCard = document.getElementById('extra-load-item-drag-card');
     const itemLabel = document.getElementById('extra-load-item-drag-label');
     const errorAlert = document.getElementById('extra-load-item-assignment-error');
@@ -64,16 +65,21 @@
           if (!response.ok) throw new Error('This item could not be assigned to that load.');
           return response.json();
         })
-        .then(() => window.location.reload())
+        .then(data => {
+          bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+          // The including page decides how to refresh (full reload or HTMX swap).
+          document.dispatchEvent(new CustomEvent('extra-load-item:assigned', {detail: data}));
+        })
         .catch(error => showError(error.message));
     };
 
-    document.querySelectorAll('.js-open-load-plan').forEach(button => {
-      button.addEventListener('click', () => {
-        selectedItemId = button.dataset.itemId;
-        itemLabel.textContent = button.dataset.itemLabel;
-        errorAlert.classList.add('d-none');
-      });
+    // Delegated so trigger buttons still work after the page swaps them out via HTMX.
+    document.addEventListener('click', event => {
+      const button = event.target.closest('.js-open-load-plan');
+      if (!button) return;
+      selectedItemId = button.dataset.itemId;
+      itemLabel.textContent = button.dataset.itemLabel;
+      errorAlert.classList.add('d-none');
     });
 
     dragCard.addEventListener('dragstart', event => {

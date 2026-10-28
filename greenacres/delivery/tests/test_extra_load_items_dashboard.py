@@ -85,9 +85,7 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.client.force_login(self.user)
         assigned_load = self._load(year=2026, number=8)
         item = ExtraLoadItem.objects.create(name="Patio Chairs", load=assigned_load)
-        planned_load = self._load(
-            year=2026, number=9, pickup=date(2026, 9, 1)
-        )
+        planned_load = self._load(year=2026, number=9, pickup=date(2026, 9, 1))
         received_load = self._load(
             year=2026,
             number=10,
@@ -101,6 +99,11 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertContains(response, f'data-item-id="{item.id}"')
         self.assertContains(response, f'data-load-id="{planned_load.id}"')
         self.assertNotContains(response, f'data-load-id="{received_load.id}"')
+        self.assertContains(
+            response,
+            "document.addEventListener('extra-load-item:assigned', "
+            "() => window.location.reload())",
+        )
 
     def test_assigns_item_to_planned_unreceived_load(self):
         self.client.force_login(self.user)

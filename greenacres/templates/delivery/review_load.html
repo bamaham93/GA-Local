@@ -542,8 +542,21 @@
 
   const currentLoadId = '{{ load.id }}';
 
+  // Partial refresh: replace only the dynamic deck panels, not the full page.
+  const refreshDeckPanels = () => {
+    htmx.ajax('GET', window.location.href, {
+      target: '#deck-panels',
+      select: '#deck-panels',
+      swap: 'outerHTML'
+    });
+  };
+
+  // An extra item moved to another load leaves this load's panels.
+  document.addEventListener('extra-load-item:assigned', refreshDeckPanels);
+
   function initDragDrop() {
-    document.querySelectorAll('[draggable=true]').forEach(item => {
+    // Scoped to the deck panels so the plan modal's drag card keeps its own payload.
+    document.querySelectorAll('#deck-panels [draggable=true]').forEach(item => {
       item.addEventListener('dragstart', e => {
         e.dataTransfer.setData('text/plain', item.dataset.shedId);
         e.dataTransfer.effectAllowed = 'move';
@@ -571,14 +584,7 @@
             }
             return response.text();
           })
-          .then(() => {
-            // Partial refresh: replace only the dynamic deck panels, not the full page.
-            htmx.ajax('GET', window.location.href, {
-              target: '#deck-panels',
-              select: '#deck-panels',
-              swap: 'outerHTML'
-            });
-          })
+          .then(refreshDeckPanels)
           .catch(error => {
             showAssignmentError(error.message || 'Assignment failed. Please try again.');
           });
