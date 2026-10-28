@@ -13,6 +13,11 @@ urlpatterns = [
         name="extra_load_items_dashboard",
     ),
     path(
+        "extra-load-items/<int:item_id>/assign/",
+        views.assign_extra_load_item,
+        name="assign_extra_load_item",
+    ),
+    path(
         "logistics-graph/",
         views.logistics_graph_dashboard,
         name="logistics_graph_dashboard",

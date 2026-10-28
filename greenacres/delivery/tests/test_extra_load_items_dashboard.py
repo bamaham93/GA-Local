@@ -80,3 +80,63 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertContains(response, "Aug 20, 2026")
         self.assertContains(response, "Not received")
         mock_assign.assert_not_called()
+
+    def test_shows_planned_unreceived_loads_as_drag_drop_targets(self):
+        self.client.force_login(self.user)
+        assigned_load = self._load(year=2026, number=8)
+        item = ExtraLoadItem.objects.create(name="Patio Chairs", load=assigned_load)
+        planned_load = self._load(
+            year=2026, number=9, pickup=date(2026, 9, 1)
+        )
+        received_load = self._load(
+            year=2026,
+            number=10,
+            pickup=date(2026, 9, 2),
+            received=date(2026, 9, 4),
+        )
+
+        response = self.client.get(reverse("extra_load_items_dashboard"))
+
+        self.assertContains(response, 'id="extra-load-item-plan-modal"')
+        self.assertContains(response, f'data-item-id="{item.id}"')
+        self.assertContains(response, f'data-load-id="{planned_load.id}"')
+        self.assertNotContains(response, f'data-load-id="{received_load.id}"')
+
+    def test_assigns_item_to_planned_unreceived_load(self):
+        self.client.force_login(self.user)
+        item = ExtraLoadItem.objects.create(name="Patio Chairs")
+        load = self._load(year=2026, number=11, pickup=date(2026, 9, 1))
+
+        response = self.client.post(
+            reverse("assign_extra_load_item", args=[item.id]),
+            {"load_id": load.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.load, load)
+
+    def test_cannot_assign_item_to_received_load_or_received_item(self):
+        self.client.force_login(self.user)
+        item = ExtraLoadItem.objects.create(name="Patio Chairs")
+        received_load = self._load(
+            year=2026,
+            number=12,
+            pickup=date(2026, 9, 1),
+            received=date(2026, 9, 4),
+        )
+
+        response = self.client.post(
+            reverse("assign_extra_load_item", args=[item.id]),
+            {"load_id": received_load.id},
+        )
+        self.assertEqual(response.status_code, 404)
+
+        item.received_quantity = 1
+        item.save()
+        planned_load = self._load(year=2026, number=13, pickup=date(2026, 9, 2))
+        response = self.client.post(
+            reverse("assign_extra_load_item", args=[item.id]),
+            {"load_id": planned_load.id},
+        )
+        self.assertEqual(response.status_code, 400)

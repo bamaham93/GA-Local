@@ -629,6 +629,12 @@ def extra_load_items_dashboard(request):
         .prefetch_related("contained_in_sheds")
         .order_by("-load__year", "-load__load_number", "name", "id")
     )
+    planned_loads = list(
+        TruckLoad.objects.filter(
+            pickup_date__isnull=False,
+            received_date__isnull=True,
+        ).order_by("pickup_date", "year", "load_number")
+    )
 
     rows = []
     for item in extra_items:
@@ -649,8 +655,44 @@ def extra_load_items_dashboard(request):
         {
             "rows": rows,
             "item_count": len(rows),
+            "planned_loads": planned_loads,
             "title": "Extra Load Items Dashboard",
         },
+    )
+
+
+@login_required
+@require_POST
+def assign_extra_load_item(request, item_id):
+    """Assign an extra load item to a planned load that has not arrived."""
+    item = get_object_or_404(ExtraLoadItem, id=item_id)
+
+    if item.is_received:
+        return HttpResponseBadRequest(
+            "Received extra load items cannot be assigned to a future load."
+        )
+
+    try:
+        load_id = int(request.POST.get("load_id", ""))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("A planned load is required.")
+
+    load = get_object_or_404(
+        TruckLoad,
+        id=load_id,
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    )
+    item.load = load
+    item.save(update_fields=["load"])
+    validate_assignment(load, request.user)
+
+    return JsonResponse(
+        {
+            "item_id": item.id,
+            "load_id": load.id,
+            "load_label": str(load),
+        }
     )
 
 
