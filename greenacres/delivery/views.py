@@ -214,6 +214,10 @@ def review_load(request, load_id):
         load__isnull=True
     ).exclude(received_quantity__gt=0)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
+    planned_loads = TruckLoad.objects.filter(
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    ).order_by("pickup_date", "year", "load_number")
 
     top_deck = []
     lower_deck = []
@@ -319,6 +323,16 @@ def review_load(request, load_id):
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
     recommended_sheds = recommendation_items.filter(recommended=True)
+    recommendations_by_shed_id = {
+        recommendation.shed_id: recommendation for recommendation in recommendation_items
+    }
+    unassigned_shed_rows = [
+        {
+            "shed": shed,
+            "recommendation": recommendations_by_shed_id.get(shed.id),
+        }
+        for shed in unassigned_sheds
+    ]
     suggested_sheds = Shed.objects.filter(
         id__in=recommended_sheds.values_list("shed_id", flat=True)
     )
@@ -361,9 +375,11 @@ def review_load(request, load_id):
             "suggested_sheds": suggested_sheds,
             "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
+            "unassigned_shed_rows": unassigned_shed_rows,
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
             "unassigned_shed_parts": unassigned_shed_parts,
+            "planned_loads": planned_loads,
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
@@ -629,6 +645,12 @@ def extra_load_items_dashboard(request):
         .prefetch_related("contained_in_sheds")
         .order_by("-load__year", "-load__load_number", "name", "id")
     )
+    planned_loads = list(
+        TruckLoad.objects.filter(
+            pickup_date__isnull=False,
+            received_date__isnull=True,
+        ).order_by("pickup_date", "year", "load_number")
+    )
 
     rows = []
     for item in extra_items:
@@ -649,8 +671,44 @@ def extra_load_items_dashboard(request):
         {
             "rows": rows,
             "item_count": len(rows),
+            "planned_loads": planned_loads,
             "title": "Extra Load Items Dashboard",
         },
+    )
+
+
+@login_required
+@require_POST
+def assign_extra_load_item(request, item_id):
+    """Assign an extra load item to a planned load that has not arrived."""
+    item = get_object_or_404(ExtraLoadItem, id=item_id)
+
+    if item.is_received:
+        return HttpResponseBadRequest(
+            "Received extra load items cannot be assigned to a future load."
+        )
+
+    try:
+        load_id = int(request.POST.get("load_id", ""))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("A planned load is required.")
+
+    load = get_object_or_404(
+        TruckLoad,
+        id=load_id,
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    )
+    item.load = load
+    item.save(update_fields=["load"])
+    validate_assignment(load, request.user)
+
+    return JsonResponse(
+        {
+            "item_id": item.id,
+            "load_id": load.id,
+            "load_label": str(load),
+        }
     )
 
 

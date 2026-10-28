@@ -28,6 +28,7 @@
           <th scope="col">Pickup Date</th>
           <th scope="col">Delivery / Received Date</th>
           <th scope="col">Contained In</th>
+          <th scope="col" class="text-end">Load Plan</th>
         </tr>
       </thead>
       <tbody>
@@ -64,10 +65,28 @@
                 <span class="text-muted">On deck</span>
               {% endfor %}
             </td>
+            <td class="text-end">
+              {% if row.item.is_received %}
+                <span class="text-muted small">Received item</span>
+              {% elif planned_loads %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-primary js-open-load-plan"
+                  data-bs-toggle="modal"
+                  data-bs-target="#extra-load-item-plan-modal"
+                  data-item-id="{{ row.item.id }}"
+                  data-item-label="{{ row.item.serial|default:row.item.name }}"
+                >
+                  Plan on Load
+                </button>
+              {% else %}
+                <span class="text-muted small">No planned loads</span>
+              {% endif %}
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="9" class="text-center text-muted py-5">
+            <td colspan="10" class="text-center text-muted py-5">
               No Extra Load Items are attached to a load.
             </td>
           </tr>
@@ -76,6 +95,12 @@
     </table>
   </div>
 </div>
+
+{% include "delivery/includes/extra_load_item_plan_modal.html" %}
+
+<script>
+  document.addEventListener('extra-load-item:assigned', () => window.location.reload());
+</script>
 {% endblock %}
 
 {% block footer %}{% endblock %}
