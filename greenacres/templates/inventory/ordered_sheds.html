@@ -48,7 +48,14 @@
                 <td>{{ shed.customer_code }}</td>
                 <td>{{ shed.get_status_display }}</td>
                 <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
-                <td>{% if shed.load %}{{ shed.load }}{% endif %}</td>
+                <td>
+                  {% if shed.load %}
+                    {{ shed.load }}
+                    {% if shed.load.ordered %}
+                      <span class="badge text-bg-success ms-1">✓ Load ordered</span>
+                    {% endif %}
+                  {% endif %}
+                </td>
                 <td>
                   {% if shed.load %}
                     {{ shed.load.pickup_date|date:"M j, Y" }}

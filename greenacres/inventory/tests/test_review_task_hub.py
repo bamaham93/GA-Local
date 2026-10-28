@@ -1,8 +1,10 @@
+from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from inventory.models import Shed
+from inventory.models import Shed, TruckLoad
 
 
 User = get_user_model()
@@ -87,6 +89,22 @@ class ReviewTaskHubTests(TestCase):
         self.assertEqual(list(response.context["sheds_to_order"]), [])
         self.assertEqual(list(response.context["ordered_sheds"]), [])
         self.assertContains(response, "WL-MGR")
+
+    def test_ordered_shed_row_shows_when_its_load_is_ordered(self):
+        ordered_load = TruckLoad.objects.create(
+            year=2025,
+            load_number=1,
+            pickup_date=date(2025, 1, 1),
+            ordered=True,
+        )
+        shed = self._shed("ORD-LOAD", Shed.Status.ORDERED)
+        shed.load = ordered_load
+        shed.save(update_fields=["load"])
+
+        response = self.client.get(reverse("wishlist"))
+
+        self.assertContains(response, "ORD-LOAD")
+        self.assertContains(response, "✓ Load ordered")
 
     def test_inventory_page_review_filter_and_chip(self):
         self._shed("INV-MGR", Shed.Status.INVENTORY)
