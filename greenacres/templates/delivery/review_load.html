@@ -104,7 +104,7 @@
 
   <div class="alert alert-info" role="note">
     <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
-    deck. Use the handle icon to grab a shed and drop it into another list.
+    deck. Use <em>Move to planned load</em> on an Extra Load Item to drag it to a planned load.
   </div>
   <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
 
@@ -198,6 +198,18 @@
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
             </span>
+            {% if item.name and planned_loads %}
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
+                data-bs-toggle="modal"
+                data-bs-target="#extra-load-item-plan-modal"
+                data-item-id="{{ item.id }}"
+                data-item-label="{{ item.serial|default:item.name }}"
+              >
+                Move to planned load
+              </button>
+            {% endif %}
           </div>
           {% if item.structure_style %}
             <div class="mt-2"
@@ -286,6 +298,18 @@
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
             </span>
+            {% if item.name and planned_loads %}
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
+                data-bs-toggle="modal"
+                data-bs-target="#extra-load-item-plan-modal"
+                data-item-id="{{ item.id }}"
+                data-item-label="{{ item.serial|default:item.name }}"
+              >
+                Move to planned load
+              </button>
+            {% endif %}
           </div>
           {% if item.structure_style %}
             <div class="mt-2"
@@ -366,6 +390,18 @@
             {% endif %}
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
+          {% if item.name and planned_loads %}
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
+              data-bs-toggle="modal"
+              data-bs-target="#extra-load-item-plan-modal"
+              data-item-id="{{ item.id }}"
+              data-item-label="{{ item.serial|default:item.name }}"
+            >
+              Move to planned load
+            </button>
+          {% endif %}
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
@@ -509,6 +545,18 @@
         <li class="list-group-item d-flex align-items-center">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>{{ item.serial|default:item.name }} <span class="badge bg-primary">Extra Load Item</span> ({{ item.length }} ft)</span>
+          {% if planned_loads %}
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
+              data-bs-toggle="modal"
+              data-bs-target="#extra-load-item-plan-modal"
+              data-item-id="{{ item.id }}"
+              data-item-label="{{ item.serial|default:item.name }}"
+            >
+              Move to planned load
+            </button>
+          {% endif %}
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned extra load items</li>
@@ -531,6 +579,10 @@
   </div>
 </div>{# end #deck-panels #}
 </div>{# end container #}
+
+{% if planned_loads %}
+  {% include "delivery/includes/extra_load_item_plan_modal.html" %}
+{% endif %}
 
 <script>
   const alertBanner = document.getElementById('assignment-alert');

@@ -214,6 +214,10 @@ def review_load(request, load_id):
         load__isnull=True
     ).exclude(received_quantity__gt=0)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
+    planned_loads = TruckLoad.objects.filter(
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    ).order_by("pickup_date", "year", "load_number")
 
     top_deck = []
     lower_deck = []
@@ -364,6 +368,7 @@ def review_load(request, load_id):
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
             "unassigned_shed_parts": unassigned_shed_parts,
+            "planned_loads": planned_loads,
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
