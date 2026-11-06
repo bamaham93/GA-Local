@@ -9,6 +9,7 @@ from django.urls import reverse
 from leadtime.models import LeadTime, Manufacturer
 
 from .lead_time_calculator import (
+    add_timeline_positions,
     build_calendar_months,
     calculate_lead_time_row,
     next_scheduled_order_date,
@@ -107,6 +108,10 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertEqual(row["earliest_arrival"], date(2026, 3, 14))
         self.assertEqual(row["latest_arrival"], date(2026, 3, 21))
 
+        add_timeline_positions([row], starting_date)
+        self.assertGreater(row["wait_width"], 0)
+        self.assertGreater(row["build_width"], 0)
+
     def test_monthly_schedule_returns_to_anchor_day_after_short_month(self):
         monthly_manufacturer = Manufacturer.objects.create(
             code="CALCMONTHLY",
@@ -177,6 +182,9 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertContains(response, "Mar 14, 2026")
         self.assertContains(response, "Arrival Calendar")
         self.assertContains(response, "arrival-timeline")
+        self.assertContains(response, "timeline-build")
+        self.assertContains(response, "timeline-window")
+        self.assertNotContains(response, "timeline-legend")
         self.assertContains(response, "calendar-event-lanes")
         self.assertNotContains(response, "Inactive Calculator Vendor")
 

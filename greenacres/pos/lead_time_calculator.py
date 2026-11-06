@@ -161,6 +161,10 @@ def add_timeline_positions(rows, starting_date):
             ),
             1.0,
         )
+        row["wait_width"] = row["order_position"]
+        row["build_width"] = max(
+            round(row["arrival_position"] - row["order_position"], 2), 0
+        )
     return rows
 
 
