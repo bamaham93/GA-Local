@@ -120,15 +120,24 @@
             </thead>
             <tbody>
               {% for week in month.weeks %}
-              <tr>
-                {% for day in week %}
+              <tr class="calendar-days-row">
+                {% for day in week.days %}
                 <td{% if not day.in_month %} class="outside-month"{% endif %}>
                   <span class="calendar-day">{{ day.date.day }}</span>
-                  {% for event in day.events %}
-                  <span class="calendar-event {{ event.event_type }}" title="{{ event.label }}">{{ event.label }}</span>
-                  {% endfor %}
                 </td>
                 {% endfor %}
+              </tr>
+              <tr class="calendar-events-row">
+                <td colspan="7" class="p-0">
+                  <div class="calendar-event-lanes">
+                    {% for event in week.events %}
+                    <span
+                      class="calendar-event {{ event.event_type }}"
+                      style="grid-column: {{ event.grid_start }} / {{ event.grid_end }}; grid-row: {{ event.lane }};"
+                    >{{ event.label }}</span>
+                    {% endfor %}
+                  </div>
+                </td>
               </tr>
               {% endfor %}
             </tbody>
@@ -158,17 +167,19 @@
   .calendar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
   .calendar-table { table-layout: fixed; font-size: .72rem; }
   .calendar-table th { text-align: center; font-size: .65rem; color: var(--bs-secondary-color); }
-  .calendar-table td { height: 76px; padding: .2rem; vertical-align: top; overflow: hidden; }
+  .calendar-days-row td { height: 52px; padding: .2rem; vertical-align: top; }
+  .calendar-events-row td { border-top: 0; }
   .outside-month { background: var(--bs-secondary-bg); color: var(--bs-secondary-color); }
   .calendar-day { display: block; font-weight: 600; margin-bottom: .15rem; }
-  .calendar-event { display: block; overflow: hidden; padding: .08rem .2rem; margin: .08rem 0; border-radius: .2rem; color: #fff; font-size: .62rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .calendar-event-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .15rem .1rem; padding: .15rem; }
+  .calendar-event { min-width: 0; padding: .14rem .3rem; border-radius: .2rem; color: #fff; font-size: .67rem; font-weight: 600; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
   .calendar-event.order, .order-swatch { background: var(--bs-primary); }
   .calendar-event.arrival, .arrival-swatch { background: var(--bs-success); }
   .calendar-legend { display: flex; gap: .8rem; flex-wrap: wrap; }
   .legend-swatch { display: inline-block; width: .75rem; height: .75rem; margin-right: .2rem; border-radius: .15rem; vertical-align: -.1rem; }
   @media (max-width: 575.98px) {
     .calendar-grid { grid-template-columns: 1fr; }
-    .calendar-table td { height: 65px; }
+    .calendar-days-row td { height: 42px; }
   }
 </style>
 {% endblock %}

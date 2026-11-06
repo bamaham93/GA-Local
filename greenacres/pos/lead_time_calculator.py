@@ -165,26 +165,31 @@ def add_timeline_positions(rows, starting_date):
 
 
 def build_calendar_months(rows, starting_date):
-    """Return month grids with order and arrival events for valid calculator rows."""
+    """Return month grids with Google Calendar-style order and ETA event bars."""
     valid_rows = [row for row in rows if row["valid"]]
     if not valid_rows:
         return []
 
-    events = {}
-
-    def add_event(event_date, label, event_type):
-        events.setdefault(event_date, []).append(
-            {"label": label, "event_type": event_type}
-        )
+    event_spans = []
 
     for row in valid_rows:
         label = f"{row['manufacturer'].name} — {row['lead_time'].product_line}"
-        add_event(row["order_date"], f"Order: {row['manufacturer'].name}", "order")
-        if row["earliest_arrival"] == row["latest_arrival"]:
-            add_event(row["earliest_arrival"], f"ETA: {label}", "arrival")
-        else:
-            add_event(row["earliest_arrival"], f"ETA starts: {label}", "arrival")
-            add_event(row["latest_arrival"], f"ETA ends: {label}", "arrival")
+        event_spans.extend(
+            [
+                {
+                    "start": row["order_date"],
+                    "end": row["order_date"],
+                    "label": f"Order: {row['manufacturer'].name}",
+                    "event_type": "order",
+                },
+                {
+                    "start": row["earliest_arrival"],
+                    "end": row["latest_arrival"],
+                    "label": label,
+                    "event_type": "arrival",
+                },
+            ]
+        )
 
     final_date = max(row["latest_arrival"] for row in valid_rows)
     month_cursor = date(starting_date.year, starting_date.month, 1)
@@ -192,17 +197,56 @@ def build_calendar_months(rows, starting_date):
     month_calendar = calendar.Calendar(firstweekday=6)
     months = []
     while month_cursor <= final_month:
+        month_end = date(
+            month_cursor.year,
+            month_cursor.month,
+            calendar.monthrange(month_cursor.year, month_cursor.month)[1],
+        )
         weeks = []
         for week in month_calendar.monthdatescalendar(month_cursor.year, month_cursor.month):
+            week_start, week_end = week[0], week[-1]
+            week_events = []
+            for event in event_spans:
+                segment_start = max(event["start"], week_start, month_cursor)
+                segment_end = min(event["end"], week_end, month_end)
+                if segment_start > segment_end:
+                    continue
+                week_events.append(
+                    {
+                        **event,
+                        "grid_start": segment_start.isoweekday() % 7 + 1,
+                        "grid_end": segment_end.isoweekday() % 7 + 2,
+                        "segment_start": segment_start,
+                        "segment_end": segment_end,
+                    }
+                )
+
+            # Assign non-overlapping event bars to lanes, as calendar apps do.
+            lane_ends = []
+            for event in sorted(
+                week_events,
+                key=lambda item: (item["grid_start"], item["grid_end"], item["label"]),
+            ):
+                for index, lane_end in enumerate(lane_ends):
+                    if event["grid_start"] > lane_end:
+                        event["lane"] = index + 1
+                        lane_ends[index] = event["grid_end"] - 1
+                        break
+                else:
+                    event["lane"] = len(lane_ends) + 1
+                    lane_ends.append(event["grid_end"] - 1)
+
             weeks.append(
-                [
+                {
+                    "days": [
                     {
                         "date": day,
                         "in_month": day.month == month_cursor.month,
-                        "events": events.get(day, []),
                     }
                     for day in week
-                ]
+                    ],
+                    "events": week_events,
+                }
             )
         months.append(
             {
