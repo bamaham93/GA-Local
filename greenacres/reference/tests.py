@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from leadtime.models import Manufacturer
+from leadtime.models import LeadTime, Manufacturer
 from .models import VendorLink
 
 
@@ -100,3 +103,41 @@ class VendorLinksPageTests(TestCase):
         response = self.client.get(reverse("reference:vendor_links"))
 
         self.assertNotContains(response, "Inactive Vendor Link")
+
+    def test_vendor_links_page_shows_today_order_eta(self):
+        today = timezone.localdate()
+        expected_start = today + timedelta(days=6)
+        expected_end = today + timedelta(days=7)
+        manufacturer = Manufacturer.objects.create(
+            code="ETALINK",
+            name="ETA Link Vendor",
+            shipping_days=1,
+            next_order_date=today + timedelta(days=2),
+            order_interval_amount=2,
+            order_interval_unit="weeks",
+        )
+        LeadTime.objects.create(
+            manufacturer=manufacturer,
+            product_line="Dining Sets",
+            leadtime_units="days",
+            lead_time="3-4",
+        )
+        VendorLink.objects.create(
+            name="ETA Link",
+            url="https://example.com/eta-link",
+            manufacturer=manufacturer,
+        )
+
+        response = self.client.get(reverse("reference:vendor_links"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ETA if ordered today")
+        self.assertContains(response, "Dining Sets")
+        self.assertContains(
+            response,
+            f"{expected_start.strftime('%b ')}{expected_start.day}, {expected_start.year}",
+        )
+        self.assertContains(
+            response,
+            f"{expected_end.strftime('%b ')}{expected_end.day}, {expected_end.year}",
+        )

@@ -68,14 +68,15 @@
                 {% endif %}
               </td>
               <td class="timeline-column">
-                <div class="arrival-timeline" aria-label="Order date {{ row.order_date|date:'F j, Y' }}. Expected arrival from {{ row.earliest_arrival|date:'F j, Y' }} to {{ row.latest_arrival|date:'F j, Y' }}.">
-                  <span class="timeline-track"></span>
-                  <span class="timeline-start" title="Calculation start"></span>
-                  <span class="timeline-order" style="left: {{ row.order_position }}%;" title="Order date"></span>
-                  <span class="timeline-arrival" style="left: {{ row.arrival_position }}%; width: {{ row.arrival_width }}%;" title="Expected arrival window"></span>
-                </div>
-                <div class="timeline-legend small text-muted">
-                  <span>Start</span><span>Order</span><span>Arrival</span>
+                <div
+                  class="arrival-timeline"
+                  aria-label="Order date {{ row.order_date|date:'F j, Y' }}. Expected arrival from {{ row.earliest_arrival|date:'F j, Y' }} to {{ row.latest_arrival|date:'F j, Y' }}."
+                  title="Order: {{ row.order_date|date:'M j, Y' }}. ETA: {{ row.earliest_arrival|date:'M j, Y' }}{% if row.earliest_arrival != row.latest_arrival %}–{{ row.latest_arrival|date:'M j, Y' }}{% endif %}."
+                >
+                  <span class="timeline-base"></span>
+                  {% if row.wait_width %}<span class="timeline-wait" style="width: {{ row.wait_width }}%;"></span>{% endif %}
+                  <span class="timeline-build" style="left: {{ row.order_position }}%; width: {{ row.build_width }}%;"></span>
+                  <span class="timeline-window" style="left: {{ row.arrival_position }}%; width: {{ row.arrival_width }}%;"></span>
                 </div>
               </td>
             {% else %}
@@ -120,15 +121,24 @@
             </thead>
             <tbody>
               {% for week in month.weeks %}
-              <tr>
-                {% for day in week %}
+              <tr class="calendar-days-row">
+                {% for day in week.days %}
                 <td{% if not day.in_month %} class="outside-month"{% endif %}>
                   <span class="calendar-day">{{ day.date.day }}</span>
-                  {% for event in day.events %}
-                  <span class="calendar-event {{ event.event_type }}" title="{{ event.label }}">{{ event.label }}</span>
-                  {% endfor %}
                 </td>
                 {% endfor %}
+              </tr>
+              <tr class="calendar-events-row">
+                <td colspan="7" class="p-0">
+                  <div class="calendar-event-lanes">
+                    {% for event in week.events %}
+                    <span
+                      class="calendar-event {{ event.event_type }}"
+                      style="grid-column: {{ event.grid_start }} / {{ event.grid_end }}; grid-row: {{ event.lane }};"
+                    >{{ event.label }}</span>
+                    {% endfor %}
+                  </div>
+                </td>
               </tr>
               {% endfor %}
             </tbody>
@@ -148,27 +158,28 @@
   .lead-time-results { min-width: 1050px; }
   .lead-time-results th, .lead-time-results td { white-space: nowrap; }
   .timeline-column { min-width: 225px; width: 23%; }
-  .arrival-timeline { position: relative; height: 16px; min-width: 190px; }
-  .timeline-track { position: absolute; top: 7px; left: 0; right: 0; height: 3px; background: var(--bs-secondary-bg); border-radius: 3px; }
-  .timeline-start, .timeline-order, .timeline-arrival { position: absolute; z-index: 1; }
-  .timeline-start { top: 4px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--bs-secondary); }
-  .timeline-order { top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bs-primary); box-shadow: 0 0 0 2px var(--bs-body-bg); }
-  .timeline-arrival { top: 4px; min-width: 7px; height: 9px; border-radius: 4px; background: var(--bs-success); }
-  .timeline-legend { display: flex; justify-content: space-between; }
+  .arrival-timeline { position: relative; height: 18px; min-width: 190px; cursor: help; }
+  .timeline-base, .timeline-wait, .timeline-build, .timeline-window { position: absolute; top: 3px; height: 12px; }
+  .timeline-base { left: 0; right: 0; background: var(--bs-secondary-bg); border-radius: 6px; }
+  .timeline-wait { left: 0; min-width: 2px; background: repeating-linear-gradient(-45deg, #d8e1e8 0, #d8e1e8 4px, #bfcdd8 4px, #bfcdd8 8px); border-radius: 6px 0 0 6px; }
+  .timeline-build { min-width: 2px; background: #16854b; border-radius: 2px 0 0 2px; }
+  .timeline-window { min-width: 4px; background: #78be8b; border: 2px solid #16854b; border-radius: 3px; box-sizing: border-box; }
   .calendar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
   .calendar-table { table-layout: fixed; font-size: .72rem; }
   .calendar-table th { text-align: center; font-size: .65rem; color: var(--bs-secondary-color); }
-  .calendar-table td { height: 76px; padding: .2rem; vertical-align: top; overflow: hidden; }
+  .calendar-days-row td { height: 52px; padding: .2rem; vertical-align: top; }
+  .calendar-events-row td { border-top: 0; }
   .outside-month { background: var(--bs-secondary-bg); color: var(--bs-secondary-color); }
   .calendar-day { display: block; font-weight: 600; margin-bottom: .15rem; }
-  .calendar-event { display: block; overflow: hidden; padding: .08rem .2rem; margin: .08rem 0; border-radius: .2rem; color: #fff; font-size: .62rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .calendar-event-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .15rem .1rem; padding: .15rem; }
+  .calendar-event { min-width: 0; padding: .14rem .3rem; border-radius: .2rem; color: #fff; font-size: .67rem; font-weight: 600; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
   .calendar-event.order, .order-swatch { background: var(--bs-primary); }
   .calendar-event.arrival, .arrival-swatch { background: var(--bs-success); }
   .calendar-legend { display: flex; gap: .8rem; flex-wrap: wrap; }
   .legend-swatch { display: inline-block; width: .75rem; height: .75rem; margin-right: .2rem; border-radius: .15rem; vertical-align: -.1rem; }
   @media (max-width: 575.98px) {
     .calendar-grid { grid-template-columns: 1fr; }
-    .calendar-table td { height: 65px; }
+    .calendar-days-row td { height: 42px; }
   }
 </style>
 {% endblock %}
