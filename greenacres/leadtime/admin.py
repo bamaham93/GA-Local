@@ -9,6 +9,10 @@ class ManufacturerAdmin(admin.ModelAdmin):
         "name",
         "code",
         "active",
+        "shipping_days",
+        "next_order_date",
+        "order_interval_amount",
+        "order_interval_unit",
         "logistics_location",
         "is_map_ready",
         "description",
@@ -24,6 +28,21 @@ class ManufacturerAdmin(admin.ModelAdmin):
                 "description": (
                     "Inactive vendors are hidden from new item entry and public lead-time "
                     "and vendor-link views. Historical records and imports are retained."
+                ),
+            },
+        ),
+        (
+            "Lead Time Calculator",
+            {
+                "fields": [
+                    "shipping_days",
+                    "next_order_date",
+                    ("order_interval_amount", "order_interval_unit"),
+                ],
+                "description": (
+                    "Leave the order schedule blank when orders can be placed any day. "
+                    "For a regular vendor cycle, enter the next actual order date and "
+                    "its repeating interval. Shipping days are calendar days."
                 ),
             },
         ),
