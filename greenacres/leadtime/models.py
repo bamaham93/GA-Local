@@ -1,7 +1,13 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
 class Manufacturer(models.Model):
+    class OrderIntervalUnit(models.TextChoices):
+        DAYS = "days", "Days"
+        WEEKS = "weeks", "Weeks"
+        MONTHS = "months", "Months"
+
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=10, unique=True)
     description = models.CharField(max_length=255, blank=True)
@@ -30,12 +36,65 @@ class Manufacturer(models.Model):
             "Existing records and imports remain available."
         ),
     )
+    shipping_days = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Calendar days added after production lead time for shipping.",
+    )
+    next_order_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The next known order date. The lead-time calculator advances this "
+            "date by the recurring interval when it has passed."
+        ),
+    )
+    order_interval_amount = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="How often orders are placed after the next order date.",
+    )
+    order_interval_unit = models.CharField(
+        max_length=6,
+        choices=OrderIntervalUnit.choices,
+        blank=True,
+        help_text="Unit for the recurring order interval.",
+    )
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        next_order_date__isnull=True,
+                        order_interval_amount__isnull=True,
+                        order_interval_unit="",
+                    )
+                    | models.Q(
+                        next_order_date__isnull=False,
+                        order_interval_amount__gt=0,
+                        order_interval_unit__in=["days", "weeks", "months"],
+                    )
+                ),
+                name="manufacturer_order_schedule_complete",
+            )
+        ]
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        super().clean()
+        schedule_values = [
+            self.next_order_date is not None,
+            self.order_interval_amount is not None,
+            bool(self.order_interval_unit),
+        ]
+        if any(schedule_values) and not all(schedule_values):
+            raise ValidationError(
+                "Set the next order date, interval amount, and interval unit together, "
+                "or leave all three blank."
+            )
 
     @classmethod
     def selectable(cls, current_id=None):

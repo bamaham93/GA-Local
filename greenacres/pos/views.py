@@ -1,6 +1,16 @@
+from datetime import date
+
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
 
+from leadtime.models import LeadTime
+
+from .lead_time_calculator import (
+    add_timeline_positions,
+    build_calendar_months,
+    calculate_lead_time_row,
+)
 from .models import ZipDeliveryRate
 
 
@@ -119,6 +129,39 @@ def dashboard(request):
 
 def calculator(request):
     return render(request, "pos/calculator.html", {"title": "Calculator"})
+
+
+def lead_time_calculator(request):
+    starting_date = timezone.localdate()
+    date_error = ""
+    requested_date = request.GET.get("date", "").strip()
+    if requested_date:
+        try:
+            starting_date = date.fromisoformat(requested_date)
+        except ValueError:
+            date_error = "Enter a valid calculation date. Today's date is shown instead."
+
+    lead_times = (
+        LeadTime.objects.filter(manufacturer__active=True)
+        .select_related("manufacturer")
+        .order_by("manufacturer__name", "product_line")
+    )
+    calculator_rows = [
+        calculate_lead_time_row(lead_time, starting_date) for lead_time in lead_times
+    ]
+    add_timeline_positions(calculator_rows, starting_date)
+
+    return render(
+        request,
+        "pos/lead_time_calculator.html",
+        {
+            "title": "Lead Time Calculator",
+            "starting_date": starting_date,
+            "date_error": date_error,
+            "calculator_rows": calculator_rows,
+            "calendar_months": build_calendar_months(calculator_rows, starting_date),
+        },
+    )
 
 
 def delivery_calculator(request):

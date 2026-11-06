@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container-fluid my-4 lead-time-calculator">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+      <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
+        &larr; Back to POS Dashboard
+      </a>
+      <h1 class="h2 mb-1">Lead Time Calculator</h1>
+      <p class="text-muted mb-0">Compare expected order and arrival dates across active manufacturers.</p>
+    </div>
+    <form method="get" class="card shadow-sm border-0 calculator-date-form">
+      <div class="card-body py-2 d-flex align-items-end gap-2 flex-wrap">
+        <div>
+          <label for="calculation-date" class="form-label small fw-semibold mb-1">Calculate from</label>
+          <input
+            type="date"
+            id="calculation-date"
+            name="date"
+            value="{{ starting_date|date:'Y-m-d' }}"
+            class="form-control"
+          >
+        </div>
+        <button type="submit" class="btn btn-primary">Update dates</button>
+      </div>
+    </form>
+  </div>
+
+  {% if date_error %}
+  <div class="alert alert-warning" role="alert">{{ date_error }}</div>
+  {% endif %}
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-body fw-semibold d-flex justify-content-between flex-wrap gap-2">
+      <span>Projected order and arrival dates</span>
+      <span class="small text-muted">Lead time and shipping use calendar days.</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 lead-time-results">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Manufacturer</th>
+            <th scope="col">Product line</th>
+            <th scope="col">Lead time</th>
+            <th scope="col" class="text-end">Shipping</th>
+            <th scope="col">Order date</th>
+            <th scope="col">Expected arrival</th>
+            <th scope="col" class="timeline-column">Timeline</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in calculator_rows %}
+          <tr{% if not row.valid %} class="table-warning"{% endif %}>
+            <td class="fw-semibold">{{ row.manufacturer.name }}</td>
+            <td>{{ row.lead_time.product_line }}</td>
+            <td>{{ row.lead_time_label }}</td>
+            <td class="text-end">{{ row.shipping_days }} day{{ row.shipping_days|pluralize }}</td>
+            {% if row.valid %}
+              <td>
+                <time datetime="{{ row.order_date|date:'Y-m-d' }}">{{ row.order_date|date:"M j, Y" }}</time>
+              </td>
+              <td>
+                <time datetime="{{ row.earliest_arrival|date:'Y-m-d' }}">{{ row.earliest_arrival|date:"M j, Y" }}</time>
+                {% if row.earliest_arrival != row.latest_arrival %}
+                  <span class="text-muted">–</span>
+                  <time datetime="{{ row.latest_arrival|date:'Y-m-d' }}">{{ row.latest_arrival|date:"M j, Y" }}</time>
+                {% endif %}
+              </td>
+              <td class="timeline-column">
+                <div class="arrival-timeline" aria-label="Order date {{ row.order_date|date:'F j, Y' }}. Expected arrival from {{ row.earliest_arrival|date:'F j, Y' }} to {{ row.latest_arrival|date:'F j, Y' }}.">
+                  <span class="timeline-track"></span>
+                  <span class="timeline-start" title="Calculation start"></span>
+                  <span class="timeline-order" style="left: {{ row.order_position }}%;" title="Order date"></span>
+                  <span class="timeline-arrival" style="left: {{ row.arrival_position }}%; width: {{ row.arrival_width }}%;" title="Expected arrival window"></span>
+                </div>
+                <div class="timeline-legend small text-muted">
+                  <span>Start</span><span>Order</span><span>Arrival</span>
+                </div>
+              </td>
+            {% else %}
+              <td colspan="3">
+                <span class="fw-semibold">Needs configuration:</span> {{ row.error }}
+              </td>
+            {% endif %}
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">No active manufacturer lead times are configured.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <section aria-labelledby="arrival-calendar-heading">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div>
+        <h2 id="arrival-calendar-heading" class="h4 mb-1">Arrival Calendar</h2>
+        <p class="text-muted mb-0">Order dates and the beginning/end of each expected arrival window.</p>
+      </div>
+      <div class="calendar-legend small" aria-label="Calendar legend">
+        <span><i class="legend-swatch order-swatch"></i> Order date</span>
+        <span><i class="legend-swatch arrival-swatch"></i> Arrival window</span>
+      </div>
+    </div>
+
+    {% if calendar_months %}
+    <div class="calendar-grid">
+      {% for month in calendar_months %}
+      <article class="card shadow-sm calendar-month">
+        <h3 class="h6 card-header mb-0 text-center">{{ month.label }}</h3>
+        <div class="table-responsive">
+          <table class="table table-bordered mb-0 calendar-table">
+            <thead>
+              <tr>
+                <th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for week in month.weeks %}
+              <tr>
+                {% for day in week %}
+                <td{% if not day.in_month %} class="outside-month"{% endif %}>
+                  <span class="calendar-day">{{ day.date.day }}</span>
+                  {% for event in day.events %}
+                  <span class="calendar-event {{ event.event_type }}" title="{{ event.label }}">{{ event.label }}</span>
+                  {% endfor %}
+                </td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-secondary mb-0">A calendar will appear after at least one lead time has valid configuration.</div>
+    {% endif %}
+  </section>
+</div>
+
+<style>
+  .calculator-date-form { min-width: min(100%, 300px); }
+  .lead-time-results { min-width: 1050px; }
+  .lead-time-results th, .lead-time-results td { white-space: nowrap; }
+  .timeline-column { min-width: 225px; width: 23%; }
+  .arrival-timeline { position: relative; height: 16px; min-width: 190px; }
+  .timeline-track { position: absolute; top: 7px; left: 0; right: 0; height: 3px; background: var(--bs-secondary-bg); border-radius: 3px; }
+  .timeline-start, .timeline-order, .timeline-arrival { position: absolute; z-index: 1; }
+  .timeline-start { top: 4px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--bs-secondary); }
+  .timeline-order { top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bs-primary); box-shadow: 0 0 0 2px var(--bs-body-bg); }
+  .timeline-arrival { top: 4px; min-width: 7px; height: 9px; border-radius: 4px; background: var(--bs-success); }
+  .timeline-legend { display: flex; justify-content: space-between; }
+  .calendar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
+  .calendar-table { table-layout: fixed; font-size: .72rem; }
+  .calendar-table th { text-align: center; font-size: .65rem; color: var(--bs-secondary-color); }
+  .calendar-table td { height: 76px; padding: .2rem; vertical-align: top; overflow: hidden; }
+  .outside-month { background: var(--bs-secondary-bg); color: var(--bs-secondary-color); }
+  .calendar-day { display: block; font-weight: 600; margin-bottom: .15rem; }
+  .calendar-event { display: block; overflow: hidden; padding: .08rem .2rem; margin: .08rem 0; border-radius: .2rem; color: #fff; font-size: .62rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .calendar-event.order, .order-swatch { background: var(--bs-primary); }
+  .calendar-event.arrival, .arrival-swatch { background: var(--bs-success); }
+  .calendar-legend { display: flex; gap: .8rem; flex-wrap: wrap; }
+  .legend-swatch { display: inline-block; width: .75rem; height: .75rem; margin-right: .2rem; border-radius: .15rem; vertical-align: -.1rem; }
+  @media (max-width: 575.98px) {
+    .calendar-grid { grid-template-columns: 1fr; }
+    .calendar-table td { height: 65px; }
+  }
+</style>
+{% endblock %}

@@ -1,9 +1,17 @@
 import io
+from datetime import date
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
+from leadtime.models import LeadTime, Manufacturer
+
+from .lead_time_calculator import (
+    calculate_lead_time_row,
+    next_scheduled_order_date,
+)
 from .models import ZipDeliveryRate
 
 
@@ -20,6 +28,7 @@ class PosDashboardTests(TestCase):
         self.assertContains(response, "Shed Calculator")
         self.assertContains(response, "Delivery Calculator")
         self.assertContains(response, "Calculator")
+        self.assertContains(response, "Lead Time Calculator")
 
     def test_dashboard_vendor_links_button_uses_reference_page(self):
         response = self.client.get(reverse("pos:dashboard"))
@@ -48,6 +57,122 @@ class PosDashboardTests(TestCase):
         self.assertContains(response, "Check EBMS for current pricing and complete the sale there.")
         self.assertContains(response, "bootstrap_tooltips.js")
         self.assertNotContains(response, "Quote Required")
+
+
+class LeadTimeCalculatorTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="lead-calc-user", password="pw")
+        self.client.force_login(self.user)
+        self.scheduled_manufacturer = Manufacturer.objects.create(
+            code="CALCSCHEDULED",
+            name="Scheduled Vendor",
+            shipping_days=2,
+            next_order_date=date(2026, 1, 1),
+            order_interval_amount=2,
+            order_interval_unit="weeks",
+        )
+        self.active_manufacturer = Manufacturer.objects.create(
+            code="CALCACTIVE", name="Same-Day Vendor"
+        )
+        self.inactive_manufacturer = Manufacturer.objects.create(
+            code="CALCINACTIVE", name="Inactive Calculator Vendor", active=False
+        )
+        self.scheduled_lead_time = LeadTime.objects.create(
+            manufacturer=self.scheduled_manufacturer,
+            product_line="Patio Sets",
+            leadtime_units="wks",
+            lead_time="6-7",
+        )
+        LeadTime.objects.create(
+            manufacturer=self.active_manufacturer,
+            product_line="Accessories",
+            leadtime_units="days",
+            lead_time="10",
+        )
+        LeadTime.objects.create(
+            manufacturer=self.inactive_manufacturer,
+            product_line="Hidden Line",
+            leadtime_units="wks",
+            lead_time="4",
+        )
+
+    def test_calculates_recurring_order_and_arrival_window(self):
+        starting_date = date(2026, 1, 20)
+
+        row = calculate_lead_time_row(self.scheduled_lead_time, starting_date)
+
+        self.assertTrue(row["valid"])
+        self.assertEqual(row["order_date"], date(2026, 1, 29))
+        self.assertEqual(row["earliest_arrival"], date(2026, 3, 14))
+        self.assertEqual(row["latest_arrival"], date(2026, 3, 21))
+
+    def test_monthly_schedule_returns_to_anchor_day_after_short_month(self):
+        monthly_manufacturer = Manufacturer.objects.create(
+            code="CALCMONTHLY",
+            name="Month End Vendor",
+            next_order_date=date(2026, 1, 31),
+            order_interval_amount=1,
+            order_interval_unit="months",
+        )
+
+        self.assertEqual(
+            next_scheduled_order_date(monthly_manufacturer, date(2026, 3, 1)),
+            date(2026, 3, 31),
+        )
+
+    def test_invalid_lead_time_is_not_calculated(self):
+        invalid_lead_time = LeadTime.objects.create(
+            manufacturer=self.active_manufacturer,
+            product_line="Needs Setup",
+            leadtime_units="wks",
+            lead_time="about six",
+        )
+
+        row = calculate_lead_time_row(invalid_lead_time, date(2026, 1, 20))
+
+        self.assertFalse(row["valid"])
+        self.assertIn("Lead time must be", row["error"])
+
+    def test_unscheduled_manufacturer_orders_on_starting_date(self):
+        lead_time = LeadTime.objects.get(manufacturer=self.active_manufacturer)
+
+        row = calculate_lead_time_row(lead_time, date(2026, 1, 20))
+
+        self.assertTrue(row["valid"])
+        self.assertEqual(row["order_date"], date(2026, 1, 20))
+        self.assertEqual(row["earliest_arrival"], date(2026, 1, 30))
+
+    def test_calculator_page_shows_active_rows_dates_and_graphics(self):
+        response = self.client.get(
+            reverse("pos:lead_time_calculator"), {"date": "2026-01-20"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Scheduled Vendor")
+        self.assertContains(response, "Patio Sets")
+        self.assertContains(response, "Jan 29, 2026")
+        self.assertContains(response, "Mar 14, 2026")
+        self.assertContains(response, "Arrival Calendar")
+        self.assertContains(response, "arrival-timeline")
+        self.assertNotContains(response, "Inactive Calculator Vendor")
+
+    def test_invalid_date_returns_to_today_with_clear_message(self):
+        response = self.client.get(
+            reverse("pos:lead_time_calculator"), {"date": "not-a-date"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a valid calculation date")
+
+    def test_partial_manufacturer_schedule_is_rejected(self):
+        manufacturer = Manufacturer(
+            code="CALCPARTIAL",
+            name="Partial Schedule Vendor",
+            next_order_date=date(2026, 2, 1),
+        )
+
+        with self.assertRaises(ValidationError):
+            manufacturer.full_clean()
 
 
 class ZipLookupViewTests(TestCase):
