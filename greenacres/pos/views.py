@@ -1,17 +1,25 @@
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
 from leadtime.models import LeadTime
+from inventory.models import Shed
 
 from .lead_time_calculator import (
     add_timeline_positions,
     build_calendar_months,
     calculate_lead_time_row,
 )
-from .models import ZipDeliveryRate
+from .models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
+from .site_prep_pricing import calculate_site_prep_price
 
 
 DELIVERY_RATE_METADATA = {
@@ -165,14 +173,88 @@ def lead_time_calculator(request):
 
 
 def delivery_calculator(request):
+    zip_code = request.GET.get("zip", "").strip()
+    selected_width = request.GET.get("width", "").strip()
+    selected_length = request.GET.get("length", "").strip()
+    rate = (
+        ZipDeliveryRate.objects.select_related("delivery_price_group")
+        .filter(zip_code=zip_code)
+        .first()
+        if zip_code
+        else None
+    )
+    has_dimensions = bool(selected_width and selected_length)
+    dimensions = _shed_dimensions(selected_width, selected_length) if has_dimensions else None
+    delivery_rows = []
+    if rate:
+        delivery_rows = [
+            {
+                "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
+                "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
+                "value": getattr(rate.delivery_price_group, field),
+                "has_value": getattr(rate.delivery_price_group, field) is not None,
+            }
+            for label, field in DeliveryPriceGroup.price_fields()
+        ]
+
+    prep_rows = []
+    if rate and dimensions:
+        surcharges = {
+            item.site_prep_type_id: item
+            for item in ZipSitePrepSurcharge.objects.filter(
+                zip_delivery_rate=rate,
+                site_prep_type__active=True,
+            ).select_related("site_prep_type")
+        }
+        for prep_type in SitePrepType.objects.filter(active=True).order_by("name"):
+            surcharge = surcharges.get(prep_type.pk)
+            prep_rows.append(
+                {
+                    "prep_type": prep_type,
+                    "surcharge": surcharge.surcharge if surcharge else Decimal("0.00"),
+                    "surcharge_is_set": surcharge is not None,
+                    "pricing": calculate_site_prep_price(
+                        prep_type,
+                        selected_width,
+                        selected_length,
+                        surcharge.surcharge if surcharge else 0,
+                    ),
+                }
+            )
+
     return render(
         request,
         "pos/delivery_calculator.html",
         {
-            "title": "Delivery Calculator",
+            "title": "Delivery & Shed Calculator",
             "fixed_cost_items": FIXED_COST_ITEMS,
+            "zip_code": zip_code,
+            "selected_width": selected_width,
+            "selected_length": selected_length,
+            "width_choices": Shed.Width.choices,
+            "length_choices": Shed.Length.choices,
+            "rate": rate,
+            "delivery_rows": delivery_rows,
+            "prep_rows": prep_rows,
+            "dimensions": dimensions,
         },
     )
+
+
+def _shed_dimensions(width, length):
+    """Return the measurements shared by delivery and site-prep pricing."""
+    try:
+        width_value = Decimal(str(width))
+        length_value = Decimal(str(length))
+    except (InvalidOperation, ValueError):
+        return None
+    if width_value <= 0 or length_value <= 0:
+        return None
+    return {
+        "linear_feet": length_value,
+        "perimeter": 2 * (length_value + width_value),
+        "area": length_value * width_value,
+    }
 
 
 def zip_lookup(request):
@@ -182,14 +264,16 @@ def zip_lookup(request):
         return HttpResponse("")
 
     try:
-        rate = ZipDeliveryRate.objects.get(zip_code=zip_code)
+        rate = ZipDeliveryRate.objects.select_related("delivery_price_group").get(
+            zip_code=zip_code
+        )
         rows = [
             {
                 "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
                 "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
-                "value": getattr(rate, field),
+                "value": getattr(rate.delivery_price_group, field),
             }
-            for label, field in ZipDeliveryRate.price_fields()
+            for label, field in DeliveryPriceGroup.price_fields()
         ]
     except ZipDeliveryRate.DoesNotExist:
         rate = None

@@ -2,12 +2,18 @@ import csv
 import io
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 from django.urls import path
 
 from inventory.models import Shed
 
-from .models import SitePrepType, ZipDeliveryRate, ZipSitePrepSurcharge
+from .models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
 from .site_prep_pricing import calculate_site_prep_price
 
 
@@ -61,6 +67,9 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
         return custom + urls
 
     def pricing_preview_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+
         prep_types = SitePrepType.objects.order_by("name")
         selected_type_id = request.GET.get("site_prep_type", "")
         selected_zip = request.GET.get("zip_code", "")
@@ -122,13 +131,45 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
             "surcharge_is_set": surcharge is not None,
         }
         return render(request, "admin/pos/sitepreptype/pricing_preview.html", context)
+class ZipDeliveryRateInline(admin.TabularInline):
+    """A group owns its ZIP rows, so a ZIP can only appear once."""
+
+    model = ZipDeliveryRate
+    extra = 0
+    fields = ["zip_code"]
+    ordering = ["zip_code"]
+
+
+@admin.register(DeliveryPriceGroup)
+class DeliveryPriceGroupAdmin(admin.ModelAdmin):
+    """Table-first price management: one row per shared delivery matrix."""
+
+    list_display = ["name", "zip_count", "zip_codes"] + [
+        field for _, field in DeliveryPriceGroup.price_fields()
+    ]
+    search_fields = ["name"]
+    inlines = [ZipDeliveryRateInline]
+
+    @admin.display(description="ZIPs")
+    def zip_count(self, obj):
+        return obj.zip_delivery_rates.count()
+
+    @admin.display(description="Assigned ZIP codes")
+    def zip_codes(self, obj):
+        return ", ".join(
+            obj.zip_delivery_rates.order_by("zip_code").values_list("zip_code", flat=True)
+        )
 
 
 @admin.register(ZipDeliveryRate)
 class ZipDeliveryRateAdmin(admin.ModelAdmin):
-    list_display = ["zip_code"] + [field for _, field in ZipDeliveryRate.price_fields()]
-    search_fields = ["zip_code"]
+    """The single ZIP table; pricing is inherited from the selected group."""
+
+    list_display = ["zip_code", "delivery_price_group"]
+    list_filter = ["delivery_price_group"]
+    search_fields = ["zip_code", "delivery_price_group__name"]
     ordering = ["zip_code"]
+    autocomplete_fields = ["delivery_price_group"]
     inlines = [ZipSitePrepSurchargeForZipInline]
 
     def get_urls(self):
@@ -163,7 +204,11 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
                 return redirect(".")
 
             reader = csv.DictReader(io.StringIO(text))
-            field_map = {label: field for label, field in ZipDeliveryRate.CSV_COLUMN_MAP if field}
+            field_map = {
+                label: field
+                for label, field in DeliveryPriceGroup.CSV_COLUMN_MAP
+                if field
+            }
             field_map["Pavillion Delivery"] = "pavilion"
 
             created = updated = skipped = 0
@@ -181,8 +226,14 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
                     defaults[field_name] = _parse_price(raw)
 
                 try:
+                    price_group = DeliveryPriceGroup.objects.filter(**defaults).first()
+                    if price_group is None:
+                        price_group = DeliveryPriceGroup.objects.create(
+                            name=self._next_group_name(), **defaults
+                        )
                     _, was_created = ZipDeliveryRate.objects.update_or_create(
-                        zip_code=zip_val, defaults=defaults
+                        zip_code=zip_val,
+                        defaults={"delivery_price_group": price_group},
                     )
                     if was_created:
                         created += 1
@@ -208,3 +259,11 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
             "opts": self.model._meta,
         }
         return render(request, "admin/pos/zipdeliveryrate/import_csv.html", context)
+
+    @staticmethod
+    def _next_group_name():
+        """Choose the next readable name for a delivery matrix from a CSV."""
+        number = 1
+        while DeliveryPriceGroup.objects.filter(name=f"Group {number}").exists():
+            number += 1
+        return f"Group {number}"

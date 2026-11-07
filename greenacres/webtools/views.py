@@ -13,7 +13,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
@@ -851,11 +851,8 @@ def _save_website_urls(matched_web_items, alias_map):
 
 @login_required
 def shed_calculations(request):
-    """
-    Calculates linear, perimeter, and area for sheds.
-    (UI lives in the template.)
-    """
-    return render(request, "webtools/shed_calculations.html", context={})
+    """Keep the former Shed Calculator address working after its consolidation."""
+    return redirect("pos:delivery_calculator")
 
 
 @login_required

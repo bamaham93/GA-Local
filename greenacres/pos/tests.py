@@ -3,6 +3,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -14,8 +15,28 @@ from .lead_time_calculator import (
     calculate_lead_time_row,
     next_scheduled_order_date,
 )
-from .models import SitePrepType, ZipDeliveryRate, ZipSitePrepSurcharge
+from .models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
 from .site_prep_pricing import calculate_site_prep_price
+
+
+DELIVERY_PRICES = {
+    "furniture_no_setup": "97.00",
+    "furniture_with_setup": "97.00",
+    "wide_6_8": "97.00",
+    "wide_10_12": "97.00",
+    "wide_14": None,
+    "bos": "97.00",
+    "gazebo": "97.00",
+    "pavilion": "97.00",
+    "double_delivery": "194.00",
+    "playset_with_setup": "97.00",
+    "mule_delivery": None,
+}
 
 
 class PosDashboardTests(TestCase):
@@ -28,8 +49,9 @@ class PosDashboardTests(TestCase):
     def test_dashboard_ok(self):
         response = self.client.get(reverse("pos:dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Shed Calculator")
-        self.assertContains(response, "Delivery Calculator")
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
+        self.assertContains(response, "Delivery Price Groups")
+        self.assertContains(response, 'href="/admin/pos/deliverypricegroup/"')
         self.assertContains(response, "Calculator")
         self.assertContains(response, "Lead Time Calculator")
 
@@ -50,16 +72,49 @@ class PosDashboardTests(TestCase):
     def test_delivery_calculator_ok(self):
         response = self.client.get(reverse("pos:delivery_calculator"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ZIP Code Lookup")
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
         self.assertContains(response, "zip-input")
-        self.assertContains(response, "Fixed-Cost Items &amp; Delivery Add-Ons", html=True)
+        self.assertContains(response, "Delivery prices")
+        self.assertContains(response, "Site-prep prices")
+        self.assertContains(response, "Shed measurements")
+        self.assertContains(response, "Fixed-cost items &amp; delivery add-ons", html=True)
         self.assertContains(response, "See EBMS")
         self.assertContains(response, "Standard Site Prep - Gravel")
         self.assertContains(response, 'aria-label="More information about Standard Site Prep - Gravel"')
         self.assertContains(response, 'aria-label="Why See EBMS appears for Standard Site Prep - Gravel"')
         self.assertContains(response, "Check EBMS for current pricing and complete the sale there.")
-        self.assertContains(response, "bootstrap_tooltips.js")
-        self.assertNotContains(response, "Quote Required")
+
+    def test_delivery_calculator_combines_zip_size_delivery_and_site_prep(self):
+        group = DeliveryPriceGroup.objects.create(name="Calculator Group", **DELIVERY_PRICES)
+        rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+        prep_type = SitePrepType.objects.create(
+            code="CALC-PREP",
+            name="Calculator Gravel Prep",
+            base_price="452.00",
+            price_per_square_foot="2.75",
+        )
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=rate,
+            site_prep_type=prep_type,
+            surcharge="75.00",
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ZIP 30008")
+        self.assertContains(response, "$97.00")
+        self.assertContains(response, "Calculator Gravel Prep")
+        self.assertContains(response, "$75.00")
+        self.assertContains(response, "$880.00")
+        self.assertContains(response, "16 ft")
+        self.assertContains(response, "48 ft")
+        self.assertContains(response, "128 sq ft")
 
 
 class LeadTimeCalculatorTests(TestCase):
@@ -212,19 +267,12 @@ class ZipLookupViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="zip-user", password="pw")
         self.client.force_login(self.user)
+        self.group = DeliveryPriceGroup.objects.create(
+            name="Group 1", **DELIVERY_PRICES
+        )
         ZipDeliveryRate.objects.create(
             zip_code="30008",
-            furniture_no_setup="97.00",
-            furniture_with_setup="97.00",
-            wide_6_8="97.00",
-            wide_10_12="97.00",
-            wide_14=None,
-            bos="97.00",
-            gazebo="97.00",
-            pavilion="97.00",
-            double_delivery="194.00",
-            playset_with_setup="97.00",
-            mule_delivery=None,
+            delivery_price_group=self.group,
         )
 
     def test_lookup_found(self):
@@ -252,6 +300,23 @@ class ZipLookupViewTests(TestCase):
         response = self.client.get(reverse("pos:zip_lookup"), {"zip": ""})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"")
+
+    def test_group_price_change_applies_to_every_assigned_zip(self):
+        ZipDeliveryRate.objects.create(
+            zip_code="30065", delivery_price_group=self.group
+        )
+        self.group.furniture_no_setup = "125.00"
+        self.group.save(update_fields=["furniture_no_setup"])
+
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": "30065"})
+
+        self.assertContains(response, "$125.00")
+
+    def test_zip_cannot_be_assigned_twice(self):
+        with self.assertRaises(IntegrityError):
+            ZipDeliveryRate.objects.create(
+                zip_code="30008", delivery_price_group=self.group
+            )
 
 
 class ZipDeliveryRateAdminCsvImportTests(TestCase):
@@ -281,9 +346,13 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "2 created")
         self.assertEqual(ZipDeliveryRate.objects.count(), 2)
+        self.assertEqual(DeliveryPriceGroup.objects.count(), 1)
 
     def test_csv_import_updates_existing(self):
-        ZipDeliveryRate.objects.create(zip_code="30008", furniture_no_setup="50.00")
+        old_group = DeliveryPriceGroup.objects.create(name="Old group")
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=old_group
+        )
         csv_file = self._make_csv([
             ["30008", "$97.00", "$97.00", "$97.00", "$97.00", "N/A", "$97.00", "$97.00", "$97.00", "$194.00", "$97.00", "N/A"],
         ])
@@ -293,7 +362,7 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "1 updated")
         rate = ZipDeliveryRate.objects.get(zip_code="30008")
-        self.assertEqual(str(rate.furniture_no_setup), "97.00")
+        self.assertEqual(str(rate.delivery_price_group.furniture_no_setup), "97.00")
 
     def test_csv_import_no_file(self):
         url = reverse("admin:pos_zipdeliveryrate_import_csv")
@@ -330,7 +399,17 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         response = self.client.post(url, {"csv_file": csv_file}, follow=True)
         self.assertEqual(response.status_code, 200)
         rate = ZipDeliveryRate.objects.get(zip_code="30008")
-        self.assertEqual(str(rate.pavilion), "97.00")
+        self.assertEqual(str(rate.delivery_price_group.pavilion), "97.00")
+
+    def test_group_table_displays_each_zip_once(self):
+        group = DeliveryPriceGroup.objects.create(name="Group 1", **DELIVERY_PRICES)
+        ZipDeliveryRate.objects.create(zip_code="30008", delivery_price_group=group)
+        ZipDeliveryRate.objects.create(zip_code="30065", delivery_price_group=group)
+
+        response = self.client.get(reverse("admin:pos_deliverypricegroup_changelist"))
+
+        self.assertContains(response, "Group 1")
+        self.assertContains(response, "30008, 30065")
 
 
 class SitePrepPricingTests(TestCase):
@@ -347,7 +426,12 @@ class SitePrepPricingTests(TestCase):
             material_depth_inches="6.00",
             material_price_per_cubic_yard="30.00",
         )
-        self.rate = ZipDeliveryRate.objects.create(zip_code="30008")
+        group = DeliveryPriceGroup.objects.create(
+            name="Site prep group", **DELIVERY_PRICES
+        )
+        self.rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
         ZipSitePrepSurcharge.objects.create(
             zip_delivery_rate=self.rate,
             site_prep_type=self.prep_type,
@@ -360,6 +444,18 @@ class SitePrepPricingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Site Prep Pricing Review")
         self.assertContains(response, "Choose a type")
+
+    def test_admin_pricing_preview_requires_site_prep_view_permission(self):
+        user_without_permission = User.objects.create_user(
+            username="site-prep-staff", password="password", is_staff=True
+        )
+        self.client.force_login(user_without_permission)
+
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview")
+        )
+
+        self.assertEqual(response.status_code, 403)
 
     def test_calculation_adds_surcharge_before_rounding_and_includes_materials(self):
         result = calculate_site_prep_price(self.prep_type, 8, 16, "75.00")
