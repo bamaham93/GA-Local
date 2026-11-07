@@ -6,18 +6,28 @@
     &larr; Back to POS Dashboard
   </a>
 
-  <form method="get" class="card shadow-sm mb-4">
+  <form
+    id="delivery-calculator-form"
+    method="get"
+    class="card shadow-sm mb-4"
+    hx-get="{% url 'pos:delivery_calculator_results' %}"
+    hx-target="#calculator-results"
+    hx-include="this"
+    hx-trigger="input changed delay:350ms from:#zip-input, change from:#shed-width, change from:#shed-length"
+    hx-sync="this:replace"
+    hx-indicator="#calculator-spinner"
+  >
     <div class="card-body">
       <h2 class="h4 card-title mb-3">Delivery &amp; Shed Calculator</h2>
-      <p class="text-muted mb-3">Enter the delivery ZIP and shed size once to see delivery, site-prep, and measurement details together.</p>
+      <p class="text-muted mb-3">Results update as you enter each field. A ZIP shows delivery prices right away; adding shed size also shows site-prep and measurements.</p>
       <div class="row g-3 align-items-end">
         <div class="col-12 col-md-4">
           <label for="zip-input" class="form-label">Delivery ZIP code</label>
-          <input id="zip-input" name="zip" class="form-control" value="{{ zip_code }}" maxlength="10" inputmode="numeric" required>
+          <input id="zip-input" name="zip" class="form-control" value="{{ zip_code }}" maxlength="10" inputmode="numeric">
         </div>
         <div class="col-6 col-md-3">
           <label for="shed-width" class="form-label">Width (ft)</label>
-          <select id="shed-width" name="width" class="form-select" required>
+          <select id="shed-width" name="width" class="form-select">
             <option value="">Select width</option>
             {% for value, label in width_choices %}
             <option value="{{ value }}"{% if selected_width == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
@@ -26,7 +36,7 @@
         </div>
         <div class="col-6 col-md-3">
           <label for="shed-length" class="form-label">Length (ft)</label>
-          <select id="shed-length" name="length" class="form-select" required>
+          <select id="shed-length" name="length" class="form-select">
             <option value="">Select length</option>
             {% for value, label in length_choices %}
             <option value="{{ value }}"{% if selected_length == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
@@ -34,71 +44,19 @@
           </select>
         </div>
         <div class="col-12 col-md-2 d-grid">
-          <button type="submit" class="btn btn-primary">Calculate</button>
+          <button type="submit" class="btn btn-outline-primary">Update now</button>
         </div>
+      </div>
+      <div class="small text-muted mt-3">
+        <span id="calculator-spinner" class="htmx-indicator spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+        Results update automatically.
       </div>
     </div>
   </form>
 
-  {% if zip_code and not rate %}
-  <div class="alert alert-warning">No delivery rates found for ZIP code <strong>{{ zip_code }}</strong>.</div>
-  {% endif %}
-
-  <div class="row g-4">
-    <div class="col-12 col-xl-6">
-      <section class="card shadow-sm h-100">
-        <div class="card-header fw-semibold">Delivery prices{% if rate %} — ZIP {{ zip_code }}{% endif %}</div>
-        {% if rate %}
-        <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0 mobile-card-table">
-            <thead class="table-light"><tr><th scope="col">Item</th><th scope="col" class="text-end">Price</th></tr></thead>
-            <tbody>
-              {% for row in delivery_rows %}
-              <tr><td>{{ row.label }}</td><td class="text-end">{% if row.has_value %}<span class="fw-semibold text-success">${{ row.value }}</span>{% else %}<span class="text-muted">Not Available</span>{% endif %}</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% else %}
-        <div class="card-body text-muted">Choose a ZIP code to see its complete delivery matrix.</div>
-        {% endif %}
-      </section>
-    </div>
-
-    <div class="col-12 col-xl-6">
-      <section class="card shadow-sm h-100">
-        <div class="card-header fw-semibold">Site-prep prices{% if rate and dimensions %} — {{ selected_width }} × {{ selected_length }}{% endif %}</div>
-        {% if prep_rows %}
-        <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0 mobile-card-table">
-            <thead class="table-light"><tr><th scope="col">Prep type</th><th scope="col" class="text-end">ZIP adjustment</th><th scope="col" class="text-end">Customer price</th></tr></thead>
-            <tbody>
-              {% for row in prep_rows %}
-              <tr><td>{{ row.prep_type.name }}</td><td class="text-end">{% if row.surcharge_is_set %}${{ row.surcharge }}{% else %}<span class="text-muted">$0.00</span>{% endif %}</td><td class="text-end"><span class="fw-semibold text-success">${{ row.pricing.final_price }}</span></td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% else %}
-        <div class="card-body text-muted">Choose a ZIP code and shed size to calculate site-prep prices.</div>
-        {% endif %}
-      </section>
-    </div>
+  <div id="calculator-results" aria-live="polite">
+    {% include "pos/partials/delivery_calculator_results.html" %}
   </div>
-
-  <section class="card shadow-sm mt-4">
-    <div class="card-header fw-semibold">Shed measurements{% if dimensions %} — {{ selected_width }} × {{ selected_length }}{% endif %}</div>
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0 mobile-card-table">
-        <thead class="table-light"><tr><th scope="col">Metric</th><th scope="col" class="text-end">Value</th></tr></thead>
-        <tbody>
-          <tr><td>Linear feet</td><td class="text-end">{% if dimensions %}{{ dimensions.linear_feet }} ft{% else %}—{% endif %}</td></tr>
-          <tr><td>Perimeter</td><td class="text-end">{% if dimensions %}{{ dimensions.perimeter }} ft{% else %}—{% endif %}</td></tr>
-          <tr><td>Square footage</td><td class="text-end">{% if dimensions %}{{ dimensions.area }} sq ft{% else %}—{% endif %}</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
 
   <section class="card shadow-sm mt-4">
     <div class="card-header fw-semibold">Fixed-cost items &amp; delivery add-ons</div>
