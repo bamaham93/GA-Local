@@ -11,7 +11,7 @@ from .lead_time_calculator import (
     build_calendar_months,
     calculate_lead_time_row,
 )
-from .models import ZipDeliveryRate
+from .models import DeliveryPriceGroup, ZipDeliveryRate
 
 
 DELIVERY_RATE_METADATA = {
@@ -182,14 +182,16 @@ def zip_lookup(request):
         return HttpResponse("")
 
     try:
-        rate = ZipDeliveryRate.objects.get(zip_code=zip_code)
+        rate = ZipDeliveryRate.objects.select_related("delivery_price_group").get(
+            zip_code=zip_code
+        )
         rows = [
             {
                 "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
                 "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
-                "value": getattr(rate, field),
+                "value": getattr(rate.delivery_price_group, field),
             }
-            for label, field in ZipDeliveryRate.price_fields()
+            for label, field in DeliveryPriceGroup.price_fields()
         ]
     except ZipDeliveryRate.DoesNotExist:
         rate = None

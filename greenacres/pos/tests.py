@@ -3,6 +3,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -12,7 +13,22 @@ from .lead_time_calculator import (
     calculate_lead_time_row,
     next_scheduled_order_date,
 )
-from .models import ZipDeliveryRate
+from .models import DeliveryPriceGroup, ZipDeliveryRate
+
+
+DELIVERY_PRICES = {
+    "furniture_no_setup": "97.00",
+    "furniture_with_setup": "97.00",
+    "wide_6_8": "97.00",
+    "wide_10_12": "97.00",
+    "wide_14": None,
+    "bos": "97.00",
+    "gazebo": "97.00",
+    "pavilion": "97.00",
+    "double_delivery": "194.00",
+    "playset_with_setup": "97.00",
+    "mule_delivery": None,
+}
 
 
 class PosDashboardTests(TestCase):
@@ -27,6 +43,8 @@ class PosDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Shed Calculator")
         self.assertContains(response, "Delivery Calculator")
+        self.assertContains(response, "Delivery Price Groups")
+        self.assertContains(response, 'href="/admin/pos/deliverypricegroup/"')
         self.assertContains(response, "Calculator")
         self.assertContains(response, "Lead Time Calculator")
 
@@ -179,19 +197,12 @@ class ZipLookupViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="zip-user", password="pw")
         self.client.force_login(self.user)
+        self.group = DeliveryPriceGroup.objects.create(
+            name="Group 1", **DELIVERY_PRICES
+        )
         ZipDeliveryRate.objects.create(
             zip_code="30008",
-            furniture_no_setup="97.00",
-            furniture_with_setup="97.00",
-            wide_6_8="97.00",
-            wide_10_12="97.00",
-            wide_14=None,
-            bos="97.00",
-            gazebo="97.00",
-            pavilion="97.00",
-            double_delivery="194.00",
-            playset_with_setup="97.00",
-            mule_delivery=None,
+            delivery_price_group=self.group,
         )
 
     def test_lookup_found(self):
@@ -219,6 +230,23 @@ class ZipLookupViewTests(TestCase):
         response = self.client.get(reverse("pos:zip_lookup"), {"zip": ""})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"")
+
+    def test_group_price_change_applies_to_every_assigned_zip(self):
+        ZipDeliveryRate.objects.create(
+            zip_code="30065", delivery_price_group=self.group
+        )
+        self.group.furniture_no_setup = "125.00"
+        self.group.save(update_fields=["furniture_no_setup"])
+
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": "30065"})
+
+        self.assertContains(response, "$125.00")
+
+    def test_zip_cannot_be_assigned_twice(self):
+        with self.assertRaises(IntegrityError):
+            ZipDeliveryRate.objects.create(
+                zip_code="30008", delivery_price_group=self.group
+            )
 
 
 class ZipDeliveryRateAdminCsvImportTests(TestCase):
@@ -248,9 +276,13 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "2 created")
         self.assertEqual(ZipDeliveryRate.objects.count(), 2)
+        self.assertEqual(DeliveryPriceGroup.objects.count(), 1)
 
     def test_csv_import_updates_existing(self):
-        ZipDeliveryRate.objects.create(zip_code="30008", furniture_no_setup="50.00")
+        old_group = DeliveryPriceGroup.objects.create(name="Old group")
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=old_group
+        )
         csv_file = self._make_csv([
             ["30008", "$97.00", "$97.00", "$97.00", "$97.00", "N/A", "$97.00", "$97.00", "$97.00", "$194.00", "$97.00", "N/A"],
         ])
@@ -260,7 +292,7 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "1 updated")
         rate = ZipDeliveryRate.objects.get(zip_code="30008")
-        self.assertEqual(str(rate.furniture_no_setup), "97.00")
+        self.assertEqual(str(rate.delivery_price_group.furniture_no_setup), "97.00")
 
     def test_csv_import_no_file(self):
         url = reverse("admin:pos_zipdeliveryrate_import_csv")
@@ -297,4 +329,14 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         response = self.client.post(url, {"csv_file": csv_file}, follow=True)
         self.assertEqual(response.status_code, 200)
         rate = ZipDeliveryRate.objects.get(zip_code="30008")
-        self.assertEqual(str(rate.pavilion), "97.00")
+        self.assertEqual(str(rate.delivery_price_group.pavilion), "97.00")
+
+    def test_group_table_displays_each_zip_once(self):
+        group = DeliveryPriceGroup.objects.create(name="Group 1", **DELIVERY_PRICES)
+        ZipDeliveryRate.objects.create(zip_code="30008", delivery_price_group=group)
+        ZipDeliveryRate.objects.create(zip_code="30065", delivery_price_group=group)
+
+        response = self.client.get(reverse("admin:pos_deliverypricegroup_changelist"))
+
+        self.assertContains(response, "Group 1")
+        self.assertContains(response, "30008, 30065")
