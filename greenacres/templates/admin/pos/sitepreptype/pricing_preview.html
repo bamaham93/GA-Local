@@ -1,0 +1,74 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <div id="content-main">
+    <p>
+      This internal review shows the complete site-prep price. The final customer price rounds up once, after the ZIP surcharge is added.
+    </p>
+
+    <form method="get" style="margin: 1.5em 0; display: flex; flex-wrap: wrap; gap: 1em; align-items: end;">
+      <div>
+        <label for="site_prep_type">Site prep type</label><br>
+        <select name="site_prep_type" id="site_prep_type" required>
+          <option value="">Choose a type</option>
+          {% for prep_type in prep_types %}
+            <option value="{{ prep_type.pk }}"{% if selected_type and prep_type.pk == selected_type.pk %} selected{% endif %}>{{ prep_type.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="zip_code">ZIP code</label><br>
+        <select name="zip_code" id="zip_code">
+          <option value="">No ZIP surcharge</option>
+          {% for rate in zip_rates %}
+            <option value="{{ rate.zip_code }}"{% if rate.zip_code == selected_zip %} selected{% endif %}>{{ rate.zip_code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="width">Width</label><br>
+        <select name="width" id="width">
+          <option value="">Choose width</option>
+          {% for value, label in width_choices %}
+            <option value="{{ value }}"{% if value == selected_width %} selected{% endif %}>{{ label }} ft</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="length">Length</label><br>
+        <select name="length" id="length">
+          <option value="">Choose length</option>
+          {% for value, label in length_choices %}
+            <option value="{{ value }}"{% if value == selected_length %} selected{% endif %}>{{ label }} ft</option>
+          {% endfor %}
+        </select>
+      </div>
+      <input type="hidden" name="view" value="single">
+      <div><input type="submit" value="Review selected size" class="default"></div>
+    </form>
+
+    <form method="get" style="margin: 0 0 1.5em;">
+      <input type="hidden" name="site_prep_type" value="{% if selected_type %}{{ selected_type.pk }}{% endif %}">
+      <input type="hidden" name="zip_code" value="{{ selected_zip }}">
+      <input type="hidden" name="view" value="table">
+      <input type="submit" value="Show all standard sizes"{% if not selected_type %} disabled{% endif %}>
+    </form>
+
+    {% if selected_zip and not surcharge_is_set %}
+      <p class="warning">No site-prep surcharge is set for ZIP {{ selected_zip }}. This review uses $0.00.</p>
+    {% endif %}
+
+    {% if selected_row %}
+      <h2>{{ selected_row.width|floatformat:0 }} × {{ selected_row.length|floatformat:0 }} Site Prep</h2>
+      {% include "admin/pos/sitepreptype/pricing_table.html" with rows=selected_rows only %}
+    {% endif %}
+
+    {% if table_rows %}
+      <h2>All Standard Sizes{% if selected_type %}: {{ selected_type.name }}{% endif %}</h2>
+      {% include "admin/pos/sitepreptype/pricing_table.html" with rows=table_rows only %}
+    {% endif %}
+
+    <p><a href="{% url 'admin:pos_sitepreptype_changelist' %}">Back to site prep types</a></p>
+  </div>
+{% endblock %}
