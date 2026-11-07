@@ -106,3 +106,63 @@ class ZipDeliveryRate(models.Model):
     def price_fields(cls):
         """Compatibility helper for callers that display the delivery matrix."""
         return DeliveryPriceGroup.price_fields()
+
+
+class SitePrepType(models.Model):
+    """Reusable pricing inputs for one type of site preparation."""
+
+    code = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=100)
+    base_price = models.DecimalField(max_digits=8, decimal_places=2)
+    price_per_square_foot = models.DecimalField(max_digits=8, decimal_places=2)
+    material_depth_inches = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default="6.00",
+        help_text="Depth used only for the internal material-cost estimate.",
+    )
+    material_price_per_cubic_yard = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default="30.00",
+        help_text="Price used only for the internal material-cost estimate.",
+    )
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Site prep type"
+        verbose_name_plural = "Site prep types"
+
+    def __str__(self):
+        return self.name
+
+
+class ZipSitePrepSurcharge(models.Model):
+    """Additional site-prep charge for one ZIP code and prep type."""
+
+    zip_delivery_rate = models.ForeignKey(
+        ZipDeliveryRate,
+        on_delete=models.CASCADE,
+        related_name="site_prep_surcharges",
+    )
+    site_prep_type = models.ForeignKey(
+        SitePrepType,
+        on_delete=models.CASCADE,
+        related_name="zip_surcharges",
+    )
+    surcharge = models.DecimalField(max_digits=8, decimal_places=2, default="0.00")
+
+    class Meta:
+        ordering = ["zip_delivery_rate__zip_code", "site_prep_type__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["zip_delivery_rate", "site_prep_type"],
+                name="unique_site_prep_surcharge_per_zip_and_type",
+            )
+        ]
+        verbose_name = "ZIP site-prep surcharge"
+        verbose_name_plural = "ZIP site-prep surcharges"
+
+    def __str__(self):
+        return f"{self.zip_delivery_rate.zip_code} — {self.site_prep_type.name}"
