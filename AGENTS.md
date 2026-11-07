@@ -21,7 +21,8 @@ Instructions for AI coding agents working in this repository.
 
 ## Testing Commands
 
-- Primary: `python -m pytest -q`. This is the whole suite and is what CI runs.
+- Primary: `python -m pytest -q`. This is the whole suite and is what CI runs
+  (as two steps, `-m "not e2e"` then `-m e2e`).
 - Excluding browser tests: `python -m pytest -q -m "not e2e"`
 - Browser tests only: `python -m pytest -q -m e2e` (needs `playwright install`)
 - Targeted app tests: `python -m pytest greenacres/<app>/tests/`
@@ -43,8 +44,21 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 - Commit runs black, isort and flake8 on the changed files. These come from
   pre-commit's own cached environments, so they work whether or not `.venv` is
   activated.
-- Push runs the whole test suite and blocks pushes to `main`/`master`. The test
-  hook uses the active interpreter, so activate `.venv` before pushing.
+- Push blocks pushes to `main`/`master`. It no longer runs the test suite,
+  because CI runs it on every PR push. To run the suite through pre-commit on
+  demand, activate `.venv` and run
+  `pre-commit run run-tests --hook-stage manual`.
+
+## CI
+
+- CI tests on Python 3.14 (the prod version). A weekly scheduled run also
+  tests 3.12, and it never triggers a deploy.
+- Each passing run records the git tree hash it tested. If a later run sees a
+  tree that has already passed (for example the push to `main` right after
+  merging an up-to-date PR), it skips the tests and still reports success, so
+  deploys go ahead without testing identical code twice.
+- Changes that only touch `docs/**` or `*.md` do not trigger CI, so they do
+  not deploy either.
 
 ## Guardrails
 
