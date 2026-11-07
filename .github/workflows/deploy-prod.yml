@@ -41,7 +41,7 @@ jobs:
   deploy:
     name: Deploy Crosscut prod
     runs-on: [self-hosted, crosscut, prod]
-    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'schedule') }}
     steps:
       - name: Log upstream CI run
         if: ${{ github.event_name == 'workflow_run' }}
