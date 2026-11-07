@@ -127,8 +127,6 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
             "surcharge_is_set": surcharge is not None,
         }
         return render(request, "admin/pos/sitepreptype/pricing_preview.html", context)
-
-
 class ZipDeliveryRateInline(admin.TabularInline):
     """A group owns its ZIP rows, so a ZIP can only appear once."""
 

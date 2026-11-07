@@ -1,11 +1,31 @@
 name: CI
 run-name: CI for ${{ github.ref_name }}
 
+# How this workflow avoids re-testing the same code:
+#
+# Every passing run records the git *tree* hash it tested (an artifact named
+# tested-tree-<tree>). A tree hash identifies the exact file contents, so when
+# a later run sees a tree that already passed -- typically the push to main
+# right after merging an up-to-date PR, or a dev -> main promotion -- it skips
+# the test job. A run whose test job is skipped still concludes "success", so
+# the deploy workflows (which listen for CI completion) fire as before.
+#
+# Manual (workflow_dispatch) and scheduled runs always run the full suite.
+
 on:
   push:
     branches: [ main, dev ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [ main, dev ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  schedule:
+    # Weekly early-warning run on the next Python version prod is not using.
+    - cron: '0 9 * * 1'
   workflow_dispatch:
     inputs:
       reason:
@@ -14,15 +34,30 @@ on:
         type: string
         default: 'Manual CI trigger'
 
+permissions:
+  contents: read
+  actions: read
+
+# A new push to a PR cancels that PR's in-flight run. Every other event gets
+# its own group (keyed on run_id), so pushes to main/dev -- which gate
+# deploys -- are never cancelled or replaced.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Python version used by prod (deploy.sh venv). Keep in step with the server.
+  PROD_PYTHON: '3.14'
+  # Extra version exercised only by the weekly scheduled run.
+  WEEKLY_PYTHON: '3.12'
+
 jobs:
-  test:
-    name: Test (Python ${{ matrix.python-version }})
+  check:
+    name: Check for an already-tested tree
     runs-on: ubuntu-latest
-    services: {}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.12', '3.14']
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      already_passed: ${{ steps.lookup.outputs.found }}
     steps:
       - name: Log manual trigger info
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -33,29 +68,84 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Compute tree hash
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: Look for a passing run of this exact tree
+        id: lookup
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: |
+          # Only trust markers produced by runs of branches in this repository,
+          # never by a fork's pull request (which could edit this workflow).
+          match=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=tested-tree-${TREE}&per_page=20" \
+            --jq '[.artifacts[]
+                   | select(.expired == false)
+                   | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
+                  ] | first | .workflow_run.id // empty')
+          if [ -n "$match" ]; then
+            echo "Tree $TREE already passed in run $match -- skipping tests."
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Tests skipped"
+              echo "Tree \`$TREE\` already passed CI in"
+              echo "${{ github.server_url }}/${{ github.repository }}/actions/runs/$match"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No passing run for tree $TREE -- running tests."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    # Job names cannot read `env`; keep these literals in step with PROD_PYTHON / WEEKLY_PYTHON.
+    name: Test (Python ${{ github.event_name == 'schedule' && '3.12' || '3.14' }})
+    needs: check
+    if: ${{ needs.check.outputs.already_passed != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ github.event_name == 'schedule' && env.WEEKLY_PYTHON || env.PROD_PYTHON }}
 
       - name: Cache pip
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-py${{ matrix.python-version }}-pip-${{ hashFiles('**/requirements.txt') }}
+          key: ${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-pip-${{ hashFiles('**/requirements.txt') }}
           restore-keys: |
-            ${{ runner.os }}-py${{ matrix.python-version }}-pip-
-            ${{ runner.os }}-pip-
+            ${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-pip-
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      - name: Read Playwright version
+        id: pw
+        run: echo "version=$(python -c 'import importlib.metadata as m; print(m.version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.pw.outputs.version }}
+
       - name: Install Playwright browsers
-        if: ${{ matrix.python-version == '3.14' }}
-        run: |
-          playwright install --with-deps chromium
+        if: ${{ steps.pw-cache.outputs.cache-hit != 'true' }}
+        run: playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: ${{ steps.pw-cache.outputs.cache-hit == 'true' }}
+        run: playwright install-deps chromium
 
       - name: Run migrations
         run: |
@@ -70,14 +160,33 @@ jobs:
           pytest -m "not e2e"
 
       - name: Run E2E tests with Playwright
-        if: ${{ matrix.python-version == '3.14' }}
         run: |
           pytest -m e2e
 
       - name: Upload Playwright screenshots on failure
-        if: ${{ failure() && matrix.python-version == '3.14' }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-screenshots-py${{ matrix.python-version }}
+          name: playwright-screenshots
           path: /tmp/*.png
           retention-days: 7
+
+  record:
+    name: Record tested tree
+    needs: [check, test]
+    # Only prod-version runs count as "tested" for skipping purposes.
+    if: ${{ needs.test.result == 'success' && github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write marker
+        run: |
+          echo "tree=${{ needs.check.outputs.tree }}" > tested-tree.txt
+          echo "sha=${{ github.sha }}" >> tested-tree.txt
+          echo "event=${{ github.event_name }}" >> tested-tree.txt
+
+      - name: Upload marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-tree-${{ needs.check.outputs.tree }}
+          path: tested-tree.txt
+          retention-days: 30

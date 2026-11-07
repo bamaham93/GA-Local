@@ -19,6 +19,10 @@
     <link rel="stylesheet" href="{% static 'greenacres/icons/crosscut-icons.css' %}">
     <link rel="stylesheet" href="{% static 'css/environment.css' %}?v={{ static_asset_version|urlencode }}">
     {% block extra_css %}{% endblock %}
+    {% if user.is_authenticated and sentry_feedback_public_key %}
+    <script src="{% static 'js/sentry_feedback.js' %}?v={{ static_asset_version|urlencode }}"></script>
+    <script src="https://js.sentry-cdn.com/{{ sentry_feedback_public_key }}.min.js" crossorigin="anonymous"></script>
+    {% endif %}
 </head>
 <body{% if not crosscut_is_production %} class="cc-nonprod"{% endif %}>
 

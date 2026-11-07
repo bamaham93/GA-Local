@@ -27,7 +27,7 @@ def remove_standard_site_prep(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("pos", "0002_delivery_price_groups"),
+        ("pos", "0001_zip_delivery_rate"),
     ]
 
     operations = [

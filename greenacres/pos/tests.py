@@ -10,6 +10,8 @@ from django.urls import reverse
 from leadtime.models import LeadTime, Manufacturer
 
 from .lead_time_calculator import (
+    add_timeline_positions,
+    build_calendar_months,
     calculate_lead_time_row,
     next_scheduled_order_date,
 )
@@ -162,6 +164,10 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertEqual(row["earliest_arrival"], date(2026, 3, 14))
         self.assertEqual(row["latest_arrival"], date(2026, 3, 21))
 
+        add_timeline_positions([row], starting_date)
+        self.assertGreater(row["wait_width"], 0)
+        self.assertGreater(row["build_width"], 0)
+
     def test_monthly_schedule_returns_to_anchor_day_after_short_month(self):
         monthly_manufacturer = Manufacturer.objects.create(
             code="CALCMONTHLY",
@@ -198,6 +204,28 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertEqual(row["order_date"], date(2026, 1, 20))
         self.assertEqual(row["earliest_arrival"], date(2026, 1, 30))
 
+    def test_calendar_builds_multi_day_arrival_event_bar(self):
+        lead_time = LeadTime.objects.get(manufacturer=self.active_manufacturer)
+        lead_time.lead_time = "2-4"
+        lead_time.save(update_fields=["lead_time"])
+        starting_date = date(2026, 1, 5)
+        row = calculate_lead_time_row(lead_time, starting_date)
+
+        months = build_calendar_months([row], starting_date)
+        arrival_events = [
+            event
+            for month in months
+            for week in month["weeks"]
+            for event in week["events"]
+            if event["event_type"] == "arrival"
+        ]
+
+        self.assertTrue(arrival_events)
+        self.assertTrue(
+            any(event["grid_end"] > event["grid_start"] + 1 for event in arrival_events)
+        )
+        self.assertEqual(arrival_events[0]["label"], "Same-Day Vendor — Accessories")
+
     def test_calculator_page_shows_active_rows_dates_and_graphics(self):
         response = self.client.get(
             reverse("pos:lead_time_calculator"), {"date": "2026-01-20"}
@@ -210,6 +238,10 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertContains(response, "Mar 14, 2026")
         self.assertContains(response, "Arrival Calendar")
         self.assertContains(response, "arrival-timeline")
+        self.assertContains(response, "timeline-build")
+        self.assertContains(response, "timeline-window")
+        self.assertNotContains(response, "timeline-legend")
+        self.assertContains(response, "calendar-event-lanes")
         self.assertNotContains(response, "Inactive Calculator Vendor")
 
     def test_invalid_date_returns_to_today_with_clear_message(self):
