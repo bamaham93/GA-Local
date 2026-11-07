@@ -354,6 +354,13 @@ class SitePrepPricingTests(TestCase):
             surcharge="75.00",
         )
 
+    def test_admin_pricing_preview_opens_without_a_selected_type(self):
+        response = self.client.get(reverse("admin:pos_sitepreptype_pricing_preview"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Site Prep Pricing Review")
+        self.assertContains(response, "Choose a type")
+
     def test_calculation_adds_surcharge_before_rounding_and_includes_materials(self):
         result = calculate_site_prep_price(self.prep_type, 8, 16, "75.00")
 

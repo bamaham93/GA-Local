@@ -67,7 +67,11 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
         selected_width = request.GET.get("width", "")
         selected_length = request.GET.get("length", "")
         view = request.GET.get("view", "single")
-        selected_type = prep_types.filter(pk=selected_type_id).first()
+        selected_type = (
+            prep_types.filter(pk=selected_type_id).first()
+            if selected_type_id.isdecimal()
+            else None
+        )
         zip_rates = ZipDeliveryRate.objects.order_by("zip_code")
         selected_rate = zip_rates.filter(zip_code=selected_zip).first()
         surcharge = None
