@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlparse
 
 from django.conf import settings
 
@@ -37,6 +38,18 @@ def environment_banner(request):
     setting to forget on a new dev machine.
     """
     return {"crosscut_is_production": not getattr(settings, "DEBUG", False)}
+
+
+def sentry_feedback(request):
+    """Expose the public Sentry key used by the browser feedback loader.
+
+    A Sentry DSN's username is its public client key, so it is safe to render
+    in a page.  The loader is deliberately absent when error monitoring is
+    not configured (the normal local-development and test setup).
+    """
+    dsn = str(getattr(settings, "SENTRY_DSN", "")).strip()
+    public_key = urlparse(dsn).username if dsn else ""
+    return {"sentry_feedback_public_key": public_key or ""}
 
 
 def feature_flags(request):
