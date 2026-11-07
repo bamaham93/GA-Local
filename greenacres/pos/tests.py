@@ -47,8 +47,7 @@ class PosDashboardTests(TestCase):
     def test_dashboard_ok(self):
         response = self.client.get(reverse("pos:dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Shed Calculator")
-        self.assertContains(response, "Delivery Calculator")
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
         self.assertContains(response, "Delivery Price Groups")
         self.assertContains(response, 'href="/admin/pos/deliverypricegroup/"')
         self.assertContains(response, "Calculator")
@@ -71,16 +70,49 @@ class PosDashboardTests(TestCase):
     def test_delivery_calculator_ok(self):
         response = self.client.get(reverse("pos:delivery_calculator"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ZIP Code Lookup")
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
         self.assertContains(response, "zip-input")
-        self.assertContains(response, "Fixed-Cost Items &amp; Delivery Add-Ons", html=True)
+        self.assertContains(response, "Delivery prices")
+        self.assertContains(response, "Site-prep prices")
+        self.assertContains(response, "Shed measurements")
+        self.assertContains(response, "Fixed-cost items &amp; delivery add-ons", html=True)
         self.assertContains(response, "See EBMS")
         self.assertContains(response, "Standard Site Prep - Gravel")
         self.assertContains(response, 'aria-label="More information about Standard Site Prep - Gravel"')
         self.assertContains(response, 'aria-label="Why See EBMS appears for Standard Site Prep - Gravel"')
         self.assertContains(response, "Check EBMS for current pricing and complete the sale there.")
-        self.assertContains(response, "bootstrap_tooltips.js")
-        self.assertNotContains(response, "Quote Required")
+
+    def test_delivery_calculator_combines_zip_size_delivery_and_site_prep(self):
+        group = DeliveryPriceGroup.objects.create(name="Calculator Group", **DELIVERY_PRICES)
+        rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+        prep_type = SitePrepType.objects.create(
+            code="CALC-PREP",
+            name="Calculator Gravel Prep",
+            base_price="452.00",
+            price_per_square_foot="2.75",
+        )
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=rate,
+            site_prep_type=prep_type,
+            surcharge="75.00",
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ZIP 30008")
+        self.assertContains(response, "$97.00")
+        self.assertContains(response, "Calculator Gravel Prep")
+        self.assertContains(response, "$75.00")
+        self.assertContains(response, "$880.00")
+        self.assertContains(response, "16 ft")
+        self.assertContains(response, "48 ft")
+        self.assertContains(response, "128 sq ft")
 
 
 class LeadTimeCalculatorTests(TestCase):
