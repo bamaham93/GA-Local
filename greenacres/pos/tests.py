@@ -445,6 +445,18 @@ class SitePrepPricingTests(TestCase):
         self.assertContains(response, "Site Prep Pricing Review")
         self.assertContains(response, "Choose a type")
 
+    def test_admin_pricing_preview_requires_site_prep_view_permission(self):
+        user_without_permission = User.objects.create_user(
+            username="site-prep-staff", password="password", is_staff=True
+        )
+        self.client.force_login(user_without_permission)
+
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview")
+        )
+
+        self.assertEqual(response.status_code, 403)
+
     def test_calculation_adds_surcharge_before_rounding_and_includes_materials(self):
         result = calculate_site_prep_price(self.prep_type, 8, 16, "75.00")
 

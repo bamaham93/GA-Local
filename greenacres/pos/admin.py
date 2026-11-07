@@ -2,6 +2,7 @@ import csv
 import io
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 from django.urls import path
 
@@ -66,6 +67,9 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
         return custom + urls
 
     def pricing_preview_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+
         prep_types = SitePrepType.objects.order_by("name")
         selected_type_id = request.GET.get("site_prep_type", "")
         selected_zip = request.GET.get("zip_code", "")
