@@ -5,7 +5,10 @@ from django.contrib import admin, messages
 from django.shortcuts import redirect, render
 from django.urls import path
 
-from .models import ZipDeliveryRate
+from inventory.models import Shed
+
+from .models import SitePrepType, ZipDeliveryRate, ZipSitePrepSurcharge
+from .site_prep_pricing import calculate_site_prep_price
 
 
 def _parse_price(raw):
@@ -16,8 +19,109 @@ def _parse_price(raw):
     return value
 
 
-class CsvImportForm:
-    """Minimal form wrapper — we validate in the view."""
+class ZipSitePrepSurchargeForZipInline(admin.TabularInline):
+    model = ZipSitePrepSurcharge
+    extra = 0
+    fields = ["site_prep_type", "surcharge"]
+    autocomplete_fields = ["site_prep_type"]
+
+
+class ZipSitePrepSurchargeForPrepTypeInline(admin.TabularInline):
+    model = ZipSitePrepSurcharge
+    extra = 0
+    fields = ["zip_delivery_rate", "surcharge"]
+    autocomplete_fields = ["zip_delivery_rate"]
+
+
+@admin.register(SitePrepType)
+class SitePrepTypeAdmin(admin.ModelAdmin):
+    list_display = [
+        "name",
+        "code",
+        "base_price",
+        "price_per_square_foot",
+        "material_depth_inches",
+        "material_price_per_cubic_yard",
+        "active",
+    ]
+    list_filter = ["active"]
+    search_fields = ["name", "code"]
+    inlines = [ZipSitePrepSurchargeForPrepTypeInline]
+    change_list_template = "admin/pos/sitepreptype/change_list.html"
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "pricing-preview/",
+                self.admin_site.admin_view(self.pricing_preview_view),
+                name="pos_sitepreptype_pricing_preview",
+            ),
+        ]
+        return custom + urls
+
+    def pricing_preview_view(self, request):
+        prep_types = SitePrepType.objects.order_by("name")
+        selected_type_id = request.GET.get("site_prep_type", "")
+        selected_zip = request.GET.get("zip_code", "")
+        selected_width = request.GET.get("width", "")
+        selected_length = request.GET.get("length", "")
+        view = request.GET.get("view", "single")
+        selected_type = (
+            prep_types.filter(pk=selected_type_id).first()
+            if selected_type_id.isdecimal()
+            else None
+        )
+        zip_rates = ZipDeliveryRate.objects.order_by("zip_code")
+        selected_rate = zip_rates.filter(zip_code=selected_zip).first()
+        surcharge = None
+        if selected_type and selected_rate:
+            surcharge = ZipSitePrepSurcharge.objects.filter(
+                site_prep_type=selected_type,
+                zip_delivery_rate=selected_rate,
+            ).first()
+
+        selected_row = None
+        if selected_type and selected_width and selected_length:
+            selected_row = calculate_site_prep_price(
+                selected_type,
+                selected_width,
+                selected_length,
+                surcharge.surcharge if surcharge else 0,
+            )
+
+        table_rows = []
+        if selected_type and view == "table":
+            for width, _ in Shed.Width.choices:
+                for length, _ in Shed.Length.choices:
+                    table_rows.append(
+                        calculate_site_prep_price(
+                            selected_type,
+                            width,
+                            length,
+                            surcharge.surcharge if surcharge else 0,
+                        )
+                    )
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Site Prep Pricing Review",
+            "opts": self.model._meta,
+            "prep_types": prep_types,
+            "zip_rates": zip_rates,
+            "width_choices": Shed.Width.choices,
+            "length_choices": Shed.Length.choices,
+            "selected_type": selected_type,
+            "selected_zip": selected_zip,
+            "selected_width": selected_width,
+            "selected_length": selected_length,
+            "selected_row": selected_row,
+            "selected_rows": [selected_row] if selected_row else [],
+            "table_rows": table_rows,
+            "view": view,
+            "surcharge_is_set": surcharge is not None,
+        }
+        return render(request, "admin/pos/sitepreptype/pricing_preview.html", context)
 
 
 @admin.register(ZipDeliveryRate)
@@ -25,6 +129,7 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
     list_display = ["zip_code"] + [field for _, field in ZipDeliveryRate.price_fields()]
     search_fields = ["zip_code"]
     ordering = ["zip_code"]
+    inlines = [ZipSitePrepSurchargeForZipInline]
 
     def get_urls(self):
         urls = super().get_urls()

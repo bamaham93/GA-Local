@@ -14,7 +14,8 @@ from .lead_time_calculator import (
     calculate_lead_time_row,
     next_scheduled_order_date,
 )
-from .models import ZipDeliveryRate
+from .models import SitePrepType, ZipDeliveryRate, ZipSitePrepSurcharge
+from .site_prep_pricing import calculate_site_prep_price
 
 
 class PosDashboardTests(TestCase):
@@ -330,3 +331,72 @@ class ZipDeliveryRateAdminCsvImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         rate = ZipDeliveryRate.objects.get(zip_code="30008")
         self.assertEqual(str(rate.pavilion), "97.00")
+
+
+class SitePrepPricingTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            username="site-prep-admin", password="password", email="admin@example.com"
+        )
+        self.client.force_login(self.admin_user)
+        self.prep_type = SitePrepType.objects.create(
+            code="TEST-PREP",
+            name="Test Gravel Prep",
+            base_price="452.00",
+            price_per_square_foot="2.75",
+            material_depth_inches="6.00",
+            material_price_per_cubic_yard="30.00",
+        )
+        self.rate = ZipDeliveryRate.objects.create(zip_code="30008")
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=self.rate,
+            site_prep_type=self.prep_type,
+            surcharge="75.00",
+        )
+
+    def test_admin_pricing_preview_opens_without_a_selected_type(self):
+        response = self.client.get(reverse("admin:pos_sitepreptype_pricing_preview"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Site Prep Pricing Review")
+        self.assertContains(response, "Choose a type")
+
+    def test_calculation_adds_surcharge_before_rounding_and_includes_materials(self):
+        result = calculate_site_prep_price(self.prep_type, 8, 16, "75.00")
+
+        self.assertEqual(str(result["area"]), "128")
+        self.assertEqual(str(result["local_price"]), "804.00")
+        self.assertEqual(str(result["price_before_rounding"]), "879.00")
+        self.assertEqual(str(result["final_price"]), "880.00")
+        self.assertEqual(str(result["cubic_yards"]), "2.37")
+        self.assertEqual(str(result["material_cost"]), "71.11")
+
+    def test_admin_pricing_preview_shows_all_price_inputs_for_selected_size(self):
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview"),
+            {
+                "site_prep_type": self.prep_type.pk,
+                "zip_code": "30008",
+                "width": "8",
+                "length": "16",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "8 × 16 Site Prep")
+        self.assertContains(response, "$452.00")
+        self.assertContains(response, "$2.75/sq ft")
+        self.assertContains(response, "$75.00")
+        self.assertContains(response, "$880.00")
+        self.assertContains(response, "2.37")
+        self.assertContains(response, "$71.11")
+
+    def test_admin_pricing_preview_can_show_all_standard_sizes(self):
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview"),
+            {"site_prep_type": self.prep_type.pk, "zip_code": "30008", "view": "table"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "All Standard Sizes: Test Gravel Prep")
+        self.assertContains(response, "24 × 36")
