@@ -173,6 +173,26 @@ def lead_time_calculator(request):
 
 
 def delivery_calculator(request):
+    context = _delivery_calculator_context(request)
+    context.update(
+        {
+            "title": "Delivery & Shed Calculator",
+            "fixed_cost_items": FIXED_COST_ITEMS,
+        }
+    )
+    return render(request, "pos/delivery_calculator.html", context)
+
+
+def delivery_calculator_results(request):
+    """Return every calculation currently supported by the entered fields."""
+    return render(
+        request,
+        "pos/partials/delivery_calculator_results.html",
+        _delivery_calculator_context(request),
+    )
+
+
+def _delivery_calculator_context(request):
     zip_code = request.GET.get("zip", "").strip()
     selected_width = request.GET.get("width", "").strip()
     selected_length = request.GET.get("length", "").strip()
@@ -222,23 +242,17 @@ def delivery_calculator(request):
                 }
             )
 
-    return render(
-        request,
-        "pos/delivery_calculator.html",
-        {
-            "title": "Delivery & Shed Calculator",
-            "fixed_cost_items": FIXED_COST_ITEMS,
-            "zip_code": zip_code,
-            "selected_width": selected_width,
-            "selected_length": selected_length,
-            "width_choices": Shed.Width.choices,
-            "length_choices": Shed.Length.choices,
-            "rate": rate,
-            "delivery_rows": delivery_rows,
-            "prep_rows": prep_rows,
-            "dimensions": dimensions,
-        },
-    )
+    return {
+        "zip_code": zip_code,
+        "selected_width": selected_width,
+        "selected_length": selected_length,
+        "width_choices": Shed.Width.choices,
+        "length_choices": Shed.Length.choices,
+        "rate": rate,
+        "delivery_rows": delivery_rows,
+        "prep_rows": prep_rows,
+        "dimensions": dimensions,
+    }
 
 
 def _shed_dimensions(width, length):

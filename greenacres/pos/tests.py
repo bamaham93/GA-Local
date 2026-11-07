@@ -116,6 +116,38 @@ class PosDashboardTests(TestCase):
         self.assertContains(response, "48 ft")
         self.assertContains(response, "128 sq ft")
 
+    def test_delivery_calculator_updates_delivery_prices_with_only_a_zip(self):
+        group = DeliveryPriceGroup.objects.create(
+            name="Furniture Delivery Group", **DELIVERY_PRICES
+        )
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator_results"), {"zip": "30008"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response, "pos/partials/delivery_calculator_results.html"
+        )
+        self.assertContains(response, "Delivery prices — ZIP 30008")
+        self.assertContains(response, "$97.00")
+        self.assertContains(
+            response, "Enter a ZIP code and shed size to calculate site-prep prices."
+        )
+
+    def test_delivery_calculator_form_requests_live_results(self):
+        response = self.client.get(reverse("pos:delivery_calculator"))
+
+        self.assertContains(
+            response,
+            f'hx-get="{reverse("pos:delivery_calculator_results")}"',
+        )
+        self.assertContains(response, 'hx-target="#calculator-results"')
+        self.assertContains(response, "Results update automatically.")
+
 
 class LeadTimeCalculatorTests(TestCase):
     def setUp(self):
