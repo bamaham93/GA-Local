@@ -130,6 +130,9 @@
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
               <li><a class="dropdown-item" href="{% url 'account_profile' %}">Account Profile</a></li>
+              {% if sentry_feedback_public_key %}
+                <li><button id="sentry-feedback-button" type="button" class="dropdown-item">Send feedback</button></li>
+              {% endif %}
               {% if user.is_staff %}
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
