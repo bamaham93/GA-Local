@@ -30,4 +30,3 @@ class UIAnimationTests(TestCase):
         html = render_to_string("base.html", {"title": "Test"}, request=request)
 
         self.assertIn("animate__fadeInDown", html)
-
