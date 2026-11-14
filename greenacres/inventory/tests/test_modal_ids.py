@@ -28,6 +28,39 @@ class ModalIDTests(TestCase):
         self.assertNotIn('id="exampleModal"', content)
         self.assertNotIn('id="exampleModalLabel"', content)
 
+    def test_wishlist_add_shed_modal_uses_clear_serial_and_panel_order(self):
+        """The wishlist Add Shed modal keeps optional serial entry out of the way."""
+        resp = self.client.get(reverse("wishlist"))
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode("utf-8")
+
+        self.assertIn('id="manualSerialToggle"', content)
+        self.assertIn("Enter serial manually", content)
+        self.assertIn('id="manualSerialEntry"', content)
+        self.assertIn("as-boolean-grid", content)
+        self.assertNotIn('<h5 class="mb-2">Options</h5>', content)
+
+        siding_position = content.index("Siding &amp; Colors")
+        options_position = content.index("</span>Options")
+        schedule_position = content.index("Schedule &amp; Load")
+        self.assertLess(siding_position, options_position)
+        self.assertLess(options_position, schedule_position)
+
+    def test_wishlist_has_add_shed_button_beside_ordered_count(self):
+        """The ordered-shed summary gives users a top-of-table Add Shed action."""
+        resp = self.client.get(reverse("wishlist"))
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode("utf-8")
+
+        ordered_summary_position = content.index(
+            '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">'
+        )
+        add_shed_position = content.index('data-bs-target="#addShedModal"')
+        ordered_table_position = content.index('<table class="table table-striped table-hover sortable mobile-card-table">')
+
+        self.assertLess(ordered_summary_position, add_shed_position)
+        self.assertLess(add_shed_position, ordered_table_position)
+
     def test_sell_shed_modal_id_in_shed_table(self):
         """Verify that the sellShedModal uses a descriptive ID and HTMX form post."""
         resp = self.client.get(reverse("home"))
