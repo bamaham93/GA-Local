@@ -9,6 +9,23 @@
   --cc-tan: #C8A87C; /* CrossCut Tan */
 }
 
+/* Replayable yellow fade for content that changed without needing movement. */
+@keyframes highlight-fade {
+  from { background-color: #fff3a0; }
+  to { background-color: transparent; }
+}
+
+.highlight {
+  animation: highlight-fade 1.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate__animated,
+  .highlight {
+    animation: none !important;
+  }
+}
+
 /* Typography */
 body {
   font-family: 'Public Sans', 'Inter', sans-serif;
@@ -22,7 +39,7 @@ h1, h2, h3, h4, h5 {
   letter-spacing: 0.02em;
 }
 
-/* Themed focus ring — replace the browser default everywhere */
+/* Themed focus ring - replace the browser default everywhere */
 a:focus-visible, button:focus-visible, .btn:focus-visible,
 input:focus-visible, select:focus-visible, textarea:focus-visible,
 [tabindex]:focus-visible {
@@ -807,3 +824,4 @@ table td, table th {
     padding: 0.25rem 0.35rem;
   }
 }
+
