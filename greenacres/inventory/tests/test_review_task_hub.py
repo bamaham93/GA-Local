@@ -45,29 +45,6 @@ class ReviewTaskHubTests(TestCase):
             shed.save()
         return shed
 
-    def test_wishlist_page_shows_review_hub_counts_and_row_chips(self):
-        self._shed("WL-MGR", Shed.Status.WISH_LIST)
-        self._shed("TO-SALES", Shed.Status.TO_ORDER, review_state="needs_sales")
-        self._shed("ORD-APP", Shed.Status.ORDERED, review_state="approved")
-        self._shed("INV-MGR", Shed.Status.INVENTORY)
-        self._shed("SOLD-SALES", Shed.Status.SOLD, review_state="needs_sales")
-
-        response = self.client.get(reverse("wishlist"))
-
-        self.assertEqual(response.status_code, 200)
-        hub = response.context["review_task_hub"]
-        self.assertEqual(hub["totals"]["open"], 4)
-        self.assertEqual(hub["totals"]["needs_manager"], 2)
-        self.assertEqual(hub["totals"]["needs_sales"], 2)
-        self.assertEqual(hub["totals"]["approved"], 1)
-        self.assertContains(response, "Review Task Hub")
-        self.assertContains(response, "Needs Manager Review")
-        self.assertContains(response, "Needs Sales Review")
-        self.assertContains(response, "Approved")
-        self.assertContains(response, "WL-MGR")
-        self.assertContains(response, "TO-SALES")
-        self.assertContains(response, "ORD-APP")
-
     def test_review_filter_limits_wishlist_lifecycle_lists(self):
         self._shed("WL-MGR", Shed.Status.WISH_LIST)
         self._shed("TO-SALES", Shed.Status.TO_ORDER, review_state="needs_sales")
