@@ -18,8 +18,13 @@
         Wishlist Workflow
     </a>
 </div>
-<div class="workflow-count-strip">
-    {% include 'inventory/partials/flapper_count.html' with label='Ordered' count=ordered_count icon_name='ordered' tone='brand' %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="workflow-count-strip mb-0">
+        {% include 'inventory/partials/flapper_count.html' with label='Ordered' count=ordered_count icon_name='ordered' tone='brand' %}
+    </div>
+    <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#addShedModal">
+        Add Shed
+    </button>
 </div>
 {% include 'inventory/ordered_sheds.html' %}
 <hr>

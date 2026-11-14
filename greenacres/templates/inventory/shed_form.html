@@ -89,6 +89,67 @@
     border-color: #b45309;
     box-shadow: 0 0 0 0.25rem rgba(217, 119, 6, 0.25);
   }
+  #addShedModal .as-serial-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    background: #f3f7f3;
+    border: 1px solid #b8cbb8;
+    border-radius: 6px;
+  }
+  #addShedModal .as-serial-status {
+    color: #315331;
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+  #addShedModal .as-serial-entry { margin-top: 0.5rem; }
+  #addShedModal .as-boolean-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  #addShedModal .as-toggle-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 4.75rem;
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    background: #f8f9fa;
+    border: 2px solid #c7cfcc;
+    border-radius: 8px;
+    color: #27352c;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  #addShedModal .as-toggle-card:hover { border-color: #78957d; }
+  #addShedModal .as-toggle-card:focus-within {
+    border-color: #4b8b3b;
+    box-shadow: 0 0 0 0.2rem rgba(75, 139, 59, 0.2);
+  }
+  #addShedModal .as-toggle-card:has(.form-check-input:checked) {
+    background: #edf7ed;
+    border-color: #4b8b3b;
+  }
+  #addShedModal .as-toggle-card .form-check-input {
+    width: 2.75rem;
+    height: 1.4rem;
+    flex: 0 0 auto;
+    margin: 0;
+    cursor: pointer;
+  }
+  #addShedModal .as-toggle-label {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  @media (max-width: 767.98px) {
+    #addShedModal .as-boolean-grid { grid-template-columns: 1fr; }
+  }
 </style>
 
 <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#addShedModal">
@@ -122,10 +183,18 @@
             <div class="as-panel-body">
               <div class="row g-2">
                 <div class="col-md-6">
-                  <label class="as-label" for="{{ form.serial.id_for_label }}">{{ form.serial.label }}</label>
-                  {{ form.serial }}
-                  {% if form.serial.help_text %}<div class="form-text small">{{ form.serial.help_text }}</div>{% endif %}
-                  {{ form.serial.errors }}
+                  <div class="as-serial-summary">
+                    <span class="as-serial-status">Serial: Auto-generated</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="manualSerialToggle" aria-controls="manualSerialEntry" aria-expanded="{% if form.serial.value or form.serial.errors %}true{% else %}false{% endif %}">
+                      {% if form.serial.value or form.serial.errors %}Use automatic serial{% else %}Enter serial manually{% endif %}
+                    </button>
+                  </div>
+                  <div id="manualSerialEntry" class="as-serial-entry{% if not form.serial.value and not form.serial.errors %} d-none{% endif %}">
+                    <label class="as-label" for="{{ form.serial.id_for_label }}">{{ form.serial.label }}</label>
+                    {{ form.serial }}
+                    {% if form.serial.help_text %}<div class="form-text small">{{ form.serial.help_text }}</div>{% endif %}
+                    {{ form.serial.errors }}
+                  </div>
                 </div>
                 <div class="col-md-6">
                   <div class="as-customer-code-field">
@@ -199,19 +268,19 @@
               <span class="as-dot"></span>Siding &amp; Colors
             </div>
             <div class="as-panel-body">
-              <div class="d-flex flex-wrap gap-4 mb-3">
-                <div class="form-check">
+              <div class="as-boolean-grid mb-3">
+                <label class="as-toggle-card" for="{{ form.NED.id_for_label }}">
+                  <span class="as-toggle-label">{{ form.NED.label }}</span>
                   {{ form.NED }}
-                  <label class="form-check-label" for="{{ form.NED.id_for_label }}">{{ form.NED.label }}</label>
-                </div>
-                <div class="form-check">
+                </label>
+                <label class="as-toggle-card" for="{{ form.siding_painted.id_for_label }}">
+                  <span class="as-toggle-label">Painted Siding</span>
                   {{ form.siding_painted }}
-                  <label class="form-check-label" for="{{ form.siding_painted.id_for_label }}">{{ form.siding_painted.label }}</label>
-                </div>
-                <div class="form-check">
+                </label>
+                <label class="as-toggle-card" for="{{ form.lp_smart_siding.id_for_label }}">
+                  <span class="as-toggle-label">LP SmartSide</span>
                   {{ form.lp_smart_siding }}
-                  <label class="form-check-label" for="{{ form.lp_smart_siding.id_for_label }}">{{ form.lp_smart_siding.label }}</label>
-                </div>
+                </label>
               </div>
               <div class="row g-2">
                 <div class="col-md-6">
@@ -257,7 +326,16 @@
             </div>
           </div>
 
-          {# ── Schedule & Load ──────────────────────────────────────────── #}
+          {# ── Options ──────────────────────────────────────────────────── #}
+          <div class="as-panel mb-3">
+            <div class="as-panel-hdr as-hdr-options">
+              <span class="as-dot"></span>Options
+            </div>
+            <div class="as-panel-body">
+              {% include "inventory/shed_option_formset.html" %}
+            </div>
+          </div>
+
           <div class="as-panel mb-3">
             <div class="as-panel-hdr as-hdr-schedule">
               <span class="as-dot"></span>Schedule &amp; Load
@@ -338,16 +416,6 @@
             </div>
           </div>
 
-          {# ── Options ──────────────────────────────────────────────────── #}
-          <div class="as-panel mb-1">
-            <div class="as-panel-hdr as-hdr-options">
-              <span class="as-dot"></span>Options
-            </div>
-            <div class="as-panel-body">
-              {% include "inventory/shed_option_formset.html" %}
-            </div>
-          </div>
-
         </form>
       </div>
 
@@ -363,6 +431,34 @@
 (function () {
   const modal = document.getElementById('addShedModal');
   if (!modal) return;
+
+  const manualSerialToggle = document.getElementById('manualSerialToggle');
+  const manualSerialEntry = document.getElementById('manualSerialEntry');
+  const serialInput = document.getElementById('{{ form.serial.id_for_label }}');
+
+  function setManualSerialMode(isManual) {
+    if (!manualSerialToggle || !manualSerialEntry) return;
+
+    manualSerialEntry.classList.toggle('d-none', !isManual);
+    manualSerialToggle.setAttribute('aria-expanded', String(isManual));
+    manualSerialToggle.textContent = isManual
+      ? 'Use automatic serial'
+      : 'Enter serial manually';
+
+    if (!isManual && serialInput) {
+      serialInput.value = '';
+    }
+    if (isManual && serialInput) {
+      serialInput.focus();
+    }
+  }
+
+  if (manualSerialToggle && manualSerialEntry) {
+    manualSerialToggle.addEventListener('click', function () {
+      const isManual = manualSerialEntry.classList.contains('d-none');
+      setManualSerialMode(isManual);
+    });
+  }
 
   function updateAddShedCalc() {
     const widthEl = document.getElementById('id_width');

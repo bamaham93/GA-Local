@@ -112,6 +112,14 @@ class AddShedFormIntegrationTests(TestCase):
         self.assertIn("audit_not_loaded_count", resp.context)
         self.assertIn("load_audit_total", resp.context)
 
+    def test_new_shed_defaults_to_order_and_lower_deck(self):
+        resp = self.client.get(self.add_url)
+        self.assertEqual(resp.status_code, 200)
+
+        form = resp.context["form"]
+        self.assertEqual(form.initial["status"], Shed.Status.TO_ORDER)
+        self.assertEqual(form.initial["planner_assigned_deck"], "lower")
+
     def test_wishlist_load_audit_context_filters_expected_sheds(self):
         wl_shed = Shed.objects.create(
             serial="AUD-WL",
