@@ -25,4 +25,3 @@
 
   window.highlight = highlight;
 }());
-
