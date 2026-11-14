@@ -9,7 +9,7 @@ GA-Local is a Django application for managing custom shed operations at Green Ac
 
 ## Features
 
-- Inventory lifecycle tracking: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
+- Inventory lifecycle tracking: `Wishlist`  `To Order`  `Ordered`  `Inventory`  `Sold`
 - Two-step review workflow with audit timestamps
 - Buildsheet PDF generation
 - Web-vs-inventory comparison tooling
@@ -20,10 +20,10 @@ GA-Local is a Django application for managing custom shed operations at Green Ac
 
 ## Project Layout
 
-- `greenacres/` — Django project and apps (`inventory`, `delivery`, `webtools`, `reports`, etc.)
-- `manage.py` — repository root wrapper that forwards to `greenacres.manage`
-- `greenacres/manage.py` — canonical project entrypoint
-- `e2e_tests/` — Playwright-based end-to-end tests
+- `greenacres/` - Django project and apps (`inventory`, `delivery`, `webtools`, `reports`, etc.)
+- `manage.py` - repository root wrapper that forwards to `greenacres.manage`
+- `greenacres/manage.py` - canonical project entrypoint
+- `e2e_tests/` - Playwright-based end-to-end tests
 
 ## Quick Start
 
@@ -135,6 +135,28 @@ After updates, run:
 python manage.py collectstatic --noinput
 ```
 
+## UI highlighting and animation
+
+CrossCut self-hosts [Animate.css v4.1.1](https://animate.style/) at
+`greenacres/static/css/animate.min.css`, so the animation library does not
+depend on internet access. It is loaded by `base.html` for every page.
+
+For a server-rendered element, use Animate.css classes directly:
+
+```django
+<tr class="animate__animated animate__flash">...</tr>
+```
+
+For an existing element, the global `highlight()` helper replays an animation:
+
+```js
+highlight(document.querySelector('#email-field'), 'headShake');
+highlight(document.querySelector('#cart-count'), 'heartBeat');
+```
+
+Use the `.highlight` class for a subtle yellow background fade. Both Animate.css
+animations and `.highlight` respect the user's reduced-motion preference.
+
 ## Contributing
 
 - Use feature branches and open PRs for review.
@@ -145,3 +167,4 @@ python manage.py collectstatic --noinput
 - Do not commit secrets.
 
 For AI-agent-specific workflow guidance, see `AGENTS.md`.
+
