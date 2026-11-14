@@ -9,7 +9,7 @@ GA-Local is a Django application for managing custom shed operations at Green Ac
 
 ## Features
 
-- Inventory lifecycle tracking: `Wishlist`  `To Order`  `Ordered`  `Inventory`  `Sold`
+- Inventory lifecycle tracking: `Wishlist` → `To Order` → `Ordered` → `Inventory` → `Sold`
 - Two-step review workflow with audit timestamps
 - Buildsheet PDF generation
 - Web-vs-inventory comparison tooling
@@ -20,10 +20,10 @@ GA-Local is a Django application for managing custom shed operations at Green Ac
 
 ## Project Layout
 
-- `greenacres/` - Django project and apps (`inventory`, `delivery`, `webtools`, `reports`, etc.)
-- `manage.py` - repository root wrapper that forwards to `greenacres.manage`
-- `greenacres/manage.py` - canonical project entrypoint
-- `e2e_tests/` - Playwright-based end-to-end tests
+- `greenacres/` — Django project and apps (`inventory`, `delivery`, `webtools`, `reports`, etc.)
+- `manage.py` — repository root wrapper that forwards to `greenacres.manage`
+- `greenacres/manage.py` — canonical project entrypoint
+- `e2e_tests/` — Playwright-based end-to-end tests
 
 ## Quick Start
 
@@ -167,4 +167,3 @@ animations and `.highlight` respect the user's reduced-motion preference.
 - Do not commit secrets.
 
 For AI-agent-specific workflow guidance, see `AGENTS.md`.
-
