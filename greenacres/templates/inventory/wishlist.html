@@ -3,6 +3,9 @@
 
 {% block section1 %}
 <div class="m-4">
+{% if ENABLE_REVIEW_TASK_HUB %}
+{% include 'inventory/partials/review_task_hub.html' %}
+{% endif %}
 <div class="d-flex justify-content-end mb-3">
     <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#loadAuditModal">
         {% cc_icon "warning" "warning" %}

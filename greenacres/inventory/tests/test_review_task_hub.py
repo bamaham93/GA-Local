@@ -1,4 +1,6 @@
 from datetime import date
+import os
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -46,6 +48,20 @@ class ReviewTaskHubTests(TestCase):
         if shed.reviewed_by_1_id or shed.reviewed_by_2_id:
             shed.save()
         return shed
+
+    @patch.dict(os.environ, {"ENABLE_REVIEW_TASK_HUB": "true"})
+    def test_wishlist_page_shows_review_task_hub_when_enabled(self):
+        self._shed("WL-MGR", Shed.Status.WISH_LIST)
+        response = self.client.get(reverse("wishlist"))
+        self.assertContains(response, "Review Task Hub")
+        self.assertContains(response, "WL-MGR")
+
+    @patch.dict(os.environ, {"ENABLE_REVIEW_TASK_HUB": "false"})
+    def test_wishlist_page_hides_review_task_hub_when_disabled(self):
+        self._shed("WL-MGR", Shed.Status.WISH_LIST)
+        response = self.client.get(reverse("wishlist"))
+        self.assertNotContains(response, "Review Task Hub")
+        self.assertContains(response, "WL-MGR")
 
     def test_review_filter_limits_wishlist_lifecycle_lists(self):
         self._shed("WL-MGR", Shed.Status.WISH_LIST)

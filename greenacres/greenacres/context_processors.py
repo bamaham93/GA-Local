@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -30,14 +31,27 @@ def _static_asset_version(build_number: str) -> str:
 
 
 def environment_banner(request):
-    """Expose whether this host is production, so the rest gets a tinted page.
+    """Expose the configured host role for a clear visual identity."""
+    environment = _crosscut_environment()
+    return {
+        "crosscut_environment": environment,
+        "crosscut_environment_label": environment.title(),
+        "crosscut_is_production": environment == "production",
+    }
 
-    DEBUG is the environment marker: production sets DJANGO_DEBUG=false in
-    /etc/ga-local/env and deploy.sh refuses to deploy without it, while every
-    other host keeps the default of True.  Reusing it means there is no second
-    setting to forget on a new dev machine.
-    """
-    return {"crosscut_is_production": not getattr(settings, "DEBUG", False)}
+
+def _crosscut_environment() -> str:
+    configured = os.environ.get("CROSSCUT_ENVIRONMENT", "").strip().lower()
+    if configured in {"development", "staging", "production"}:
+        return configured
+    return "development" if getattr(settings, "DEBUG", False) else "production"
+
+
+def _environment_bool(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def sentry_feedback(request):
@@ -56,7 +70,11 @@ def feature_flags(request):
     return {
         "ENABLE_CONFIG_VALIDATION_LAB": bool(
             getattr(settings, "ENABLE_CONFIG_VALIDATION_LAB", False)
-        )
+        ),
+        "ENABLE_REVIEW_TASK_HUB": _environment_bool(
+            "ENABLE_REVIEW_TASK_HUB",
+            default=_crosscut_environment() == "production",
+        ),
     }
 
 

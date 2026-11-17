@@ -1,11 +1,25 @@
-/* Non-production environment tint.
- *
- * Applied by `greenacres.context_processors.environment_banner` as a body
- * class on every host running with DEBUG on -- that is, everything except
- * production -- so a dev or staging tab is recognisable at a glance.
- * Production renders without the class and keeps the normal palette.
- */
-body.cc-nonprod {
-  --bs-light-bg: #D6E9F8; /* Non-production light blue */
+/* Host identity is configured with CROSSCUT_ENVIRONMENT, independently of
+ * Django DEBUG. These colours are deliberately distinct at a glance. */
+body.cc-environment-development {
+  --bs-light-bg: #D6E9F8;
   background-color: var(--bs-light-bg);
+}
+
+body.cc-environment-staging {
+  --bs-light-bg: #FFF0CC;
+  background-color: var(--bs-light-bg);
+}
+
+.cc-environment-banner {
+  background: #17365D;
+  color: #FFFFFF;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0.35rem 1rem;
+  text-align: center;
+}
+
+body.cc-environment-staging .cc-environment-banner {
+  background: #7A4A00;
 }

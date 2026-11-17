@@ -25,7 +25,13 @@
     <script src="https://js.sentry-cdn.com/{{ sentry_feedback_public_key }}.min.js" crossorigin="anonymous"></script>
     {% endif %}
 </head>
-<body{% if not crosscut_is_production %} class="cc-nonprod"{% endif %}>
+<body class="cc-environment-{{ crosscut_environment }}{% if not crosscut_is_production %} cc-nonprod{% endif %}" data-crosscut-environment="{{ crosscut_environment }}">
+
+{% if not crosscut_is_production %}
+<div class="cc-environment-banner" role="status">
+  {{ crosscut_environment_label }} instance &mdash; changes here are not Production.
+</div>
+{% endif %}
 
 {% include 'navbar.html' %}
 {% include 'operations/process_strip.html' %}
