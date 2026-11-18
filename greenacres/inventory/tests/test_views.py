@@ -110,6 +110,15 @@ class InventoryHomeWebsiteLinkTests(TestCase):
             website_url=website_url,
         )
 
+    def test_inventory_home_links_to_all_inventory_shed_tags(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Print All New Shed Tags")
+        self.assertContains(
+            response,
+            f'{reverse("shed_signs_pdf")}?scope=inventory',
+        )
+
     def _create_stock_checklist_template(self):
         template = ChecklistTemplate.objects.create(
             name="Stock Shed",
