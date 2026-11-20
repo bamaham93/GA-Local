@@ -19,7 +19,10 @@ class InventoryCountExplainerTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="count-user", password="pass"
         )
-        self.store = Store.objects.create(name="Marietta", code="marietta")
+        self.store, _ = Store.objects.get_or_create(
+            code="marietta",
+            defaults={"name": "Marietta"},
+        )
 
     def _cup_holder_row(self):
         return make_manual_row(
@@ -167,4 +170,3 @@ class InventoryCountExplainerTests(TestCase):
         self.assertContains(response, "Marietta worklist")
         self.assertContains(response, "Imported row totals match")
         self.assertContains(response, "NEGATIVE_COVERED")
-
