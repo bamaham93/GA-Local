@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+  .count-explainer-intro { max-width: 74rem; }
+  .count-explainer-card { max-width: 74rem; }
+  .count-explainer-help { font-size: .9rem; color: #59636c; }
+  .count-explainer-result { border-left-width: .35rem; }
+  .count-flow { min-height: 260px; overflow-x: auto; background: #fbfcfb; border: 1px solid #d8dfd7; border-radius: .5rem; padding: .5rem; }
+  .count-flow svg { display: block; width: 100%; min-width: 720px; height: auto; }
+  .count-flow .flow-label { fill: #263238; font: 600 14px Inter, sans-serif; }
+  .count-flow .flow-subtitle { fill: #58625e; font: 12px Inter, sans-serif; }
+  .count-flow .flow-caption { fill: #263238; font: 500 13px Inter, sans-serif; }
+  .count-flow .flow-zero { stroke: #8a9690; stroke-dasharray: 3 3; }
+  .count-flow .flow-posted { stroke: #287b78; fill: #287b78; }
+  .count-flow .flow-unposted { stroke: #c07b18; fill: #c07b18; }
+  .count-flow .flow-open { stroke: #69746e; fill: none; stroke-dasharray: 7 5; }
+  .count-flow .flow-negative { stroke: #b02a37; fill: #b02a37; }
+  .count-explainer-text { white-space: pre-wrap; min-height: 15rem; font-family: var(--bs-font-monospace); }
+  .count-worklist td { vertical-align: top; }
+</style>
+{% endblock %}
+
+{% block section1 %}
+<div class="count-explainer-intro mb-4">
+  <p class="lead mb-2">Make the EBMS Count tab understandable without treating CrossCut as a replacement source of truth.</p>
+  <p class="mb-0">Processed is posted stock. Received and Shipped are on unprocessed documents. Open POs and sales orders have not happened yet. The diagram and guidance point back to the red-triangle details in EBMS.</p>
+</div>
+
+<div class="card count-explainer-card mb-4">
+  <div class="card-body">
+    <h2 class="h4">Explain one product</h2>
+    <p class="count-explainer-help">Enter the values as they appear on one warehouse's Count-tab row. The tool checks the arithmetic, draws the flow, and creates text you can paste into a message.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="manual">
+      {{ manual_form.non_field_errors }}
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <label class="form-label" for="{{ manual_form.warehouse.id_for_label }}">{{ manual_form.warehouse.label }}</label>
+          {{ manual_form.warehouse }}
+          <div class="text-danger small">{{ manual_form.warehouse.errors }}</div>
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="{{ manual_form.product_id.id_for_label }}">{{ manual_form.product_id.label }}</label>
+          {{ manual_form.product_id }}
+          <div class="text-danger small">{{ manual_form.product_id.errors }}</div>
+        </div>
+      </div>
+      <div class="row g-3 mt-1">
+        {% for field in manual_form %}
+          {% if field.name != 'warehouse' and field.name != 'product_id' %}
+          <div class="col-6 col-md-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            <div class="text-danger small">{{ field.errors }}</div>
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="mt-3"><button class="btn btn-primary" type="submit">Explain Count Tab</button></div>
+    </form>
+    <p class="count-explainer-help mt-3 mb-0"><strong>Available is intentionally not interpreted here.</strong> EBMS's treatment of incoming POs in Available is not yet confirmed.</p>
+  </div>
+</div>
+
+{% if manual_result %}
+<section class="card count-explainer-card count-explainer-result border-{% if manual_result.findings.0.severity_class %}{{ manual_result.findings.0.severity_class }}{% else %}success{% endif %} mb-4" aria-labelledby="manual-result-heading">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <h2 class="h4 mb-0" id="manual-result-heading">{{ manual_result.product_id|default:"Count tab explanation" }}</h2>
+      <span class="badge text-bg-secondary">{{ manual_result.warehouse.name }}</span>
+    </div>
+    <div class="count-flow"
+         data-count-flow
+         data-product="{{ manual_result.flow.product_id }}"
+         data-processed="{{ manual_result.flow.processed }}"
+         data-ordered-in="{{ manual_result.flow.ordered_in }}"
+         data-received="{{ manual_result.flow.received }}"
+         data-ordered-out="{{ manual_result.flow.ordered_out }}"
+         data-shipped="{{ manual_result.flow.shipped }}"
+         data-on-hand="{{ manual_result.flow.on_hand }}"
+         aria-label="Inventory flow diagram for {{ manual_result.product_id|default:'this product' }}"></div>
+    <p class="mt-3 mb-3">{{ manual_result.caption }}</p>
+    {% if manual_result.findings %}
+      {% for finding in manual_result.findings %}
+      <div class="alert alert-{{ finding.severity_class }} mb-3" role="status">
+        <div class="fw-semibold">{{ finding.headline }}</div>
+        {% if finding.look_for %}
+          <div class="mt-2">What to check next</div>
+          <ul class="mb-0">{% for item in finding.look_for %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="alert alert-success">Nothing unusual. Processed and On Hand agree, and orders are covered.</div>
+    {% endif %}
+    <label class="form-label" for="plain-text-explanation">Paste-ready explanation</label>
+    <textarea id="plain-text-explanation" class="form-control count-explainer-text" readonly>{{ manual_result.plain_text }}</textarea>
+    <button class="btn btn-outline-secondary mt-2" type="button" data-copy-explanation="plain-text-explanation">Copy explanation</button>
+    <span class="ms-2 small" aria-live="polite" data-copy-status></span>
+  </div>
+</section>
+{% endif %}
+
+<div class="card count-explainer-card mb-4">
+  <div class="card-body">
+    <h2 class="h4">Import a full Count export</h2>
+    <p class="count-explainer-help">Choose the warehouse before importing. The CSV has no warehouse column, so this is a label supplied by the person who exported it. The file is processed only for this page; it is not saved in CrossCut.</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="import">
+      {{ import_form.non_field_errors }}
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label" for="{{ import_form.warehouse.id_for_label }}">{{ import_form.warehouse.label }}</label>
+          {{ import_form.warehouse }}
+          <div class="text-danger small">{{ import_form.warehouse.errors }}</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="{{ import_form.export_date.id_for_label }}">{{ import_form.export_date.label }}</label>
+          {{ import_form.export_date }}
+          <div class="text-danger small">{{ import_form.export_date.errors }}</div>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="{{ import_form.export_file.id_for_label }}">{{ import_form.export_file.label }}</label>
+          {{ import_form.export_file }}
+          <div class="text-danger small">{{ import_form.export_file.errors }}</div>
+        </div>
+      </div>
+      <div class="mt-3"><button class="btn btn-primary" type="submit">Build Worklist</button></div>
+    </form>
+  </div>
+</div>
+
+{% if import_result %}
+<section class="card mb-4" aria-labelledby="import-result-heading">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h2 class="h4 mb-0" id="import-result-heading">{{ import_result.warehouse.name }} worklist</h2>
+      <span class="text-muted">{{ import_result.export_date|date:"M j, Y" }} &middot; {{ import_result.filename }}</span>
+    </div>
+    <p class="mt-2 mb-2">Imported <strong>{{ import_result.rows_imported }}</strong> product rows. {% if import_result.worklist %}{{ import_result.worklist|length }} product rows need attention or explanation.{% else %}No exceptions were found.{% endif %}</p>
+    {% if import_result.totals_match %}<div class="alert alert-success">Imported row totals match the report's Totals block.</div>{% elif import_result.totals_match == False %}<div class="alert alert-danger">Imported row totals do not match the report's Totals block. Review the warnings before acting on this worklist.</div>{% endif %}
+    {% for warning in import_result.warnings %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}
+    {% if import_result.summary %}
+      <p class="small text-muted">Checks found: {% for code, count in import_result.summary.items %}<span class="badge text-bg-light border">{{ code }} {{ count }}</span>{% endfor %}</p>
+    {% endif %}
+    {% if import_result.worklist %}
+    <div class="table-responsive">
+      <table class="table table-sm count-worklist">
+        <thead><tr><th>Product</th><th>Finding</th><th>What to check</th><th></th></tr></thead>
+        <tbody>
+        {% for item in import_result.worklist %}
+          <tr>
+            <td>
+              <strong>{{ item.product_id }}</strong>
+              {% if item.description %}<div class="text-muted small">{{ item.description }}</div>{% endif %}
+              <div class="small">On hand {{ item.flow.on_hand }} &middot; Net ordered {{ item.flow.net_ordered }}</div>
+            </td>
+            <td>
+              {% for finding in item.findings %}
+              <div class="mb-2"><span class="badge text-bg-{{ finding.severity_class }}">{{ finding.code }}</span><br>{{ finding.headline }}</div>
+              {% endfor %}
+            </td>
+            <td><ul class="mb-0">{% for finding in item.findings %}{% for check in finding.look_for %}<li>{{ check }}</li>{% endfor %}{% endfor %}</ul></td>
+            <td><button class="btn btn-sm btn-outline-primary" type="button" data-load-manual data-warehouse="{{ import_result.warehouse.pk }}"
+              data-product="{{ item.flow.product_id }}" data-processed="{{ item.flow.processed }}" data-ordered-in="{{ item.flow.ordered_in }}" data-received="{{ item.flow.received }}" data-ordered-out="{{ item.flow.ordered_out }}" data-shipped="{{ item.flow.shipped }}" data-net-ordered="{{ item.flow.net_ordered }}" data-on-hand="{{ item.flow.on_hand }}">Explain</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block section3 %}
+<script src="{% static 'js/inventory_count_explainer.js' %}"></script>
+{% endblock %}
+
