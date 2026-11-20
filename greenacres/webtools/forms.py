@@ -5,6 +5,7 @@ from stores.models import Store
 
 
 COUNT_INPUT_CLASS = "form-control"
+MAX_COUNT_EXPORT_BYTES = 50 * 1024 * 1024
 
 
 class WarehouseLabelMixin:
@@ -69,7 +70,7 @@ class InventoryCountImportForm(WarehouseLabelMixin, forms.Form):
 
     def clean_export_file(self):
         export_file = self.cleaned_data["export_file"]
-        if export_file.size > 5 * 1024 * 1024:
-            raise forms.ValidationError("The export must be 5 MB or smaller.")
+        if export_file.size > MAX_COUNT_EXPORT_BYTES:
+            raise forms.ValidationError("The export must be 50 MB or smaller.")
         return export_file
 
