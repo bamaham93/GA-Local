@@ -1,11 +1,16 @@
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
-from leadtime.models import LeadTime
+from stores.helpers import is_management
+
+from leadtime.models import LeadTime, Manufacturer
+from reference.models import VendorLink
 from inventory.models import Shed
 
 from .lead_time_calculator import (
@@ -139,8 +144,77 @@ def calculator(request):
     return render(request, "pos/calculator.html", {"title": "Calculator"})
 
 
+
+CATEGORY_DEFINITIONS = (
+    ("furniture", "Furniture"),
+    ("sheds", "Sheds"),
+    ("shade-structures", "Shade Structures"),
+    ("misc", "Miscellaneous"),
+)
+
+
+def _category_calculator_groups(calculator_rows):
+    grouped_rows = defaultdict(list)
+    for row in calculator_rows:
+        grouped_rows[row["manufacturer"].category].append(row)
+
+    groups = []
+    for slug, name in CATEGORY_DEFINITIONS:
+        rows = grouped_rows[slug]
+        valid_rows = [row for row in rows if row["valid"]]
+        groups.append(
+            {
+                "slug": slug,
+                "name": name,
+                "rows": rows,
+                "best": (
+                    min(valid_rows, key=lambda row: row["earliest_arrival"])
+                    if valid_rows
+                    else None
+                ),
+                "worst": (
+                    max(valid_rows, key=lambda row: row["latest_arrival"])
+                    if valid_rows
+                    else None
+                ),
+            }
+        )
+    return groups
+
+
+
+def _vendor_cards(request, starting_date):
+    vendors = (
+        VendorLink.objects.filter(
+            Q(manufacturer__isnull=True) | Q(manufacturer__active=True)
+        )
+        .select_related("manufacturer")
+        .prefetch_related("manufacturer__lead_times")
+    )
+    if not is_management(request.user):
+        vendors = vendors.filter(management_only=False)
+
+    cards = []
+    for vendor in vendors:
+        eta_rows = []
+        if vendor.manufacturer:
+            lead_times = sorted(
+                vendor.manufacturer.lead_times.all(),
+                key=lambda lead_time: lead_time.product_line,
+            )
+            eta_rows = [
+                calculate_lead_time_row(lead_time, starting_date)
+                for lead_time in lead_times
+            ]
+        cards.append({"vendor": vendor, "eta_rows": eta_rows})
+    return cards
+
+
 def lead_time_calculator(request):
     starting_date = timezone.localdate()
+    active_tab = request.GET.get("tab", "calculator")
+    if active_tab not in {"calculator", "vendor-links"}:
+        active_tab = "calculator"
     date_error = ""
     requested_date = request.GET.get("date", "").strip()
     if requested_date:
@@ -159,14 +233,24 @@ def lead_time_calculator(request):
     ]
     add_timeline_positions(calculator_rows, starting_date)
 
+    next_order_manufacturers = Manufacturer.objects.none()
+    if is_management(request.user):
+        next_order_manufacturers = Manufacturer.objects.filter(
+            active=True, next_order_date__isnull=False
+        ).order_by("name")
+
     return render(
         request,
         "pos/lead_time_calculator.html",
         {
             "title": "Lead Time Calculator",
             "starting_date": starting_date,
+            "active_tab": active_tab,
+            "vendor_cards": _vendor_cards(request, starting_date),
             "date_error": date_error,
             "calculator_rows": calculator_rows,
+            "category_groups": _category_calculator_groups(calculator_rows),
+            "next_order_manufacturers": next_order_manufacturers,
             "calendar_months": build_calendar_months(calculator_rows, starting_date),
         },
     )
