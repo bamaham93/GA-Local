@@ -2,6 +2,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -9,6 +10,7 @@ from django.utils import timezone
 from stores.helpers import is_management
 
 from leadtime.models import LeadTime, Manufacturer
+from reference.models import VendorLink
 from inventory.models import Shed
 
 from .lead_time_calculator import (
@@ -180,8 +182,39 @@ def _category_calculator_groups(calculator_rows):
     return groups
 
 
+
+def _vendor_cards(request, starting_date):
+    vendors = (
+        VendorLink.objects.filter(
+            Q(manufacturer__isnull=True) | Q(manufacturer__active=True)
+        )
+        .select_related("manufacturer")
+        .prefetch_related("manufacturer__lead_times")
+    )
+    if not is_management(request.user):
+        vendors = vendors.filter(management_only=False)
+
+    cards = []
+    for vendor in vendors:
+        eta_rows = []
+        if vendor.manufacturer:
+            lead_times = sorted(
+                vendor.manufacturer.lead_times.all(),
+                key=lambda lead_time: lead_time.product_line,
+            )
+            eta_rows = [
+                calculate_lead_time_row(lead_time, starting_date)
+                for lead_time in lead_times
+            ]
+        cards.append({"vendor": vendor, "eta_rows": eta_rows})
+    return cards
+
+
 def lead_time_calculator(request):
     starting_date = timezone.localdate()
+    active_tab = request.GET.get("tab", "calculator")
+    if active_tab not in {"calculator", "vendor-links"}:
+        active_tab = "calculator"
     date_error = ""
     requested_date = request.GET.get("date", "").strip()
     if requested_date:
@@ -212,6 +245,8 @@ def lead_time_calculator(request):
         {
             "title": "Lead Time Calculator",
             "starting_date": starting_date,
+            "active_tab": active_tab,
+            "vendor_cards": _vendor_cards(request, starting_date),
             "date_error": date_error,
             "calculator_rows": calculator_rows,
             "category_groups": _category_calculator_groups(calculator_rows),
