@@ -57,7 +57,7 @@ class VendorLinksPageTests(TestCase):
             description="Outdoor furniture",
         )
 
-        response = self.client.get(reverse("reference:vendor_links"))
+        response = self.client.get(reverse("reference:vendor_links"), follow=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Vendor Links")
@@ -72,7 +72,7 @@ class VendorLinksPageTests(TestCase):
             management_only=True,
         )
 
-        response = self.client.get(reverse("reference:vendor_links"))
+        response = self.client.get(reverse("reference:vendor_links"), follow=True)
 
         self.assertContains(response, "Public Vendor")
         self.assertNotContains(response, "Management Vendor")
@@ -86,7 +86,7 @@ class VendorLinksPageTests(TestCase):
             management_only=True,
         )
 
-        response = self.client.get(reverse("reference:vendor_links"))
+        response = self.client.get(reverse("reference:vendor_links"), follow=True)
 
         self.assertContains(response, "Management Vendor")
 
@@ -100,7 +100,7 @@ class VendorLinksPageTests(TestCase):
             manufacturer=inactive,
         )
 
-        response = self.client.get(reverse("reference:vendor_links"))
+        response = self.client.get(reverse("reference:vendor_links"), follow=True)
 
         self.assertNotContains(response, "Inactive Vendor Link")
 
@@ -128,7 +128,7 @@ class VendorLinksPageTests(TestCase):
             manufacturer=manufacturer,
         )
 
-        response = self.client.get(reverse("reference:vendor_links"))
+        response = self.client.get(reverse("reference:vendor_links"), follow=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "ETA if ordered today")
