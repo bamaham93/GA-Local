@@ -31,69 +31,76 @@
   <div class="alert alert-warning" role="alert">{{ date_error }}</div>
   {% endif %}
 
-  <div class="card shadow-sm mb-4">
-    <div class="card-header bg-body fw-semibold d-flex justify-content-between flex-wrap gap-2">
-      <span>Projected order and arrival dates</span>
-      <span class="small text-muted">Lead time and shipping use calendar days.</span>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0 lead-time-results">
-        <thead class="table-light">
-          <tr>
-            <th scope="col">Manufacturer</th>
-            <th scope="col">Product line</th>
-            <th scope="col">Lead time</th>
-            <th scope="col" class="text-end">Shipping</th>
-            <th scope="col">Order date</th>
-            <th scope="col">Expected arrival</th>
-            <th scope="col" class="timeline-column">Timeline</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in calculator_rows %}
-          <tr{% if not row.valid %} class="table-warning"{% endif %}>
-            <td class="fw-semibold">{{ row.manufacturer.name }}</td>
-            <td>{{ row.lead_time.product_line }}</td>
-            <td>{{ row.lead_time_label }}</td>
-            <td class="text-end">{{ row.shipping_days }} day{{ row.shipping_days|pluralize }}</td>
-            {% if row.valid %}
-              <td>
-                <time datetime="{{ row.order_date|date:'Y-m-d' }}">{{ row.order_date|date:"M j, Y" }}</time>
-              </td>
-              <td>
-                <time datetime="{{ row.earliest_arrival|date:'Y-m-d' }}">{{ row.earliest_arrival|date:"M j, Y" }}</time>
-                {% if row.earliest_arrival != row.latest_arrival %}
-                  <span class="text-muted">–</span>
-                  <time datetime="{{ row.latest_arrival|date:'Y-m-d' }}">{{ row.latest_arrival|date:"M j, Y" }}</time>
-                {% endif %}
-              </td>
-              <td class="timeline-column">
-                <div
-                  class="arrival-timeline"
-                  aria-label="Order date {{ row.order_date|date:'F j, Y' }}. Expected arrival from {{ row.earliest_arrival|date:'F j, Y' }} to {{ row.latest_arrival|date:'F j, Y' }}."
-                  title="Order: {{ row.order_date|date:'M j, Y' }}. ETA: {{ row.earliest_arrival|date:'M j, Y' }}{% if row.earliest_arrival != row.latest_arrival %}–{{ row.latest_arrival|date:'M j, Y' }}{% endif %}."
-                >
-                  <span class="timeline-base"></span>
-                  {% if row.wait_width %}<span class="timeline-wait" style="width: {{ row.wait_width }}%;"></span>{% endif %}
-                  <span class="timeline-build" style="left: {{ row.order_position }}%; width: {{ row.build_width }}%;"></span>
-                  <span class="timeline-window" style="left: {{ row.arrival_position }}%; width: {{ row.arrival_width }}%;"></span>
-                </div>
-              </td>
-            {% else %}
-              <td colspan="3">
-                <span class="fw-semibold">Needs configuration:</span> {{ row.error }}
-              </td>
-            {% endif %}
-          </tr>
-          {% empty %}
-          <tr>
-            <td colspan="7" class="text-center text-muted py-4">No active manufacturer lead times are configured.</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+
+  <div class="accordion mb-4" id="lead-time-categories">
+    {% for category in category_groups %}
+    <section class="accordion-item">
+      <h2 class="accordion-header" id="heading-{{ category.slug }}">
+        <button class="accordion-button {% if category.slug != 'furniture' %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-{{ category.slug }}" aria-expanded="{% if category.slug == 'furniture' %}true{% else %}false{% endif %}" aria-controls="collapse-{{ category.slug }}">
+          <span class="fw-semibold me-3">{{ category.name }}</span>
+          {% if category.best %}
+          <span class="small text-body-secondary me-3">Best: {{ category.best.earliest_arrival|date:"M j, Y" }} — {{ category.best.manufacturer.name }}</span>
+          <span class="small text-body-secondary">Worst: {{ category.worst.latest_arrival|date:"M j, Y" }} — {{ category.worst.manufacturer.name }}</span>
+          {% else %}
+          <span class="small text-body-secondary">No lead-time estimates available</span>
+          {% endif %}
+        </button>
+      </h2>
+      <div id="collapse-{{ category.slug }}" class="accordion-collapse collapse {% if category.slug == 'furniture' %}show{% endif %}" aria-labelledby="heading-{{ category.slug }}" data-bs-parent="#lead-time-categories">
+        <div class="accordion-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 lead-time-results">
+              <thead class="table-light">
+                <tr>
+                  <th scope="col">Manufacturer</th><th scope="col">Product line</th><th scope="col">Lead time</th><th scope="col" class="text-end">Shipping</th><th scope="col">Order date</th><th scope="col">Expected arrival</th><th scope="col" class="timeline-column">Timeline</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in category.rows %}
+                <tr{% if not row.valid %} class="table-warning"{% endif %}>
+                  <td class="fw-semibold">{{ row.manufacturer.name }}</td><td>{{ row.lead_time.product_line }}</td><td>{{ row.lead_time_label }}</td><td class="text-end">{{ row.shipping_days }} day{{ row.shipping_days|pluralize }}</td>
+                  {% if row.valid %}
+                  <td><time datetime="{{ row.order_date|date:'Y-m-d' }}">{{ row.order_date|date:"M j, Y" }}</time></td>
+                  <td><time datetime="{{ row.earliest_arrival|date:'Y-m-d' }}">{{ row.earliest_arrival|date:"M j, Y" }}</time>{% if row.earliest_arrival != row.latest_arrival %}<span class="text-muted">–</span><time datetime="{{ row.latest_arrival|date:'Y-m-d' }}">{{ row.latest_arrival|date:"M j, Y" }}</time>{% endif %}</td>
+                  <td class="timeline-column"><div class="arrival-timeline" title="Order: {{ row.order_date|date:'M j, Y' }}. ETA: {{ row.earliest_arrival|date:'M j, Y' }}{% if row.earliest_arrival != row.latest_arrival %}–{{ row.latest_arrival|date:'M j, Y' }}{% endif %}."><span class="timeline-base"></span>{% if row.wait_width %}<span class="timeline-wait" style="width: {{ row.wait_width }}%;"></span>{% endif %}<span class="timeline-build" style="left: {{ row.order_position }}%; width: {{ row.build_width }}%;"></span><span class="timeline-window" style="left: {{ row.arrival_position }}%; width: {{ row.arrival_width }}%;"></span></div></td>
+                  {% else %}
+                  <td colspan="3"><span class="fw-semibold">Needs configuration:</span> {{ row.error }}</td>
+                  {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No active manufacturer lead times are configured.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    {% endfor %}
   </div>
+
+  {% if next_order_manufacturers %}
+  <section class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h4">Next Order Dates</h2>
+      <p class="text-muted">Update the upcoming order date for manufacturers with a recurring order schedule.</p>
+      <div class="row row-cols-1 row-cols-md-2 g-3">
+        {% for manufacturer in next_order_manufacturers %}
+        <div class="col">
+          <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100">
+            {% csrf_token %}
+            <label for="next-order-{{ manufacturer.pk }}" class="form-label fw-semibold">{{ manufacturer.name }}</label>
+            <div class="input-group">
+              <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
+              <button class="btn btn-primary" type="submit">Save</button>
+            </div>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
 
   <section aria-labelledby="arrival-calendar-heading">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
