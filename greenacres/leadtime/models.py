@@ -3,6 +3,12 @@ from django.db import models
 
 
 class Manufacturer(models.Model):
+    class Category(models.TextChoices):
+        FURNITURE = "furniture", "Furniture"
+        SHEDS = "sheds", "Sheds"
+        SHADE_STRUCTURES = "shade-structures", "Shade Structures"
+        MISCELLANEOUS = "misc", "Miscellaneous"
+
     class OrderIntervalUnit(models.TextChoices):
         DAYS = "days", "Days"
         WEEKS = "weeks", "Weeks"
@@ -10,6 +16,12 @@ class Manufacturer(models.Model):
 
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=10, unique=True)
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.FURNITURE,
+        help_text="Category used to organize the Lead Times page.",
+    )
     description = models.CharField(max_length=255, blank=True)
     street_address = models.CharField(max_length=160, blank=True)
     city = models.CharField(max_length=80, blank=True)
@@ -101,7 +113,9 @@ class Manufacturer(models.Model):
         """Return vendors allowed for new work, retaining an existing assignment."""
         queryset = cls.objects.filter(active=True)
         if current_id:
-            queryset = cls.objects.filter(models.Q(active=True) | models.Q(pk=current_id))
+            queryset = cls.objects.filter(
+                models.Q(active=True) | models.Q(pk=current_id)
+            )
         return queryset.order_by("name")
 
     @property
