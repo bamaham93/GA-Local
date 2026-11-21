@@ -31,6 +31,7 @@ from django.utils import timezone
 from inventory.models import (ExtraLoadItem, ShadeStructure, Shed,
                               ShedShipmentPart, TruckLoad)
 from stores.helpers import get_default_store, is_management
+from stores.models import Store
 
 from .offline_reference import build_reference
 
@@ -41,6 +42,7 @@ SCHEMA_VERSION = 2
 MIN_VIEWER_VERSION = 1
 
 REASON_NO_STORE = "no_store_assigned"
+DEFAULT_STORE_CODE = "marietta"
 
 
 @dataclass(frozen=True)
@@ -72,15 +74,20 @@ def resolve_scope(user: User) -> SnapshotScope:
     * A user with a default store gets that store.
     * A user with no default store gets everything only if they are a
       superuser or in the Management group.
-    * Anyone else gets an empty snapshot flagged ``no_store_assigned``.  The
-      store selectors used elsewhere fall back to "all stores" here; an offline
-      copy on a personal phone is a bigger exposure, so this does not.
+    * Anyone else defaults to Marietta (the home store), never to all stores.
+      The store selectors used elsewhere fall back to "all stores" here; an
+      offline copy on a personal phone is a bigger exposure, so this does not.
+      If the Marietta store does not exist the snapshot is empty and flagged
+      ``no_store_assigned``.
     """
     store = get_default_store(user)
     if store is not None:
         return SnapshotScope(store=store)
     if user.is_superuser or is_management(user):
         return SnapshotScope(all_stores=True)
+    default = Store.objects.filter(code=DEFAULT_STORE_CODE).first()
+    if default is not None:
+        return SnapshotScope(store=default)
     return SnapshotScope(reason=REASON_NO_STORE)
 
 
