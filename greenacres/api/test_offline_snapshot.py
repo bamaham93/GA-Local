@@ -3,21 +3,16 @@
 from datetime import date, timedelta
 from itertools import count
 
-from accounts.models import UserProfile
 from django.contrib.auth.models import Group, User
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from inventory.models import (
-    ExtraLoadItem,
-    ShadeStructure,
-    Shed,
-    ShedOption,
-    ShedOptionAssignment,
-    ShedShipmentPart,
-    TruckLoad,
-)
 from rest_framework.test import APIClient
+
+from accounts.models import UserProfile
+from inventory.models import (ExtraLoadItem, ShadeStructure, Shed, ShedOption,
+                              ShedOptionAssignment, ShedShipmentPart,
+                              TruckLoad)
 from stores.models import Store
 
 URL = "/api/offline/snapshot/"
@@ -356,4 +351,141 @@ class QueryCountTests(SnapshotBase):
         large = self._count_queries(user)
 
         self.assertEqual(small, large)
-        self.assertLessEqual(large, 14)
+        self.assertLessEqual(large, 32)
+
+
+class V2SectionTests(SnapshotBase):
+    def test_schema_version_is_2_and_older_viewers_still_work(self):
+        data = self.snapshot(self.user_for(self.marietta))
+        self.assertEqual(data["schema_version"], 2)
+        self.assertEqual(data["min_viewer_version"], 1)
+        for key in ("wishlist", "shade_structures", "extra_items", "reference"):
+            self.assertIn(key, data)
+
+    def test_wishlist_includes_wish_to_order_and_ordered_in_scope(self):
+        wl = make_shed(store=self.marietta, status=Shed.Status.WISH_LIST)
+        to = make_shed(store=self.marietta, status=Shed.Status.TO_ORDER)
+        od = make_shed(store=self.marietta, status=Shed.Status.ORDERED)
+        make_shed(store=self.marietta, status=Shed.Status.INVENTORY)
+        make_shed(store=self.elk, status=Shed.Status.WISH_LIST)
+
+        data = self.snapshot(self.user_for(self.marietta))
+        self.assertEqual({s["id"] for s in data["wishlist"]}, {wl.pk, to.pk, od.pk})
+
+    def test_shade_structures_are_scoped_and_not_only_on_loads(self):
+        mine = make_shade(None, store=self.marietta)
+        make_shade(None, store=self.elk)
+        data = self.snapshot(self.user_for(self.marietta))
+        self.assertEqual([s["id"] for s in data["shade_structures"]], [mine.pk])
+
+    def test_extra_items_carry_load_dates_and_skip_unassigned(self):
+        load = make_load(5, received=True)
+        item = make_extra(load, store=self.marietta)
+        make_extra(None, store=self.marietta)
+        data = self.snapshot(self.user_for(self.marietta))
+        self.assertEqual([i["id"] for i in data["extra_items"]], [item.pk])
+        row = data["extra_items"][0]
+        self.assertEqual(row["load_label"], f"{load.year} Load #5")
+        self.assertEqual(row["delivery_date"], load.received_date.isoformat())
+
+    def test_loads_have_state_and_received_loads_stay_while_in_inventory(self):
+        upcoming = make_load(1)
+        received_with_stock = make_load(2, received=True)
+        make_shed(load=received_with_stock, store=self.marietta)
+        received_empty = make_load(3, received=True)
+        make_shed(load=received_empty, store=self.marietta, status=Shed.Status.SOLD)
+        make_shed(load=upcoming, store=self.marietta, status=Shed.Status.ORDERED)
+
+        data = self.snapshot(self.user_for(self.marietta))
+        states = {load["id"]: load["state"] for load in data["loads"]}
+        self.assertEqual(
+            states,
+            {upcoming.pk: "upcoming", received_with_stock.pk: "received"},
+        )
+
+
+class ReferenceTests(SnapshotBase):
+    def setUp(self):
+        from leadtime.models import LeadTime, Manufacturer
+        from pos.models import (DeliveryPriceGroup, SitePrepType,
+                                ZipDeliveryRate, ZipSitePrepSurcharge)
+        from reference.models import VendorLink
+
+        self.maker = Manufacturer.objects.create(
+            name="Acme", code="ACM", category="sheds", shipping_days=3
+        )
+        self.dead = Manufacturer.objects.create(
+            name="Gone", code="GON", category="sheds", active=False
+        )
+        LeadTime.objects.create(
+            manufacturer=self.maker,
+            product_line="Barn",
+            leadtime_units="wks",
+            lead_time="4-6",
+        )
+        VendorLink.objects.create(name="Public", url="https://example.com/a")
+        VendorLink.objects.create(
+            name="Secret", url="https://example.com/b", management_only=True
+        )
+        VendorLink.objects.create(
+            name="Retired", url="https://example.com/c", manufacturer=self.dead
+        )
+        group = DeliveryPriceGroup.objects.create(
+            name="G1", wide_6_8="125.50", bos=None
+        )
+        rate = ZipDeliveryRate.objects.create(
+            zip_code="30060", delivery_price_group=group
+        )
+        self.prep = SitePrepType.objects.create(
+            code="GRV", name="Gravel", base_price="100.00", price_per_square_foot="1.25"
+        )
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=rate, site_prep_type=self.prep, surcharge="15.00"
+        )
+        self.group = group
+
+    def test_lead_times_only_active_manufacturers(self):
+        ref = self.snapshot(self.user_for(self.marietta))["reference"]
+        names = [m["name"] for m in ref["lead_times"]["manufacturers"]]
+        self.assertIn("Acme", names)
+        self.assertNotIn("Gone", names)
+        acme = next(
+            m for m in ref["lead_times"]["manufacturers"] if m["name"] == "Acme"
+        )
+        lt = acme["lead_times"][0]
+        self.assertEqual((lt["value"], lt["units"]), ("4-6", "wks"))
+
+    def test_management_only_vendor_links_are_gated(self):
+        staff = self.snapshot(self.user_for(self.marietta))["reference"]
+        boss = self.snapshot(self.user_for(self.marietta, management=True))["reference"]
+        staff_names = {v["name"] for v in staff["vendor_links"]}
+        boss_names = {v["name"] for v in boss["vendor_links"]}
+        self.assertIn("Public", staff_names)
+        self.assertNotIn("Secret", staff_names)
+        self.assertNotIn("Retired", staff_names)
+        self.assertIn("Secret", boss_names)
+
+    def test_delivery_prices_are_exact_cents_and_null_means_not_available(self):
+        d = self.snapshot(self.user_for(self.marietta))["reference"]["delivery"]
+        prices = d["groups"][str(self.group.pk)]["prices_cents"]
+        self.assertEqual(prices["wide_6_8"], 12550)
+        self.assertIsNone(prices["bos"])
+        self.assertEqual(d["zips"]["30060"]["group"], self.group.pk)
+
+    def test_site_prep_matches_the_online_calculation(self):
+        from decimal import Decimal
+
+        from pos.site_prep_pricing import calculate_site_prep_price
+
+        d = self.snapshot(self.user_for(self.marietta))["reference"]["delivery"]
+        sp = d["site_prep"]
+        local = sp["local_price_cents"][str(self.prep.pk)]
+        self.assertEqual(len(local), len(sp["widths"]) * len(sp["lengths"]))
+        for key, cents in local.items():
+            width, length = key.split("x")
+            expected = calculate_site_prep_price(self.prep, width, length)[
+                "local_price"
+            ]
+            self.assertEqual(Decimal(cents) / 100, expected)
+        surcharge = d["zips"]["30060"]["surcharges_cents"][str(self.prep.pk)]
+        self.assertEqual(surcharge, 1500)
