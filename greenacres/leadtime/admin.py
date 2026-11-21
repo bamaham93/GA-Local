@@ -8,6 +8,7 @@ class ManufacturerAdmin(admin.ModelAdmin):
     list_display = [
         "name",
         "code",
+        "category",
         "active",
         "shipping_days",
         "next_order_date",
@@ -20,7 +21,7 @@ class ManufacturerAdmin(admin.ModelAdmin):
     list_filter = ["active"]
     search_fields = ["name", "code", "city", "state", "postal_code"]
     fieldsets = [
-        (None, {"fields": ["name", "code", "description"]}),
+        (None, {"fields": ["name", "code", "category", "description"]}),
         (
             "Vendor lifecycle",
             {
