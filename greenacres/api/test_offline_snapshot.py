@@ -277,17 +277,23 @@ class ScopeTests(SnapshotBase):
         data = self.snapshot(self.user_for(self.marietta))["loads"][0]
         self.assertEqual([p["id"] for p in data["shipment_parts"]], [mine_part.pk])
 
-    def test_user_without_store_gets_an_empty_snapshot(self):
-        make_shed(store=self.marietta)
-        make_shed(store=None)
-        load = make_load(1)
-        make_shed(load=load, store=self.marietta, status=Shed.Status.ORDERED)
-
+    def test_user_without_store_defaults_to_marietta(self):
+        mine = make_shed(store=self.marietta)
+        make_shed(store=self.elk)
         data = self.snapshot(self.user_for(None))
-        self.assertEqual(data["loads"], [])
+        self.assertEqual([s["id"] for s in data["inventory"]], [mine.pk])
+        self.assertEqual(data["scope"]["store_id"], self.marietta.pk)
+        self.assertFalse(data["scope"]["all_stores"])
+        self.assertIsNone(data["scope"]["reason"])
+
+    def test_user_without_store_is_empty_if_marietta_is_missing(self):
+        from api.offline_snapshot import resolve_scope
+
+        Store.objects.filter(pk=self.marietta.pk).delete()
+        data = self.snapshot(self.user_for(None))
         self.assertEqual(data["inventory"], [])
         self.assertEqual(data["scope"]["reason"], "no_store_assigned")
-        self.assertFalse(data["scope"]["all_stores"])
+        self.assertTrue(resolve_scope(self.user_for(None)).is_empty)
 
     def test_management_without_a_store_gets_everything(self):
         a = make_shed(store=self.marietta)
