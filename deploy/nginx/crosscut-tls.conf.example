@@ -1,0 +1,12 @@
+# Copy to /etc/nginx/crosscut-tls/tls.conf on the server (not into the repo).
+# crosscut.conf includes /etc/nginx/crosscut-tls/*.conf inside its server
+# block, so these are server-level directives.  See docs/https.md.
+#
+#   sudo mkdir -p /etc/nginx/crosscut-tls
+#   sudo cp deploy/nginx/crosscut-tls.conf.example /etc/nginx/crosscut-tls/tls.conf
+#   sudo nginx -t && sudo systemctl reload nginx
+
+listen 443 ssl default_server;
+ssl_certificate     /etc/ssl/crosscut/gaga.pem;
+ssl_certificate_key /etc/ssl/crosscut/gaga-key.pem;
+ssl_protocols       TLSv1.2 TLSv1.3;
