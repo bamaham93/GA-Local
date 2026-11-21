@@ -127,5 +127,15 @@ USB. Menu names vary by OS version.
 
 ## Rollback
 
-Delete `/etc/nginx/crosscut-tls/tls.conf` and reload nginx. Because the HTTP
-listeners stay until step 6, nothing breaks in the meantime.
+Do these in order:
+
+1. If `CROSSCUT_HTTPS=1` is set, remove it from `/etc/ga-local/env` and restart
+   the service (`sudo systemctl restart crosscut`). Secure cookies are not sent
+   over plain HTTP, so removing HTTPS while the flag is still on would stop
+   everyone from logging in on the HTTP listeners.
+2. If you added a port 80 redirect to HTTPS, undo it.
+3. Delete `/etc/nginx/crosscut-tls/tls.conf` and run
+   `sudo systemctl reload nginx`.
+
+Before step 6 the flag is not set, so only step 3 applies, and nothing breaks
+in the meantime because the HTTP listeners stay up.
