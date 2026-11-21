@@ -27,19 +27,17 @@ from typing import Any, Iterable
 from django.contrib.auth.models import User
 from django.db.models import Q
 from django.utils import timezone
-from inventory.models import (
-    ExtraLoadItem,
-    ShadeStructure,
-    Shed,
-    ShedShipmentPart,
-    TruckLoad,
-)
+
+from inventory.models import (ExtraLoadItem, ShadeStructure, Shed,
+                              ShedShipmentPart, TruckLoad)
 from stores.helpers import get_default_store, is_management
+
+from .offline_reference import build_reference
 
 # Bump SCHEMA_VERSION whenever the shape changes.  Bump MIN_VIEWER_VERSION only
 # when an older viewer would misread the new shape (a removed or renamed field).
 # Purely additive changes keep MIN_VIEWER_VERSION where it was.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MIN_VIEWER_VERSION = 1
 
 REASON_NO_STORE = "no_store_assigned"
@@ -180,6 +178,8 @@ def _shade(structure: ShadeStructure) -> dict:
     return {
         "id": structure.pk,
         "serial": structure.serial,
+        "order_date": _iso(structure.order_date),
+        "load_id": structure.load_id,
         "customer_code": structure.customer_code or "",
         "width": structure.width,
         "length": structure.length,
@@ -232,6 +232,8 @@ def _shed_queryset(qs):
 def _load_dict(load: TruckLoad, children: dict[str, list]) -> dict:
     return {
         "id": load.pk,
+        "state": "received" if load.received_date else "upcoming",
+        "received_date": _iso(load.received_date),
         "year": load.year,
         "load_number": load.load_number,
         "label": f"{load.year} Load #{load.load_number}",
@@ -252,9 +254,18 @@ def _build_loads(scope: SnapshotScope) -> list[dict]:
     Loads have no store of their own, so in a store scope a load appears only
     if it carries at least one in-scope item, and only those items are listed.
     """
+    # Upcoming: pickup date set, not yet received.  Also received loads that
+    # still have sheds sitting in inventory, so "what came on that load" stays
+    # answerable while any of it is on the lot.
+    inventory_load_ids = set(
+        Shed.objects.filter(status=Shed.Status.INVENTORY, load__isnull=False)
+        .filter(_store_filter(scope))
+        .values_list("load_id", flat=True)
+    )
     loads = list(
         TruckLoad.objects.filter(
-            pickup_date__isnull=False, received_date__isnull=True
+            Q(pickup_date__isnull=False, received_date__isnull=True)
+            | Q(pk__in=inventory_load_ids, received_date__isnull=False)
         ).order_by("pickup_date", "year", "load_number")
     )
     if not loads:
@@ -330,9 +341,66 @@ def build_snapshot(user: User) -> dict:
         "scope": scope.as_dict(user),
         "loads": [],
         "inventory": [],
+        "wishlist": [],
+        "shade_structures": [],
+        "extra_items": [],
+        "reference": None,
     }
     if scope.is_empty:
         return payload
     payload["loads"] = _build_loads(scope)
     payload["inventory"] = _build_inventory(scope)
+    payload["wishlist"] = _build_wishlist(scope)
+    payload["shade_structures"] = _build_shade_structures(scope)
+    payload["extra_items"] = _build_extra_items(scope)
+    # Reference data (lead times, vendors, delivery pricing) is not store data.
+    payload["reference"] = build_reference(user)
     return payload
+
+
+# Wishlist page also hosts the to-order and ordered stages.
+_WISHLIST_STATUSES = (
+    Shed.Status.WISH_LIST,
+    Shed.Status.TO_ORDER,
+    Shed.Status.ORDERED,
+)
+
+
+def _build_wishlist(scope: SnapshotScope) -> list[dict]:
+    sheds = _shed_queryset(
+        Shed.objects.filter(status__in=_WISHLIST_STATUSES).filter(_store_filter(scope))
+    ).order_by("status", "serial")
+    return [_shed(shed) for shed in sheds]
+
+
+def _build_shade_structures(scope: SnapshotScope) -> list[dict]:
+    structures = (
+        ShadeStructure.objects.filter(_store_filter(scope))
+        .select_related("contained_in_shed")
+        .order_by("-order_date", "-serial")
+    )
+    return [_shade(structure) for structure in structures]
+
+
+def _build_extra_items(scope: SnapshotScope) -> list[dict]:
+    """Extra load items that are assigned to a load (as the dashboard lists them)."""
+    items = (
+        ExtraLoadItem.objects.filter(load__isnull=False)
+        .filter(_store_filter(scope))
+        .select_related("load")
+        .prefetch_related("contained_in_sheds")
+        .order_by("-load__year", "-load__load_number", "name", "id")
+    )
+    result = []
+    for item in items:
+        row = _extra(item)
+        row.update(
+            {
+                "load_id": item.load_id,
+                "load_label": f"{item.load.year} Load #{item.load.load_number}",
+                "pickup_date": _iso(item.load.pickup_date),
+                "delivery_date": _iso(item.load.received_date),
+            }
+        )
+        result.append(row)
+    return result
