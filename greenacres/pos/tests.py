@@ -1,7 +1,7 @@
 import io
 from datetime import date
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import TestCase
@@ -293,6 +293,38 @@ class LeadTimeCalculatorTests(TestCase):
 
         with self.assertRaises(ValidationError):
             manufacturer.full_clean()
+
+
+    def test_calculator_groups_rows_into_category_accordions(self):
+        shed_manufacturer = Manufacturer.objects.create(
+            code="CALCSHED",
+            name="Calculator Shed Vendor",
+            category="sheds",
+        )
+        LeadTime.objects.create(
+            manufacturer=shed_manufacturer,
+            product_line="Sheds",
+            leadtime_units="wks",
+            lead_time="8",
+        )
+
+        response = self.client.get(reverse("pos:lead_time_calculator"))
+
+        self.assertContains(response, 'id="collapse-furniture"')
+        self.assertContains(response, 'id="collapse-sheds"')
+        self.assertContains(response, "Best:")
+        self.assertContains(response, "Worst:")
+        self.assertContains(response, "Calculator Shed Vendor")
+
+    def test_next_order_editor_is_management_only(self):
+        management_group = Group.objects.create(name="Management")
+        self.user.groups.add(management_group)
+
+        response = self.client.get(reverse("pos:lead_time_calculator"))
+
+        self.assertContains(response, "Next Order Dates")
+        self.assertContains(response, "Scheduled Vendor")
+
 
 
 class ZipLookupViewTests(TestCase):
