@@ -27,6 +27,13 @@
     </form>
   </div>
 
+  <nav class="nav nav-tabs mb-4" aria-label="Vendor lead-time sections">
+    <a class="nav-link {% if active_tab == 'calculator' %}active{% endif %}" href="?tab=calculator">Lead Time Calculator</a>
+    <a class="nav-link {% if active_tab == 'vendor-links' %}active{% endif %}" href="?tab=vendor-links">Vendor Links</a>
+  </nav>
+
+  {% if active_tab == 'calculator' %}
+
   {% if date_error %}
   <div class="alert alert-warning" role="alert">{{ date_error }}</div>
   {% endif %}
@@ -158,6 +165,44 @@
     <div class="alert alert-secondary mb-0">A calendar will appear after at least one lead time has valid configuration.</div>
     {% endif %}
   </section>
+
+  {% else %}
+  <section aria-labelledby="vendor-links-heading">
+    <div class="row g-4">
+      {% for card in vendor_cards %}
+        {% with vendor=card.vendor %}
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+          <article class="card h-100 shadow-sm border-0 text-center py-3 vendor-card">
+            <div class="card-body d-flex flex-column align-items-center justify-content-center">
+              {% if vendor.image_url %}
+              <div class="vendor-logo mb-3"><img src="{{ vendor.image_url }}" alt="{{ vendor.name }} logo" class="img-fluid" style="max-height: 80px; max-width: 140px; object-fit: contain;"></div>
+              {% endif %}
+              <h2 class="h5 card-title fw-bold mb-1">{{ vendor.name }}</h2>
+              {% if vendor.description %}<p class="card-text text-muted small mb-2">{{ vendor.description }}</p>{% endif %}
+              <a href="{{ vendor.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm mt-auto">Visit Site</a>
+            </div>
+            {% if vendor.manufacturer %}
+            <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
+              {% if card.eta_rows %}
+              <div class="text-start small mb-2">
+                <div class="fw-semibold text-success">ETA if ordered today</div>
+                {% for row in card.eta_rows %}
+                <div class="vendor-eta-row"><span>{{ row.lead_time.product_line }}:</span>{% if row.valid %}<span class="fw-semibold">{{ row.earliest_arrival|date:"M j, Y" }}{% if row.earliest_arrival != row.latest_arrival %}–{{ row.latest_arrival|date:"M j, Y" }}{% endif %}</span>{% else %}<span class="text-warning-emphasis">Needs setup</span>{% endif %}</div>
+                {% endfor %}
+              </div>
+              {% endif %}
+              <a href="?tab=calculator#manufacturer-{{ vendor.manufacturer.code }}" class="btn btn-outline-success btn-sm w-100">View lead times</a>
+            </div>
+            {% endif %}
+          </article>
+        </div>
+        {% endwith %}
+      {% empty %}
+      <div class="alert alert-info">No vendor links are configured yet.</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 </div>
 
 <style>
