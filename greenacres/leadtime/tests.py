@@ -176,3 +176,32 @@ class LeadTimeIndexTests(TestCase):
         self.assertEqual(response.status_code, 403)
         manufacturer.refresh_from_db()
         self.assertEqual(manufacturer.next_order_date, date(2026, 12, 1))
+
+    def test_management_can_update_lead_time_and_return_to_calculator(self):
+        management_group = Group.objects.create(name="Management")
+        self.user.groups.add(management_group)
+        lead_time = LeadTime.objects.get(manufacturer=self.active)
+        return_url = (
+            f"{reverse('pos:lead_time_calculator')}?tab=calculator&date=2026-12-01"
+        )
+
+        response = self.client.post(
+            reverse("update_lead_time", args=[lead_time.pk]),
+            {"lead_time": "6-8", "next": return_url},
+        )
+
+        self.assertRedirects(response, return_url)
+        lead_time.refresh_from_db()
+        self.assertEqual(lead_time.lead_time, "6-8")
+
+    def test_non_management_user_cannot_update_lead_time(self):
+        lead_time = LeadTime.objects.get(manufacturer=self.active)
+
+        response = self.client.post(
+            reverse("update_lead_time", args=[lead_time.pk]),
+            {"lead_time": "6-8"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        lead_time.refresh_from_db()
+        self.assertEqual(lead_time.lead_time, "4")

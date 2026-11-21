@@ -3,11 +3,12 @@ from collections import defaultdict
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from stores.decorators import management_required
 from stores.helpers import is_management
 
-from .forms import NextOrderDateForm
+from .forms import LeadTimeForm, NextOrderDateForm
 from .models import LeadTime, Manufacturer
 
 
@@ -107,4 +108,40 @@ def update_next_order_date(request, manufacturer_id):
         messages.error(
             request, f"Could not update {manufacturer.name}'s next order date."
         )
+    return _return_redirect(request)
+
+
+def _return_redirect(request):
+    next_url = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
     return redirect("leadtime_index")
+
+
+@management_required
+def update_lead_time(request, lead_time_id):
+    lead_time = get_object_or_404(
+        LeadTime,
+        pk=lead_time_id,
+        manufacturer__active=True,
+    )
+    if request.method != "POST":
+        return redirect("leadtime_index")
+
+    form = LeadTimeForm(request.POST, instance=lead_time)
+    if form.is_valid():
+        form.save()
+        messages.success(
+            request,
+            f"Updated {lead_time.manufacturer.name}'s {lead_time.product_line} lead time.",
+        )
+    else:
+        messages.error(
+            request,
+            f"Could not update {lead_time.manufacturer.name}'s {lead_time.product_line} lead time.",
+        )
+    return _return_redirect(request)
