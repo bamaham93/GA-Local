@@ -98,3 +98,19 @@ class NginxTlsOptInTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeployNeverCancelledMidRunTests(unittest.TestCase):
+    def test_deploy_workflows_queue_instead_of_cancelling(self):
+        for name in ("deploy-prod.yml", "deploy-dev.yml"):
+            text = (REPO_ROOT / ".github" / "workflows" / name).read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("cancel-in-progress: false", text, name)
+            self.assertNotIn("cancel-in-progress: true", text, name)
+
+    def test_deploy_script_ignores_stop_signals_before_changing_anything(self):
+        script = (REPO_ROOT / "deploy.sh").read_text(encoding="utf-8")
+        guard = script.index("trap '' HUP INT TERM")
+        self.assertLess(guard, script.index("git reset --hard \"origin/$BRANCH\""))
+        self.assertLess(guard, script.index("manage.py migrate"))

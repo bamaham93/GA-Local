@@ -323,11 +323,15 @@ same database, so events queued after the backup are not replayed.
 
 These are real behaviours of the current setup, not hypotheticals.
 
-- **A deploy can be cancelled mid-run.** Both deploy workflows use
-  `cancel-in-progress: true`. Merging twice in quick succession cancels the first
-  deploy, possibly **between the git reset and the service restart**. If you see
-  a cancelled prod run, check `.release` and the service, and re-run `deploy.sh`.
-  Space merges apart.
+- **Deploys queue; they are never cancelled.** Both deploy workflows use
+  `cancel-in-progress: false`, so a second merge waits for the running deploy
+  and then deploys the newest commit (GitHub keeps only the latest waiting run).
+  `deploy.sh` also ignores HUP/INT/TERM once it starts changing things, so a
+  manual cancel of the run does not stop it halfway. It finishes, or fails on
+  its own error and rolls back the code. A rollback happens only on error, never
+  because a newer deploy is waiting. Migrations are never reversed automatically.
+  Killing the runner process outright (SIGKILL, power loss) can still interrupt
+  a deploy; if so, check `.release` and the service, and re-run `deploy.sh`.
 - **Prod deploys the tip of `main`**, not the triggering commit (section 8).
 - **Twenty is a hard dependency of every deploy.** Preflight requires
   `TWENTY_SYNC_ENABLED=true` and a valid webhook URL. Twenty runs in a container
