@@ -614,3 +614,10 @@ BACKUP_MAX_ATTACHMENT_BYTES = int(
 # How many artifacts to keep on disk.  Nothing pruned them before, and the
 # production host is a Pi on an SD card.
 BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "8"))
+
+# Path to the PUBLIC root certificate of CrossCut's private CA (rootCA.pem,
+# usually copied to /etc/ssl/crosscut/rootCA.crt).  Phones install it once to
+# trust https://gaga.local; the admin can email it and nginx can serve it.
+# Never point this at the CA's private key: the loader refuses any file that
+# contains one.  Unset disables the feature.  See docs/https.md.
+CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()

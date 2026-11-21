@@ -72,6 +72,29 @@ class NginxTlsOptInTests(unittest.TestCase):
         self.assertIn("ssl_certificate     /etc/ssl/crosscut/gaga.pem;", example)
         self.assertIn("ssl_certificate_key /etc/ssl/crosscut/gaga-key.pem;", example)
 
+    def test_ca_download_snippet_serves_only_the_public_certificate(self):
+        example = (
+            REPO_ROOT / "deploy" / "nginx" / "crosscut-ca-download.conf.example"
+        ).read_text(encoding="utf-8")
+        directives = [
+            line.strip()
+            for line in example.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+
+        self.assertIn("location = /rootCA.crt {", directives)
+        self.assertIn("alias /etc/ssl/crosscut/rootCA.crt;", directives)
+        # An exact-match location exposes one file, not the directory that also
+        # holds the server's private key, and never mentions a key.
+        joined = "\n".join(directives).lower()
+        self.assertNotIn("key", joined)
+        self.assertNotIn("autoindex", joined)
+        self.assertNotIn("/etc/ssl/crosscut/;", joined)
+
+    def test_repo_conf_does_not_serve_the_certificate_itself(self):
+        """The download is opt-in via the include, like TLS."""
+        self.assertNotIn("rootCA", "\n".join(self.directives))
+
 
 if __name__ == "__main__":
     unittest.main()
