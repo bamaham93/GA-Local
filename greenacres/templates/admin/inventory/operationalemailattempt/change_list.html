@@ -6,5 +6,10 @@
       <a href="{{ email_database_backup_url }}" class="addlink">Email DB backup</a>
     </li>
   {% endif %}
+  {% if email_ca_certificate_url %}
+    <li>
+      <a href="{{ email_ca_certificate_url }}" class="addlink">Email root certificate</a>
+    </li>
+  {% endif %}
   {{ block.super }}
 {% endblock %}

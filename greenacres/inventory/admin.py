@@ -6,8 +6,9 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from maintenance.forms import DatabaseBackupEmailForm
-from maintenance.services import send_sqlite_backup_email
+from maintenance.ca_certificate import CaCertificateError, load_public_ca_certificate
+from maintenance.forms import CaCertificateEmailForm, DatabaseBackupEmailForm
+from maintenance.services import send_ca_certificate_email, send_sqlite_backup_email
 from leadtime.models import Manufacturer
 from inventory.services.operational_notifications import (
     resend_sold_shed_email_from_attempt,
@@ -188,6 +189,11 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
                 name="inventory_operationalemailattempt_email_database_backup",
             ),
             path(
+                "email-ca-certificate/",
+                self.admin_site.admin_view(self.email_ca_certificate_view),
+                name="inventory_operationalemailattempt_email_ca_certificate",
+            ),
+            path(
                 "<int:attempt_id>/resend-sold-shed-email/",
                 self.admin_site.admin_view(self.resend_sold_shed_email_view),
                 name="inventory_operationalemailattempt_resend_sold_shed_email",
@@ -200,6 +206,9 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         if self.has_database_backup_permission(request):
             extra_context["email_database_backup_url"] = reverse(
                 "admin:inventory_operationalemailattempt_email_database_backup"
+            )
+            extra_context["email_ca_certificate_url"] = reverse(
+                "admin:inventory_operationalemailattempt_email_ca_certificate"
             )
         return super().changelist_view(request, extra_context=extra_context)
 
@@ -273,6 +282,62 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
         return render(
             request,
             "admin/inventory/operationalemailattempt/email_database_backup.html",
+            context,
+        )
+
+    def email_ca_certificate_view(self, request):
+        """Email the PUBLIC root certificate so a phone can trust gaga.local."""
+        if not self.has_database_backup_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        try:
+            certificate = load_public_ca_certificate()
+            certificate_error = ""
+        except CaCertificateError as exc:
+            certificate = None
+            certificate_error = str(exc)
+
+        if request.method == "POST" and certificate is not None:
+            form = CaCertificateEmailForm(request.POST)
+            if form.is_valid():
+                recipient = form.cleaned_data["recipient"]
+                try:
+                    accepted, _sent_count, error_message, _details = (
+                        send_ca_certificate_email(
+                            actor=request.user, recipient=recipient
+                        )
+                    )
+                except Exception as exc:
+                    accepted = False
+                    error_message = str(exc)
+                if accepted:
+                    self.message_user(
+                        request,
+                        f"Root certificate emailed to {recipient}.",
+                        level=messages.SUCCESS,
+                    )
+                    return redirect(changelist_url)
+                self.message_user(
+                    request,
+                    f"Root certificate email failed: {error_message}",
+                    level=messages.ERROR,
+                )
+        else:
+            form = CaCertificateEmailForm()
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Email root certificate",
+            "form": form,
+            "certificate": certificate,
+            "certificate_error": certificate_error,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/email_ca_certificate.html",
             context,
         )
 
