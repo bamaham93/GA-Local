@@ -1,5 +1,9 @@
 # CrossCut Deployment
 
+> New to this system? Read [`operations-runbook.md`](operations-runbook.md) first.
+> It covers the whole path from merge to running site, dev vs production,
+> recovery and access. This page is the detailed reference for `deploy.sh`.
+
 Production runs on `gaga` (`100.100.106.69`): gunicorn behind nginx, managed by
 the `crosscut` systemd unit. `deploy.sh` is the only supported way to ship.
 
