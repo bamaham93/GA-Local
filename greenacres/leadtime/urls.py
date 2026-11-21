@@ -9,4 +9,9 @@ urlpatterns = [
         views.update_next_order_date,
         name="update_next_order_date",
     ),
+    path(
+        "lead-times/<int:lead_time_id>/",
+        views.update_lead_time,
+        name="update_lead_time",
+    ),
 ]

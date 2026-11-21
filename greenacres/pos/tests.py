@@ -324,6 +324,11 @@ class LeadTimeCalculatorTests(TestCase):
 
         self.assertContains(response, "Next Order Dates")
         self.assertContains(response, "Scheduled Vendor")
+        self.assertContains(response, "Update Lead Times")
+        self.assertContains(
+            response,
+            reverse("update_lead_time", args=[self.scheduled_lead_time.pk]),
+        )
 
 
 
