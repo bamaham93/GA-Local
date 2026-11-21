@@ -157,6 +157,12 @@ highlight(document.querySelector('#cart-count'), 'heartBeat');
 Use the `.highlight` class for a subtle yellow background fade. Both Animate.css
 animations and `.highlight` respect the user's reduced-motion preference.
 
+## Operations
+
+How CrossCut is deployed, monitored, rolled back and restored (dev and production) is in
+[`docs/operations-runbook.md`](docs/operations-runbook.md). Start there if you are
+taking over the system.
+
 ## Contributing
 
 - Use feature branches and open PRs for review.
