@@ -198,6 +198,7 @@ restart `CrossCutDev`.
 | Merged but nothing deployed | Docs-only change; CI failed; runner offline; or deploy cancelled by a newer one | Check the Actions tab. Then the runner (below) |
 | Actions shows deploy job **queued forever** | The runner on that machine is offline | Section 8 |
 | Some pages work, some error after a deploy | A deploy half-applied (new code, old venv) | Re-run `./deploy.sh`. It is built to avoid this, see "Deploy stages" in `deployment.md` |
+| HTTPS page spins, "Not secure", or a phone will not install the app | A device does not trust the private CA (on iPhone, the Certificate Trust Settings switch is off) | `https.md` > Troubleshooting |
 | `gaga.local` does not resolve | mDNS on that device or Avahi on the Pi | Use the IP. On the Pi `systemctl status avahi-daemon`, see `lan-hostname.md` |
 | Everyone logged out | `DJANGO_SECRET_KEY` changed | Expected once after rotating it |
 | Weekly backup email stopped | SMTP, recipient, or attachment over 20 MB | `journalctl -u crosscut-db-backup.service -n 50`, see `background-jobs.md` |
