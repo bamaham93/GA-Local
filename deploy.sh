@@ -343,6 +343,13 @@ fi
 PREV_COMMIT="$(git rev-parse HEAD)"
 echo "Rollback point: $PREV_COMMIT"
 
+# Point of no return: from here the deploy must either finish or fail on its
+# own error (which rolls back).  A stop signal -- e.g. a cancelled workflow run
+# -- must not kill it halfway, because on_error would then roll the code back
+# while migrations that already ran stay applied.  Ignored signals are
+# inherited by pip/manage.py, so they finish too.  (SIGKILL cannot be ignored.)
+trap '' HUP INT TERM
+
 DEPLOY_STAGE="reset"
 echo "Reset to origin/$BRANCH"
 TREE_MUTATED=1
