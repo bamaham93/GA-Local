@@ -19,6 +19,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, TruckLoad
 from leadtime.models import LeadTime
@@ -29,6 +30,7 @@ from rest_framework.views import APIView
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
 
+from .offline_snapshot import build_snapshot
 from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
@@ -193,3 +195,35 @@ class OfflineSyncView(APIView):
                 ).data,
             }
         )
+
+
+class OfflineSnapshotView(APIView):
+    """
+    Read-only snapshot for the offline viewer (issue #491).
+
+    Upcoming loads (pickup date set, not received) with their sheds, shed
+    shipment parts, extra load items and shade structures, plus the sheds
+    currently in inventory.  Scoped to the requesting user's store; see
+    ``api.offline_snapshot`` for the contract and the scoping rules.
+
+    GET only.  The payload holds customer codes, so it is marked ``no-store``
+    to keep browsers and proxies from caching it; the viewer keeps its own copy
+    in IndexedDB and replaces it wholesale on every refresh.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Get offline viewer snapshot",
+        description=(
+            "Versioned, store-scoped, read-only snapshot of upcoming loads "
+            "and current inventory for the offline viewer. Includes "
+            "``schema_version`` and ``min_viewer_version`` so an older viewer "
+            "can refuse a shape it does not understand."
+        ),
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        response = Response(build_snapshot(request.user))
+        response["Cache-Control"] = "no-store"
+        return response
