@@ -89,6 +89,9 @@ ALLOWED_HOSTS = [
     "crosscut",
     "crosscut.local",
     "gaga",
+    # The production Pi's hostname is "gaga", so Avahi advertises gaga.local
+    # (crosscut.local is only advertised if the Pi is renamed).
+    "gaga.local",
     "greenacres.local",
     "raspberrypi.local",
 ]
@@ -103,9 +106,13 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
+    # The Pi's own mDNS name, over HTTP (current) and HTTPS (PWA rollout).
+    "http://gaga.local",
+    "https://gaga.local",
     # IP-based access through nginx on both :80 and :8000.
     "http://100.100.106.69",
     "http://100.100.106.69:8000",
+    "https://100.100.106.69",
 ]
 
 
@@ -355,6 +362,28 @@ def _env_bool(name: str, default: bool = False) -> bool:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
+
+def _https_security_settings(enabled: bool) -> dict:
+    """
+    Settings that are only correct once nginx terminates TLS for CrossCut.
+
+    They are opt-in (``CROSSCUT_HTTPS=1`` in ``/etc/ga-local/env``) because
+    Secure cookies are not sent over plain HTTP: turning them on early would
+    break login on the HTTP fallback.  Gunicorn listens only on 127.0.0.1 and
+    nginx overwrites ``X-Forwarded-Proto``, so trusting that header is safe.
+    HSTS is deliberately not enabled; see ``docs/https.md``.
+    """
+    if not enabled:
+        return {}
+    return {
+        "SECURE_PROXY_SSL_HEADER": ("HTTP_X_FORWARDED_PROTO", "https"),
+        "SESSION_COOKIE_SECURE": True,
+        "CSRF_COOKIE_SECURE": True,
+    }
+
+
+CROSSCUT_HTTPS = _env_bool("CROSSCUT_HTTPS")
+globals().update(_https_security_settings(CROSSCUT_HTTPS))
 
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)

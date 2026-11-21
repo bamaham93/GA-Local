@@ -37,5 +37,41 @@ class TwentySyncDeploymentTests(unittest.TestCase):
         self.assertIn("Restart=always", service)
 
 
+class NginxTlsOptInTests(unittest.TestCase):
+    """TLS is configured on the server, so a deploy must never depend on it."""
+
+    def setUp(self):
+        self.conf = (REPO_ROOT / "deploy" / "nginx" / "crosscut.conf").read_text(
+            encoding="utf-8"
+        )
+        self.directives = [
+            line.strip()
+            for line in self.conf.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+
+    def test_server_names_include_the_pi_hostname(self):
+        self.assertIn("gaga.local gaga", self.conf)
+
+    def test_tls_comes_from_an_optional_wildcard_include(self):
+        self.assertIn("include /etc/nginx/crosscut-tls/*.conf;", self.directives)
+
+    def test_repo_conf_never_references_certificate_files(self):
+        """A missing certificate would fail nginx -t and break the deploy."""
+        joined = "\n".join(self.directives)
+
+        self.assertNotIn("ssl_certificate", joined)
+        self.assertNotIn("listen 443", joined)
+
+    def test_example_tls_include_has_the_listener_and_certificate_paths(self):
+        example = (
+            REPO_ROOT / "deploy" / "nginx" / "crosscut-tls.conf.example"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("listen 443 ssl default_server;", example)
+        self.assertIn("ssl_certificate     /etc/ssl/crosscut/gaga.pem;", example)
+        self.assertIn("ssl_certificate_key /etc/ssl/crosscut/gaga-key.pem;", example)
+
+
 if __name__ == "__main__":
     unittest.main()
