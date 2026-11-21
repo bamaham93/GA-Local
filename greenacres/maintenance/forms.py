@@ -8,6 +8,16 @@ class DatabaseBackupEmailForm(forms.Form):
     )
 
 
+class CaCertificateEmailForm(forms.Form):
+    recipient = forms.EmailField(
+        label="Recipient email address",
+        help_text=(
+            "The public root certificate is sent to this address as an "
+            "attachment. Open it on the phone to install it."
+        ),
+    )
+
+
 class ManagementDatabaseBackupForm(forms.Form):
     """Backup request from the management dashboard card.
 
