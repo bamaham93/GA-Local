@@ -7,6 +7,10 @@ CrossCut can be reached on the LAN by hostname — for example
 This is a **convenience feature only**. IP-based access remains the primary
 fallback and is always available.
 
+> **Note:** the production Pi's hostname is `gaga`, so Avahi advertises
+> `gaga.local`, not `crosscut.local`, unless the Pi is renamed as described
+> below. For HTTPS (needed for the PWA) see `docs/https.md`.
+
 ---
 
 ## Architecture
