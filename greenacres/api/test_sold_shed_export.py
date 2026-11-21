@@ -49,10 +49,14 @@ class SoldShedExportTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/json")
         self.assertIn("attachment", response["Content-Disposition"])
         self.assertIn("sold-sheds-last-six-months", response["Content-Disposition"])
-        self.assertEqual([shed["serial"] for shed in response.json()], ["RECENT-SOLD"])
+        self.assertEqual(
+            [shed["serial"] for shed in response.json()], ["RECENT-SOLD"]
+        )
 
     def test_all_download_includes_old_sold_sheds_without_pagination(self):
-        response = self.client.get(reverse("shed-sold-export"), {"include_old": "true"})
+        response = self.client.get(
+            reverse("shed-sold-export"), {"include_old": "true"}
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("sold-sheds-all", response["Content-Disposition"])

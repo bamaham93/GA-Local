@@ -1,9 +1,5 @@
 from django.urls import include, path
-from drf_spectacular.views import (
-    SpectacularAPIView,
-    SpectacularRedocView,
-    SpectacularSwaggerView,
-)
+from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
@@ -57,9 +53,7 @@ urlpatterns = [
         ),
         name="api-docs-redoc",
     ),
-    path(
-        "shed-field-choices/", ShedFieldChoicesView.as_view(), name="shed-field-choices"
-    ),
+    path("shed-field-choices/", ShedFieldChoicesView.as_view(), name="shed-field-choices"),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
     path("health/", health_view, name="crosscut-health"),
     path("offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
