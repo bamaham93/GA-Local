@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 
 from stores.helpers import is_management
@@ -234,10 +235,12 @@ def lead_time_calculator(request):
     add_timeline_positions(calculator_rows, starting_date)
 
     next_order_manufacturers = Manufacturer.objects.none()
+    management_lead_times = LeadTime.objects.none()
     if is_management(request.user):
         next_order_manufacturers = Manufacturer.objects.filter(
             active=True, next_order_date__isnull=False
         ).order_by("name")
+        management_lead_times = lead_times
 
     return render(
         request,
@@ -251,6 +254,11 @@ def lead_time_calculator(request):
             "calculator_rows": calculator_rows,
             "category_groups": _category_calculator_groups(calculator_rows),
             "next_order_manufacturers": next_order_manufacturers,
+            "management_lead_times": management_lead_times,
+            "calculator_return_url": (
+                f"{reverse('pos:lead_time_calculator')}?tab=calculator&date="
+                f"{starting_date.isoformat()}"
+            ),
             "calendar_months": build_calendar_months(calculator_rows, starting_date),
         },
     )

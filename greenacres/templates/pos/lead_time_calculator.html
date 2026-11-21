@@ -86,24 +86,51 @@
     {% endfor %}
   </div>
 
-  {% if next_order_manufacturers %}
+  {% if next_order_manufacturers or management_lead_times %}
   <section class="card shadow-sm mb-4">
     <div class="card-body">
-      <h2 class="h4">Next Order Dates</h2>
-      <p class="text-muted">Update the upcoming order date for manufacturers with a recurring order schedule.</p>
-      <div class="row row-cols-1 row-cols-md-2 g-3">
-        {% for manufacturer in next_order_manufacturers %}
-        <div class="col">
-          <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100">
-            {% csrf_token %}
-            <label for="next-order-{{ manufacturer.pk }}" class="form-label fw-semibold">{{ manufacturer.name }}</label>
-            <div class="input-group">
-              <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
-              <button class="btn btn-primary" type="submit">Save</button>
+      <h2 class="h4">Vendor Schedule &amp; Lead Times</h2>
+      <p class="text-muted">Management can update recurring order dates and the lead-time estimates used by this calculator.</p>
+      <div class="row g-4">
+        {% if next_order_manufacturers %}
+        <div class="col-12 col-xl-5">
+          <h3 class="h5">Next Order Dates</h3>
+          <div class="row row-cols-1 g-3">
+            {% for manufacturer in next_order_manufacturers %}
+            <div class="col">
+              <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ calculator_return_url }}">
+                <label for="next-order-{{ manufacturer.pk }}" class="form-label fw-semibold">{{ manufacturer.name }}</label>
+                <div class="input-group">
+                  <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
+                  <button class="btn btn-primary" type="submit">Save</button>
+                </div>
+              </form>
             </div>
-          </form>
+            {% endfor %}
+          </div>
         </div>
-        {% endfor %}
+        {% endif %}
+        <div class="col-12 {% if next_order_manufacturers %}col-xl-7{% endif %}">
+          <h3 class="h5">Update Lead Times</h3>
+          <div class="row row-cols-1 row-cols-md-2 g-3">
+            {% for lead_time in management_lead_times %}
+            <div class="col">
+              <form method="post" action="{% url 'update_lead_time' lead_time.pk %}" class="border rounded p-3 h-100">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ calculator_return_url }}">
+                <label for="lead-time-{{ lead_time.pk }}" class="form-label fw-semibold">{{ lead_time.manufacturer.name }} — {{ lead_time.product_line }}</label>
+                <div class="input-group">
+                  <input id="lead-time-{{ lead_time.pk }}" class="form-control" type="text" name="lead_time" value="{{ lead_time.lead_time }}" aria-describedby="lead-time-unit-{{ lead_time.pk }}" required>
+                  <span id="lead-time-unit-{{ lead_time.pk }}" class="input-group-text">{{ lead_time.get_leadtime_units_display }}</span>
+                  <button class="btn btn-primary" type="submit">Save</button>
+                </div>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </div>
   </section>
