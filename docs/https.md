@@ -139,3 +139,66 @@ Do these in order:
 
 Before step 6 the flag is not set, so only step 3 applies, and nothing breaks
 in the meantime because the HTTP listeners stay up.
+
+## Appendix: distributing the root certificate
+
+Phones need `rootCA.pem` (the CA's **public** certificate). Instead of copying it
+around by hand, the Pi can serve it and the admin can email it. Both use one
+file, and both are optional: deploys do not depend on them.
+
+**Only the public certificate, ever.** `rootCA-key.pem` can mint certificates
+that every phone trusts. It never goes in this folder, in an email or on a
+download URL. The code enforces it: the email feature refuses a file whose name
+contains `key`, that contains a private key, or that holds anything other than
+`CERTIFICATE` blocks, and the nginx snippet exposes one exact path.
+
+### One-time setup on the Pi
+
+```bash
+cd /home/bamaham93/Documents/GA-Local
+
+# 1. Copy the PUBLIC certificate next to the server certificate.
+sudo cp "$(mkcert -CAROOT)/rootCA.pem" /etc/ssl/crosscut/rootCA.crt
+sudo chmod 644 /etc/ssl/crosscut/rootCA.crt
+
+# 2. Serve it at /rootCA.crt (optional include, like tls.conf).
+sudo cp deploy/nginx/crosscut-ca-download.conf.example \
+        /etc/nginx/crosscut-tls/ca-download.conf
+sudo nginx -t && sudo systemctl reload nginx
+
+# 3. Let the admin email it: add this line to /etc/ga-local/env, then restart.
+#    CROSSCUT_CA_CERT_PATH=/etc/ssl/crosscut/rootCA.crt
+sudo systemctl restart crosscut
+```
+
+### Using it
+
+- **Download:** on the phone, open `http://gaga.local/rootCA.crt`. iPhone offers
+  to install it (use Safari); Android downloads it.
+- **Email:** Django admin > Operational Email Attempts > **Email root
+  certificate**, enter any address and send. The page shows the certificate's
+  SHA-256 fingerprint, and every send is recorded in the same audit list. It is
+  superuser-only and uses the same SMTP account as the database backup email.
+
+Either way, finish with the iPhone **Certificate Trust Settings** switch in
+step 4; installing the profile alone is not enough.
+
+### Check the fingerprint
+
+A download over plain `http://` cannot prove who sent it: someone on the same
+network could in principle swap in their own certificate. Compare the SHA-256
+fingerprint before trusting it. The email and the admin page show it, the phone
+shows it on the profile screen, and the Pi prints the real one:
+
+```bash
+openssl x509 -in /etc/ssl/crosscut/rootCA.crt -noout -fingerprint -sha256
+```
+
+If they match, the file is genuine. The email is the safer route when guests
+share the Wi-Fi, since it does not travel over the store network.
+
+### Turning it off
+
+Delete `/etc/nginx/crosscut-tls/ca-download.conf` and reload nginx to stop the
+download; remove `CROSSCUT_CA_CERT_PATH` from `/etc/ga-local/env` and restart
+`crosscut` to disable the email button. Neither affects HTTPS itself.
