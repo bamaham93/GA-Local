@@ -142,3 +142,70 @@ class CategoryRevenue(models.Model):
 
     def __str__(self) -> str:
         return f"{self.store} {self.category} {self.month}/{self.year}"
+
+
+class TimeCardEmployee(models.Model):
+    """A person known to CrewClock, independent of a CrossCut login."""
+
+    employee_code = models.CharField(max_length=40, unique=True, null=True, blank=True)
+    name = models.CharField(max_length=160)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class TimeCardBatch(models.Model):
+    """One imported (or manually started) Manager Time Card Review period."""
+
+    source_filename = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.source_filename or f"Time card batch {self.pk}"
+
+
+class TimeCardEntry(models.Model):
+    """An editable daily row with up to two worked segments."""
+
+    batch = models.ForeignKey(
+        TimeCardBatch, on_delete=models.CASCADE, related_name="entries"
+    )
+    employee = models.ForeignKey(
+        TimeCardEmployee,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="time_card_entries",
+    )
+    employee_name = models.CharField(max_length=160, blank=True)
+    work_date = models.DateField(null=True, blank=True)
+    weekday = models.CharField(max_length=12, blank=True)
+    start_1 = models.CharField(max_length=30, blank=True)
+    end_1 = models.CharField(max_length=30, blank=True)
+    start_2 = models.CharField(max_length=30, blank=True)
+    end_2 = models.CharField(max_length=30, blank=True)
+    reported_hours = models.DecimalField(
+        max_digits=7, decimal_places=2, null=True, blank=True
+    )
+    reviewed = models.BooleanField(default=False)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["work_date", "employee_name", "sort_order", "pk"]
+
+    def __str__(self):
+        return f"{self.employee_name or 'Unassigned'} — {self.work_date or 'undated'}"
