@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group, User
 from django.test import TestCase
 from django.urls import reverse
 
-from stores.models import TimeCardBatch, TimeCardEntry
+from stores.models import TimeCardBatch, TimeCardEmployee, TimeCardEntry
 from stores.timecards import calculated_hours, flags_for, parse_time_card_text
 
 
@@ -70,3 +70,22 @@ class TimeCardHoursViewTest(TestCase):
         self.assertEqual(
             self.client.get(reverse("management:time_card_hours")).status_code, 403
         )
+
+    def test_active_employee_without_time_is_flagged(self):
+        self.client.force_login(self.manager)
+        batch = TimeCardBatch.objects.create(created_by=self.manager)
+        jerry = TimeCardEmployee.objects.create(name="Jerry Walker")
+        working_employee = TimeCardEmployee.objects.create(name="Casey Working")
+        TimeCardEntry.objects.create(
+            batch=batch,
+            employee=working_employee,
+            employee_name="Casey Working",
+        )
+
+        response = self.client.get(
+            reverse("management:time_card_hours"), {"batch": batch.pk}
+        )
+
+        self.assertContains(response, "No time this week")
+        self.assertContains(response, jerry.name)
+        self.assertEqual(list(response.context["missing_roster_employees"]), [jerry])
