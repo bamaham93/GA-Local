@@ -8,7 +8,10 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.utils import timezone
 
-from maintenance.forms import ManagementDatabaseBackupForm
+try:
+    from maintenance.forms import ManagementDatabaseBackupForm
+except ImportError:  # Compatible with checkouts before the backup form landed.
+    ManagementDatabaseBackupForm = None
 
 from .decorators import management_required
 from .forms import MonthlyRevenueForm, RevenueImportForm
@@ -39,7 +42,9 @@ def management_dashboard(request):
         "management/dashboard.html",
         {
             "title": "Management Dashboard",
-            "backup_form": ManagementDatabaseBackupForm(),
+            "backup_form": (
+                ManagementDatabaseBackupForm() if ManagementDatabaseBackupForm else None
+            ),
             "backup_recipient": getattr(settings, "BACKUP_EMAIL_RECIPIENT", "").strip(),
         },
     )
@@ -79,6 +84,18 @@ def _time_card_context(batch, agenda_mode="shifts"):
     total_corrected = sum(
         (entry.corrected_hours or Decimal("0") for entry in entries), Decimal("0")
     )
+    present_employee_ids = {entry.employee_id for entry in entries if entry.employee_id}
+    present_employee_names = {
+        entry.employee_name.strip().casefold()
+        for entry in entries
+        if entry.employee_name.strip()
+    }
+    missing_roster_employees = [
+        employee
+        for employee in TimeCardEmployee.objects.filter(active=True)
+        if employee.pk not in present_employee_ids
+        and employee.name.strip().casefold() not in present_employee_names
+    ]
     return {
         "batch": batch,
         "batches": TimeCardBatch.objects.all()[:30],
@@ -86,9 +103,8 @@ def _time_card_context(batch, agenda_mode="shifts"):
         "employee_totals": sorted(employee_totals.items()),
         "agenda_days": sorted(dated_entries.items()),
         "agenda_mode": agenda_mode,
-        "missing_roster_employees": TimeCardEmployee.objects.filter(active=True)
-        .exclude(pk__in={entry.employee_id for entry in entries if entry.employee_id})
-        .values_list("name", flat=True),
+        "active_employees": TimeCardEmployee.objects.filter(active=True),
+        "missing_roster_employees": missing_roster_employees,
         "total_calculated": total_calculated,
         "total_corrected": total_corrected,
         "reviewed_count": sum(entry.reviewed for entry in entries),
@@ -107,6 +123,33 @@ def time_card_hours(request):
         delete_entry_id = request.POST.get("delete_entry_id")
         if batch and delete_entry_id:
             batch.entries.filter(pk=delete_entry_id).delete()
+        elif action == "add_employee":
+            employee_name = request.POST.get("employee_name", "").strip()
+            employee_code = request.POST.get("employee_code", "").strip()
+            if not employee_name:
+                messages.error(request, "Enter an employee name before adding them.")
+            elif TimeCardEmployee.objects.filter(name__iexact=employee_name).exists():
+                messages.info(
+                    request, f"{employee_name} is already on the employee roster."
+                )
+            else:
+                TimeCardEmployee.objects.create(
+                    name=employee_name,
+                    employee_code=employee_code or None,
+                )
+                messages.success(
+                    request, f"Added {employee_name} to the active employee roster."
+                )
+        elif action == "deactivate_employee":
+            employee = TimeCardEmployee.objects.filter(
+                pk=request.POST.get("employee_id"), active=True
+            ).first()
+            if employee:
+                employee.active = False
+                employee.save(update_fields=["active", "updated_at"])
+                messages.success(
+                    request, f"{employee.name} is no longer an active employee."
+                )
         elif action == "import_pdf":
             uploaded = request.FILES.get("pdf_file")
             if not uploaded or not uploaded.name.lower().endswith(".pdf"):
