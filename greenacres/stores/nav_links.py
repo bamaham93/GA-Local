@@ -35,6 +35,7 @@ To protect the corresponding view use::
     def reports_dashboard(request):
         ...
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -55,6 +56,11 @@ NAV_LINKS: list[dict] = [
     {
         "label": "Revenue Dashboard",
         "url_name": "management:revenue_dashboard",
+        "management_only": True,
+    },
+    {
+        "label": "Time Card Hours",
+        "url_name": "management:time_card_hours",
         "management_only": True,
     },
     {
