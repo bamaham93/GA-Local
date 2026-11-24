@@ -1,1 +1,574 @@
-aW1wb3J0IGlvDQpmcm9tIGRhdGV0aW1lIGltcG9ydCBkYXRlDQoNCmZyb20gZGphbmdvLmNvbnRyaWIuYXV0aC5tb2RlbHMgaW1wb3J0IFVzZXINCmZyb20gZGphbmdvLmNvcmUuZXhjZXB0aW9ucyBpbXBvcnQgVmFsaWRhdGlvbkVycm9yDQpmcm9tIGRqYW5nby50ZXN0IGltcG9ydCBUZXN0Q2FzZQ0KZnJvbSBkamFuZ28udXJscyBpbXBvcnQgcmV2ZXJzZQ0KDQpmcm9tIGxlYWR0aW1lLm1vZGVscyBpbXBvcnQgTGVhZFRpbWUsIE1hbnVmYWN0dXJlcg0KDQpmcm9tIC5sZWFkX3RpbWVfY2FsY3VsYXRvciBpbXBvcnQgKA0KICAgIGFkZF90aW1lbGluZV9wb3NpdGlvbnMsDQogICAgYnVpbGRfY2FsZW5kYXJfbW9udGhzLA0KICAgIGNhbGN1bGF0ZV9sZWFkX3RpbWVfcm93LA0KICAgIG5leHRfc2NoZWR1bGVkX29yZGVyX2RhdGUsDQopDQpmcm9tIC5tb2RlbHMgaW1wb3J0IFNpdGVQcmVwVHlwZSwgWmlwRGVsaXZlcnlSYXRlLCBaaXBTaXRlUHJlcFN1cmNoYXJnZQ0KZnJvbSAuc2l0ZV9wcmVwX3ByaWNpbmcgaW1wb3J0IGNhbGN1bGF0ZV9zaXRlX3ByZXBfcHJpY2UNCg0KDQpjbGFzcyBQb3NEYXNoYm9hcmRUZXN0cyhUZXN0Q2FzZSk6DQogICAgZGVmIHNldFVwKHNlbGYpOg0KICAgICAgICBzZWxmLnVzZXIgPSBVc2VyLm9iamVjdHMuY3JlYXRlX3VzZXIoDQogICAgICAgICAgICB1c2VybmFtZT0icG9zLXN0YWZmIiwgcGFzc3dvcmQ9InB3IiwgaXNfc3RhZmY9VHJ1ZQ0KICAgICAgICApDQogICAgICAgIHNlbGYuY2xpZW50LmZvcmNlX2xvZ2luKHNlbGYudXNlcikNCg0KICAgIGRlZiB0ZXN0X2Rhc2hib2FyZF9vayhzZWxmKToNCiAgICAgICAgcmVzcG9uc2UgPSBzZWxmLmNsaWVudC5nZXQocmV2ZXJzZSgicG9zOmRhc2hib2FyZCIpKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJTaGVkIENhbGN1bGF0b3IiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiRGVsaXZlcnkgQ2FsY3VsYXRvciIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJDYWxjdWxhdG9yIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIkxlYWQgVGltZSBDYWxjdWxhdG9yIikNCg0KICAgIGRlZiB0ZXN0X2Rhc2hib2FyZF92ZW5kb3JfbGlua3NfYnV0dG9uX3VzZXNfcmVmZXJlbmNlX3BhZ2Uoc2VsZik6DQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQuZ2V0KHJldmVyc2UoInBvczpkYXNoYm9hcmQiKSkNCg0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJWZW5kb3IgTGlua3MiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAnaHJlZj0iL3JlZmVyZW5jZS92ZW5kb3ItbGlua3MvIicpDQoNCiAgICBkZWYgdGVzdF9jYWxjdWxhdG9yX29rKHNlbGYpOg0KICAgICAgICByZXNwb25zZSA9IHNlbGYuY2xpZW50LmdldChyZXZlcnNlKCJwb3M6Y2FsY3VsYXRvciIpKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJUSS04NCIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJjYWxjLXNjcmVlbiIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJjYWxjLWV4cHIiKQ0KDQogICAgZGVmIHRlc3RfZGVsaXZlcnlfY2FsY3VsYXRvcl9vayhzZWxmKToNCiAgICAgICAgcmVzcG9uc2UgPSBzZWxmLmNsaWVudC5nZXQocmV2ZXJzZSgicG9zOmRlbGl2ZXJ5X2NhbGN1bGF0b3IiKSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiWklQIENvZGUgTG9va3VwIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgInppcC1pbnB1dCIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJGaXhlZC1Db3N0IEl0ZW1zICZhbXA7IERlbGl2ZXJ5IEFkZC1PbnMiLCBodG1sPVRydWUpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJTZWUgRUJNUyIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJTdGFuZGFyZCBTaXRlIFByZXAgLSBHcmF2ZWwiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAnYXJpYS1sYWJlbD0iTW9yZSBpbmZvcm1hdGlvbiBhYm91dCBTdGFuZGFyZCBTaXRlIFByZXAgLSBHcmF2ZWwiJykNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgJ2FyaWEtbGFiZWw9IldoeSBTZWUgRUJNUyBhcHBlYXJzIGZvciBTdGFuZGFyZCBTaXRlIFByZXAgLSBHcmF2ZWwiJykNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIkNoZWNrIEVCTVMgZm9yIGN1cnJlbnQgcHJpY2luZyBhbmQgY29tcGxldGUgdGhlIHNhbGUgdGhlcmUuIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgImJvb3RzdHJhcF90b29sdGlwcy5qcyIpDQogICAgICAgIHNlbGYuYXNzZXJ0Tm90Q29udGFpbnMocmVzcG9uc2UsICJRdW90ZSBSZXF1aXJlZCIpDQoNCg0KY2xhc3MgTGVhZFRpbWVDYWxjdWxhdG9yVGVzdHMoVGVzdENhc2UpOg0KICAgIGRlZiBzZXRVcChzZWxmKToNCiAgICAgICAgc2VsZi51c2VyID0gVXNlci5vYmplY3RzLmNyZWF0ZV91c2VyKHVzZXJuYW1lPSJsZWFkLWNhbGMtdXNlciIsIHBhc3N3b3JkPSJwdyIpDQogICAgICAgIHNlbGYuY2xpZW50LmZvcmNlX2xvZ2luKHNlbGYudXNlcikNCiAgICAgICAgc2VsZi5zY2hlZHVsZWRfbWFudWZhY3R1cmVyID0gTWFudWZhY3R1cmVyLm9iamVjdHMuY3JlYXRlKA0KICAgICAgICAgICAgY29kZT0iQ0FMQ1NDSEVEVUxFRCIsDQogICAgICAgICAgICBuYW1lPSJTY2hlZHVsZWQgVmVuZG9yIiwNCiAgICAgICAgICAgIHNoaXBwaW5nX2RheXM9MiwNCiAgICAgICAgICAgIG5leHRfb3JkZXJfZGF0ZT1kYXRlKDIwMjYsIDEsIDEpLA0KICAgICAgICAgICAgb3JkZXJfaW50ZXJ2YWxfYW1vdW50PTIsDQogICAgICAgICAgICBvcmRlcl9pbnRlcnZhbF91bml0PSJ3ZWVrcyIsDQogICAgICAgICkNCiAgICAgICAgc2VsZi5hY3RpdmVfbWFudWZhY3R1cmVyID0gTWFudWZhY3R1cmVyLm9iamVjdHMuY3JlYXRlKA0KICAgICAgICAgICAgY29kZT0iQ0FMQ0FDVElWRSIsIG5hbWU9IlNhbWUtRGF5IFZlbmRvciINCiAgICAgICAgKQ0KICAgICAgICBzZWxmLmluYWN0aXZlX21hbnVmYWN0dXJlciA9IE1hbnVmYWN0dXJlci5vYmplY3RzLmNyZWF0ZSgNCiAgICAgICAgICAgIGNvZGU9IkNBTENJTkFDVElWRSIsIG5hbWU9IkluYWN0aXZlIENhbGN1bGF0b3IgVmVuZG9yIiwgYWN0aXZlPUZhbHNlDQogICAgICAgICkNCiAgICAgICAgc2VsZi5zY2hlZHVsZWRfbGVhZF90aW1lID0gTGVhZFRpbWUub2JqZWN0cy5jcmVhdGUoDQogICAgICAgICAgICBtYW51ZmFjdHVyZXI9c2VsZi5zY2hlZHVsZWRfbWFudWZhY3R1cmVyLA0KICAgICAgICAgICAgcHJvZHVjdF9saW5lPSJQYXRpbyBTZXRzIiwNCiAgICAgICAgICAgIGxlYWR0aW1lX3VuaXRzPSJ3a3MiLA0KICAgICAgICAgICAgbGVhZF90aW1lPSI2LTciLA0KICAgICAgICApDQogICAgICAgIExlYWRUaW1lLm9iamVjdHMuY3JlYXRlKA0KICAgICAgICAgICAgbWFudWZhY3R1cmVyPXNlbGYuYWN0aXZlX21hbnVmYWN0dXJlciwNCiAgICAgICAgICAgIHByb2R1Y3RfbGluZT0iQWNjZXNzb3JpZXMiLA0KICAgICAgICAgICAgbGVhZHRpbWVfdW5pdHM9ImRheXMiLA0KICAgICAgICAgICAgbGVhZF90aW1lPSIxMCIsDQogICAgICAgICkNCiAgICAgICAgTGVhZFRpbWUub2JqZWN0cy5jcmVhdGUoDQogICAgICAgICAgICBtYW51ZmFjdHVyZXI9c2VsZi5pbmFjdGl2ZV9tYW51ZmFjdHVyZXIsDQogICAgICAgICAgICBwcm9kdWN0X2xpbmU9IkhpZGRlbiBMaW5lIiwNCiAgICAgICAgICAgIGxlYWR0aW1lX3VuaXRzPSJ3a3MiLA0KICAgICAgICAgICAgbGVhZF90aW1lPSI0IiwNCiAgICAgICAgKQ0KDQogICAgZGVmIHRlc3RfY2FsY3VsYXRlc19yZWN1cnJpbmdfb3JkZXJfYW5kX2Fycml2YWxfd2luZG93KHNlbGYpOg0KICAgICAgICBzdGFydGluZ19kYXRlID0gZGF0ZSgyMDI2LCAxLCAyMCkNCg0KICAgICAgICByb3cgPSBjYWxjdWxhdGVfbGVhZF90aW1lX3JvdyhzZWxmLnNjaGVkdWxlZF9sZWFkX3RpbWUsIHN0YXJ0aW5nX2RhdGUpDQoNCiAgICAgICAgc2VsZi5hc3NlcnRUcnVlKHJvd1sidmFsaWQiXSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyb3dbIm9yZGVyX2RhdGUiXSwgZGF0ZSgyMDI2LCAxLCAyOSkpDQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocm93WyJlYXJsaWVzdF9hcnJpdmFsIl0sIGRhdGUoMjAyNiwgMywgMTQpKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1sibGF0ZXN0X2Fycml2YWwiXSwgZGF0ZSgyMDI2LCAzLCAyMSkpDQoNCiAgICAgICAgYWRkX3RpbWVsaW5lX3Bvc2l0aW9ucyhbcm93XSwgc3RhcnRpbmdfZGF0ZSkNCiAgICAgICAgc2VsZi5hc3NlcnRHcmVhdGVyKHJvd1sid2FpdF93aWR0aCJdLCAwKQ0KICAgICAgICBzZWxmLmFzc2VydEdyZWF0ZXIocm93WyJidWlsZF93aWR0aCJdLCAwKQ0KDQogICAgZGVmIHRlc3RfbW9udGhseV9zY2hlZHVsZV9yZXR1cm5zX3RvX2FuY2hvcl9kYXlfYWZ0ZXJfc2hvcnRfbW9udGgoc2VsZik6DQogICAgICAgIG1vbnRobHlfbWFudWZhY3R1cmVyID0gTWFudWZhY3R1cmVyLm9iamVjdHMuY3JlYXRlKA0KICAgICAgICAgICAgY29kZT0iQ0FMQ01PTlRITFkiLA0KICAgICAgICAgICAgbmFtZT0iTW9udGggRW5kIFZlbmRvciIsDQogICAgICAgICAgICBuZXh0X29yZGVyX2RhdGU9ZGF0ZSgyMDI2LCAxLCAzMSksDQogICAgICAgICAgICBvcmRlcl9pbnRlcnZhbF9hbW91bnQ9MSwNCiAgICAgICAgICAgIG9yZGVyX2ludGVydmFsX3VuaXQ9Im1vbnRocyIsDQogICAgICAgICkNCg0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKA0KICAgICAgICAgICAgbmV4dF9zY2hlZHVsZWRfb3JkZXJfZGF0ZShtb250aGx5X21hbnVmYWN0dXJlciwgZGF0ZSgyMDI2LCAzLCAxKSksDQogICAgICAgICAgICBkYXRlKDIwMjYsIDMsIDMxKSwNCiAgICAgICAgKQ0KDQogICAgZGVmIHRlc3RfaW52YWxpZF9sZWFkX3RpbWVfaXNfbm90X2NhbGN1bGF0ZWQoc2VsZik6DQogICAgICAgIGludmFsaWRfbGVhZF90aW1lID0gTGVhZFRpbWUub2JqZWN0cy5jcmVhdGUoDQogICAgICAgICAgICBtYW51ZmFjdHVyZXI9c2VsZi5hY3RpdmVfbWFudWZhY3R1cmVyLA0KICAgICAgICAgICAgcHJvZHVjdF9saW5lPSJOZWVkcyBTZXR1cCIsDQogICAgICAgICAgICBsZWFkdGltZV91bml0cz0id2tzIiwNCiAgICAgICAgICAgIGxlYWRfdGltZT0iYWJvdXQgc2l4IiwNCiAgICAgICAgKQ0KDQogICAgICAgIHJvdyA9IGNhbGN1bGF0ZV9sZWFkX3RpbWVfcm93KGludmFsaWRfbGVhZF90aW1lLCBkYXRlKDIwMjYsIDEsIDIwKSkNCg0KICAgICAgICBzZWxmLmFzc2VydEZhbHNlKHJvd1sidmFsaWQiXSkNCiAgICAgICAgc2VsZi5hc3NlcnRJbigiTGVhZCB0aW1lIG11c3QgYmUiLCByb3dbImVycm9yIl0pDQoNCiAgICBkZWYgdGVzdF91bnNjaGVkdWxlZF9tYW51ZmFjdHVyZXJfb3JkZXJzX29uX3N0YXJ0aW5nX2RhdGUoc2VsZik6DQogICAgICAgIGxlYWRfdGltZSA9IExlYWRUaW1lLm9iamVjdHMuZ2V0KG1hbnVmYWN0dXJlcj1zZWxmLmFjdGl2ZV9tYW51ZmFjdHVyZXIpDQoNCiAgICAgICAgcm93ID0gY2FsY3VsYXRlX2xlYWRfdGltZV9yb3cobGVhZF90aW1lLCBkYXRlKDIwMjYsIDEsIDIwKSkNCg0KICAgICAgICBzZWxmLmFzc2VydFRydWUocm93WyJ2YWxpZCJdKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1sib3JkZXJfZGF0ZSJdLCBkYXRlKDIwMjYsIDEsIDIwKSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyb3dbImVhcmxpZXN0X2Fycml2YWwiXSwgZGF0ZSgyMDI2LCAxLCAzMCkpDQoNCiAgICBkZWYgdGVzdF9jYWxlbmRhcl9idWlsZHNfbXVsdGlfZGF5X2Fycml2YWxfZXZlbnRfYmFyKHNlbGYpOg0KICAgICAgICBsZWFkX3RpbWUgPSBMZWFkVGltZS5vYmplY3RzLmdldChtYW51ZmFjdHVyZXI9c2VsZi5hY3RpdmVfbWFudWZhY3R1cmVyKQ0KICAgICAgICBsZWFkX3RpbWUubGVhZF90aW1lID0gIjItNCINCiAgICAgICAgbGVhZF90aW1lLnNhdmUodXBkYXRlX2ZpZWxkcz1bImxlYWRfdGltZSJdKQ0KICAgICAgICBzdGFydGluZ19kYXRlID0gZGF0ZSgyMDI2LCAxLCA1KQ0KICAgICAgICByb3cgPSBjYWxjdWxhdGVfbGVhZF90aW1lX3JvdyhsZWFkX3RpbWUsIHN0YXJ0aW5nX2RhdGUpDQoNCiAgICAgICAgbW9udGhzID0gYnVpbGRfY2FsZW5kYXJfbW9udGhzKFtyb3ddLCBzdGFydGluZ19kYXRlKQ0KICAgICAgICBhcnJpdmFsX2V2ZW50cyA9IFsNCiAgICAgICAgICAgIGV2ZW50DQogICAgICAgICAgICBmb3IgbW9udGggaW4gbW9udGhzDQogICAgICAgICAgICBmb3Igd2VlayBpbiBtb250aFsid2Vla3MiXQ0KICAgICAgICAgICAgZm9yIGV2ZW50IGluIHdlZWtbImV2ZW50cyJdDQogICAgICAgICAgICBpZiBldmVudFsiZXZlbnRfdHlwZSJdID09ICJhcnJpdmFsIg0KICAgICAgICBdDQoNCiAgICAgICAgc2VsZi5hc3NlcnRUcnVlKGFycml2YWxfZXZlbnRzKQ0KICAgICAgICBzZWxmLmFzc2VydFRydWUoDQogICAgICAgICAgICBhbnkoZXZlbnRbImdyaWRfZW5kIl0gPiBldmVudFsiZ3JpZF9zdGFydCJdICsgMSBmb3IgZXZlbnQgaW4gYXJyaXZhbF9ldmVudHMpDQogICAgICAgICkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChhcnJpdmFsX2V2ZW50c1swXVsibGFiZWwiXSwgIlNhbWUtRGF5IFZlbmRvciDigJQgQWNjZXNzb3JpZXMiKQ0KDQogICAgZGVmIHRlc3RfY2FsY3VsYXRvcl9wYWdlX3Nob3dzX2FjdGl2ZV9yb3dzX2RhdGVzX2FuZF9ncmFwaGljcyhzZWxmKToNCiAgICAgICAgcmVzcG9uc2UgPSBzZWxmLmNsaWVudC5nZXQoDQogICAgICAgICAgICByZXZlcnNlKCJwb3M6bGVhZF90aW1lX2NhbGN1bGF0b3IiKSwgeyJkYXRlIjogIjIwMjYtMDEtMjAifQ0KICAgICAgICApDQoNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiU2NoZWR1bGVkIFZlbmRvciIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJQYXRpbyBTZXRzIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIkphbiAyOSwgMjAyNiIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJNYXIgMTQsIDIwMjYiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiQXJyaXZhbCBDYWxlbmRhciIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJhcnJpdmFsLXRpbWVsaW5lIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgInRpbWVsaW5lLWJ1aWxkIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgInRpbWVsaW5lLXdpbmRvdyIpDQogICAgICAgIHNlbGYuYXNzZXJ0Tm90Q29udGFpbnMocmVzcG9uc2UsICJ0aW1lbGluZS1sZWdlbmQiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiY2FsZW5kYXItZXZlbnQtbGFuZXMiKQ0KICAgICAgICBzZWxmLmFzc2VydE5vdENvbnRhaW5zKHJlc3BvbnNlLCAiSW5hY3RpdmUgQ2FsY3VsYXRvciBWZW5kb3IiKQ0KDQogICAgZGVmIHRlc3RfaW52YWxpZF9kYXRlX3JldHVybnNfdG9fdG9kYXlfd2l0aF9jbGVhcl9tZXNzYWdlKHNlbGYpOg0KICAgICAgICByZXNwb25zZSA9IHNlbGYuY2xpZW50LmdldCgNCiAgICAgICAgICAgIHJldmVyc2UoInBvczpsZWFkX3RpbWVfY2FsY3VsYXRvciIpLCB7ImRhdGUiOiAibm90LWEtZGF0ZSJ9DQogICAgICAgICkNCg0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJFbnRlciBhIHZhbGlkIGNhbGN1bGF0aW9uIGRhdGUiKQ0KDQogICAgZGVmIHRlc3RfcGFydGlhbF9tYW51ZmFjdHVyZXJfc2NoZWR1bGVfaXNfcmVqZWN0ZWQoc2VsZik6DQogICAgICAgIG1hbnVmYWN0dXJlciA9IE1hbnVmYWN0dXJlcigNCiAgICAgICAgICAgIGNvZGU9IkNBTENQQVJUSUFMIiwNCiAgICAgICAgICAgIG5hbWU9IlBhcnRpYWwgU2NoZWR1bGUgVmVuZG9yIiwNCiAgICAgICAgICAgIG5leHRfb3JkZXJfZGF0ZT1kYXRlKDIwMjYsIDIsIDEpLA0KICAgICAgICApDQoNCiAgICAgICAgd2l0aCBzZWxmLmFzc2VydFJhaXNlcyhWYWxpZGF0aW9uRXJyb3IpOg0KICAgICAgICAgICAgbWFudWZhY3R1cmVyLmZ1bGxfY2xlYW4oKQ0KDQoNCmNsYXNzIFppcExvb2t1cFZpZXdUZXN0cyhUZXN0Q2FzZSk6DQogICAgZGVmIHNldFVwKHNlbGYpOg0KICAgICAgICBzZWxmLnVzZXIgPSBVc2VyLm9iamVjdHMuY3JlYXRlX3VzZXIodXNlcm5hbWU9InppcC11c2VyIiwgcGFzc3dvcmQ9InB3IikNCiAgICAgICAgc2VsZi5jbGllbnQuZm9yY2VfbG9naW4oc2VsZi51c2VyKQ0KICAgICAgICBaaXBEZWxpdmVyeVJhdGUub2JqZWN0cy5jcmVhdGUoDQogICAgICAgICAgICB6aXBfY29kZT0iMzAwMDgiLA0KICAgICAgICAgICAgZnVybml0dXJlX25vX3NldHVwPSI5Ny4wMCIsDQogICAgICAgICAgICBmdXJuaXR1cmVfd2l0aF9zZXR1cD0iOTcuMDAiLA0KICAgICAgICAgICAgd2lkZV82Xzg9Ijk3LjAwIiwNCiAgICAgICAgICAgIHdpZGVfMTBfMTI9Ijk3LjAwIiwNCiAgICAgICAgICAgIHdpZGVfMTQ9Tm9uZSwNCiAgICAgICAgICAgIGJvcz0iOTcuMDAiLA0KICAgICAgICAgICAgZ2F6ZWJvPSI5Ny4wMCIsDQogICAgICAgICAgICBwYXZpbGlvbj0iOTcuMDAiLA0KICAgICAgICAgICAgZG91YmxlX2RlbGl2ZXJ5PSIxOTQuMDAiLA0KICAgICAgICAgICAgcGxheXNldF93aXRoX3NldHVwPSI5Ny4wMCIsDQogICAgICAgICAgICBtdWxlX2RlbGl2ZXJ5PU5vbmUsDQogICAgICAgICkNCg0KICAgIGRlZiB0ZXN0X2xvb2t1cF9mb3VuZChzZWxmKToNCiAgICAgICAgcmVzcG9uc2UgPSBzZWxmLmNsaWVudC5nZXQocmV2ZXJzZSgicG9zOnppcF9sb29rdXAiKSwgeyJ6aXAiOiAiMzAwMDgifSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiMzAwMDgiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiOTciKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiQnVpbGQgT24gU2l0ZSIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJNdWxlIERlbGl2ZXJ5IikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIk5vdCBBdmFpbGFibGUiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiSG93IHRvIHVzZSB0aGlzOiIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICdhcmlhLWxhYmVsPSJNb3JlIGluZm9ybWF0aW9uIGFib3V0IE11bGUgRGVsaXZlcnkiJykNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgJ2FyaWEtbGFiZWw9IldoeSBOb3QgQXZhaWxhYmxlIGFwcGVhcnMgZm9yIE11bGUgRGVsaXZlcnkiJykNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucygNCiAgICAgICAgICAgIHJlc3BvbnNlLA0KICAgICAgICAgICAgIk5vIHN0YW5kYXJkIGRlbGl2ZXJ5IHJhdGUgaXMgYXZhaWxhYmxlIGZvciB0aGlzIFpJUC9pdGVtIGluIHRoZSBjYWxjdWxhdG9yLiIsDQogICAgICAgICkNCg0KICAgIGRlZiB0ZXN0X2xvb2t1cF9ub3RfZm91bmQoc2VsZik6DQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQuZ2V0KHJldmVyc2UoInBvczp6aXBfbG9va3VwIiksIHsiemlwIjogIjk5OTk5In0pDQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVzcG9uc2Uuc3RhdHVzX2NvZGUsIDIwMCkNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIk5vIGRlbGl2ZXJ5IHJhdGVzIGZvdW5kIikNCg0KICAgIGRlZiB0ZXN0X2xvb2t1cF9lbXB0eV96aXAoc2VsZik6DQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQuZ2V0KHJldmVyc2UoInBvczp6aXBfbG9va3VwIiksIHsiemlwIjogIiJ9KQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVzcG9uc2UuY29udGVudCwgYiIiKQ0KDQoNCmNsYXNzIFppcERlbGl2ZXJ5UmF0ZUFkbWluQ3N2SW1wb3J0VGVzdHMoVGVzdENhc2UpOg0KICAgIGRlZiBzZXRVcChzZWxmKToNCiAgICAgICAgc2VsZi5hZG1pbl91c2VyID0gVXNlci5vYmplY3RzLmNyZWF0ZV9zdXBlcnVzZXIoDQogICAgICAgICAgICB1c2VybmFtZT0iYWRtaW4iLCBwYXNzd29yZD0icGFzc3dvcmQiLCBlbWFpbD0iYWRtaW5AZXhhbXBsZS5jb20iDQogICAgICAgICkNCiAgICAgICAgc2VsZi5jbGllbnQuZm9yY2VfbG9naW4oc2VsZi5hZG1pbl91c2VyKQ0KDQogICAgZGVmIF9tYWtlX2NzdihzZWxmLCByb3dzLCBoZWFkZXI9Tm9uZSk6DQogICAgICAgIGhlYWRlciA9IGhlYWRlciBvciAoDQogICAgICAgICAgICAiWklQLEZ1cm5pdHVyZSAtIE5vIFNldHVwLEZ1cm5pdHVyZSAtIHcvIFNldHVwLDYtOCBXaWRlIERlbGl2ZXJ5LCINCiAgICAgICAgICAgICIxMC0xMiBXaWRlIERlbGl2ZXJ5LDE0IFdpZGUgRGVsaXZlcnksQk9TLEdhemVibyBEZWxpdmVyeSwiDQogICAgICAgICAgICAiUGF2aWxpb24gRGVsaXZlcnksRG91YmxlIERlbGl2ZXJ5LFBsYXlzZXQgRGVsaXZlcnkgd2l0aCBTZXR1cCxNdWxlIERlbGl2ZXJ5Ig0KICAgICAgICApDQogICAgICAgIGxpbmVzID0gW2hlYWRlcl0gKyBbIiwiLmpvaW4ocikgZm9yIHIgaW4gcm93c10NCiAgICAgICAgcmV0dXJuIGlvLkJ5dGVzSU8oIlxuIi5qb2luKGxpbmVzKS5lbmNvZGUoKSkNCg0KICAgIGRlZiB0ZXN0X2Nzdl9pbXBvcnRfY3JlYXRlc19yZWNvcmRzKHNlbGYpOg0KICAgICAgICBjc3ZfZmlsZSA9IHNlbGYuX21ha2VfY3N2KFsNCiAgICAgICAgICAgIFsiMzAwMDgiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICIkOTcuMDAiLCAiJDk3LjAwIiwgIk4vQSIsICIkOTcuMDAiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICIkMTk0LjAwIiwgIiQ5Ny4wMCIsICJOL0EiXSwNCiAgICAgICAgICAgIFsiMzAwNjUiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICIkOTcuMDAiLCAiJDk3LjAwIiwgIk4vQSIsICIkOTcuMDAiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICIkMTk0LjAwIiwgIiQ5Ny4wMCIsICJOL0EiXSwNCiAgICAgICAgXSkNCiAgICAgICAgY3N2X2ZpbGUubmFtZSA9ICJyYXRlcy5jc3YiDQogICAgICAgIHVybCA9IHJldmVyc2UoImFkbWluOnBvc196aXBkZWxpdmVyeXJhdGVfaW1wb3J0X2NzdiIpDQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQucG9zdCh1cmwsIHsiY3N2X2ZpbGUiOiBjc3ZfZmlsZX0sIGZvbGxvdz1UcnVlKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICIyIGNyZWF0ZWQiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKFppcERlbGl2ZXJ5UmF0ZS5vYmplY3RzLmNvdW50KCksIDIpDQoNCiAgICBkZWYgdGVzdF9jc3ZfaW1wb3J0X3VwZGF0ZXNfZXhpc3Rpbmcoc2VsZik6DQogICAgICAgIFppcERlbGl2ZXJ5UmF0ZS5vYmplY3RzLmNyZWF0ZSh6aXBfY29kZT0iMzAwMDgiLCBmdXJuaXR1cmVfbm9fc2V0dXA9IjUwLjAwIikNCiAgICAgICAgY3N2X2ZpbGUgPSBzZWxmLl9tYWtlX2NzdihbDQogICAgICAgICAgICBbIjMwMDA4IiwgIiQ5Ny4wMCIsICIkOTcuMDAiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICJOL0EiLCAiJDk3LjAwIiwgIiQ5Ny4wMCIsICIkOTcuMDAiLCAiJDE5NC4wMCIsICIkOTcuMDAiLCAiTi9BIl0sDQogICAgICAgIF0pDQogICAgICAgIGNzdl9maWxlLm5hbWUgPSAicmF0ZXMuY3N2Ig0KICAgICAgICB1cmwgPSByZXZlcnNlKCJhZG1pbjpwb3NfemlwZGVsaXZlcnlyYXRlX2ltcG9ydF9jc3YiKQ0KICAgICAgICByZXNwb25zZSA9IHNlbGYuY2xpZW50LnBvc3QodXJsLCB7ImNzdl9maWxlIjogY3N2X2ZpbGV9LCBmb2xsb3c9VHJ1ZSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiMSB1cGRhdGVkIikNCiAgICAgICAgcmF0ZSA9IFppcERlbGl2ZXJ5UmF0ZS5vYmplY3RzLmdldCh6aXBfY29kZT0iMzAwMDgiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyYXRlLmZ1cm5pdHVyZV9ub19zZXR1cCksICI5Ny4wMCIpDQoNCiAgICBkZWYgdGVzdF9jc3ZfaW1wb3J0X25vX2ZpbGUoc2VsZik6DQogICAgICAgIHVybCA9IHJldmVyc2UoImFkbWluOnBvc196aXBkZWxpdmVyeXJhdGVfaW1wb3J0X2NzdiIpDQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQucG9zdCh1cmwsIHt9LCBmb2xsb3c9VHJ1ZSkNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiTm8gZmlsZSB3YXMgdXBsb2FkZWQiKQ0KDQogICAgZGVmIHRlc3RfY3N2X2ltcG9ydF9hY2NlcHRzX2xlZ2FjeV9wYXZpbGxpb25faGVhZGVyKHNlbGYpOg0KICAgICAgICBjc3ZfZmlsZSA9IHNlbGYuX21ha2VfY3N2KA0KICAgICAgICAgICAgWw0KICAgICAgICAgICAgICAgIFsNCiAgICAgICAgICAgICAgICAgICAgIjMwMDA4IiwNCiAgICAgICAgICAgICAgICAgICAgIiQ5Ny4wMCIsDQogICAgICAgICAgICAgICAgICAgICIkOTcuMDAiLA0KICAgICAgICAgICAgICAgICAgICAiJDk3LjAwIiwNCiAgICAgICAgICAgICAgICAgICAgIiQ5Ny4wMCIsDQogICAgICAgICAgICAgICAgICAgICJOL0EiLA0KICAgICAgICAgICAgICAgICAgICAiJDk3LjAwIiwNCiAgICAgICAgICAgICAgICAgICAgIiQ5Ny4wMCIsDQogICAgICAgICAgICAgICAgICAgICIkOTcuMDAiLA0KICAgICAgICAgICAgICAgICAgICAiJDE5NC4wMCIsDQogICAgICAgICAgICAgICAgICAgICIkOTcuMDAiLA0KICAgICAgICAgICAgICAgICAgICAiTi9BIiwNCiAgICAgICAgICAgICAgICBdLA0KICAgICAgICAgICAgXSwNCiAgICAgICAgICAgIGhlYWRlcj0oDQogICAgICAgICAgICAgICAgIlpJUCxGdXJuaXR1cmUgLSBObyBTZXR1cCxGdXJuaXR1cmUgLSB3LyBTZXR1cCw2LTggV2lkZSBEZWxpdmVyeSwiDQogICAgICAgICAgICAgICAgIjEwLTEyIFdpZGUgRGVsaXZlcnksMTQgV2lkZSBEZWxpdmVyeSxCT1MsR2F6ZWJvIERlbGl2ZXJ5LCINCiAgICAgICAgICAgICAgICAiUGF2aWxsaW9uIERlbGl2ZXJ5LERvdWJsZSBEZWxpdmVyeSxQbGF5c2V0IERlbGl2ZXJ5IHdpdGggU2V0dXAsTXVsZSBEZWxpdmVyeSINCiAgICAgICAgICAgICksDQogICAgICAgICkNCiAgICAgICAgY3N2X2ZpbGUubmFtZSA9ICJyYXRlcy5jc3YiDQogICAgICAgIHVybCA9IHJldmVyc2UoImFkbWluOnBvc196aXBkZWxpdmVyeXJhdGVfaW1wb3J0X2NzdiIpDQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQucG9zdCh1cmwsIHsiY3N2X2ZpbGUiOiBjc3ZfZmlsZX0sIGZvbGxvdz1UcnVlKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHJhdGUgPSBaaXBEZWxpdmVyeVJhdGUub2JqZWN0cy5nZXQoemlwX2NvZGU9IjMwMDA4IikNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzdHIocmF0ZS5wYXZpbGlvbiksICI5Ny4wMCIpDQoNCg0KY2xhc3MgU2l0ZVByZXBQcmljaW5nVGVzdHMoVGVzdENhc2UpOg0KICAgIGRlZiBzZXRVcChzZWxmKToNCiAgICAgICAgc2VsZi5hZG1pbl91c2VyID0gVXNlci5vYmplY3RzLmNyZWF0ZV9zdXBlcnVzZXIoDQogICAgICAgICAgICB1c2VybmFtZT0ic2l0ZS1wcmVwLWFkbWluIiwgcGFzc3dvcmQ9InBhc3N3b3JkIiwgZW1haWw9ImFkbWluQGV4YW1wbGUuY29tIg0KICAgICAgICApDQogICAgICAgIHNlbGYuY2xpZW50LmZvcmNlX2xvZ2luKHNlbGYuYWRtaW5fdXNlcikNCiAgICAgICAgc2VsZi5wcmVwX3R5cGUgPSBTaXRlUHJlcFR5cGUub2JqZWN0cy5jcmVhdGUoDQogICAgICAgICAgICBjb2RlPSJURVNULVBSRVAiLA0KICAgICAgICAgICAgbmFtZT0iVGVzdCBHcmF2ZWwgUHJlcCIsDQogICAgICAgICAgICBiYXNlX3ByaWNlPSI0NTIuMDAiLA0KICAgICAgICAgICAgcHJpY2VfcGVyX3NxdWFyZV9mb290PSIyLjc1IiwNCiAgICAgICAgICAgIG1hdGVyaWFsX2RlcHRoX2luY2hlcz0iNi4wMCIsDQogICAgICAgICAgICBtYXRlcmlhbF9wcmljZV9wZXJfdG9uPSIzMC4wMCIsDQogICAgICAgICkNCiAgICAgICAgc2VsZi5yYXRlID0gWmlwRGVsaXZlcnlSYXRlLm9iamVjdHMuY3JlYXRlKHppcF9jb2RlPSIzMDAwOCIpDQogICAgICAgIFppcFNpdGVQcmVwU3VyY2hhcmdlLm9iamVjdHMuY3JlYXRlKA0KICAgICAgICAgICAgemlwX2RlbGl2ZXJ5X3JhdGU9c2VsZi5yYXRlLA0KICAgICAgICAgICAgc2l0ZV9wcmVwX3R5cGU9c2VsZi5wcmVwX3R5cGUsDQogICAgICAgICAgICBzdXJjaGFyZ2U9Ijc1LjAwIiwNCiAgICAgICAgKQ0KDQogICAgZGVmIHRlc3RfYWRtaW5fcHJpY2luZ19wcmV2aWV3X29wZW5zX3dpdGhvdXRfYV9zZWxlY3RlZF90eXBlKHNlbGYpOg0KICAgICAgICByZXNwb25zZSA9IHNlbGYuY2xpZW50LmdldChyZXZlcnNlKCJhZG1pbjpwb3Nfc2l0ZXByZXB0eXBlX3ByaWNpbmdfcHJldmlldyIpKQ0KDQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVzcG9uc2Uuc3RhdHVzX2NvZGUsIDIwMCkNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIlNpdGUgUHJlcCBQcmljaW5nIFJldmlldyIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICJDaG9vc2UgYSB0eXBlIikNCg0KICAgIGRlZiB0ZXN0X2NhbGN1bGF0aW9uX2FkZHNfc3VyY2hhcmdlX2JlZm9yZV9yb3VuZGluZ19hbmRfaW5jbHVkZXNfbWF0ZXJpYWxzKHNlbGYpOg0KICAgICAgICByZXN1bHQgPSBjYWxjdWxhdGVfc2l0ZV9wcmVwX3ByaWNlKHNlbGYucHJlcF90eXBlLCA4LCAxNiwgIjc1LjAwIikNCg0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbImFyZWEiXSksICIxMjgiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbImxvY2FsX3ByaWNlIl0pLCAiODA0LjAwIikNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzdHIocmVzdWx0WyJwcmljZV9iZWZvcmVfcm91bmRpbmciXSksICI4NzkuMDAiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbImZpbmFsX3ByaWNlIl0pLCAiODgwLjAwIikNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzdHIocmVzdWx0WyJjdWJpY195YXJkcyJdKSwgIjIuMzciKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbIm1pbmltdW1fdG9ucyJdKSwgIjMuMzIiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbIm1heGltdW1fdG9ucyJdKSwgIjMuNTYiKQ0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHN0cihyZXN1bHRbIm1pbmltdW1fbWF0ZXJpYWxfY29zdCJdKSwgIjk5LjU2IikNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzdHIocmVzdWx0WyJtYXhpbXVtX21hdGVyaWFsX2Nvc3QiXSksICIxMDYuNjciKQ0KDQogICAgZGVmIHRlc3RfYWRtaW5fcHJpY2luZ19wcmV2aWV3X3Nob3dzX2FsbF9wcmljZV9pbnB1dHNfZm9yX3NlbGVjdGVkX3NpemUoc2VsZik6DQogICAgICAgIHJlc3BvbnNlID0gc2VsZi5jbGllbnQuZ2V0KA0KICAgICAgICAgICAgcmV2ZXJzZSgiYWRtaW46cG9zX3NpdGVwcmVwdHlwZV9wcmljaW5nX3ByZXZpZXciKSwNCiAgICAgICAgICAgIHsNCiAgICAgICAgICAgICAgICAic2l0ZV9wcmVwX3R5cGUiOiBzZWxmLnByZXBfdHlwZS5waywNCiAgICAgICAgICAgICAgICAiemlwX2NvZGUiOiAiMzAwMDgiLA0KICAgICAgICAgICAgICAgICJ3aWR0aCI6ICI4IiwNCiAgICAgICAgICAgICAgICAibGVuZ3RoIjogIjE2IiwNCiAgICAgICAgICAgIH0sDQogICAgICAgICkNCg0KICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3BvbnNlLnN0YXR1c19jb2RlLCAyMDApDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICI4IMOXIDE2IFNpdGUgUHJlcCIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICIkNDUyLjAwIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIiQyLjc1L3NxIGZ0IikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIiQ3NS4wMCIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICIkODgwLjAwIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIjIuMzciKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiJDMwLjAwL3RvbiIpDQogICAgICAgIHNlbGYuYXNzZXJ0Q29udGFpbnMocmVzcG9uc2UsICIzLjMyIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIjMuNTYiKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiJDk5LjU2IikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIiQxMDYuNjciKQ0KDQogICAgZGVmIHRlc3RfYWRtaW5fcHJpY2luZ19wcmV2aWV3X2Nhbl9zaG93X2FsbF9zdGFuZGFyZF9zaXplcyhzZWxmKToNCiAgICAgICAgcmVzcG9uc2UgPSBzZWxmLmNsaWVudC5nZXQoDQogICAgICAgICAgICByZXZlcnNlKCJhZG1pbjpwb3Nfc2l0ZXByZXB0eXBlX3ByaWNpbmdfcHJldmlldyIpLA0KICAgICAgICAgICAgeyJzaXRlX3ByZXBfdHlwZSI6IHNlbGYucHJlcF90eXBlLnBrLCAiemlwX2NvZGUiOiAiMzAwMDgiLCAidmlldyI6ICJ0YWJsZSJ9LA0KICAgICAgICApDQoNCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXNwb25zZS5zdGF0dXNfY29kZSwgMjAwKQ0KICAgICAgICBzZWxmLmFzc2VydENvbnRhaW5zKHJlc3BvbnNlLCAiQWxsIFN0YW5kYXJkIFNpemVzOiBUZXN0IEdyYXZlbCBQcmVwIikNCiAgICAgICAgc2VsZi5hc3NlcnRDb250YWlucyhyZXNwb25zZSwgIjI0IMOXIDM2IikNCg==
+import io
+from datetime import date
+
+from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError
+from django.test import TestCase
+from django.urls import reverse
+
+from leadtime.models import LeadTime, Manufacturer
+
+from .lead_time_calculator import (
+    add_timeline_positions,
+    build_calendar_months,
+    calculate_lead_time_row,
+    next_scheduled_order_date,
+)
+from .models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
+from .site_prep_pricing import calculate_site_prep_price
+
+
+DELIVERY_PRICES = {
+    "furniture_no_setup": "97.00",
+    "furniture_with_setup": "97.00",
+    "wide_6_8": "97.00",
+    "wide_10_12": "97.00",
+    "wide_14": None,
+    "bos": "97.00",
+    "gazebo": "97.00",
+    "pavilion": "97.00",
+    "double_delivery": "194.00",
+    "playset_with_setup": "97.00",
+    "mule_delivery": None,
+}
+
+
+class PosDashboardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="pos-staff", password="pw", is_staff=True
+        )
+        self.client.force_login(self.user)
+
+    def test_dashboard_ok(self):
+        response = self.client.get(reverse("pos:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
+        self.assertContains(response, "Delivery Price Groups")
+        self.assertContains(response, 'href="/admin/pos/deliverypricegroup/"')
+        self.assertContains(response, "Calculator")
+        self.assertContains(response, "Lead Time Calculator")
+
+    def test_dashboard_vendor_links_button_uses_reference_page(self):
+        response = self.client.get(reverse("pos:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Vendor Links")
+        self.assertContains(response, 'href="/reference/vendor-links/"')
+
+    def test_calculator_ok(self):
+        response = self.client.get(reverse("pos:calculator"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "TI-84")
+        self.assertContains(response, "calc-screen")
+        self.assertContains(response, "calc-expr")
+
+    def test_delivery_calculator_ok(self):
+        response = self.client.get(reverse("pos:delivery_calculator"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Delivery &amp; Shed Calculator", html=True)
+        self.assertContains(response, "zip-input")
+        self.assertContains(response, "Delivery prices")
+        self.assertContains(response, "Site-prep prices")
+        self.assertContains(response, "Shed measurements")
+        self.assertContains(response, "Fixed-cost items &amp; delivery add-ons", html=True)
+        self.assertContains(response, "See EBMS")
+        self.assertContains(response, "Standard Site Prep - Gravel")
+        self.assertContains(response, 'aria-label="More information about Standard Site Prep - Gravel"')
+        self.assertContains(response, 'aria-label="Why See EBMS appears for Standard Site Prep - Gravel"')
+        self.assertContains(response, "Check EBMS for current pricing and complete the sale there.")
+
+    def test_delivery_calculator_combines_zip_size_delivery_and_site_prep(self):
+        group = DeliveryPriceGroup.objects.create(name="Calculator Group", **DELIVERY_PRICES)
+        rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+        prep_type = SitePrepType.objects.create(
+            code="CALC-PREP",
+            name="Calculator Gravel Prep",
+            base_price="452.00",
+            price_per_square_foot="2.75",
+        )
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=rate,
+            site_prep_type=prep_type,
+            surcharge="75.00",
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ZIP 30008")
+        self.assertContains(response, "$97.00")
+        self.assertContains(response, "Calculator Gravel Prep")
+        self.assertContains(response, "$75.00")
+        self.assertContains(response, "$880.00")
+        self.assertContains(response, "16 ft")
+        self.assertContains(response, "48 ft")
+        self.assertContains(response, "128 sq ft")
+
+    def test_delivery_calculator_updates_delivery_prices_with_only_a_zip(self):
+        group = DeliveryPriceGroup.objects.create(
+            name="Furniture Delivery Group", **DELIVERY_PRICES
+        )
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator_results"), {"zip": "30008"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response, "pos/partials/delivery_calculator_results.html"
+        )
+        self.assertContains(response, "Delivery prices — ZIP 30008")
+        self.assertContains(response, "$97.00")
+        self.assertContains(
+            response, "Enter a ZIP code and shed size to calculate site-prep prices."
+        )
+
+    def test_delivery_calculator_form_requests_live_results(self):
+        response = self.client.get(reverse("pos:delivery_calculator"))
+
+        self.assertContains(
+            response,
+            f'hx-get="{reverse("pos:delivery_calculator_results")}"',
+        )
+        self.assertContains(response, 'hx-target="#calculator-results"')
+        self.assertContains(response, "Results update automatically.")
+
+
+class LeadTimeCalculatorTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="lead-calc-user", password="pw")
+        self.client.force_login(self.user)
+        self.scheduled_manufacturer = Manufacturer.objects.create(
+            code="CALCSCHEDULED",
+            name="Scheduled Vendor",
+            shipping_days=2,
+            next_order_date=date(2026, 1, 1),
+            order_interval_amount=2,
+            order_interval_unit="weeks",
+        )
+        self.active_manufacturer = Manufacturer.objects.create(
+            code="CALCACTIVE", name="Same-Day Vendor"
+        )
+        self.inactive_manufacturer = Manufacturer.objects.create(
+            code="CALCINACTIVE", name="Inactive Calculator Vendor", active=False
+        )
+        self.scheduled_lead_time = LeadTime.objects.create(
+            manufacturer=self.scheduled_manufacturer,
+            product_line="Patio Sets",
+            leadtime_units="wks",
+            lead_time="6-7",
+        )
+        LeadTime.objects.create(
+            manufacturer=self.active_manufacturer,
+            product_line="Accessories",
+            leadtime_units="days",
+            lead_time="10",
+        )
+        LeadTime.objects.create(
+            manufacturer=self.inactive_manufacturer,
+            product_line="Hidden Line",
+            leadtime_units="wks",
+            lead_time="4",
+        )
+
+    def test_calculates_recurring_order_and_arrival_window(self):
+        starting_date = date(2026, 1, 20)
+
+        row = calculate_lead_time_row(self.scheduled_lead_time, starting_date)
+
+        self.assertTrue(row["valid"])
+        self.assertEqual(row["order_date"], date(2026, 1, 29))
+        self.assertEqual(row["earliest_arrival"], date(2026, 3, 14))
+        self.assertEqual(row["latest_arrival"], date(2026, 3, 21))
+
+        add_timeline_positions([row], starting_date)
+        self.assertGreater(row["wait_width"], 0)
+        self.assertGreater(row["build_width"], 0)
+
+    def test_monthly_schedule_returns_to_anchor_day_after_short_month(self):
+        monthly_manufacturer = Manufacturer.objects.create(
+            code="CALCMONTHLY",
+            name="Month End Vendor",
+            next_order_date=date(2026, 1, 31),
+            order_interval_amount=1,
+            order_interval_unit="months",
+        )
+
+        self.assertEqual(
+            next_scheduled_order_date(monthly_manufacturer, date(2026, 3, 1)),
+            date(2026, 3, 31),
+        )
+
+    def test_invalid_lead_time_is_not_calculated(self):
+        invalid_lead_time = LeadTime.objects.create(
+            manufacturer=self.active_manufacturer,
+            product_line="Needs Setup",
+            leadtime_units="wks",
+            lead_time="about six",
+        )
+
+        row = calculate_lead_time_row(invalid_lead_time, date(2026, 1, 20))
+
+        self.assertFalse(row["valid"])
+        self.assertIn("Lead time must be", row["error"])
+
+    def test_unscheduled_manufacturer_orders_on_starting_date(self):
+        lead_time = LeadTime.objects.get(manufacturer=self.active_manufacturer)
+
+        row = calculate_lead_time_row(lead_time, date(2026, 1, 20))
+
+        self.assertTrue(row["valid"])
+        self.assertEqual(row["order_date"], date(2026, 1, 20))
+        self.assertEqual(row["earliest_arrival"], date(2026, 1, 30))
+
+    def test_calendar_builds_multi_day_arrival_event_bar(self):
+        lead_time = LeadTime.objects.get(manufacturer=self.active_manufacturer)
+        lead_time.lead_time = "2-4"
+        lead_time.save(update_fields=["lead_time"])
+        starting_date = date(2026, 1, 5)
+        row = calculate_lead_time_row(lead_time, starting_date)
+
+        months = build_calendar_months([row], starting_date)
+        arrival_events = [
+            event
+            for month in months
+            for week in month["weeks"]
+            for event in week["events"]
+            if event["event_type"] == "arrival"
+        ]
+
+        self.assertTrue(arrival_events)
+        self.assertTrue(
+            any(event["grid_end"] > event["grid_start"] + 1 for event in arrival_events)
+        )
+        self.assertEqual(arrival_events[0]["label"], "Same-Day Vendor — Accessories")
+
+    def test_calculator_page_shows_active_rows_dates_and_graphics(self):
+        response = self.client.get(
+            reverse("pos:lead_time_calculator"), {"date": "2026-01-20"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Scheduled Vendor")
+        self.assertContains(response, "Patio Sets")
+        self.assertContains(response, "Jan 29, 2026")
+        self.assertContains(response, "Mar 14, 2026")
+        self.assertContains(response, "Arrival Calendar")
+        self.assertContains(response, "arrival-timeline")
+        self.assertContains(response, "timeline-build")
+        self.assertContains(response, "timeline-window")
+        self.assertNotContains(response, "timeline-legend")
+        self.assertContains(response, "calendar-event-lanes")
+        self.assertNotContains(response, "Inactive Calculator Vendor")
+
+    def test_invalid_date_returns_to_today_with_clear_message(self):
+        response = self.client.get(
+            reverse("pos:lead_time_calculator"), {"date": "not-a-date"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a valid calculation date")
+
+    def test_partial_manufacturer_schedule_is_rejected(self):
+        manufacturer = Manufacturer(
+            code="CALCPARTIAL",
+            name="Partial Schedule Vendor",
+            next_order_date=date(2026, 2, 1),
+        )
+
+        with self.assertRaises(ValidationError):
+            manufacturer.full_clean()
+
+
+    def test_calculator_groups_rows_into_category_accordions(self):
+        shed_manufacturer = Manufacturer.objects.create(
+            code="CALCSHED",
+            name="Calculator Shed Vendor",
+            category="sheds",
+        )
+        LeadTime.objects.create(
+            manufacturer=shed_manufacturer,
+            product_line="Sheds",
+            leadtime_units="wks",
+            lead_time="8",
+        )
+
+        response = self.client.get(reverse("pos:lead_time_calculator"))
+
+        self.assertContains(response, 'id="collapse-furniture"')
+        self.assertContains(response, 'id="collapse-sheds"')
+        self.assertContains(response, "Best:")
+        self.assertContains(response, "Worst:")
+        self.assertContains(response, "Calculator Shed Vendor")
+
+    def test_next_order_editor_is_management_only(self):
+        management_group = Group.objects.create(name="Management")
+        self.user.groups.add(management_group)
+
+        response = self.client.get(reverse("pos:lead_time_calculator"))
+
+        self.assertContains(response, "Next Order Dates")
+        self.assertContains(response, "Scheduled Vendor")
+        self.assertContains(response, "Update Lead Times")
+        self.assertContains(
+            response,
+            reverse("update_lead_time", args=[self.scheduled_lead_time.pk]),
+        )
+
+
+
+class ZipLookupViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="zip-user", password="pw")
+        self.client.force_login(self.user)
+        self.group = DeliveryPriceGroup.objects.create(
+            name="Group 1", **DELIVERY_PRICES
+        )
+        ZipDeliveryRate.objects.create(
+            zip_code="30008",
+            delivery_price_group=self.group,
+        )
+
+    def test_lookup_found(self):
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": "30008"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "30008")
+        self.assertContains(response, "97")
+        self.assertContains(response, "Build On Site")
+        self.assertContains(response, "Mule Delivery")
+        self.assertContains(response, "Not Available")
+        self.assertContains(response, "How to use this:")
+        self.assertContains(response, 'aria-label="More information about Mule Delivery"')
+        self.assertContains(response, 'aria-label="Why Not Available appears for Mule Delivery"')
+        self.assertContains(
+            response,
+            "No standard delivery rate is available for this ZIP/item in the calculator.",
+        )
+
+    def test_lookup_not_found(self):
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": "99999"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No delivery rates found")
+
+    def test_lookup_empty_zip(self):
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
+
+    def test_group_price_change_applies_to_every_assigned_zip(self):
+        ZipDeliveryRate.objects.create(
+            zip_code="30065", delivery_price_group=self.group
+        )
+        self.group.furniture_no_setup = "125.00"
+        self.group.save(update_fields=["furniture_no_setup"])
+
+        response = self.client.get(reverse("pos:zip_lookup"), {"zip": "30065"})
+
+        self.assertContains(response, "$125.00")
+
+    def test_zip_cannot_be_assigned_twice(self):
+        with self.assertRaises(IntegrityError):
+            ZipDeliveryRate.objects.create(
+                zip_code="30008", delivery_price_group=self.group
+            )
+
+
+class ZipDeliveryRateAdminCsvImportTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            username="admin", password="password", email="admin@example.com"
+        )
+        self.client.force_login(self.admin_user)
+
+    def _make_csv(self, rows, header=None):
+        header = header or (
+            "ZIP,Furniture - No Setup,Furniture - w/ Setup,6-8 Wide Delivery,"
+            "10-12 Wide Delivery,14 Wide Delivery,BOS,Gazebo Delivery,"
+            "Pavilion Delivery,Double Delivery,Playset Delivery with Setup,Mule Delivery"
+        )
+        lines = [header] + [",".join(r) for r in rows]
+        return io.BytesIO("\n".join(lines).encode())
+
+    def test_csv_import_creates_records(self):
+        csv_file = self._make_csv([
+            ["30008", "$97.00", "$97.00", "$97.00", "$97.00", "N/A", "$97.00", "$97.00", "$97.00", "$194.00", "$97.00", "N/A"],
+            ["30065", "$97.00", "$97.00", "$97.00", "$97.00", "N/A", "$97.00", "$97.00", "$97.00", "$194.00", "$97.00", "N/A"],
+        ])
+        csv_file.name = "rates.csv"
+        url = reverse("admin:pos_zipdeliveryrate_import_csv")
+        response = self.client.post(url, {"csv_file": csv_file}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "2 created")
+        self.assertEqual(ZipDeliveryRate.objects.count(), 2)
+        self.assertEqual(DeliveryPriceGroup.objects.count(), 1)
+
+    def test_csv_import_updates_existing(self):
+        old_group = DeliveryPriceGroup.objects.create(name="Old group")
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=old_group
+        )
+        csv_file = self._make_csv([
+            ["30008", "$97.00", "$97.00", "$97.00", "$97.00", "N/A", "$97.00", "$97.00", "$97.00", "$194.00", "$97.00", "N/A"],
+        ])
+        csv_file.name = "rates.csv"
+        url = reverse("admin:pos_zipdeliveryrate_import_csv")
+        response = self.client.post(url, {"csv_file": csv_file}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "1 updated")
+        rate = ZipDeliveryRate.objects.get(zip_code="30008")
+        self.assertEqual(str(rate.delivery_price_group.furniture_no_setup), "97.00")
+
+    def test_csv_import_no_file(self):
+        url = reverse("admin:pos_zipdeliveryrate_import_csv")
+        response = self.client.post(url, {}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No file was uploaded")
+
+    def test_csv_import_accepts_legacy_pavillion_header(self):
+        csv_file = self._make_csv(
+            [
+                [
+                    "30008",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "N/A",
+                    "$97.00",
+                    "$97.00",
+                    "$97.00",
+                    "$194.00",
+                    "$97.00",
+                    "N/A",
+                ],
+            ],
+            header=(
+                "ZIP,Furniture - No Setup,Furniture - w/ Setup,6-8 Wide Delivery,"
+                "10-12 Wide Delivery,14 Wide Delivery,BOS,Gazebo Delivery,"
+                "Pavillion Delivery,Double Delivery,Playset Delivery with Setup,Mule Delivery"
+            ),
+        )
+        csv_file.name = "rates.csv"
+        url = reverse("admin:pos_zipdeliveryrate_import_csv")
+        response = self.client.post(url, {"csv_file": csv_file}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        rate = ZipDeliveryRate.objects.get(zip_code="30008")
+        self.assertEqual(str(rate.delivery_price_group.pavilion), "97.00")
+
+    def test_group_table_displays_each_zip_once(self):
+        group = DeliveryPriceGroup.objects.create(name="Group 1", **DELIVERY_PRICES)
+        ZipDeliveryRate.objects.create(zip_code="30008", delivery_price_group=group)
+        ZipDeliveryRate.objects.create(zip_code="30065", delivery_price_group=group)
+
+        response = self.client.get(reverse("admin:pos_deliverypricegroup_changelist"))
+
+        self.assertContains(response, "Group 1")
+        self.assertContains(response, "30008, 30065")
+
+
+class SitePrepPricingTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            username="site-prep-admin", password="password", email="admin@example.com"
+        )
+        self.client.force_login(self.admin_user)
+        self.prep_type = SitePrepType.objects.create(
+            code="TEST-PREP",
+            name="Test Gravel Prep",
+            base_price="452.00",
+            price_per_square_foot="2.75",
+            material_depth_inches="6.00",
+            material_price_per_ton="30.00",
+        )
+        group = DeliveryPriceGroup.objects.create(
+            name="Site prep group", **DELIVERY_PRICES
+        )
+        self.rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+        ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=self.rate,
+            site_prep_type=self.prep_type,
+            surcharge="75.00",
+        )
+
+    def test_admin_pricing_preview_opens_without_a_selected_type(self):
+        response = self.client.get(reverse("admin:pos_sitepreptype_pricing_preview"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Site Prep Pricing Review")
+        self.assertContains(response, "Choose a type")
+
+    def test_admin_pricing_preview_requires_site_prep_view_permission(self):
+        user_without_permission = User.objects.create_user(
+            username="site-prep-staff", password="password", is_staff=True
+        )
+        self.client.force_login(user_without_permission)
+
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview")
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_calculation_adds_surcharge_before_rounding_and_includes_materials(self):
+        result = calculate_site_prep_price(self.prep_type, 8, 16, "75.00")
+
+        self.assertEqual(str(result["area"]), "128")
+        self.assertEqual(str(result["local_price"]), "804.00")
+        self.assertEqual(str(result["price_before_rounding"]), "879.00")
+        self.assertEqual(str(result["final_price"]), "880.00")
+        self.assertEqual(str(result["cubic_yards"]), "2.37")
+        self.assertEqual(str(result["minimum_tons"]), "3.32")
+        self.assertEqual(str(result["maximum_tons"]), "3.56")
+        self.assertEqual(str(result["minimum_material_cost"]), "99.56")
+        self.assertEqual(str(result["maximum_material_cost"]), "106.67")
+
+    def test_admin_pricing_preview_shows_all_price_inputs_for_selected_size(self):
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview"),
+            {
+                "site_prep_type": self.prep_type.pk,
+                "zip_code": "30008",
+                "width": "8",
+                "length": "16",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "8 × 16 Site Prep")
+        self.assertContains(response, "$452.00")
+        self.assertContains(response, "$2.75/sq ft")
+        self.assertContains(response, "$75.00")
+        self.assertContains(response, "$880.00")
+        self.assertContains(response, "2.37")
+        self.assertContains(response, "$30.00/ton")
+        self.assertContains(response, "3.32")
+        self.assertContains(response, "3.56")
+        self.assertContains(response, "$99.56")
+        self.assertContains(response, "$106.67")
+
+    def test_admin_pricing_preview_can_show_all_standard_sizes(self):
+        response = self.client.get(
+            reverse("admin:pos_sitepreptype_pricing_preview"),
+            {"site_prep_type": self.prep_type.pk, "zip_code": "30008", "view": "table"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "All Standard Sizes: Test Gravel Prep")
+        self.assertContains(response, "24 × 36")
