@@ -1,1 +1,269 @@
-aW1wb3J0IGNzdg0KaW1wb3J0IGlvDQoNCmZyb20gZGphbmdvLmNvbnRyaWIgaW1wb3J0IGFkbWluLCBtZXNzYWdlcw0KZnJvbSBkamFuZ28uc2hvcnRjdXRzIGltcG9ydCByZWRpcmVjdCwgcmVuZGVyDQpmcm9tIGRqYW5nby51cmxzIGltcG9ydCBwYXRoDQoNCmZyb20gaW52ZW50b3J5Lm1vZGVscyBpbXBvcnQgU2hlZA0KDQpmcm9tIC5tb2RlbHMgaW1wb3J0IFNpdGVQcmVwVHlwZSwgWmlwRGVsaXZlcnlSYXRlLCBaaXBTaXRlUHJlcFN1cmNoYXJnZQ0KZnJvbSAuc2l0ZV9wcmVwX3ByaWNpbmcgaW1wb3J0IGNhbGN1bGF0ZV9zaXRlX3ByZXBfcHJpY2UNCg0KDQpkZWYgX3BhcnNlX3ByaWNlKHJhdyk6DQogICAgIiIiQ29udmVydCAnJDk3LjAwJyBvciAnTi9BJyBvciAnJyB0byBhIERlY2ltYWwtY29tcGF0aWJsZSBzdHJpbmcgb3IgTm9uZS4iIiINCiAgICB2YWx1ZSA9IHJhdy5zdHJpcCgpLmxzdHJpcCgiJCIpLnJlcGxhY2UoIiwiLCAiIikNCiAgICBpZiBub3QgdmFsdWUgb3IgdmFsdWUudXBwZXIoKSA9PSAiTi9BIjoNCiAgICAgICAgcmV0dXJuIE5vbmUNCiAgICByZXR1cm4gdmFsdWUNCg0KDQpjbGFzcyBaaXBTaXRlUHJlcFN1cmNoYXJnZUZvclppcElubGluZShhZG1pbi5UYWJ1bGFySW5saW5lKToNCiAgICBtb2RlbCA9IFppcFNpdGVQcmVwU3VyY2hhcmdlDQogICAgZXh0cmEgPSAwDQogICAgZmllbGRzID0gWyJzaXRlX3ByZXBfdHlwZSIsICJzdXJjaGFyZ2UiXQ0KICAgIGF1dG9jb21wbGV0ZV9maWVsZHMgPSBbInNpdGVfcHJlcF90eXBlIl0NCg0KDQpjbGFzcyBaaXBTaXRlUHJlcFN1cmNoYXJnZUZvclByZXBUeXBlSW5saW5lKGFkbWluLlRhYnVsYXJJbmxpbmUpOg0KICAgIG1vZGVsID0gWmlwU2l0ZVByZXBTdXJjaGFyZ2UNCiAgICBleHRyYSA9IDANCiAgICBmaWVsZHMgPSBbInppcF9kZWxpdmVyeV9yYXRlIiwgInN1cmNoYXJnZSJdDQogICAgYXV0b2NvbXBsZXRlX2ZpZWxkcyA9IFsiemlwX2RlbGl2ZXJ5X3JhdGUiXQ0KDQoNCkBhZG1pbi5yZWdpc3RlcihTaXRlUHJlcFR5cGUpDQpjbGFzcyBTaXRlUHJlcFR5cGVBZG1pbihhZG1pbi5Nb2RlbEFkbWluKToNCiAgICBsaXN0X2Rpc3BsYXkgPSBbDQogICAgICAgICJuYW1lIiwNCiAgICAgICAgImNvZGUiLA0KICAgICAgICAiYmFzZV9wcmljZSIsDQogICAgICAgICJwcmljZV9wZXJfc3F1YXJlX2Zvb3QiLA0KICAgICAgICAibWF0ZXJpYWxfZGVwdGhfaW5jaGVzIiwNCiAgICAgICAgIm1hdGVyaWFsX3ByaWNlX3Blcl90b24iLA0KICAgICAgICAiYWN0aXZlIiwNCiAgICBdDQogICAgbGlzdF9maWx0ZXIgPSBbImFjdGl2ZSJdDQogICAgc2VhcmNoX2ZpZWxkcyA9IFsibmFtZSIsICJjb2RlIl0NCiAgICBpbmxpbmVzID0gW1ppcFNpdGVQcmVwU3VyY2hhcmdlRm9yUHJlcFR5cGVJbmxpbmVdDQogICAgY2hhbmdlX2xpc3RfdGVtcGxhdGUgPSAiYWRtaW4vcG9zL3NpdGVwcmVwdHlwZS9jaGFuZ2VfbGlzdC5odG1sIg0KDQogICAgZGVmIGdldF91cmxzKHNlbGYpOg0KICAgICAgICB1cmxzID0gc3VwZXIoKS5nZXRfdXJscygpDQogICAgICAgIGN1c3RvbSA9IFsNCiAgICAgICAgICAgIHBhdGgoDQogICAgICAgICAgICAgICAgInByaWNpbmctcHJldmlldy8iLA0KICAgICAgICAgICAgICAgIHNlbGYuYWRtaW5fc2l0ZS5hZG1pbl92aWV3KHNlbGYucHJpY2luZ19wcmV2aWV3X3ZpZXcpLA0KICAgICAgICAgICAgICAgIG5hbWU9InBvc19zaXRlcHJlcHR5cGVfcHJpY2luZ19wcmV2aWV3IiwNCiAgICAgICAgICAgICksDQogICAgICAgIF0NCiAgICAgICAgcmV0dXJuIGN1c3RvbSArIHVybHMNCg0KICAgIGRlZiBwcmljaW5nX3ByZXZpZXdfdmlldyhzZWxmLCByZXF1ZXN0KToNCiAgICAgICAgcHJlcF90eXBlcyA9IFNpdGVQcmVwVHlwZS5vYmplY3RzLm9yZGVyX2J5KCJuYW1lIikNCiAgICAgICAgc2VsZWN0ZWRfdHlwZV9pZCA9IHJlcXVlc3QuR0VULmdldCgic2l0ZV9wcmVwX3R5cGUiLCAiIikNCiAgICAgICAgc2VsZWN0ZWRfemlwID0gcmVxdWVzdC5HRVQuZ2V0KCJ6aXBfY29kZSIsICIiKQ0KICAgICAgICBzZWxlY3RlZF93aWR0aCA9IHJlcXVlc3QuR0VULmdldCgid2lkdGgiLCAiIikNCiAgICAgICAgc2VsZWN0ZWRfbGVuZ3RoID0gcmVxdWVzdC5HRVQuZ2V0KCJsZW5ndGgiLCAiIikNCiAgICAgICAgdmlldyA9IHJlcXVlc3QuR0VULmdldCgidmlldyIsICJzaW5nbGUiKQ0KICAgICAgICBzZWxlY3RlZF90eXBlID0gKA0KICAgICAgICAgICAgcHJlcF90eXBlcy5maWx0ZXIocGs9c2VsZWN0ZWRfdHlwZV9pZCkuZmlyc3QoKQ0KICAgICAgICAgICAgaWYgc2VsZWN0ZWRfdHlwZV9pZC5pc2RlY2ltYWwoKQ0KICAgICAgICAgICAgZWxzZSBOb25lDQogICAgICAgICkNCiAgICAgICAgemlwX3JhdGVzID0gWmlwRGVsaXZlcnlSYXRlLm9iamVjdHMub3JkZXJfYnkoInppcF9jb2RlIikNCiAgICAgICAgc2VsZWN0ZWRfcmF0ZSA9IHppcF9yYXRlcy5maWx0ZXIoemlwX2NvZGU9c2VsZWN0ZWRfemlwKS5maXJzdCgpDQogICAgICAgIHN1cmNoYXJnZSA9IE5vbmUNCiAgICAgICAgaWYgc2VsZWN0ZWRfdHlwZSBhbmQgc2VsZWN0ZWRfcmF0ZToNCiAgICAgICAgICAgIHN1cmNoYXJnZSA9IFppcFNpdGVQcmVwU3VyY2hhcmdlLm9iamVjdHMuZmlsdGVyKA0KICAgICAgICAgICAgICAgIHNpdGVfcHJlcF90eXBlPXNlbGVjdGVkX3R5cGUsDQogICAgICAgICAgICAgICAgemlwX2RlbGl2ZXJ5X3JhdGU9c2VsZWN0ZWRfcmF0ZSwNCiAgICAgICAgICAgICkuZmlyc3QoKQ0KDQogICAgICAgIHNlbGVjdGVkX3JvdyA9IE5vbmUNCiAgICAgICAgaWYgc2VsZWN0ZWRfdHlwZSBhbmQgc2VsZWN0ZWRfd2lkdGggYW5kIHNlbGVjdGVkX2xlbmd0aDoNCiAgICAgICAgICAgIHNlbGVjdGVkX3JvdyA9IGNhbGN1bGF0ZV9zaXRlX3ByZXBfcHJpY2UoDQogICAgICAgICAgICAgICAgc2VsZWN0ZWRfdHlwZSwNCiAgICAgICAgICAgICAgICBzZWxlY3RlZF93aWR0aCwNCiAgICAgICAgICAgICAgICBzZWxlY3RlZF9sZW5ndGgsDQogICAgICAgICAgICAgICAgc3VyY2hhcmdlLnN1cmNoYXJnZSBpZiBzdXJjaGFyZ2UgZWxzZSAwLA0KICAgICAgICAgICAgKQ0KDQogICAgICAgIHRhYmxlX3Jvd3MgPSBbXQ0KICAgICAgICBpZiBzZWxlY3RlZF90eXBlIGFuZCB2aWV3ID09ICJ0YWJsZSI6DQogICAgICAgICAgICBmb3Igd2lkdGgsIF8gaW4gU2hlZC5XaWR0aC5jaG9pY2VzOg0KICAgICAgICAgICAgICAgIGZvciBsZW5ndGgsIF8gaW4gU2hlZC5MZW5ndGguY2hvaWNlczoNCiAgICAgICAgICAgICAgICAgICAgdGFibGVfcm93cy5hcHBlbmQoDQogICAgICAgICAgICAgICAgICAgICAgICBjYWxjdWxhdGVfc2l0ZV9wcmVwX3ByaWNlKA0KICAgICAgICAgICAgICAgICAgICAgICAgICAgIHNlbGVjdGVkX3R5cGUsDQogICAgICAgICAgICAgICAgICAgICAgICAgICAgd2lkdGgsDQogICAgICAgICAgICAgICAgICAgICAgICAgICAgbGVuZ3RoLA0KICAgICAgICAgICAgICAgICAgICAgICAgICAgIHN1cmNoYXJnZS5zdXJjaGFyZ2UgaWYgc3VyY2hhcmdlIGVsc2UgMCwNCiAgICAgICAgICAgICAgICAgICAgICAgICkNCiAgICAgICAgICAgICAgICAgICAgKQ0KDQogICAgICAgIGNvbnRleHQgPSB7DQogICAgICAgICAgICAqKnNlbGYuYWRtaW5fc2l0ZS5lYWNoX2NvbnRleHQocmVxdWVzdCksDQogICAgICAgICAgICAidGl0bGUiOiAiU2l0ZSBQcmVwIFByaWNpbmcgUmV2aWV3IiwNCiAgICAgICAgICAgICJvcHRzIjogc2VsZi5tb2RlbC5fbWV0YSwNCiAgICAgICAgICAgICJwcmVwX3R5cGVzIjogcHJlcF90eXBlcywNCiAgICAgICAgICAgICJ6aXBfcmF0ZXMiOiB6aXBfcmF0ZXMsDQogICAgICAgICAgICAid2lkdGhfY2hvaWNlcyI6IFNoZWQuV2lkdGguY2hvaWNlcywNCiAgICAgICAgICAgICJsZW5ndGhfY2hvaWNlcyI6IFNoZWQuTGVuZ3RoLmNob2ljZXMsDQogICAgICAgICAgICAic2VsZWN0ZWRfdHlwZSI6IHNlbGVjdGVkX3R5cGUsDQogICAgICAgICAgICAic2VsZWN0ZWRfemlwIjogc2VsZWN0ZWRfemlwLA0KICAgICAgICAgICAgInNlbGVjdGVkX3dpZHRoIjogc2VsZWN0ZWRfd2lkdGgsDQogICAgICAgICAgICAic2VsZWN0ZWRfbGVuZ3RoIjogc2VsZWN0ZWRfbGVuZ3RoLA0KICAgICAgICAgICAgInNlbGVjdGVkX3JvdyI6IHNlbGVjdGVkX3JvdywNCiAgICAgICAgICAgICJzZWxlY3RlZF9yb3dzIjogW3NlbGVjdGVkX3Jvd10gaWYgc2VsZWN0ZWRfcm93IGVsc2UgW10sDQogICAgICAgICAgICAidGFibGVfcm93cyI6IHRhYmxlX3Jvd3MsDQogICAgICAgICAgICAidmlldyI6IHZpZXcsDQogICAgICAgICAgICAic3VyY2hhcmdlX2lzX3NldCI6IHN1cmNoYXJnZSBpcyBub3QgTm9uZSwNCiAgICAgICAgfQ0KICAgICAgICByZXR1cm4gcmVuZGVyKHJlcXVlc3QsICJhZG1pbi9wb3Mvc2l0ZXByZXB0eXBlL3ByaWNpbmdfcHJldmlldy5odG1sIiwgY29udGV4dCkNCg0KDQpAYWRtaW4ucmVnaXN0ZXIoWmlwRGVsaXZlcnlSYXRlKQ0KY2xhc3MgWmlwRGVsaXZlcnlSYXRlQWRtaW4oYWRtaW4uTW9kZWxBZG1pbik6DQogICAgbGlzdF9kaXNwbGF5ID0gWyJ6aXBfY29kZSJdICsgW2ZpZWxkIGZvciBfLCBmaWVsZCBpbiBaaXBEZWxpdmVyeVJhdGUucHJpY2VfZmllbGRzKCldDQogICAgc2VhcmNoX2ZpZWxkcyA9IFsiemlwX2NvZGUiXQ0KICAgIG9yZGVyaW5nID0gWyJ6aXBfY29kZSJdDQogICAgaW5saW5lcyA9IFtaaXBTaXRlUHJlcFN1cmNoYXJnZUZvclppcElubGluZV0NCg0KICAgIGRlZiBnZXRfdXJscyhzZWxmKToNCiAgICAgICAgdXJscyA9IHN1cGVyKCkuZ2V0X3VybHMoKQ0KICAgICAgICBjdXN0b20gPSBbDQogICAgICAgICAgICBwYXRoKA0KICAgICAgICAgICAgICAgICJpbXBvcnQtY3N2LyIsDQogICAgICAgICAgICAgICAgc2VsZi5hZG1pbl9zaXRlLmFkbWluX3ZpZXcoc2VsZi5pbXBvcnRfY3N2X3ZpZXcpLA0KICAgICAgICAgICAgICAgIG5hbWU9InBvc196aXBkZWxpdmVyeXJhdGVfaW1wb3J0X2NzdiIsDQogICAgICAgICAgICApLA0KICAgICAgICBdDQogICAgICAgIHJldHVybiBjdXN0b20gKyB1cmxzDQoNCiAgICBkZWYgY2hhbmdlbGlzdF92aWV3KHNlbGYsIHJlcXVlc3QsIGV4dHJhX2NvbnRleHQ9Tm9uZSk6DQogICAgICAgIGV4dHJhX2NvbnRleHQgPSBleHRyYV9jb250ZXh0IG9yIHt9DQogICAgICAgIGV4dHJhX2NvbnRleHRbImltcG9ydF9jc3ZfdXJsIl0gPSAiaW1wb3J0LWNzdi8iDQogICAgICAgIHJldHVybiBzdXBlcigpLmNoYW5nZWxpc3RfdmlldyhyZXF1ZXN0LCBleHRyYV9jb250ZXh0PWV4dHJhX2NvbnRleHQpDQoNCiAgICBkZWYgaW1wb3J0X2Nzdl92aWV3KHNlbGYsIHJlcXVlc3QpOg0KICAgICAgICBpZiByZXF1ZXN0Lm1ldGhvZCA9PSAiUE9TVCI6DQogICAgICAgICAgICBjc3ZfZmlsZSA9IHJlcXVlc3QuRklMRVMuZ2V0KCJjc3ZfZmlsZSIpDQogICAgICAgICAgICBpZiBub3QgY3N2X2ZpbGU6DQogICAgICAgICAgICAgICAgc2VsZi5tZXNzYWdlX3VzZXIocmVxdWVzdCwgIk5vIGZpbGUgd2FzIHVwbG9hZGVkLiIsIGxldmVsPW1lc3NhZ2VzLkVSUk9SKQ0KICAgICAgICAgICAgICAgIHJldHVybiByZWRpcmVjdCgiLiIpDQoNCiAgICAgICAgICAgIHRyeToNCiAgICAgICAgICAgICAgICB0ZXh0ID0gY3N2X2ZpbGUucmVhZCgpLmRlY29kZSgidXRmLTgtc2lnIikNCiAgICAgICAgICAgIGV4Y2VwdCBVbmljb2RlRGVjb2RlRXJyb3I6DQogICAgICAgICAgICAgICAgc2VsZi5tZXNzYWdlX3VzZXIoDQogICAgICAgICAgICAgICAgICAgIHJlcXVlc3QsICJDb3VsZCBub3QgZGVjb2RlIGZpbGUg4oCUIHBsZWFzZSB1cGxvYWQgYSBVVEYtOCBDU1YuIiwgbGV2ZWw9bWVzc2FnZXMuRVJST1INCiAgICAgICAgICAgICAgICApDQogICAgICAgICAgICAgICAgcmV0dXJuIHJlZGlyZWN0KCIuIikNCg0KICAgICAgICAgICAgcmVhZGVyID0gY3N2LkRpY3RSZWFkZXIoaW8uU3RyaW5nSU8odGV4dCkpDQogICAgICAgICAgICBmaWVsZF9tYXAgPSB7bGFiZWw6IGZpZWxkIGZvciBsYWJlbCwgZmllbGQgaW4gWmlwRGVsaXZlcnlSYXRlLkNTVl9DT0xVTU5fTUFQIGlmIGZpZWxkfQ0KICAgICAgICAgICAgZmllbGRfbWFwWyJQYXZpbGxpb24gRGVsaXZlcnkiXSA9ICJwYXZpbGlvbiINCg0KICAgICAgICAgICAgY3JlYXRlZCA9IHVwZGF0ZWQgPSBza2lwcGVkID0gMA0KICAgICAgICAgICAgZXJyb3JzID0gW10NCg0KICAgICAgICAgICAgZm9yIGksIHJvdyBpbiBlbnVtZXJhdGUocmVhZGVyLCBzdGFydD0yKToNCiAgICAgICAgICAgICAgICB6aXBfdmFsID0gcm93LmdldCgiWklQIiwgIiIpLnN0cmlwKCkNCiAgICAgICAgICAgICAgICBpZiBub3QgemlwX3ZhbDoNCiAgICAgICAgICAgICAgICAgICAgc2tpcHBlZCArPSAxDQogICAgICAgICAgICAgICAgICAgIGNvbnRpbnVlDQoNCiAgICAgICAgICAgICAgICBkZWZhdWx0cyA9IHt9DQogICAgICAgICAgICAgICAgZm9yIGhlYWRlciwgZmllbGRfbmFtZSBpbiBmaWVsZF9tYXAuaXRlbXMoKToNCiAgICAgICAgICAgICAgICAgICAgcmF3ID0gcm93LmdldChoZWFkZXIsICIiKQ0KICAgICAgICAgICAgICAgICAgICBkZWZhdWx0c1tmaWVsZF9uYW1lXSA9IF9wYXJzZV9wcmljZShyYXcpDQoNCiAgICAgICAgICAgICAgICB0cnk6DQogICAgICAgICAgICAgICAgICAgIF8sIHdhc19jcmVhdGVkID0gWmlwRGVsaXZlcnlSYXRlLm9iamVjdHMudXBkYXRlX29yX2NyZWF0ZSgNCiAgICAgICAgICAgICAgICAgICAgICAgIHppcF9jb2RlPXppcF92YWwsIGRlZmF1bHRzPWRlZmF1bHRzDQogICAgICAgICAgICAgICAgICAgICkNCiAgICAgICAgICAgICAgICAgICAgaWYgd2FzX2NyZWF0ZWQ6DQogICAgICAgICAgICAgICAgICAgICAgICBjcmVhdGVkICs9IDENCiAgICAgICAgICAgICAgICAgICAgZWxzZToNCiAgICAgICAgICAgICAgICAgICAgICAgIHVwZGF0ZWQgKz0gMQ0KICAgICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOg0KICAgICAgICAgICAgICAgICAgICBlcnJvcnMuYXBwZW5kKGYiUm93IHtpfSAoWklQIHt6aXBfdmFsfSk6IHtleGN9IikNCg0KICAgICAgICAgICAgaWYgZXJyb3JzOg0KICAgICAgICAgICAgICAgIGZvciBlcnIgaW4gZXJyb3JzWzoxMF06DQogICAgICAgICAgICAgICAgICAgIHNlbGYubWVzc2FnZV91c2VyKHJlcXVlc3QsIGVyciwgbGV2ZWw9bWVzc2FnZXMuV0FSTklORykNCg0KICAgICAgICAgICAgc2VsZi5tZXNzYWdlX3VzZXIoDQogICAgICAgICAgICAgICAgcmVxdWVzdCwNCiAgICAgICAgICAgICAgICBmIkltcG9ydCBjb21wbGV0ZSDigJQge2NyZWF0ZWR9IGNyZWF0ZWQsIHt1cGRhdGVkfSB1cGRhdGVkLCB7c2tpcHBlZH0gc2tpcHBlZC4iLA0KICAgICAgICAgICAgICAgIGxldmVsPW1lc3NhZ2VzLlNVQ0NFU1MsDQogICAgICAgICAgICApDQogICAgICAgICAgICByZXR1cm4gcmVkaXJlY3QoIi4uIikNCg0KICAgICAgICBjb250ZXh0ID0gew0KICAgICAgICAgICAgKipzZWxmLmFkbWluX3NpdGUuZWFjaF9jb250ZXh0KHJlcXVlc3QpLA0KICAgICAgICAgICAgInRpdGxlIjogIkltcG9ydCBaSVAgRGVsaXZlcnkgUmF0ZXMgZnJvbSBDU1YiLA0KICAgICAgICAgICAgIm9wdHMiOiBzZWxmLm1vZGVsLl9tZXRhLA0KICAgICAgICB9DQogICAgICAgIHJldHVybiByZW5kZXIocmVxdWVzdCwgImFkbWluL3Bvcy96aXBkZWxpdmVyeXJhdGUvaW1wb3J0X2Nzdi5odG1sIiwgY29udGV4dCkNCg==
+import csv
+import io
+
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
+from django.urls import path
+
+from inventory.models import Shed
+
+from .models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
+from .site_prep_pricing import calculate_site_prep_price
+
+
+def _parse_price(raw):
+    """Convert '$97.00' or 'N/A' or '' to a Decimal-compatible string or None."""
+    value = raw.strip().lstrip("$").replace(",", "")
+    if not value or value.upper() == "N/A":
+        return None
+    return value
+
+
+class ZipSitePrepSurchargeForZipInline(admin.TabularInline):
+    model = ZipSitePrepSurcharge
+    extra = 0
+    fields = ["site_prep_type", "surcharge"]
+    autocomplete_fields = ["site_prep_type"]
+
+
+class ZipSitePrepSurchargeForPrepTypeInline(admin.TabularInline):
+    model = ZipSitePrepSurcharge
+    extra = 0
+    fields = ["zip_delivery_rate", "surcharge"]
+    autocomplete_fields = ["zip_delivery_rate"]
+
+
+@admin.register(SitePrepType)
+class SitePrepTypeAdmin(admin.ModelAdmin):
+    list_display = [
+        "name",
+        "code",
+        "base_price",
+        "price_per_square_foot",
+        "material_depth_inches",
+        "material_price_per_ton",
+        "active",
+    ]
+    list_filter = ["active"]
+    search_fields = ["name", "code"]
+    inlines = [ZipSitePrepSurchargeForPrepTypeInline]
+    change_list_template = "admin/pos/sitepreptype/change_list.html"
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "pricing-preview/",
+                self.admin_site.admin_view(self.pricing_preview_view),
+                name="pos_sitepreptype_pricing_preview",
+            ),
+        ]
+        return custom + urls
+
+    def pricing_preview_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+
+        prep_types = SitePrepType.objects.order_by("name")
+        selected_type_id = request.GET.get("site_prep_type", "")
+        selected_zip = request.GET.get("zip_code", "")
+        selected_width = request.GET.get("width", "")
+        selected_length = request.GET.get("length", "")
+        view = request.GET.get("view", "single")
+        selected_type = (
+            prep_types.filter(pk=selected_type_id).first()
+            if selected_type_id.isdecimal()
+            else None
+        )
+        zip_rates = ZipDeliveryRate.objects.order_by("zip_code")
+        selected_rate = zip_rates.filter(zip_code=selected_zip).first()
+        surcharge = None
+        if selected_type and selected_rate:
+            surcharge = ZipSitePrepSurcharge.objects.filter(
+                site_prep_type=selected_type,
+                zip_delivery_rate=selected_rate,
+            ).first()
+
+        selected_row = None
+        if selected_type and selected_width and selected_length:
+            selected_row = calculate_site_prep_price(
+                selected_type,
+                selected_width,
+                selected_length,
+                surcharge.surcharge if surcharge else 0,
+            )
+
+        table_rows = []
+        if selected_type and view == "table":
+            for width, _ in Shed.Width.choices:
+                for length, _ in Shed.Length.choices:
+                    table_rows.append(
+                        calculate_site_prep_price(
+                            selected_type,
+                            width,
+                            length,
+                            surcharge.surcharge if surcharge else 0,
+                        )
+                    )
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Site Prep Pricing Review",
+            "opts": self.model._meta,
+            "prep_types": prep_types,
+            "zip_rates": zip_rates,
+            "width_choices": Shed.Width.choices,
+            "length_choices": Shed.Length.choices,
+            "selected_type": selected_type,
+            "selected_zip": selected_zip,
+            "selected_width": selected_width,
+            "selected_length": selected_length,
+            "selected_row": selected_row,
+            "selected_rows": [selected_row] if selected_row else [],
+            "table_rows": table_rows,
+            "view": view,
+            "surcharge_is_set": surcharge is not None,
+        }
+        return render(request, "admin/pos/sitepreptype/pricing_preview.html", context)
+class ZipDeliveryRateInline(admin.TabularInline):
+    """A group owns its ZIP rows, so a ZIP can only appear once."""
+
+    model = ZipDeliveryRate
+    extra = 0
+    fields = ["zip_code"]
+    ordering = ["zip_code"]
+
+
+@admin.register(DeliveryPriceGroup)
+class DeliveryPriceGroupAdmin(admin.ModelAdmin):
+    """Table-first price management: one row per shared delivery matrix."""
+
+    list_display = ["name", "zip_count", "zip_codes"] + [
+        field for _, field in DeliveryPriceGroup.price_fields()
+    ]
+    search_fields = ["name"]
+    inlines = [ZipDeliveryRateInline]
+
+    @admin.display(description="ZIPs")
+    def zip_count(self, obj):
+        return obj.zip_delivery_rates.count()
+
+    @admin.display(description="Assigned ZIP codes")
+    def zip_codes(self, obj):
+        return ", ".join(
+            obj.zip_delivery_rates.order_by("zip_code").values_list("zip_code", flat=True)
+        )
+
+
+@admin.register(ZipDeliveryRate)
+class ZipDeliveryRateAdmin(admin.ModelAdmin):
+    """The single ZIP table; pricing is inherited from the selected group."""
+
+    list_display = ["zip_code", "delivery_price_group"]
+    list_filter = ["delivery_price_group"]
+    search_fields = ["zip_code", "delivery_price_group__name"]
+    ordering = ["zip_code"]
+    autocomplete_fields = ["delivery_price_group"]
+    inlines = [ZipSitePrepSurchargeForZipInline]
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "import-csv/",
+                self.admin_site.admin_view(self.import_csv_view),
+                name="pos_zipdeliveryrate_import_csv",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context["import_csv_url"] = "import-csv/"
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def import_csv_view(self, request):
+        if request.method == "POST":
+            csv_file = request.FILES.get("csv_file")
+            if not csv_file:
+                self.message_user(request, "No file was uploaded.", level=messages.ERROR)
+                return redirect(".")
+
+            try:
+                text = csv_file.read().decode("utf-8-sig")
+            except UnicodeDecodeError:
+                self.message_user(
+                    request, "Could not decode file — please upload a UTF-8 CSV.", level=messages.ERROR
+                )
+                return redirect(".")
+
+            reader = csv.DictReader(io.StringIO(text))
+            field_map = {
+                label: field
+                for label, field in DeliveryPriceGroup.CSV_COLUMN_MAP
+                if field
+            }
+            field_map["Pavillion Delivery"] = "pavilion"
+
+            created = updated = skipped = 0
+            errors = []
+
+            for i, row in enumerate(reader, start=2):
+                zip_val = row.get("ZIP", "").strip()
+                if not zip_val:
+                    skipped += 1
+                    continue
+
+                defaults = {}
+                for header, field_name in field_map.items():
+                    raw = row.get(header, "")
+                    defaults[field_name] = _parse_price(raw)
+
+                try:
+                    price_group = DeliveryPriceGroup.objects.filter(**defaults).first()
+                    if price_group is None:
+                        price_group = DeliveryPriceGroup.objects.create(
+                            name=self._next_group_name(), **defaults
+                        )
+                    _, was_created = ZipDeliveryRate.objects.update_or_create(
+                        zip_code=zip_val,
+                        defaults={"delivery_price_group": price_group},
+                    )
+                    if was_created:
+                        created += 1
+                    else:
+                        updated += 1
+                except Exception as exc:
+                    errors.append(f"Row {i} (ZIP {zip_val}): {exc}")
+
+            if errors:
+                for err in errors[:10]:
+                    self.message_user(request, err, level=messages.WARNING)
+
+            self.message_user(
+                request,
+                f"Import complete — {created} created, {updated} updated, {skipped} skipped.",
+                level=messages.SUCCESS,
+            )
+            return redirect("..")
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Import ZIP Delivery Rates from CSV",
+            "opts": self.model._meta,
+        }
+        return render(request, "admin/pos/zipdeliveryrate/import_csv.html", context)
+
+    @staticmethod
+    def _next_group_name():
+        """Choose the next readable name for a delivery matrix from a CSV."""
+        number = 1
+        while DeliveryPriceGroup.objects.filter(name=f"Group {number}").exists():
+            number += 1
+        return f"Group {number}"
