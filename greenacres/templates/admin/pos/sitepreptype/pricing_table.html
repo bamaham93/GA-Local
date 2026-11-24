@@ -1,1 +1,40 @@
-PGRpdiBjbGFzcz0icmVzdWx0cyIgc3R5bGU9Im92ZXJmbG93LXg6IGF1dG87Ij4NCiAgPHRhYmxlIGlkPSJyZXN1bHRfbGlzdCI+DQogICAgPHRoZWFkPg0KICAgICAgPHRyPg0KICAgICAgICA8dGg+U2l6ZTwvdGg+DQogICAgICAgIDx0aD5BcmVhPC90aD4NCiAgICAgICAgPHRoPkJhc2UgcHJpY2U8L3RoPg0KICAgICAgICA8dGg+QXJlYSBwcmljZTwvdGg+DQogICAgICAgIDx0aD5Mb2NhbCBwcmljZTwvdGg+DQogICAgICAgIDx0aD5aSVAgc3VyY2hhcmdlPC90aD4NCiAgICAgICAgPHRoPkJlZm9yZSByb3VuZGluZzwvdGg+DQogICAgICAgIDx0aD5GaW5hbCBwcmljZTwvdGg+DQogICAgICAgIDx0aD5EZXB0aDwvdGg+DQogICAgICAgIDx0aD5NYXRlcmlhbCByYXRlPC90aD4NCiAgICAgICAgPHRoPkN1YmljIHlhcmRzPC90aD4NCiAgICAgICAgPHRoPkVzdGltYXRlZCB0b25zPC90aD4NCiAgICAgICAgPHRoPk1hdGVyaWFsIGNvc3Q8L3RoPg0KICAgICAgPC90cj4NCiAgICA8L3RoZWFkPg0KICAgIDx0Ym9keT4NCiAgICAgIHslIGZvciByb3cgaW4gcm93cyAlfQ0KICAgICAgICA8dHI+DQogICAgICAgICAgPHRkPnt7IHJvdy53aWR0aHxmbG9hdGZvcm1hdDowIH19IMOXIHt7IHJvdy5sZW5ndGh8ZmxvYXRmb3JtYXQ6MCB9fTwvdGQ+DQogICAgICAgICAgPHRkPnt7IHJvdy5hcmVhfGZsb2F0Zm9ybWF0OjAgfX0gc3EgZnQ8L3RkPg0KICAgICAgICAgIDx0ZD4ke3sgcm93LmJhc2VfcHJpY2V8ZmxvYXRmb3JtYXQ6MiB9fTwvdGQ+DQogICAgICAgICAgPHRkPiR7eyByb3cucHJpY2VfcGVyX3NxdWFyZV9mb290fGZsb2F0Zm9ybWF0OjIgfX0vc3EgZnQ8L3RkPg0KICAgICAgICAgIDx0ZD4ke3sgcm93LmxvY2FsX3ByaWNlfGZsb2F0Zm9ybWF0OjIgfX08L3RkPg0KICAgICAgICAgIDx0ZD4ke3sgcm93LnN1cmNoYXJnZXxmbG9hdGZvcm1hdDoyIH19PC90ZD4NCiAgICAgICAgICA8dGQ+JHt7IHJvdy5wcmljZV9iZWZvcmVfcm91bmRpbmd8ZmxvYXRmb3JtYXQ6MiB9fTwvdGQ+DQogICAgICAgICAgPHRkPjxzdHJvbmc+JHt7IHJvdy5maW5hbF9wcmljZXxmbG9hdGZvcm1hdDoyIH19PC9zdHJvbmc+PC90ZD4NCiAgICAgICAgICA8dGQ+e3sgcm93Lm1hdGVyaWFsX2RlcHRoX2luY2hlc3xmbG9hdGZvcm1hdDoyIH19IGluPC90ZD4NCiAgICAgICAgICA8dGQ+JHt7IHJvdy5tYXRlcmlhbF9wcmljZV9wZXJfdG9ufGZsb2F0Zm9ybWF0OjIgfX0vdG9uPC90ZD4NCiAgICAgICAgICA8dGQ+e3sgcm93LmN1YmljX3lhcmRzfGZsb2F0Zm9ybWF0OjIgfX08L3RkPg0KICAgICAgICAgIDx0ZD57eyByb3cubWluaW11bV90b25zfGZsb2F0Zm9ybWF0OjIgfX3igJN7eyByb3cubWF4aW11bV90b25zfGZsb2F0Zm9ybWF0OjIgfX08L3RkPg0KICAgICAgICAgIDx0ZD4ke3sgcm93Lm1pbmltdW1fbWF0ZXJpYWxfY29zdHxmbG9hdGZvcm1hdDoyIH194oCTJHt7IHJvdy5tYXhpbXVtX21hdGVyaWFsX2Nvc3R8ZmxvYXRmb3JtYXQ6MiB9fTwvdGQ+DQogICAgICAgIDwvdHI+DQogICAgICB7JSBlbmRmb3IgJX0NCiAgICA8L3Rib2R5Pg0KICA8L3RhYmxlPg0KPC9kaXY+DQo=
+<div class="results" style="overflow-x: auto;">
+  <table id="result_list">
+    <thead>
+      <tr>
+        <th>Size</th>
+        <th>Area</th>
+        <th>Base price</th>
+        <th>Area price</th>
+        <th>Local price</th>
+        <th>ZIP surcharge</th>
+        <th>Before rounding</th>
+        <th>Final price</th>
+        <th>Depth</th>
+        <th>Material rate</th>
+        <th>Cubic yards</th>
+        <th>Estimated tons</th>
+        <th>Material cost</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.width|floatformat:0 }} × {{ row.length|floatformat:0 }}</td>
+          <td>{{ row.area|floatformat:0 }} sq ft</td>
+          <td>${{ row.base_price|floatformat:2 }}</td>
+          <td>${{ row.price_per_square_foot|floatformat:2 }}/sq ft</td>
+          <td>${{ row.local_price|floatformat:2 }}</td>
+          <td>${{ row.surcharge|floatformat:2 }}</td>
+          <td>${{ row.price_before_rounding|floatformat:2 }}</td>
+          <td><strong>${{ row.final_price|floatformat:2 }}</strong></td>
+          <td>{{ row.material_depth_inches|floatformat:2 }} in</td>
+          <td>${{ row.material_price_per_ton|floatformat:2 }}/ton</td>
+          <td>{{ row.cubic_yards|floatformat:2 }}</td>
+          <td>{{ row.minimum_tons|floatformat:2 }}–{{ row.maximum_tons|floatformat:2 }}</td>
+          <td>${{ row.minimum_material_cost|floatformat:2 }}–${{ row.maximum_material_cost|floatformat:2 }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
