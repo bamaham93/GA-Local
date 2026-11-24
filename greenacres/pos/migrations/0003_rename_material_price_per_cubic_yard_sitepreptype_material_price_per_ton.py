@@ -1,1 +1,12 @@
-IyBHZW5lcmF0ZWQgYnkgRGphbmdvIDUuMi4xMCBvbiAyMDI2LTExLTI0Cgpmcm9tIGRqYW5nby5kYiBpbXBvcnQgbWlncmF0aW9ucwoKCmNsYXNzIE1pZ3JhdGlvbihtaWdyYXRpb25zLk1pZ3JhdGlvbik6CgogICAgZGVwZW5kZW5jaWVzID0gWwogICAgICAgICgicG9zIiwgIjAwMDJfc2l0ZXByZXB0eXBlX3ppcHNpdGVwcmVwc3VyY2hhcmdlIiksCiAgICBdCgogICAgb3BlcmF0aW9ucyA9IFsKICAgICAgICBtaWdyYXRpb25zLlJlbmFtZUZpZWxkKAogICAgICAgICAgICBtb2RlbF9uYW1lPSJzaXRlcHJlcHR5cGUiLAogICAgICAgICAgICBvbGRfbmFtZT0ibWF0ZXJpYWxfcHJpY2VfcGVyX2N1YmljX3lhcmQiLAogICAgICAgICAgICBuZXdfbmFtZT0ibWF0ZXJpYWxfcHJpY2VfcGVyX3RvbiIsCiAgICAgICAgKSwKICAgIF0K
+from django.db import migrations
+
+class Migration(migrations.Migration):
+    dependencies = [("pos", "0002_sitepreptype_zipsiteprepsurcharge")]
+
+    operations = [
+        migrations.RenameField(
+            model_name="sitepreptype",
+            old_name="material_price_per_cubic_yard",
+            new_name="material_price_per_ton",
+        ),
+    ]
