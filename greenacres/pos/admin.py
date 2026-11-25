@@ -47,7 +47,7 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
         "base_price",
         "price_per_square_foot",
         "material_depth_inches",
-        "material_price_per_cubic_yard",
+        "material_price_per_ton",
         "active",
     ]
     list_filter = ["active"]

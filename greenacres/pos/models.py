@@ -121,11 +121,11 @@ class SitePrepType(models.Model):
         default="6.00",
         help_text="Depth used only for the internal material-cost estimate.",
     )
-    material_price_per_cubic_yard = models.DecimalField(
+    material_price_per_ton = models.DecimalField(
         max_digits=8,
         decimal_places=2,
         default="30.00",
-        help_text="Price used only for the internal material-cost estimate.",
+        help_text="Price per ton used only for the internal material-cost estimate.",
     )
     active = models.BooleanField(default=True)
 
