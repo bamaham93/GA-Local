@@ -13,6 +13,7 @@
         <th>Depth</th>
         <th>Material rate</th>
         <th>Cubic yards</th>
+        <th>Estimated tons</th>
         <th>Material cost</th>
       </tr>
     </thead>
@@ -28,9 +29,10 @@
           <td>${{ row.price_before_rounding|floatformat:2 }}</td>
           <td><strong>${{ row.final_price|floatformat:2 }}</strong></td>
           <td>{{ row.material_depth_inches|floatformat:2 }} in</td>
-          <td>${{ row.material_price_per_cubic_yard|floatformat:2 }}/cu yd</td>
+          <td>${{ row.material_price_per_ton|floatformat:2 }}/ton</td>
           <td>{{ row.cubic_yards|floatformat:2 }}</td>
-          <td>${{ row.material_cost|floatformat:2 }}</td>
+          <td>{{ row.minimum_tons|floatformat:2 }}–{{ row.maximum_tons|floatformat:2 }}</td>
+          <td>${{ row.minimum_material_cost|floatformat:2 }}–${{ row.maximum_material_cost|floatformat:2 }}</td>
         </tr>
       {% endfor %}
     </tbody>

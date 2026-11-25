@@ -493,7 +493,7 @@ class SitePrepPricingTests(TestCase):
             base_price="452.00",
             price_per_square_foot="2.75",
             material_depth_inches="6.00",
-            material_price_per_cubic_yard="30.00",
+            material_price_per_ton="30.00",
         )
         group = DeliveryPriceGroup.objects.create(
             name="Site prep group", **DELIVERY_PRICES
@@ -534,7 +534,10 @@ class SitePrepPricingTests(TestCase):
         self.assertEqual(str(result["price_before_rounding"]), "879.00")
         self.assertEqual(str(result["final_price"]), "880.00")
         self.assertEqual(str(result["cubic_yards"]), "2.37")
-        self.assertEqual(str(result["material_cost"]), "71.11")
+        self.assertEqual(str(result["minimum_tons"]), "3.32")
+        self.assertEqual(str(result["maximum_tons"]), "3.56")
+        self.assertEqual(str(result["minimum_material_cost"]), "99.56")
+        self.assertEqual(str(result["maximum_material_cost"]), "106.67")
 
     def test_admin_pricing_preview_shows_all_price_inputs_for_selected_size(self):
         response = self.client.get(
@@ -554,7 +557,11 @@ class SitePrepPricingTests(TestCase):
         self.assertContains(response, "$75.00")
         self.assertContains(response, "$880.00")
         self.assertContains(response, "2.37")
-        self.assertContains(response, "$71.11")
+        self.assertContains(response, "$30.00/ton")
+        self.assertContains(response, "3.32")
+        self.assertContains(response, "3.56")
+        self.assertContains(response, "$99.56")
+        self.assertContains(response, "$106.67")
 
     def test_admin_pricing_preview_can_show_all_standard_sizes(self):
         response = self.client.get(

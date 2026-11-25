@@ -5,6 +5,8 @@ from decimal import Decimal, ROUND_CEILING
 
 TEN_DOLLARS = Decimal("10.00")
 CUBIC_FEET_PER_CUBIC_YARD_AT_ONE_INCH = Decimal("324.00")
+MIN_TONS_PER_CUBIC_YARD = Decimal("1.40")
+MAX_TONS_PER_CUBIC_YARD = Decimal("1.50")
 
 
 def calculate_site_prep_price(site_prep_type, width_ft, length_ft, surcharge=Decimal("0.00")):
@@ -27,7 +29,11 @@ def calculate_site_prep_price(site_prep_type, width_ft, length_ft, surcharge=Dec
     cubic_yards = (
         area * Decimal(site_prep_type.material_depth_inches)
     ) / CUBIC_FEET_PER_CUBIC_YARD_AT_ONE_INCH
-    material_cost = cubic_yards * Decimal(site_prep_type.material_price_per_cubic_yard)
+    minimum_tons = cubic_yards * MIN_TONS_PER_CUBIC_YARD
+    maximum_tons = cubic_yards * MAX_TONS_PER_CUBIC_YARD
+    material_price_per_ton = Decimal(site_prep_type.material_price_per_ton)
+    minimum_material_cost = minimum_tons * material_price_per_ton
+    maximum_material_cost = maximum_tons * material_price_per_ton
 
     return {
         "width": width,
@@ -40,9 +46,10 @@ def calculate_site_prep_price(site_prep_type, width_ft, length_ft, surcharge=Dec
         "price_before_rounding": price_before_rounding,
         "final_price": final_price,
         "material_depth_inches": Decimal(site_prep_type.material_depth_inches),
-        "material_price_per_cubic_yard": Decimal(
-            site_prep_type.material_price_per_cubic_yard
-        ),
+        "material_price_per_ton": material_price_per_ton,
         "cubic_yards": cubic_yards.quantize(Decimal("0.01")),
-        "material_cost": material_cost.quantize(Decimal("0.01")),
+        "minimum_tons": minimum_tons.quantize(Decimal("0.01")),
+        "maximum_tons": maximum_tons.quantize(Decimal("0.01")),
+        "minimum_material_cost": minimum_material_cost.quantize(Decimal("0.01")),
+        "maximum_material_cost": maximum_material_cost.quantize(Decimal("0.01")),
     }
