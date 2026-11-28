@@ -707,6 +707,7 @@ def wishlist(request):
         "title": "Wish List Page",
         "form": form,
         "option_formset": formset,
+        "show_add_shed_modal": request.method == "POST",
         "inventory_count": Shed.objects.all().filter(status="inv").count(),
         "shed_list": shed_list,
         "wishlist_count": Shed.objects.all().filter(status="wl").count(),
