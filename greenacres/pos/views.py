@@ -468,6 +468,8 @@ def site_prep_pricing_management(request):
                     )
                     if mode == "zip":
                         override.update_or_create(
+                            zip_delivery_rate=rate,
+                            site_prep_type=selected_type,
                             defaults={"surcharge": surcharge, "is_override": True}
                         )
                     else:
