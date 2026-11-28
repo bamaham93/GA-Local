@@ -61,7 +61,7 @@ NAV_LINKS: list[dict] = [
     {
         "label": "Site Prep ZIP Pricing",
         "url_name": "management:site_prep_pricing",
-        "staff_or_management_only": True,
+        "admin_or_management_only": True,
     },
     {
         "label": "Time Card Hours",
@@ -83,17 +83,17 @@ def get_nav_links_for_user(user: "AbstractBaseUser") -> list[dict]:
     Management-only links are filtered out unless *user* belongs to the
     "Management" Django group.
     """
-    from stores.helpers import is_management
+    from stores.helpers import is_admin, is_management
 
     user_is_management = is_management(user)
-    user_is_staff = bool(getattr(user, "is_staff", False))
+    user_is_admin = is_admin(user)
     return [
         link
         for link in NAV_LINKS
         if (not link.get("management_only", False) or user_is_management)
         and (
-            not link.get("staff_or_management_only", False)
-            or user_is_staff
+            not link.get("admin_or_management_only", False)
+            or user_is_admin
             or user_is_management
         )
     ]

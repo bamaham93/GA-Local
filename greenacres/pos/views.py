@@ -13,7 +13,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from stores.helpers import is_management
+from stores.helpers import is_admin, is_management
 
 from leadtime.models import LeadTime, Manufacturer
 from reference.models import VendorLink
@@ -376,7 +376,7 @@ def site_prep_pricing_management(request):
         return redirect_to_login(
             request.get_full_path(), redirect_field_name=REDIRECT_FIELD_NAME
         )
-    if not (request.user.is_staff or is_management(request.user)):
+    if not (is_admin(request.user) or is_management(request.user)):
         raise PermissionDenied
 
     prep_types = SitePrepType.objects.filter(active=True).order_by("name")

@@ -154,6 +154,9 @@ class GetNavLinksForUserTest(TestCase):
         self.mgmt_group = _make_management_group()
         self.mgmt_user = User.objects.create_user(username="mgr4", password="pw")
         self.mgmt_user.groups.add(self.mgmt_group)
+        self.admin_group = Group.objects.create(name="Admin")
+        self.admin_user = User.objects.create_user(username="admin4", password="pw")
+        self.admin_user.groups.add(self.admin_group)
         self.regular_user = User.objects.create_user(username="reg4", password="pw")
 
     def test_management_user_sees_management_only_links(self):
@@ -167,6 +170,12 @@ class GetNavLinksForUserTest(TestCase):
         for link in links:
             self.assertFalse(link.get("management_only", False))
 
+    def test_admin_user_sees_admin_or_management_links(self):
+        links = get_nav_links_for_user(self.admin_user)
+        restricted = [l for l in NAV_LINKS if l.get("admin_or_management_only")]
+        for link in restricted:
+            self.assertIn(link, links)
+
     def test_anonymous_user_does_not_see_management_only_links(self):
         links = get_nav_links_for_user(AnonymousUser())
         for link in links:
@@ -178,7 +187,7 @@ class GetNavLinksForUserTest(TestCase):
             link
             for link in NAV_LINKS
             if not link.get("management_only")
-            and not link.get("staff_or_management_only")
+            and not link.get("admin_or_management_only")
         ]
         for link in open_links:
             self.assertIn(link, get_nav_links_for_user(self.regular_user))

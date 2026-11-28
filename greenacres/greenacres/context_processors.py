@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 
-from stores.helpers import is_management
+from stores.helpers import is_admin, is_management
 from stores.nav_links import get_nav_links_for_user
 
 
@@ -83,6 +83,7 @@ def user_roles(request):
     user = getattr(request, "user", None)
     return {
         "is_management": is_management(user),
+        "is_admin": is_admin(user),
         "management_nav_links": get_nav_links_for_user(user),
     }
 

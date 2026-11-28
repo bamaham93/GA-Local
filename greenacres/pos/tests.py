@@ -228,16 +228,16 @@ class SitePrepPricingManagementTests(TestCase):
         self.assertContains(response, "ZIP override")
         self.assertContains(response, 'name="zip_mode_')
 
-    def test_management_page_denies_regular_users_and_allows_staff(self):
+    def test_management_page_denies_regular_users_and_allows_admin_group(self):
         regular_user = User.objects.create_user(username="regular", password="pw")
         self.client.force_login(regular_user)
         response = self.client.get(reverse("management:site_prep_pricing"))
         self.assertEqual(response.status_code, 403)
 
-        staff_user = User.objects.create_user(
-            username="pricing-staff", password="pw", is_staff=True
-        )
-        self.client.force_login(staff_user)
+        admin_group = Group.objects.create(name="Admin")
+        admin_user = User.objects.create_user(username="pricing-admin", password="pw")
+        admin_user.groups.add(admin_group)
+        self.client.force_login(admin_user)
         response = self.client.get(reverse("management:site_prep_pricing"))
         self.assertEqual(response.status_code, 200)
 

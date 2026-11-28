@@ -3,7 +3,7 @@ from django.contrib.auth.models import AnonymousUser, Group, User
 from django.test import RequestFactory, TestCase
 
 from accounts.models import UserProfile
-from stores.helpers import get_default_store, get_user_stores, is_management
+from stores.helpers import get_default_store, get_user_stores, is_admin, is_management
 from stores.models import Store
 
 
@@ -166,6 +166,22 @@ class IsManagementTest(TestCase):
 
     def test_returns_false_for_anonymous_user(self):
         self.assertFalse(is_management(AnonymousUser()))
+
+
+class IsAdminTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="admin-member", password="pw")
+        self.admin_group, _ = Group.objects.get_or_create(name="Admin")
+
+    def test_returns_true_for_admin_member(self):
+        self.user.groups.add(self.admin_group)
+        self.assertTrue(is_admin(self.user))
+
+    def test_returns_false_when_not_in_admin(self):
+        self.assertFalse(is_admin(self.user))
+
+    def test_returns_false_for_anonymous_user(self):
+        self.assertFalse(is_admin(AnonymousUser()))
 
 
 class UserRolesContextProcessorTest(TestCase):
