@@ -172,9 +172,14 @@ class GetNavLinksForUserTest(TestCase):
         for link in links:
             self.assertFalse(link.get("management_only", False))
 
-    def test_non_management_only_links_visible_to_all(self):
-        """Links without management_only=True appear for all users."""
-        open_links = [l for l in NAV_LINKS if not l.get("management_only")]
+    def test_unrestricted_links_visible_to_all(self):
+        """Links without an access restriction appear for all users."""
+        open_links = [
+            link
+            for link in NAV_LINKS
+            if not link.get("management_only")
+            and not link.get("staff_or_management_only")
+        ]
         for link in open_links:
             self.assertIn(link, get_nav_links_for_user(self.regular_user))
             self.assertIn(link, get_nav_links_for_user(self.mgmt_user))

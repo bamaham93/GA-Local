@@ -386,7 +386,7 @@ class LeadTimeCalculatorTests(TestCase):
         self.assertTrue(
             any(event["grid_end"] > event["grid_start"] + 1 for event in arrival_events)
         )
-        self.assertEqual(arrival_events[0]["label"], "Same-Day Vendor - Accessories")
+        self.assertEqual(arrival_events[0]["label"], "Same-Day Vendor — Accessories")
 
     def test_calculator_page_shows_active_rows_dates_and_graphics(self):
         response = self.client.get(
@@ -681,7 +681,7 @@ class SitePrepPricingTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "8 x 16 Site Prep")
+        self.assertContains(response, "8 × 16 Site Prep")
         self.assertContains(response, "$452.00")
         self.assertContains(response, "$2.75/sq ft")
         self.assertContains(response, "$75.00")
