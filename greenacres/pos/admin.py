@@ -142,6 +142,7 @@ class ZipDeliveryRateInline(admin.TabularInline):
     """A group owns its ZIP rows, so a ZIP can only appear once."""
 
     model = ZipDeliveryRate
+    fk_name = "delivery_price_group"
     extra = 0
     fields = ["zip_code"]
     ordering = ["zip_code"]
