@@ -17,7 +17,7 @@ plain dict with the following keys:
     ``@management_required`` (or ``ManagementRequiredMixin``).
     Defaults to ``False``.
 
-Example — adding a new management-only link::
+Example - adding a new management-only link::
 
     NAV_LINKS = [
         {
@@ -59,6 +59,11 @@ NAV_LINKS: list[dict] = [
         "management_only": True,
     },
     {
+        "label": "Site Prep ZIP Pricing",
+        "url_name": "management:site_prep_pricing",
+        "staff_or_management_only": True,
+    },
+    {
         "label": "Time Card Hours",
         "url_name": "management:time_card_hours",
         "management_only": True,
@@ -81,8 +86,15 @@ def get_nav_links_for_user(user: "AbstractBaseUser") -> list[dict]:
     from stores.helpers import is_management
 
     user_is_management = is_management(user)
+    user_is_staff = bool(getattr(user, "is_staff", False))
     return [
         link
         for link in NAV_LINKS
-        if not link.get("management_only", False) or user_is_management
+        if (not link.get("management_only", False) or user_is_management)
+        and (
+            not link.get("staff_or_management_only", False)
+            or user_is_staff
+            or user_is_management
+        )
     ]
+

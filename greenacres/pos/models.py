@@ -21,7 +21,7 @@ class DeliveryPriceGroup(models.Model):
 
     name = models.CharField(max_length=100, unique=True)
 
-    # Price columns — null means "N/A" for that delivery type
+    # Price columns - null means "N/A" for that delivery type
     furniture_no_setup = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True,
         verbose_name="Furniture - No Setup",
@@ -93,6 +93,13 @@ class ZipDeliveryRate(models.Model):
         related_name="zip_delivery_rates",
         verbose_name="delivery price group",
     )
+    site_prep_price_group = models.ForeignKey(
+        DeliveryPriceGroup,
+        on_delete=models.PROTECT,
+        related_name="site_prep_zip_delivery_rates",
+        verbose_name="site-prep ZIP zone",
+        help_text="Site-prep zone, managed independently from delivery pricing.",
+    )
 
     class Meta:
         ordering = ["zip_code"]
@@ -101,6 +108,11 @@ class ZipDeliveryRate(models.Model):
 
     def __str__(self):
         return self.zip_code
+
+    def save(self, *args, **kwargs):
+        if not self.site_prep_price_group_id:
+            self.site_prep_price_group = self.delivery_price_group
+        super().save(*args, **kwargs)
 
     @classmethod
     def price_fields(cls):
@@ -139,7 +151,7 @@ class SitePrepType(models.Model):
 
 
 class ZipSitePrepSurcharge(models.Model):
-    """Additional site-prep charge for one ZIP code and prep type."""
+    """ZIP-specific site-prep surcharge that takes precedence over its zone."""
 
     zip_delivery_rate = models.ForeignKey(
         ZipDeliveryRate,
@@ -152,6 +164,10 @@ class ZipSitePrepSurcharge(models.Model):
         related_name="zip_surcharges",
     )
     surcharge = models.DecimalField(max_digits=8, decimal_places=2, default="0.00")
+    is_override = models.BooleanField(
+        default=True,
+        help_text="When selected, this ZIP amount supersedes its site-prep zone.",
+    )
 
     class Meta:
         ordering = ["zip_delivery_rate__zip_code", "site_prep_type__name"]
@@ -165,4 +181,36 @@ class ZipSitePrepSurcharge(models.Model):
         verbose_name_plural = "ZIP site-prep surcharges"
 
     def __str__(self):
-        return f"{self.zip_delivery_rate.zip_code} — {self.site_prep_type.name}"
+        return f"{self.zip_delivery_rate.zip_code} - {self.site_prep_type.name}"
+
+
+class DeliveryGroupSitePrepSurcharge(models.Model):
+    """Default site-prep surcharge shared by ZIPs in one site-prep zone."""
+
+    delivery_price_group = models.ForeignKey(
+        DeliveryPriceGroup,
+        on_delete=models.CASCADE,
+        related_name="site_prep_surcharges",
+        verbose_name="site-prep ZIP zone",
+    )
+    site_prep_type = models.ForeignKey(
+        SitePrepType,
+        on_delete=models.CASCADE,
+        related_name="zone_surcharges",
+    )
+    surcharge = models.DecimalField(max_digits=8, decimal_places=2, default="0.00")
+
+    class Meta:
+        ordering = ["delivery_price_group__name", "site_prep_type__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["delivery_price_group", "site_prep_type"],
+                name="unique_site_prep_surcharge_per_zone_and_type",
+            )
+        ]
+        verbose_name = "Site-prep zone surcharge"
+        verbose_name_plural = "Site-prep zone surcharges"
+
+    def __str__(self):
+        return f"{self.delivery_price_group.name} - {self.site_prep_type.name}"
+

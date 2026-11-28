@@ -20,7 +20,7 @@
     <tbody>
       {% for row in rows %}
         <tr>
-          <td>{{ row.width|floatformat:0 }} × {{ row.length|floatformat:0 }}</td>
+          <td>{{ row.width|floatformat:0 }} x {{ row.length|floatformat:0 }}</td>
           <td>{{ row.area|floatformat:0 }} sq ft</td>
           <td>${{ row.base_price|floatformat:2 }}</td>
           <td>${{ row.price_per_square_foot|floatformat:2 }}/sq ft</td>
@@ -31,10 +31,11 @@
           <td>{{ row.material_depth_inches|floatformat:2 }} in</td>
           <td>${{ row.material_price_per_ton|floatformat:2 }}/ton</td>
           <td>{{ row.cubic_yards|floatformat:2 }}</td>
-          <td>{{ row.minimum_tons|floatformat:2 }}–{{ row.maximum_tons|floatformat:2 }}</td>
-          <td>${{ row.minimum_material_cost|floatformat:2 }}–${{ row.maximum_material_cost|floatformat:2 }}</td>
+          <td>{{ row.minimum_tons|floatformat:2 }}-{{ row.maximum_tons|floatformat:2 }}</td>
+          <td>${{ row.minimum_material_cost|floatformat:2 }}-${{ row.maximum_material_cost|floatformat:2 }}</td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+

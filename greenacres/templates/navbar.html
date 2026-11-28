@@ -108,7 +108,7 @@
           </ul>
         </li>
 
-        {% if is_management %}
+        {% if is_management or user.is_staff %}
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
             Management
@@ -184,3 +184,4 @@
 </nav>
 
 {% endblock %}
+
