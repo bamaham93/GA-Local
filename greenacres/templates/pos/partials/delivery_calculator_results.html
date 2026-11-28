@@ -32,7 +32,7 @@
           <thead class="table-light"><tr><th scope="col">Prep type</th><th scope="col" class="text-end">ZIP adjustment</th><th scope="col" class="text-end">Customer price</th></tr></thead>
           <tbody>
             {% for row in prep_rows %}
-            <tr><td>{{ row.prep_type.name }}</td><td class="text-end">{% if row.surcharge_is_set %}${{ row.surcharge }}{% else %}<span class="text-muted">$0.00</span>{% endif %}</td><td class="text-end"><span class="fw-semibold text-success">${{ row.pricing.final_price }}</span></td></tr>
+            <tr><td>{{ row.prep_type.name }}</td><td class="text-end">{% if row.surcharge_is_set %}${{ row.surcharge }} <span class="small text-muted">({{ row.surcharge_source }})</span>{% else %}<span class="text-muted">$0.00</span>{% endif %}</td><td class="text-end"><span class="fw-semibold text-success">${{ row.pricing.final_price }}</span></td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -57,3 +57,4 @@
     </table>
   </div>
 </section>
+
