@@ -3,6 +3,13 @@
 
 {% block section1 %}
 <div class="m-4">
+{% if show_add_shed_modal %}
+<div class="alert alert-danger" role="alert">
+    <strong>The shed was not added.</strong> Correct the highlighted form errors and submit again.
+    {% if form.non_field_errors %}<div>{{ form.non_field_errors }}</div>{% endif %}
+    {% if option_formset.non_form_errors %}<div>{{ option_formset.non_form_errors }}</div>{% endif %}
+</div>
+{% endif %}
 {% if ENABLE_REVIEW_TASK_HUB %}
 {% include 'inventory/partials/review_task_hub.html' %}
 {% endif %}
