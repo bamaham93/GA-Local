@@ -10,6 +10,7 @@ from inventory.models import Shed
 
 from .models import (
     DeliveryPriceGroup,
+    DeliveryGroupSitePrepSurcharge,
     SitePrepType,
     ZipDeliveryRate,
     ZipSitePrepSurcharge,
@@ -28,14 +29,14 @@ def _parse_price(raw):
 class ZipSitePrepSurchargeForZipInline(admin.TabularInline):
     model = ZipSitePrepSurcharge
     extra = 0
-    fields = ["site_prep_type", "surcharge"]
+    fields = ["site_prep_type", "surcharge", "is_override"]
     autocomplete_fields = ["site_prep_type"]
 
 
 class ZipSitePrepSurchargeForPrepTypeInline(admin.TabularInline):
     model = ZipSitePrepSurcharge
     extra = 0
-    fields = ["zip_delivery_rate", "surcharge"]
+    fields = ["zip_delivery_rate", "surcharge", "is_override"]
     autocomplete_fields = ["zip_delivery_rate"]
 
 
@@ -88,7 +89,13 @@ class SitePrepTypeAdmin(admin.ModelAdmin):
             surcharge = ZipSitePrepSurcharge.objects.filter(
                 site_prep_type=selected_type,
                 zip_delivery_rate=selected_rate,
+                is_override=True,
             ).first()
+            if surcharge is None and selected_rate.site_prep_price_group_id:
+                surcharge = DeliveryGroupSitePrepSurcharge.objects.filter(
+                    site_prep_type=selected_type,
+                    delivery_price_group=selected_rate.site_prep_price_group,
+                ).first()
 
         selected_row = None
         if selected_type and selected_width and selected_length:
@@ -135,6 +142,7 @@ class ZipDeliveryRateInline(admin.TabularInline):
     """A group owns its ZIP rows, so a ZIP can only appear once."""
 
     model = ZipDeliveryRate
+    fk_name = "delivery_price_group"
     extra = 0
     fields = ["zip_code"]
     ordering = ["zip_code"]
@@ -165,11 +173,15 @@ class DeliveryPriceGroupAdmin(admin.ModelAdmin):
 class ZipDeliveryRateAdmin(admin.ModelAdmin):
     """The single ZIP table; pricing is inherited from the selected group."""
 
-    list_display = ["zip_code", "delivery_price_group"]
-    list_filter = ["delivery_price_group"]
-    search_fields = ["zip_code", "delivery_price_group__name"]
+    list_display = ["zip_code", "delivery_price_group", "site_prep_price_group"]
+    list_filter = ["delivery_price_group", "site_prep_price_group"]
+    search_fields = [
+        "zip_code",
+        "delivery_price_group__name",
+        "site_prep_price_group__name",
+    ]
     ordering = ["zip_code"]
-    autocomplete_fields = ["delivery_price_group"]
+    autocomplete_fields = ["delivery_price_group", "site_prep_price_group"]
     inlines = [ZipSitePrepSurchargeForZipInline]
 
     def get_urls(self):
@@ -199,7 +211,7 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
                 text = csv_file.read().decode("utf-8-sig")
             except UnicodeDecodeError:
                 self.message_user(
-                    request, "Could not decode file — please upload a UTF-8 CSV.", level=messages.ERROR
+                    request, "Could not decode file - please upload a UTF-8 CSV.", level=messages.ERROR
                 )
                 return redirect(".")
 
@@ -248,7 +260,7 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
 
             self.message_user(
                 request,
-                f"Import complete — {created} created, {updated} updated, {skipped} skipped.",
+                f"Import complete - {created} created, {updated} updated, {skipped} skipped.",
                 level=messages.SUCCESS,
             )
             return redirect("..")
@@ -267,3 +279,4 @@ class ZipDeliveryRateAdmin(admin.ModelAdmin):
         while DeliveryPriceGroup.objects.filter(name=f"Group {number}").exists():
             number += 1
         return f"Group {number}"
+

@@ -53,3 +53,4 @@ def calculate_site_prep_price(site_prep_type, width_ft, length_ft, surcharge=Dec
         "minimum_material_cost": minimum_material_cost.quantize(Decimal("0.01")),
         "maximum_material_cost": maximum_material_cost.quantize(Decimal("0.01")),
     }
+

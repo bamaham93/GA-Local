@@ -1,5 +1,6 @@
 import io
 from datetime import date
+from decimal import Decimal
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
@@ -17,6 +18,7 @@ from .lead_time_calculator import (
 )
 from .models import (
     DeliveryPriceGroup,
+    DeliveryGroupSitePrepSurcharge,
     SitePrepType,
     ZipDeliveryRate,
     ZipSitePrepSurcharge,
@@ -147,6 +149,134 @@ class PosDashboardTests(TestCase):
         )
         self.assertContains(response, 'hx-target="#calculator-results"')
         self.assertContains(response, "Results update automatically.")
+
+    def test_site_prep_uses_zone_surcharge_unless_zip_override_is_active(self):
+        group = DeliveryPriceGroup.objects.create(
+            name="Site Prep Zone", **DELIVERY_PRICES
+        )
+        rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group
+        )
+        prep_type = SitePrepType.objects.create(
+            code="ZONE-PREP",
+            name="Zone Gravel Prep",
+            base_price="400.00",
+            price_per_square_foot="0.00",
+        )
+        DeliveryGroupSitePrepSurcharge.objects.create(
+            delivery_price_group=group,
+            site_prep_type=prep_type,
+            surcharge="35.00",
+        )
+
+        response = self.client.get(
+            reverse("pos:delivery_calculator_results"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+        self.assertContains(response, "$35.00")
+        self.assertContains(response, "ZIP zone")
+        self.assertContains(response, "$440.00")
+
+        surcharge = ZipSitePrepSurcharge.objects.create(
+            zip_delivery_rate=rate,
+            site_prep_type=prep_type,
+            surcharge="80.00",
+        )
+        response = self.client.get(
+            reverse("pos:delivery_calculator_results"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+        self.assertContains(response, "$80.00")
+        self.assertContains(response, "ZIP override")
+        self.assertContains(response, "$480.00")
+
+        surcharge.is_override = False
+        surcharge.save(update_fields=["is_override"])
+        response = self.client.get(
+            reverse("pos:delivery_calculator_results"),
+            {"zip": "30008", "width": "8", "length": "16"},
+        )
+        self.assertContains(response, "$35.00")
+        self.assertContains(response, "ZIP zone")
+
+
+class SitePrepPricingManagementTests(TestCase):
+    def setUp(self):
+        self.management_group = Group.objects.create(name="Management")
+        self.user = User.objects.create_user(username="manager", password="pw")
+        self.user.groups.add(self.management_group)
+        self.client.force_login(self.user)
+        self.group = DeliveryPriceGroup.objects.create(
+            name="Zone 1", **DELIVERY_PRICES
+        )
+        self.rate = ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=self.group
+        )
+        self.prep_type = SitePrepType.objects.create(
+            code="MANAGEMENT-PREP",
+            name="Management Gravel Prep",
+            base_price="400.00",
+            price_per_square_foot="1.00",
+        )
+
+    def test_management_page_is_available_to_management_and_explains_override(self):
+        response = self.client.get(reverse("management:site_prep_pricing"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Site Prep ZIP Pricing")
+        self.assertContains(response, "supersedes that zone's amount")
+        self.assertContains(response, "ZIP override")
+        self.assertContains(response, 'name="zip_mode_')
+
+    def test_management_page_denies_regular_users_and_allows_admin_group(self):
+        regular_user = User.objects.create_user(username="regular", password="pw")
+        self.client.force_login(regular_user)
+        response = self.client.get(reverse("management:site_prep_pricing"))
+        self.assertEqual(response.status_code, 403)
+
+        admin_group = Group.objects.create(name="Admin")
+        admin_user = User.objects.create_user(username="pricing-admin", password="pw")
+        admin_user.groups.add(admin_group)
+        self.client.force_login(admin_user)
+        response = self.client.get(reverse("management:site_prep_pricing"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_save_updates_zone_price_assignment_and_direct_override(self):
+        second_group = DeliveryPriceGroup.objects.create(
+            name="Zone 2", **DELIVERY_PRICES
+        )
+        response = self.client.post(
+            reverse("management:site_prep_pricing"),
+            {
+                "site_prep_type": str(self.prep_type.pk),
+                "zone_filter": str(self.group.pk),
+                f"group_surcharge_{self.group.pk}": "45.00",
+                f"group_surcharge_{second_group.pk}": "25.00",
+                f"zip_mode_{self.rate.pk}": "zip",
+                f"zip_zone_{self.rate.pk}": str(second_group.pk),
+                f"zip_surcharge_{self.rate.pk}": "90.00",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            f"{reverse('management:site_prep_pricing')}?site_prep_type={self.prep_type.pk}&zone={self.group.pk}",
+        )
+        self.rate.refresh_from_db()
+        self.assertEqual(self.rate.site_prep_price_group, second_group)
+        self.assertEqual(
+            DeliveryGroupSitePrepSurcharge.objects.get(
+                delivery_price_group=self.group,
+                site_prep_type=self.prep_type,
+            ).surcharge,
+            Decimal("45.00"),
+        )
+        override = ZipSitePrepSurcharge.objects.get(
+            zip_delivery_rate=self.rate,
+            site_prep_type=self.prep_type,
+        )
+        self.assertEqual(override.surcharge, Decimal("90.00"))
+        self.assertTrue(override.is_override)
 
 
 class LeadTimeCalculatorTests(TestCase):
@@ -572,3 +702,4 @@ class SitePrepPricingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "All Standard Sizes: Test Gravel Prep")
         self.assertContains(response, "24 × 36")
+

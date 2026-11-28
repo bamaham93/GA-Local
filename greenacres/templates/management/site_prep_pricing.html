@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="mb-4">
+    <h2 class="mb-1">Site Prep ZIP Pricing</h2>
+    <p class="text-muted mb-0">Set shared surcharge amounts by zone, then adjust individual ZIP codes when needed.</p>
+  </div>
+
+  {% for message in messages %}
+    <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags|default:'info' }}{% endif %}" role="status">{{ message }}</div>
+  {% endfor %}
+
+  <div class="alert alert-info">
+    <strong>How zone pricing works:</strong> Each ZIP uses one site-prep zone surcharge by default. A ZIP-specific amount supersedes that zone's amount, while leaving the zone assignment and zone price intact. Select either <em>Zone</em> or <em>ZIP override</em> for each ZIP; only the selected method can be edited.
+  </div>
+
+  <form method="get" class="card card-body shadow-sm mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-6">
+        <label for="site-prep-type" class="form-label">Site prep type</label>
+        <select id="site-prep-type" name="site_prep_type" class="form-select" onchange="this.form.submit()">
+          {% for prep_type in prep_types %}
+            <option value="{{ prep_type.pk }}"{% if selected_type.pk == prep_type.pk %} selected{% endif %}>{{ prep_type.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-6">
+        <label for="zone-filter" class="form-label">Show ZIPs assigned to zone</label>
+        <select id="zone-filter" name="zone" class="form-select" onchange="this.form.submit()">
+          {% for group in groups %}
+            <option value="{{ group.pk }}"{% if selected_zone.pk == group.pk %} selected{% endif %}>{{ group.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </form>
+
+  {% if selected_type %}
+  <form method="post" id="site-prep-pricing-form">
+    {% csrf_token %}
+    <input type="hidden" name="site_prep_type" value="{{ selected_type.pk }}">
+    <input type="hidden" name="zone_filter" value="{{ selected_zone.pk }}">
+
+    <section class="card shadow-sm mb-4">
+      <div class="card-header fw-semibold">Zone surcharge - {{ selected_type.name }}</div>
+      <div class="card-body pb-0">
+        <p class="text-muted">Changing a zone amount updates every ZIP using the zone method. ZIP overrides remain in place.</p>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th scope="col">ZIP zone</th><th scope="col" class="text-end">Surcharge</th></tr></thead>
+          <tbody>
+            {% for row in zone_rows %}
+            <tr>
+              <td>{{ row.group.name }}</td>
+              <td class="text-end" style="min-width: 12rem">
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text">$</span>
+                  <input type="number" step="0.01" name="group_surcharge_{{ row.group.pk }}" class="form-control text-end" value="{{ row.surcharge }}" aria-label="{{ row.group.name }} site-prep surcharge">
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="2" class="text-muted">No ZIP zones have been set up.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card shadow-sm mb-4">
+      <div class="card-header fw-semibold">ZIP assignments and overrides - {{ selected_zone.name|default:'No zone selected' }}</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr><th scope="col">ZIP code</th><th scope="col">Zone or ZIP override <span class="text-muted fw-normal">(choose one)</span></th></tr>
+          </thead>
+          <tbody>
+            {% for row in zip_rows %}
+            <tr data-zip-pricing-row>
+              <td class="fw-semibold">{{ row.rate.zip_code }}</td>
+              <td>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <label class="form-check mb-0">
+                    <input class="form-check-input" type="radio" name="zip_mode_{{ row.rate.pk }}" value="zone"{% if row.mode == 'zone' %} checked{% endif %}>
+                    <span class="form-check-label">Zone</span>
+                  </label>
+                  <select class="form-select form-select-sm site-prep-zone-select" style="max-width: 15rem" aria-label="Site-prep zone for {{ row.rate.zip_code }}">
+                    {% for group in groups %}
+                      <option value="{{ group.pk }}"{% if row.rate.site_prep_price_group_id == group.pk %} selected{% endif %}>{{ group.name }}</option>
+                    {% endfor %}
+                  </select>
+                  <input type="hidden" name="zip_zone_{{ row.rate.pk }}" value="{{ row.rate.site_prep_price_group_id }}">
+                  <label class="form-check mb-0 ms-md-2">
+                    <input class="form-check-input" type="radio" name="zip_mode_{{ row.rate.pk }}" value="zip"{% if row.mode == 'zip' %} checked{% endif %}>
+                    <span class="form-check-label">ZIP override</span>
+                  </label>
+                  <div class="input-group input-group-sm" style="max-width: 10rem">
+                    <span class="input-group-text">$</span>
+                    <input type="number" step="0.01" name="zip_surcharge_{{ row.rate.pk }}" class="form-control text-end site-prep-zip-amount" value="{% if row.surcharge_record %}{{ row.surcharge_record.surcharge }}{% endif %}" aria-label="ZIP-specific site-prep surcharge for {{ row.rate.zip_code }}">
+                  </div>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="2" class="text-muted">No ZIP codes are assigned to this zone.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <button type="submit" class="btn btn-primary">Save site-prep pricing</button>
+  </form>
+  {% else %}
+    <div class="alert alert-warning">Create an active site-prep type and at least one ZIP zone before editing pricing.</div>
+  {% endif %}
+</div>
+
+<script>
+  document.querySelectorAll("[data-zip-pricing-row]").forEach((row) => {
+    const zoneSelect = row.querySelector(".site-prep-zone-select");
+    const zoneValue = row.querySelector('input[type="hidden"][name^="zip_zone_"]');
+    const amount = row.querySelector(".site-prep-zip-amount");
+    const radios = row.querySelectorAll('input[type="radio"]');
+
+    const updateMode = () => {
+      const mode = row.querySelector('input[type="radio"]:checked')?.value || "zone";
+      zoneSelect.disabled = mode !== "zone";
+      amount.disabled = mode !== "zip";
+      zoneValue.value = zoneSelect.value;
+    };
+
+    zoneSelect.addEventListener("change", () => { zoneValue.value = zoneSelect.value; });
+    radios.forEach((radio) => radio.addEventListener("change", updateMode));
+    updateMode();
+  });
+</script>
+{% endblock %}
+

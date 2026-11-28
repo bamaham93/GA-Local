@@ -34,8 +34,13 @@ from django.db.models import Q
 
 from inventory.models import Shed
 from leadtime.models import Manufacturer
-from pos.models import (DeliveryPriceGroup, SitePrepType, ZipDeliveryRate,
-                        ZipSitePrepSurcharge)
+from pos.models import (
+    DeliveryGroupSitePrepSurcharge,
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
 from pos.site_prep_pricing import calculate_site_prep_price
 from pos.views import (CATEGORY_DEFINITIONS, DELIVERY_RATE_METADATA,
                        FIXED_COST_ITEMS)
@@ -156,22 +161,42 @@ def build_delivery() -> dict:
     prep_types = list(SitePrepType.objects.filter(active=True).order_by("name"))
     active_type_ids = {prep_type.pk for prep_type in prep_types}
 
+    zip_rates = list(
+        ZipDeliveryRate.objects.select_related("site_prep_price_group").all()
+    )
     zips = {
         rate.zip_code: {"group": rate.delivery_price_group_id, "surcharges_cents": {}}
-        for rate in ZipDeliveryRate.objects.all()
+        for rate in zip_rates
     }
-    # Only surcharges that are actually set, so the phone can tell "set to 0"
-    # from "not set", as the online table does.
-    by_zip_id = {
-        rate_id: code
-        for rate_id, code in ZipDeliveryRate.objects.values_list("pk", "zip_code")
+    # Resolve pricing with the same precedence as the online calculator:
+    # an active ZIP override wins; otherwise use the ZIP's site-prep zone.
+    zone_surcharges = {
+        (group_id, type_id): surcharge
+        for group_id, type_id, surcharge in (
+            DeliveryGroupSitePrepSurcharge.objects.filter(
+                site_prep_type_id__in=active_type_ids
+            ).values_list("delivery_price_group_id", "site_prep_type_id", "surcharge")
+        )
     }
-    for rate_id, type_id, surcharge in ZipSitePrepSurcharge.objects.values_list(
-        "zip_delivery_rate_id", "site_prep_type_id", "surcharge"
-    ):
-        code = by_zip_id.get(rate_id)
-        if code in zips and type_id in active_type_ids:
-            zips[code]["surcharges_cents"][str(type_id)] = _cents(surcharge)
+    zip_overrides = {
+        (rate_id, type_id): surcharge
+        for rate_id, type_id, surcharge in (
+            ZipSitePrepSurcharge.objects.filter(
+                is_override=True, site_prep_type_id__in=active_type_ids
+            ).values_list("zip_delivery_rate_id", "site_prep_type_id", "surcharge")
+        )
+    }
+    for rate in zip_rates:
+        for type_id in active_type_ids:
+            surcharge = zip_overrides.get((rate.pk, type_id))
+            if surcharge is None:
+                surcharge = zone_surcharges.get(
+                    (rate.site_prep_price_group_id, type_id)
+                )
+            if surcharge is not None:
+                zips[rate.zip_code]["surcharges_cents"][str(type_id)] = _cents(
+                    surcharge
+                )
 
     return {
         "price_columns": columns,
@@ -195,3 +220,5 @@ def build_reference(user: User) -> dict:
         "vendor_links": build_vendor_links(user),
         "delivery": build_delivery(),
     }
+
+
