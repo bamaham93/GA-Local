@@ -23,6 +23,7 @@ class LoginRequiredByDefaultMiddleware:
         "socialaccount_login_cancelled",
         "socialaccount_login_error",
         "socialaccount_signup",
+        "designer",  # 3D designer: staff start directly, visitors give name + email
     }
 
     def __init__(self, get_response):

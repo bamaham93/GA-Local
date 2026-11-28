@@ -138,6 +138,7 @@ INSTALLED_APPS = [
     "pos",
     "lot",  # Lot move requests
     "maplayers",
+    "designer",  # 3D shed designer
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
