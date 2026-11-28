@@ -134,7 +134,7 @@ class PosDashboardTests(TestCase):
         self.assertTemplateUsed(
             response, "pos/partials/delivery_calculator_results.html"
         )
-        self.assertContains(response, "Delivery prices - ZIP 30008")
+        self.assertContains(response, "Delivery prices — ZIP 30008")
         self.assertContains(response, "$97.00")
         self.assertContains(
             response, "Enter a ZIP code and shed size to calculate site-prep prices."
@@ -701,5 +701,5 @@ class SitePrepPricingTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "All Standard Sizes: Test Gravel Prep")
-        self.assertContains(response, "24 x 36")
+        self.assertContains(response, "24 × 36")
 
