@@ -33,4 +33,3 @@ def test_server_validation_error_reopens_its_modal(page: Page, live_server_url: 
     )
     expect(page.locator("#validation-test-modal .errorlist")).to_be_visible()
 
-warning: in the working copy of 'e2e_tests/test_modal_validation.py', LF will be replaced by CRLF the next time Git touches it
