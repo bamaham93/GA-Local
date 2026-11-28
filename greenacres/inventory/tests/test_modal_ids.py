@@ -2,6 +2,8 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from inventory.forms import ShedOptionFormSet
+from inventory.models import Shed
 
 User = get_user_model()
 
@@ -60,6 +62,34 @@ class ModalIDTests(TestCase):
 
         self.assertLess(ordered_summary_position, add_shed_position)
         self.assertLess(add_shed_position, ordered_table_position)
+        self.assertIn('id="addShedForm"', content)
+        self.assertIn('action="/inventory/wishlist"', content)
+        self.assertIn("document.querySelector('.modal .errorlist')", content)
+
+    def test_invalid_wishlist_submission_reopens_modal_with_validation_errors(self):
+        prefix = ShedOptionFormSet(instance=Shed()).prefix
+        response = self.client.post(
+            reverse("wishlist"),
+            {
+                "serial": "INVALID-SHED",
+                "width": "999",
+                "length": "16",
+                "style": "DBarn",
+                "siding_painted": "on",
+                "siding_color": "Whi",
+                "trim_color": "Black",
+                "roofing_color": "DBla",
+                "status": "inv",
+                f"{prefix}-TOTAL_FORMS": "0",
+                f"{prefix}-INITIAL_FORMS": "0",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["show_add_shed_modal"])
+        self.assertContains(response, "The shed was not added.")
+        self.assertIn("width", response.context["form"].errors)
+        self.assertFalse(Shed.objects.filter(serial="INVALID-SHED").exists())
 
     def test_sell_shed_modal_id_in_shed_table(self):
         """Verify that the sellShedModal uses a descriptive ID and HTMX form post."""

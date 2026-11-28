@@ -75,6 +75,16 @@
 <script src="{% static 'js/bootstrap_tooltips.js' %}"></script>
 <script src="{% static 'js/flapper_counters.js' %}"></script>
 <script src="{% static 'js/mobile_tables.js' %}"></script>
+<script>
+  // Keep server-side validation errors visible in any Bootstrap modal form.
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!window.bootstrap || !window.bootstrap.Modal) return;
+    var errorList = document.querySelector('.modal .errorlist');
+    if (!errorList) return;
+    var modal = errorList.closest('.modal');
+    if (modal) bootstrap.Modal.getOrCreateInstance(modal).show();
+  });
+</script>
 <script src="{% static 'js/highlight.js' %}"></script>
 <script>
   // Configure HTMX to send the Django CSRF token on every request so that
