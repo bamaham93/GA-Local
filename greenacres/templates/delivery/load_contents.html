@@ -3,6 +3,9 @@
 {% load icons %}
 {% block section1 %}
 <div class="container py-4">
+  {% with active_load_workspace_tab="contents" %}
+    {% include "partials/load_workspace_tabs.html" %}
+  {% endwith %}
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="fw-bold text-primary">Upcoming Loads</h1>
     <div class="d-flex gap-2">

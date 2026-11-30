@@ -19,7 +19,7 @@ from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Max, Q
+from django.db.models import Max, Prefetch, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,6 +27,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from inventory.calendar_utils import (
     assign_load_calendar_dates,
+    build_google_calendar_event_link,
     build_shed_calendar_details,
 )
 from inventory.models import (
@@ -37,6 +38,7 @@ from inventory.models import (
     ShadeStructure,
     TruckLoad,
 )
+from inventory.views import _get_checklist_payload
 from stores.decorators import management_required
 from stores.helpers import is_management
 
@@ -499,6 +501,420 @@ def advance_load_logistics_lane(request, load_id):
     else:
         messages.success(request, f"{load} is now confirmed on {lane.label}.")
     return redirect("review_load", load_id=load_id)
+
+
+@login_required()
+def load_contents(request):
+    """
+    Show only loads with a pickup date.
+    Default: scheduled (pickup set AND not received).
+    Supports ?scope=all|scheduled|received and optional ?year=YYYY.
+    """
+    scope = (request.GET.get("scope") or "scheduled").lower()
+    year_param = request.GET.get("year")
+
+    qs = TruckLoad.objects.all()
+
+    if year_param:
+        try:
+            qs = qs.filter(year=int(year_param))
+        except (TypeError, ValueError):
+            pass
+
+    if scope == "received":
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=False)
+    elif scope in ("open", "scheduled"):
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
+        scope = "scheduled"
+    elif scope == "all":
+        qs = qs.filter(pickup_date__isnull=False)
+    else:
+        qs = qs.filter(pickup_date__isnull=False, received_date__isnull=True)
+        scope = "scheduled"
+
+    # Order newest first; prefetch sheds and shade structures for template loop
+    qs = qs.order_by("-year", "-load_number").prefetch_related(
+        Prefetch(
+            "shed_set",
+            queryset=Shed.objects.prefetch_related("options", "contained_items"),
+        ),
+        "shade_structures",
+        "extra_load_items__contained_in_sheds",
+        "shed_shipment_parts__contained_in_sheds",
+        "shed_shipment_parts__shed",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Pre-compute the Google Calendar date for each load.                 #
+    #                                                                      #
+    # Events are placed on the Monday *following* the load's pickup week. #
+    # When multiple loads share the same pickup week, they are offset by   #
+    # sequential load_number: 1st load → Monday, 2nd → Tuesday, etc.      #
+    # ------------------------------------------------------------------ #
+    # Evaluate the queryset once so we can iterate it twice.
+    truck_loads = list(qs)
+
+    assign_load_calendar_dates(truck_loads)
+
+    def _parse_dimension(value):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return None
+
+    def _count_incomplete_checklist_tasks(obj):
+        payload = _get_checklist_payload(obj) or {}
+        return sum(
+            1 for item in payload.get("items", []) if not item.get("is_completed")
+        )
+
+    for load in truck_loads:
+        widest_width = 0
+        total_length = 0
+        total_items = 0
+        incomplete_checklist_tasks = 0
+
+        # _calendar_date is set above for any load with a pickup_date.
+        cal_date = getattr(load, "_calendar_date", None)
+
+        # Process sheds
+        for shed in load.shed_set.all():
+            total_items += 1
+            incomplete_checklist_tasks += _count_incomplete_checklist_tasks(shed)
+            # Generate Google Calendar URLs for each shed (Elk and Marietta formats)
+            shed_date = shed.pickup_date or load.pickup_date
+            if shed_date:
+                shed_details = build_shed_calendar_details(
+                    shed,
+                    load=load,
+                    contained_in_serial=(
+                        shed.contained_in_shed.serial
+                        if shed.contained_in_shed_id
+                        else None
+                    ),
+                )
+
+                # Build Elk calendar title
+                ned_str = "NED" if shed.NED else ""
+                paint_str = "P" if shed.siding_painted else "V"
+                kit_str = "~KIT" if shed.is_kit else ""
+                pickup_str = (
+                    shed.pickup_date.strftime("%m/%d/%Y") if shed.pickup_date else "TBD"
+                )
+
+                elk_title = (
+                    f"{shed.serial}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~{shed.customer_code}~f/d {pickup_str}~JMM"
+                )
+
+                # Build Marietta calendar title
+                marietta_title = (
+                    f"Shed~{shed.customer_code}~{shed.width}x{shed.length}{ned_str}{paint_str}"
+                    f"{shed.display_abbreviation()}{kit_str}~JMM"
+                )
+
+                try:
+                    shed.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                    shed.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details=shed_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    shed.elk_calendar_url = None
+                    shed.marietta_calendar_url = None
+            else:
+                shed.elk_calendar_url = None
+                shed.marietta_calendar_url = None
+
+            # Exclude items that are physically contained in another shed
+            # from load footprint calculations to avoid double-counting.
+            if shed.contained_in_shed_id:
+                continue
+            try:
+                width = int(shed.width)
+                length = int(shed.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+            for contained_shed in shed.contained_items.all():
+                contained_shed_date = contained_shed.pickup_date or load.pickup_date
+                if contained_shed_date:
+                    contained_shed_details = build_shed_calendar_details(
+                        contained_shed,
+                        load=load,
+                        contained_in_serial=shed.serial,
+                    )
+
+                    contained_ned_str = "NED" if contained_shed.NED else ""
+                    contained_paint_str = "P" if contained_shed.siding_painted else "V"
+                    contained_pickup_str = (
+                        contained_shed.pickup_date.strftime("%m/%d/%Y")
+                        if contained_shed.pickup_date
+                        else "TBD"
+                    )
+                    contained_elk_title = (
+                        f"{contained_shed.serial}~{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~"
+                        f"{contained_shed.customer_code or 'N/A'}~f/d {contained_pickup_str}~JMM"
+                    )
+                    contained_marietta_title = (
+                        f"Shed~{contained_shed.customer_code or 'N/A'}~"
+                        f"{contained_shed.width}x{contained_shed.length}"
+                        f"{contained_ned_str}{contained_paint_str}"
+                        f"{contained_shed.display_abbreviation()}~KIT~JMM"
+                    )
+                    try:
+                        contained_shed.elk_calendar_url = build_google_calendar_event_link(
+                            title=contained_elk_title,
+                            start=cal_date,
+                            end=cal_date,
+                            details=contained_shed_details,
+                            location="",
+                            all_day=True,
+                        )
+                        contained_shed.marietta_calendar_url = (
+                            build_google_calendar_event_link(
+                                title=contained_marietta_title,
+                                start=cal_date,
+                                end=cal_date,
+                                details=contained_shed_details,
+                                location="",
+                                all_day=True,
+                            )
+                        )
+                    except (ValueError, TypeError):
+                        contained_shed.elk_calendar_url = None
+                        contained_shed.marietta_calendar_url = None
+                else:
+                    contained_shed.elk_calendar_url = None
+                    contained_shed.marietta_calendar_url = None
+                if contained_shed.load_id == load.id:
+                    continue
+                total_items += 1
+                incomplete_checklist_tasks += _count_incomplete_checklist_tasks(
+                    contained_shed
+                )
+
+        # Process shade structures
+        for structure in load.shade_structures.all():
+            total_items += 1
+            incomplete_checklist_tasks += _count_incomplete_checklist_tasks(structure)
+            # Generate Google Calendar URLs for shade structures
+            structure_date = structure.order_date or load.pickup_date
+            if structure_date:
+                structure_details = (
+                    f"Customer: {structure.customer_code}\n"
+                    if structure.customer_code
+                    else ""
+                )
+                structure_details += (
+                    f"Type: {structure.get_structure_style_display()}\n"
+                )
+                structure_details += f"Shape: {structure.get_shape_display()}"
+
+                # Build Elk calendar title for shade structure
+                kit_str = "~KIT" if structure.kit else ""
+                # Use kit dimensions if available for display
+                display_width = (
+                    structure.kit_width
+                    if (structure.kit and structure.kit_width)
+                    else structure.width
+                )
+                display_length = (
+                    structure.kit_length
+                    if (structure.kit and structure.kit_length)
+                    else structure.length
+                )
+                pickup_str = (
+                    structure.order_date.strftime("%m/%d/%Y")
+                    if structure.order_date
+                    else "TBD"
+                )
+
+                elk_title = (
+                    f"{structure.serial}~{display_width}x{display_length}"
+                    f"{kit_str}~{structure.customer_code or 'N/A'}~f/d {pickup_str}~JMM"
+                )
+
+                # Build Marietta calendar title for shade structure
+                marietta_title = (
+                    f"Shade~{structure.customer_code or 'N/A'}~{display_width}x{display_length}"
+                    f"{kit_str}~JMM"
+                )
+
+                try:
+                    structure.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                    structure.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details=structure_details,
+                        location="",
+                        all_day=True,
+                    )
+                except (ValueError, TypeError):
+                    structure.elk_calendar_url = None
+                    structure.marietta_calendar_url = None
+            else:
+                structure.elk_calendar_url = None
+                structure.marietta_calendar_url = None
+
+            # Exclude shade structures shipped inside another shed from the
+            # trailer footprint math.
+            if structure.contained_in_shed_id:
+                continue
+            try:
+                width = (
+                    int(structure.kit_width)
+                    if (structure.kit and structure.kit_width)
+                    else int(structure.width)
+                )
+                length = (
+                    int(structure.kit_length)
+                    if (structure.kit and structure.kit_length)
+                    else int(structure.length)
+                )
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+        for extra_item in load.extra_load_items.all():
+            total_items += 1
+            incomplete_checklist_tasks += _count_incomplete_checklist_tasks(extra_item)
+            item_date = load.pickup_date
+            if item_date:
+                item_details = [f"Item: {extra_item.name}"]
+                if load.notes:
+                    item_details.append(f"Load Notes: {load.notes}")
+                if extra_item.notes:
+                    item_details.append(f"Item Notes: {extra_item.notes}")
+
+                elk_title = (
+                    f"{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~OTHER~{extra_item.name}"
+                )
+                marietta_title = (
+                    f"Other~{extra_item.serial or extra_item.name}"
+                    f"~{extra_item.width}x{extra_item.length}~{extra_item.name}~JMM"
+                )
+
+                try:
+                    extra_item.elk_calendar_url = build_google_calendar_event_link(
+                        title=elk_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                    extra_item.marietta_calendar_url = build_google_calendar_event_link(
+                        title=marietta_title,
+                        start=cal_date,
+                        end=cal_date,
+                        details="\n".join(item_details),
+                        location="",
+                        all_day=True,
+                    )
+                except (TypeError, ValueError):
+                    extra_item.elk_calendar_url = None
+                    extra_item.marietta_calendar_url = None
+            else:
+                extra_item.elk_calendar_url = None
+                extra_item.marietta_calendar_url = None
+
+            if not extra_item.on_deck:
+                continue
+            width = _parse_dimension(extra_item.width)
+            length = _parse_dimension(extra_item.length)
+            if width is not None:
+                widest_width = max(widest_width, width)
+            if length is not None:
+                total_length += length
+
+        for shed_part in load.shed_shipment_parts.all():
+            total_items += 1
+            incomplete_checklist_tasks += _count_incomplete_checklist_tasks(shed_part)
+            if not shed_part.on_deck:
+                continue
+            try:
+                width = int(shed_part.width)
+                length = int(shed_part.length)
+            except (TypeError, ValueError):
+                continue
+            widest_width = max(widest_width, width)
+            total_length += length
+
+        if total_length:
+            width_segment = f"{widest_width} wide " if widest_width else ""
+            load.elk_calendar_header = f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
+        else:
+            load.elk_calendar_header = None
+        load.summary_widest_width = widest_width
+        load.summary_total_feet = total_length
+        load.summary_item_count = total_items
+        load.summary_incomplete_checklist_tasks = incomplete_checklist_tasks
+
+        # Generate Google Calendar URL for the load
+        if cal_date and load.elk_calendar_header:
+            try:
+                load.google_calendar_url = build_google_calendar_event_link(
+                    title=load.elk_calendar_header,
+                    start=cal_date,
+                    end=cal_date,
+                    details=f"Load Details:\n{load.notes or 'No notes'}",
+                    location="",
+                    all_day=True,
+                )
+            except (ValueError, TypeError):
+                load.google_calendar_url = None
+        else:
+            load.google_calendar_url = None
+
+    context = {
+        "ready_to_load": Shed.objects.filter(
+            status__in=["toord", "ordd"]
+        )
+        .exclude(po_shipping_link__received_quantity__gt=0)
+        .prefetch_related("options"),
+        "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
+            "options"
+        ),
+        "truck_loads": truck_loads,
+        "loads": truck_loads,  # back-compat if template uses 'loads'
+        "years": TruckLoad.objects.values_list("year", flat=True)
+        .distinct()
+        .order_by("-year"),
+        "active_year": (
+            int(year_param) if (year_param and year_param.isdigit()) else None
+        ),
+        "scope": scope,
+    }
+    return render(request, "delivery/load_contents.html", context=context)
+
+
+
 
 
 @login_required
