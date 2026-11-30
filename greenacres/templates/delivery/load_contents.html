@@ -1,0 +1,582 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load icons %}
+{% block section1 %}
+<div class="container py-4">
+  {% with active_load_workspace_tab="contents" %}
+    {% include "partials/load_workspace_tabs.html" %}
+  {% endwith %}
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="fw-bold text-primary">Upcoming Loads</h1>
+    <div class="d-flex gap-2">
+      {% if is_management %}
+      <a href="{% url 'po_shipping_pdf_import' %}" class="btn btn-outline-secondary">
+        PO Shipping PDF
+      </a>
+      {% endif %}
+      <a href="{% url 'add_extra_load_item' %}" class="btn btn-outline-primary">
+        ➕ Extra Load Item
+      </a>
+      <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#copyAllLoadsModal">
+        {% cc_icon "incoming-load" "brand" %}
+        Copy All Loads
+      </button>
+    </div>
+  </div>
+
+  <!-- Load Schedule with Pickup Dates -->
+  <div class="mb-5">
+    <h2 class="h4 mb-3 cc-icon-label">{% cc_icon "incoming-load" "workflow" %}<span>Load Schedule</span></h2>
+    <div class="row g-4">
+      {% for load in truck_loads %}
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="card shadow-sm h-100">
+            <div class="card-header load-card-header">
+              <h5 class="mb-0"><a href="{% url 'review_load' load.id %}">{{ load.year }} Load {{ load.load_number }}</a></h5>
+              <div class="small mt-1">
+                📅 Pickup: {{ load.pickup_date|date:"F j, Y" }}
+              </div>
+              <div class="small mt-2 d-flex flex-wrap gap-2">
+                <span class="badge text-bg-light">{{ load.summary_item_count }} items</span>
+                {% if load.summary_total_feet %}
+                  <span class="badge text-bg-light">
+                    {% if load.summary_widest_width %}{{ load.summary_widest_width }} wide · {% endif %}{{ load.summary_total_feet }} ft
+                  </span>
+                {% endif %}
+                <span class="badge {% if load.summary_incomplete_checklist_tasks %}text-bg-warning{% else %}text-bg-success{% endif %}">
+                  {% if load.summary_incomplete_checklist_tasks %}
+                    {% cc_icon "warning" "warning" %} {{ load.summary_incomplete_checklist_tasks }} incomplete checklist tasks
+                  {% else %}
+                    ✓ All checklist tasks complete
+                  {% endif %}
+                </span>
+              </div>
+            </div>
+            <div class="card-body d-flex gap-2 flex-wrap">
+              <button
+                class="btn btn-outline-primary btn-sm"
+                type="button"
+                data-bs-toggle="modal"
+                data-bs-target="#load-detail-modal-{{ load.id }}"
+              >
+                {% cc_icon "info" "info" %}
+                View Details
+              </button>
+              <a href="{% url 'review_load' load.id %}" class="btn btn-outline-secondary btn-sm">
+                {% cc_icon "load-planning" "brand" %}
+                Plan Load
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Per-load detail modals -->
+  {% for load in truck_loads %}
+  <div class="modal fade" id="load-detail-modal-{{ load.id }}" tabindex="-1" aria-labelledby="load-detail-modal-label-{{ load.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header load-card-header">
+          <h5 class="modal-title" id="load-detail-modal-label-{{ load.id }}">{{ load.year }} Load {{ load.load_number }}</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          {% if load.elk_calendar_header %}
+            <label class="form-label small text-muted">Elk Calendar Load Header</label>
+            <div class="input-group mb-3">
+              <textarea
+                id="elk-load-{{ load.id }}"
+                class="form-control form-control-sm font-monospace"
+                readonly
+                rows="2"
+              >{{ load.elk_calendar_header }}</textarea>
+              <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-load-{{ load.id }}" type="button">
+                Copy
+              </button>
+              {% if load.google_calendar_url %}
+              <a href="{{ load.google_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add to Google Calendar">
+                📅 Calendar
+              </a>
+              {% endif %}
+            </div>
+          {% endif %}
+          {% if load.received_date %}
+            <div class="small text-muted mb-3">
+              ✅ Received: {{ load.received_date|date:"F j, Y" }}
+            </div>
+          {% else %}
+            <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-soft-info btn-sm w-100">
+              {% cc_icon "received" "brand" %}
+              Receive Load
+              </button>
+            </form>
+          {% endif %}
+          {% if load.shed_set.all or load.shade_structures.all or load.extra_load_items.all or load.shed_shipment_parts.all %}
+            <div class="d-flex flex-column gap-3">
+              {% for shed in load.shed_set.all %}
+                {% if not shed.contained_in_shed_id %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>
+                    <span class="badge bg-primary">Shed</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted mb-2">
+                      👤 Customer: {{ shed.customer_code|default:"N/A" }}
+                      {% if shed.pickup_date %}
+                        <span class="ms-2">📅 Pickup: {{ shed.pickup_date|date:"F j, Y" }}</span>
+                      {% endif %}
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-shed-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if shed.elk_calendar_url %}
+                        <a href="{{ shed.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-shed-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-shed-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if shed.marietta_calendar_url %}
+                        <a href="{{ shed.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shed to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'shed' shed.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                    {% for contained_shed in shed.contained_items.all %}
+                      <div class="border-start border-3 ps-3 mt-3">
+                        <div class="small fw-semibold">
+                          <a href="{% url 'edit_shed' contained_shed.id %}">{{ contained_shed.serial }}</a>
+                          <span class="badge bg-secondary">Contained Kit</span>
+                        </div>
+                        <div class="small text-muted">
+                          Contained in {{ shed.serial }}
+                          {% if contained_shed.customer_code %}
+                            <span class="ms-2">Customer: {{ contained_shed.customer_code }}</span>
+                          {% endif %}
+                        </div>
+                        <div class="mt-2 d-flex gap-2 flex-wrap">
+                          {% if contained_shed.elk_calendar_url %}
+                            <a href="{{ contained_shed.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add contained kit to Elk calendar">
+                              Elk Calendar
+                            </a>
+                          {% endif %}
+                          {% if contained_shed.marietta_calendar_url %}
+                            <a href="{{ contained_shed.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add contained kit to Marietta calendar">
+                              Marietta Calendar
+                            </a>
+                          {% endif %}
+                        </div>
+                        <div class="mt-2"
+                             hx-get="{% url 'checklist_panel_fragment' 'shed' contained_shed.id %}"
+                             hx-trigger="intersect once"
+                             hx-swap="outerHTML">
+                          <div class="small fw-semibold">Checklist</div>
+                          <span class="small text-muted">Loading checklist…</span>
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </div>
+                {% endif %}
+              {% endfor %}
+              {% for structure in load.shade_structures.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    <a href="{% url 'edit_shade_structure' structure.id %}">{{ structure.serial }}</a>
+                    <span class="badge bg-info">Shade Structure</span>
+                    {% if structure.kit %}
+                      <span class="badge bg-warning">Kit</span>
+                    {% endif %}
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted mb-2">
+                      👤 Customer: {{ structure.customer_code|default:"N/A" }}
+                      {% if structure.order_date %}
+                        <span class="ms-2">📅 Order: {{ structure.order_date|date:"F j, Y" }}</span>
+                      {% endif %}
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-structure-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ structure.serial }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~{{ structure.customer_code|default:"N/A" }}~f/d {% if structure.order_date %}{{ structure.order_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if structure.elk_calendar_url %}
+                        <a href="{{ structure.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-structure-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Shade~{{ structure.customer_code|default:"N/A" }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-structure-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if structure.marietta_calendar_url %}
+                        <a href="{{ structure.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add shade structure to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'shade_structure' structure.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+              {% for item in load.extra_load_items.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    {{ item.serial|default:item.name }}
+                    <span class="badge bg-secondary">Other Load</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="mb-3">
+                      <label class="form-label small text-muted">Elk Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="elk-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="elk-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if item.elk_calendar_url %}
+                        <a href="{{ item.elk_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div>
+                      <label class="form-label small text-muted">Marietta Calendar</label>
+                      <div class="input-group">
+                        <textarea
+                          id="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}"
+                          class="form-control form-control-sm font-monospace"
+                          readonly
+                          rows="2"
+                          style="white-space: pre-wrap;"
+                        >Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM</textarea>
+                        <button class="btn btn-outline-secondary btn-sm copy-btn" data-copy-target="marietta-{{ load.id }}-extra-item-{{ forloop.counter }}" type="button">
+                          Copy
+                        </button>
+                        {% if item.marietta_calendar_url %}
+                        <a href="{{ item.marietta_calendar_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Add other load item to Google Calendar">
+                          📅 Calendar
+                        </a>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="mt-3"
+                         hx-get="{% url 'checklist_panel_fragment' 'extra_load_item' item.id %}"
+                         hx-trigger="intersect once"
+                         hx-swap="outerHTML">
+                      <div class="small fw-semibold">Checklist</div>
+                      <span class="small text-muted">Loading checklist…</span>
+                    </div>
+                    <div class="small text-muted mt-2">{{ item.name }}</div>
+                    <div class="fw-semibold">{{ item.width }}x{{ item.length }}</div>
+                    {% if item.contained_in_sheds.all %}
+                      <div class="small text-muted mt-1">
+                        Contained in:
+                        {% for container in item.contained_in_sheds.all %}
+                          {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                    {% endif %}
+                    {% if item.notes %}
+                      <div class="small mt-2">{{ item.notes }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+              {% for part in load.shed_shipment_parts.all %}
+                <div class="card border shadow-sm">
+                  <div class="card-header fw-semibold shed-card-header">
+                    {{ part.serial }}
+                    <span class="badge bg-dark">Shed Part</span>
+                  </div>
+                  <div class="card-body">
+                    <div class="small text-muted">Part of {{ part.shed.serial }}</div>
+                    <div class="fw-semibold">{{ part.width }}x{{ part.length }}</div>
+                    {% if part.contained_in_sheds.all %}
+                      <div class="small text-muted mt-1">
+                        Contained in:
+                        {% for container in part.contained_in_sheds.all %}
+                          {{ container.serial }}{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <span class="badge bg-success-subtle text-success-emphasis mt-2">On deck</span>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-muted small">No items assigned to this load yet.</p>
+          {% endif %}
+          {% if load.notes %}
+            <div class="small mt-3">
+              <strong>Notes:</strong>
+              <div>{{ load.notes }}</div>
+            </div>
+          {% endif %}
+        </div>
+        <div class="modal-footer">
+          <a href="{% url 'review_load' load.id %}" class="btn btn-primary btn-sm">{% cc_icon "load-planning" "brand" %} Plan Load</a>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- Ready to Load -->
+  <div class="mb-5">
+    <h2 class="h4 mb-3 cc-icon-label">{% cc_icon "delivery" "brand" %}<span>Ready to Load</span></h2>
+    <ul class="list-group shadow-sm rounded-3">
+      {% for shed in ready_to_load %}
+        <li class="list-group-item">
+          {{ shed.serial }} – {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+
+<!-- Copy All Loads Modal -->
+<div class="modal fade" id="copyAllLoadsModal" tabindex="-1" aria-labelledby="copyAllLoadsModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="copyAllLoadsModalLabel">Copy All Upcoming Loads</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">Copy all upcoming shed loads to send to your manufacturer for audit.</p>
+
+        <!-- Tabs for different formats -->
+        <ul class="nav nav-tabs mb-3" id="copyFormatTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="detailed-tab" data-bs-toggle="tab" data-bs-target="#detailed" type="button" role="tab" aria-controls="detailed" aria-selected="true">
+              Detailed View
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="elk-tab" data-bs-toggle="tab" data-bs-target="#elk" type="button" role="tab" aria-controls="elk" aria-selected="false">
+              Elk Format
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="marietta-tab" data-bs-toggle="tab" data-bs-target="#marietta" type="button" role="tab" aria-controls="marietta" aria-selected="false">
+              Marietta Format
+            </button>
+          </li>
+        </ul>
+
+        <div class="tab-content" id="copyFormatTabContent">
+          <!-- Detailed View Tab -->
+          <div class="tab-pane fade show active" id="detailed" role="tabpanel" aria-labelledby="detailed-tab">
+            <div class="input-group mb-3">
+              <textarea
+                id="all-loads-detailed"
+                class="form-control font-monospace"
+                readonly
+                rows="15"
+                style="white-space: pre-wrap;"
+              >{% for load in truck_loads %}{{ load.year }} Load {{ load.load_number }} - Pickup: {{ load.pickup_date|date:"m/d/Y" }}{% if load.notes %} - {{ load.notes }}{% endif %}
+{% for shed in load.shed_set.all %}{% if not shed.contained_in_shed_id %}  • {{ shed.serial }} - {{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }} - {{ shed.customer_code }}{% if shed.pickup_date %} - f/d {{ shed.pickup_date|date:"m/d/Y" }}{% endif %}
+{% for contained_shed in shed.contained_items.all %}    ◦ {{ contained_shed.serial }} (Contained Kit in {{ shed.serial }}) - {{ contained_shed.width }}x{{ contained_shed.length }} - {{ contained_shed.customer_code|default:"N/A" }}
+{% endfor %}{% endif %}
+{% endfor %}{% for structure in load.shade_structures.all %}  • {{ structure.serial }} (Shade) - {% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %} KIT{% endif %} - {{ structure.customer_code|default:"N/A" }}{% if structure.order_date %} - f/d {{ structure.order_date|date:"m/d/Y" }}{% endif %}
+{% endfor %}{% for item in load.extra_load_items.all %}  • {{ item.serial|default:item.name }} (Other) - {{ item.width }}x{{ item.length }}{% if item.contained_in_sheds.all %} - contained{% else %} - on deck{% endif %}
+{% endfor %}{% for part in load.shed_shipment_parts.all %}  • {{ part.serial }} (Shed Part) - {{ part.width }}x{{ part.length }}{% if part.contained_in_sheds.all %} - contained{% else %} - on deck{% endif %}
+{% endfor %}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea>
+              <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-detailed" type="button">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Elk Format Tab -->
+          <div class="tab-pane fade" id="elk" role="tabpanel" aria-labelledby="elk-tab">
+            <div class="input-group mb-3">
+              <textarea
+                id="all-loads-elk"
+                class="form-control font-monospace"
+                readonly
+                rows="15"
+                style="white-space: pre-wrap;"
+              >{% for load in truck_loads %}{% if load.elk_calendar_header %}{{ load.elk_calendar_header }}
+{% endif %}{% for shed in load.shed_set.all %}{% if not shed.contained_in_shed_id %}{{ shed.serial }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~{{ shed.customer_code }}~f/d {% if shed.pickup_date %}{{ shed.pickup_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
+{% for contained_shed in shed.contained_items.all %}{{ contained_shed.serial }}~{{ contained_shed.width }}x{{ contained_shed.length }}{% if contained_shed.ned %}NED{% endif %}{% if contained_shed.siding_painted %}P{% else %}V{% endif %}{{ contained_shed.display_abbreviation }}~KIT~{{ contained_shed.customer_code|default:"N/A" }}~CONTAINED IN {{ shed.serial }}~JMM
+{% endfor %}{% endif %}
+{% endfor %}{% for structure in load.shade_structures.all %}{{ structure.serial }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~{{ structure.customer_code|default:"N/A" }}~f/d {% if structure.order_date %}{{ structure.order_date|date:"m/d/Y" }}{% else %}TBD{% endif %}~JMM
+{% endfor %}{% for item in load.extra_load_items.all %}{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~OTHER~{{ item.name }}
+{% endfor %}{% for part in load.shed_shipment_parts.all %}{{ part.serial }}~{{ part.width }}x{{ part.length }}~PART~{{ part.shed.serial }}
+{% endfor %}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea>
+              <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-elk" type="button">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Marietta Format Tab -->
+          <div class="tab-pane fade" id="marietta" role="tabpanel" aria-labelledby="marietta-tab">
+            <div class="input-group mb-3">
+              <textarea
+                id="all-loads-marietta"
+                class="form-control font-monospace"
+                readonly
+                rows="15"
+                style="white-space: pre-wrap;"
+              >{% for load in truck_loads %}{% for shed in load.shed_set.all %}{% if not shed.contained_in_shed_id %}Shed~{{ shed.customer_code }}~{{ shed.width }}x{{ shed.length }}{% if shed.ned %}NED{% endif %}{% if shed.siding_painted %}P{% else %}V{% endif %}{{ shed.display_abbreviation }}{% if shed.is_kit %}~KIT{% endif %}~JMM
+{% for contained_shed in shed.contained_items.all %}Shed~{{ contained_shed.customer_code|default:"N/A" }}~{{ contained_shed.width }}x{{ contained_shed.length }}{% if contained_shed.ned %}NED{% endif %}{% if contained_shed.siding_painted %}P{% else %}V{% endif %}{{ contained_shed.display_abbreviation }}~KIT~CONTAINED IN {{ shed.serial }}~JMM
+{% endfor %}{% endif %}
+{% endfor %}{% for structure in load.shade_structures.all %}Shade~{{ structure.customer_code|default:"N/A" }}~{% if structure.kit and structure.kit_width %}{{ structure.kit_width }}{% else %}{{ structure.width }}{% endif %}x{% if structure.kit and structure.kit_length %}{{ structure.kit_length }}{% else %}{{ structure.length }}{% endif %}{% if structure.kit %}~KIT{% endif %}~JMM
+{% endfor %}{% for item in load.extra_load_items.all %}Other~{{ item.serial|default:item.name }}~{{ item.width }}x{{ item.length }}~{{ item.name }}~JMM
+{% endfor %}{% for part in load.shed_shipment_parts.all %}Part~{{ part.serial }}~{{ part.width }}x{{ part.length }}~{{ part.shed.serial }}~JMM
+{% endfor %}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea>
+              <button class="btn btn-outline-secondary copy-btn" data-copy-target="all-loads-marietta" type="button">
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-info small mt-3">
+          <strong>💡 Tip:</strong> Use the tabs above to switch between different formats. The Detailed View shows human-readable information, while Elk and Marietta formats are optimized for calendar entries.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Fallback copy method using document.execCommand
+  function fallbackCopy(element, callback) {
+    try {
+      element.select();
+      element.setSelectionRange(0, element.value.length); // For mobile devices
+      const successful = document.execCommand('copy');
+      callback(successful);
+      if (window.getSelection) {
+        window.getSelection().removeAllRanges();
+      }
+    } catch (err) {
+      console.error('Fallback copy failed:', err);
+      callback(false);
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    const targetId = btn.getAttribute('data-copy-target');
+    const input = document.getElementById(targetId);
+    if (!input) return;
+
+    // Function to show feedback
+    const showFeedback = (success) => {
+      const original = btn.textContent;
+      btn.textContent = success ? 'Copied!' : 'Failed';
+      if (!success) {
+        btn.classList.add('btn-danger');
+        btn.classList.remove('btn-outline-secondary');
+      }
+      setTimeout(() => {
+        btn.textContent = original;
+        if (!success) {
+          btn.classList.remove('btn-danger');
+          btn.classList.add('btn-outline-secondary');
+        }
+      }, 1200);
+    };
+
+    // Try modern clipboard API first
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value)
+        .then(() => showFeedback(true))
+        .catch((err) => {
+          console.error('Clipboard API failed:', err);
+          // Fallback to execCommand
+          fallbackCopy(input, showFeedback);
+        });
+    } else {
+      // Use fallback for older browsers
+      fallbackCopy(input, showFeedback);
+    }
+  });
+
+</script>
+{% endblock %}

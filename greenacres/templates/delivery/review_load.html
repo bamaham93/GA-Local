@@ -2,6 +2,9 @@
 {% load static %}
 {% block section1 %}
 <div class="container py-4">
+  {% with active_load_workspace_tab="planning" %}
+    {% include "partials/load_workspace_tabs.html" %}
+  {% endwith %}
   <h1 class="mb-4">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
 
   <div class="card mb-4">
@@ -104,7 +107,7 @@
 
   <div class="alert alert-info" role="note">
     <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
-    deck. Use <em>Move to planned load</em> on an Extra Load Item to drag it to a planned load.
+    deck. Use the handle icon to grab a shed and drop it into another list.
   </div>
   <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
 
@@ -198,18 +201,6 @@
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
             </span>
-            {% if item.name and planned_loads %}
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
-                data-bs-toggle="modal"
-                data-bs-target="#extra-load-item-plan-modal"
-                data-item-id="{{ item.id }}"
-                data-item-label="{{ item.serial|default:item.name }}"
-              >
-                Move to planned load
-              </button>
-            {% endif %}
           </div>
           {% if item.structure_style %}
             <div class="mt-2"
@@ -298,18 +289,6 @@
               {% endif %}
               ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
             </span>
-            {% if item.name and planned_loads %}
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
-                data-bs-toggle="modal"
-                data-bs-target="#extra-load-item-plan-modal"
-                data-item-id="{{ item.id }}"
-                data-item-label="{{ item.serial|default:item.name }}"
-              >
-                Move to planned load
-              </button>
-            {% endif %}
           </div>
           {% if item.structure_style %}
             <div class="mt-2"
@@ -390,18 +369,6 @@
             {% endif %}
             ({% if item.kit_length %}{{ item.kit_length }} ft (kit){% else %}{{ item.length }} ft{% endif %})
           </span>
-          {% if item.name and planned_loads %}
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
-              data-bs-toggle="modal"
-              data-bs-target="#extra-load-item-plan-modal"
-              data-item-id="{{ item.id }}"
-              data-item-label="{{ item.serial|default:item.name }}"
-            >
-              Move to planned load
-            </button>
-          {% endif %}
         </li>
         {% if item.contained_items.all or item.contained_shade_structures.all %}
           {% for contained_shed in item.contained_items.all %}
@@ -439,23 +406,75 @@
   </div>
   {% endif %}
 
+  <div class="row mb-3">
+    <div class="col">
+      <h4 class="text-success">Recommended Sheds</h4>
+      <ul class="list-group" id="suggested">
+        {% for recommendation in recommended_sheds %}
+        {% with shed=recommendation.shed %}
+        <li class="list-group-item {% if recommendation.severity == 'warning' %}list-group-item-warning{% else %}list-group-item-success{% endif %} d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+          <span class="drag-handle me-2" aria-hidden="true">⠿</span>
+          <span class="flex-grow-1">
+            <strong>{{ shed.serial }}</strong>
+            {% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %}
+            — {{ shed.planning_code }} ({{ shed.length }} ft)
+            <span class="badge bg-secondary ms-1">{{ shed.get_status_display }}</span>
+            <span class="badge bg-primary ms-1">{{ recommendation.get_suggested_deck_display }} deck</span>
+            <span class="badge bg-dark ms-1">Score {{ recommendation.score }}</span>
+            <br>
+            <small>
+              {% for message in recommendation.messages %}
+                {{ message }}{% if not forloop.last %}<br>{% endif %}
+              {% endfor %}
+            </small>
+          </span>
+        </li>
+        {% endwith %}
+        {% empty %}
+        <li class="list-group-item text-muted">No recommended sheds</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  {% if not_recommended_sheds %}
+  <div class="row mb-3">
+    <div class="col">
+      <h4 class="text-danger">Not Recommended</h4>
+      <ul class="list-group" id="not-recommended">
+        {% for recommendation in not_recommended_sheds %}
+        {% with shed=recommendation.shed %}
+        <li class="list-group-item list-group-item-danger d-flex align-items-center">
+          <span class="flex-grow-1">
+            <strong>{{ shed.serial }}</strong>
+            {% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %}
+            — {{ shed.planning_code }} ({{ shed.length }} ft)
+            <span class="badge bg-dark ms-1">Score {{ recommendation.score }}</span>
+            <br>
+            <small>
+              {% for message in recommendation.messages %}
+                {{ message }}{% if not forloop.last %}<br>{% endif %}
+              {% endfor %}
+            </small>
+          </span>
+        </li>
+        {% endwith %}
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="row">
     <div class="col-md-6">
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
-        {% for row in unassigned_shed_rows %}
-        {% with shed=row.shed recommendation=row.recommendation %}
-        <li class="list-group-item {% if recommendation and recommendation.recommended %}list-group-item-success{% endif %} d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        {% for shed in unassigned_sheds %}
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
           <span class="badge bg-secondary me-2">{{ shed.get_status_display }}</span>
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
-          <span>
-            {{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)
-            {% if recommendation and recommendation.recommended %}
-              <span class="badge bg-success ms-1">Recommended · {{ recommendation.get_suggested_deck_display }} deck</span>
-            {% endif %}
-          </span>
+          <span>{{ shed.serial }}{% if shed.customer_code %} — Customer: {{ shed.customer_code }}{% endif %} — {{ shed.planning_code }} ({{ shed.length }} ft)</span>
         </li>
-        {% endwith %}
         {% empty %}
         <li class="list-group-item text-muted">No unassigned sheds</li>
         {% endfor %}
@@ -493,18 +512,6 @@
         <li class="list-group-item d-flex align-items-center">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>{{ item.serial|default:item.name }} <span class="badge bg-primary">Extra Load Item</span> ({{ item.length }} ft)</span>
-          {% if planned_loads %}
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-primary ms-auto js-open-load-plan"
-              data-bs-toggle="modal"
-              data-bs-target="#extra-load-item-plan-modal"
-              data-item-id="{{ item.id }}"
-              data-item-label="{{ item.serial|default:item.name }}"
-            >
-              Move to planned load
-            </button>
-          {% endif %}
         </li>
         {% empty %}
         <li class="list-group-item text-muted">No unassigned extra load items</li>
@@ -528,10 +535,6 @@
 </div>{# end #deck-panels #}
 </div>{# end container #}
 
-{% if planned_loads %}
-  {% include "delivery/includes/extra_load_item_plan_modal.html" %}
-{% endif %}
-
 <script>
   const alertBanner = document.getElementById('assignment-alert');
   const showAssignmentError = message => {
@@ -542,21 +545,8 @@
 
   const currentLoadId = '{{ load.id }}';
 
-  // Partial refresh: replace only the dynamic deck panels, not the full page.
-  const refreshDeckPanels = () => {
-    htmx.ajax('GET', window.location.href, {
-      target: '#deck-panels',
-      select: '#deck-panels',
-      swap: 'outerHTML'
-    });
-  };
-
-  // An extra item moved to another load leaves this load's panels.
-  document.addEventListener('extra-load-item:assigned', refreshDeckPanels);
-
   function initDragDrop() {
-    // Scoped to the deck panels so the plan modal's drag card keeps its own payload.
-    document.querySelectorAll('#deck-panels [draggable=true]').forEach(item => {
+    document.querySelectorAll('[draggable=true]').forEach(item => {
       item.addEventListener('dragstart', e => {
         e.dataTransfer.setData('text/plain', item.dataset.shedId);
         e.dataTransfer.effectAllowed = 'move';
@@ -584,7 +574,14 @@
             }
             return response.text();
           })
-          .then(refreshDeckPanels)
+          .then(() => {
+            // Partial refresh: replace only the dynamic deck panels, not the full page.
+            htmx.ajax('GET', window.location.href, {
+              target: '#deck-panels',
+              select: '#deck-panels',
+              swap: 'outerHTML'
+            });
+          })
           .catch(error => {
             showAssignmentError(error.message || 'Assignment failed. Please try again.');
           });

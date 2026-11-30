@@ -2,6 +2,9 @@
 
 {% block section1 %}
 <div class="container-fluid py-4">
+  {% with active_load_workspace_tab="extra_items" %}
+    {% include "partials/load_workspace_tabs.html" %}
+  {% endwith %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
       <h2 class="fw-bold text-primary mb-1">Extra Load Items</h2>
@@ -10,8 +13,7 @@
       </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{% url 'loads' %}" class="btn btn-outline-secondary btn-sm">Load Schedule</a>
-      <a href="{% url 'load_planning_dashboard' %}" class="btn btn-outline-primary btn-sm">Load Planning</a>
+      <a href="{% url 'loads' %}" class="btn btn-primary btn-sm">Browse Loads</a>
     </div>
   </div>
 
@@ -28,7 +30,6 @@
           <th scope="col">Pickup Date</th>
           <th scope="col">Delivery / Received Date</th>
           <th scope="col">Contained In</th>
-          <th scope="col" class="text-end">Load Plan</th>
         </tr>
       </thead>
       <tbody>
@@ -65,28 +66,10 @@
                 <span class="text-muted">On deck</span>
               {% endfor %}
             </td>
-            <td class="text-end">
-              {% if row.item.is_received %}
-                <span class="text-muted small">Received item</span>
-              {% elif planned_loads %}
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-primary js-open-load-plan"
-                  data-bs-toggle="modal"
-                  data-bs-target="#extra-load-item-plan-modal"
-                  data-item-id="{{ row.item.id }}"
-                  data-item-label="{{ row.item.serial|default:row.item.name }}"
-                >
-                  Plan on Load
-                </button>
-              {% else %}
-                <span class="text-muted small">No planned loads</span>
-              {% endif %}
-            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="10" class="text-center text-muted py-5">
+            <td colspan="9" class="text-center text-muted py-5">
               No Extra Load Items are attached to a load.
             </td>
           </tr>
@@ -95,12 +78,6 @@
     </table>
   </div>
 </div>
-
-{% include "delivery/includes/extra_load_item_plan_modal.html" %}
-
-<script>
-  document.addEventListener('extra-load-item:assigned', () => window.location.reload());
-</script>
 {% endblock %}
 
 {% block footer %}{% endblock %}
