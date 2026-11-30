@@ -5,8 +5,10 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import render
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 
 from maintenance.forms import ManagementDatabaseBackupForm
 
@@ -22,6 +24,8 @@ from .models import (
 )
 from .revenue_import import parse_manager_sales_summary_csv, save_revenue_import
 from .timecards import calculated_hours, flags_for, parse_time_card_text
+from todo.models import CashAudit
+from todo.views import DENOM_LABELS, DENOMS, build_cash_audit_summary_rows
 
 
 @management_required
@@ -41,6 +45,55 @@ def management_dashboard(request):
             "title": "Management Dashboard",
             "backup_form": ManagementDatabaseBackupForm(),
             "backup_recipient": getattr(settings, "BACKUP_EMAIL_RECIPIENT", "").strip(),
+        },
+    )
+
+
+@management_required
+@require_GET
+def cash_audit_list(request):
+    """Show the paginated, read-only history of cash drawer audits."""
+    queryset = CashAudit.objects.select_related("user").order_by("-created_at", "-pk")
+    paginator = Paginator(queryset, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    denomination_columns = [
+        {"key": format(denom, "f"), "label": DENOM_LABELS[format(denom, "f")]}
+        for denom in DENOMS
+    ]
+    for audit in page_obj.object_list:
+        audit.display_counts = [
+            audit.counts.get(column["key"], 0) for column in denomination_columns
+        ]
+        audit.report_rows = build_cash_audit_summary_rows(audit)
+        if audit.difference < 0:
+            audit.difference_display = f"-${abs(audit.difference):.2f}"
+        elif audit.difference > 0:
+            audit.difference_display = f"+${audit.difference:.2f}"
+        else:
+            audit.difference_display = "$0.00"
+
+    return render(
+        request,
+        "management/cash_audit_list.html",
+        {
+            "page_obj": page_obj,
+            "denomination_columns": denomination_columns,
+        },
+    )
+
+
+@management_required
+@require_GET
+def cash_audit_detail(request, audit_id):
+    """Show one complete, read-only cash drawer audit report."""
+    audit = get_object_or_404(CashAudit.objects.select_related("user"), pk=audit_id)
+    return render(
+        request,
+        "management/cash_audit_detail.html",
+        {
+            "audit": audit,
+            "summary_rows": build_cash_audit_summary_rows(audit),
         },
     )
 
