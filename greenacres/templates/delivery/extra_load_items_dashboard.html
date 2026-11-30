@@ -1,1 +1,83 @@
-{% extends 'base.html' %}\n\n{% block section1 %}\n<div class="container-fluid py-4">\n  {% with active_load_workspace_tab="extra_items" %}\n    {% include "partials/load_workspace_tabs.html" %}\n  {% endwith %}\n  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">\n    <div>\n      <h2 class="fw-bold text-primary mb-1">Extra Load Items</h2>\n      <div class="text-muted small">\n        {{ item_count }} item{{ item_count|pluralize }} attached to a load\n      </div>\n    </div>\n    <div class="d-flex flex-wrap gap-2">\n      <a href="{% url 'loads' %}" class="btn btn-primary btn-sm">Browse Loads</a>\n    </div>\n  </div>\n\n  <div class="table-responsive">\n    <table class="table table-sm table-hover align-middle">\n      <thead class="table-light">\n        <tr>\n          <th scope="col">Item</th>\n          <th scope="col">Serial</th>\n          <th scope="col">Customer</th>\n          <th scope="col">Category</th>\n          <th scope="col">Load Year</th>\n          <th scope="col">Load #</th>\n          <th scope="col">Pickup Date</th>\n          <th scope="col">Delivery / Received Date</th>\n          <th scope="col">Contained In</th>\n        </tr>\n      </thead>\n      <tbody>\n        {% for row in rows %}\n          <tr>\n            <td class="fw-semibold">{{ row.item.name }}</td>\n            <td>{{ row.item.serial|default:"-" }}</td>\n            <td>{{ row.item.customer_code|default:"-" }}</td>\n            <td>{{ row.item.get_category_display }}</td>\n            <td>{{ row.load.year }}</td>\n            <td>\n              <a href="{% url 'review_load' row.load.id %}">\n                {{ row.load.load_number }}\n              </a>\n            </td>\n            <td>\n              {% if row.pickup_date %}\n                {{ row.pickup_date|date:"M j, Y" }}\n              {% else %}\n                <span class="text-muted">No pickup date</span>\n              {% endif %}\n            </td>\n            <td>\n              {% if row.delivery_date %}\n                {{ row.delivery_date|date:"M j, Y" }}\n              {% else %}\n                <span class="text-muted">Not received</span>\n              {% endif %}\n            </td>\n            <td>\n              {% for shed in row.contained_in %}\n                <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>{% if not forloop.last %}, {% endif %}\n              {% empty %}\n                <span class="text-muted">On deck</span>\n              {% endfor %}\n            </td>\n          </tr>\n        {% empty %}\n          <tr>\n            <td colspan="9" class="text-center text-muted py-5">\n              No Extra Load Items are attached to a load.\n            </td>\n          </tr>\n        {% endfor %}\n      </tbody>\n    </table>\n  </div>\n</div>\n{% endblock %}\n\n{% block footer %}{% endblock %}\n
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container-fluid py-4">
+  {% with active_load_workspace_tab="extra_items" %}
+    {% include "partials/load_workspace_tabs.html" %}
+  {% endwith %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h2 class="fw-bold text-primary mb-1">Extra Load Items</h2>
+      <div class="text-muted small">
+        {{ item_count }} item{{ item_count|pluralize }} attached to a load
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'loads' %}" class="btn btn-primary btn-sm">Browse Loads</a>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th scope="col">Item</th>
+          <th scope="col">Serial</th>
+          <th scope="col">Customer</th>
+          <th scope="col">Category</th>
+          <th scope="col">Load Year</th>
+          <th scope="col">Load #</th>
+          <th scope="col">Pickup Date</th>
+          <th scope="col">Delivery / Received Date</th>
+          <th scope="col">Contained In</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td class="fw-semibold">{{ row.item.name }}</td>
+            <td>{{ row.item.serial|default:"-" }}</td>
+            <td>{{ row.item.customer_code|default:"-" }}</td>
+            <td>{{ row.item.get_category_display }}</td>
+            <td>{{ row.load.year }}</td>
+            <td>
+              <a href="{% url 'review_load' row.load.id %}">
+                {{ row.load.load_number }}
+              </a>
+            </td>
+            <td>
+              {% if row.pickup_date %}
+                {{ row.pickup_date|date:"M j, Y" }}
+              {% else %}
+                <span class="text-muted">No pickup date</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.delivery_date %}
+                {{ row.delivery_date|date:"M j, Y" }}
+              {% else %}
+                <span class="text-muted">Not received</span>
+              {% endif %}
+            </td>
+            <td>
+              {% for shed in row.contained_in %}
+                <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>{% if not forloop.last %}, {% endif %}
+              {% empty %}
+                <span class="text-muted">On deck</span>
+              {% endfor %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="9" class="text-center text-muted py-5">
+              No Extra Load Items are attached to a load.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

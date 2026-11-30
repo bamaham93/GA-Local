@@ -1,1 +1,175 @@
-from django.urls import path\nfrom reports import views as report_views\nfrom delivery import views as delivery_views\n\nfrom . import views\nfrom .views_search import search_sheds\n\nurlpatterns = [\n    path("", views.home, name="home"),\n    path("search", search_sheds, name="search_sheds"),\n    path("add_shed", views.add_shed, name="add_shed"),\n    path("wishlist", views.wishlist, name="wishlist"),\n    # Keep the old URL working while load contents is owned by the delivery app.\n    path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),\n    path(\n        "po_shipping_pdf_import/",\n        views.po_shipping_pdf_import,\n        name="po_shipping_pdf_import",\n    ),\n    path(\n        "po_shipping_pdf_import/create-extra-load-item/",\n        views.po_extra_load_item_create,\n        name="po_extra_load_item_create",\n    ),\n    path(\n        "po_shipping_pdf_import/link-shed/",\n        views.po_shed_link_create,\n        name="po_shed_link_create",\n    ),\n    path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),\n    path(\n        "config-validation-lab/",\n        views.config_validation_lab,\n        name="config_validation_lab",\n    ),\n    path("checklists", views.checklists, name="checklists"),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/detail/",\n        views.checklist_detail,\n        name="checklist_detail",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/assign/",\n        views.checklist_assign_template,\n        name="checklist_assign_template",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/templates/<int:template_id>/remove/",\n        views.checklist_remove_template,\n        name="checklist_remove_template",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/row/",\n        views.checklist_row,\n        name="checklist_row",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/set/",\n        views.checklist_set_item,\n        name="checklist_set_item",\n    ),\n    path(\n        "checklists/bulk-update/",\n        views.checklist_bulk_update,\n        name="checklist_bulk_update",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/",\n        views.checklist_data,\n        name="checklist_data",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/toggle/",\n        views.checklist_toggle,\n        name="checklist_toggle",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/panel/",\n        views.checklist_panel_fragment,\n        name="checklist_panel_fragment",\n    ),\n    path(\n        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/panel-toggle/",\n        views.checklist_panel_toggle,\n        name="checklist_panel_toggle",\n    ),\n    path("edit_shed/<int:shed_id>", views.edit_shed, name="edit_shed"),\n    path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),\n    path("to_order/<int:shed_id>", views.to_order, name="to_order"),\n    path(\n        "to_order/<int:shed_id>/load/",\n        views.update_to_order_load,\n        name="update_to_order_load",\n    ),\n    path("ordered_shed/<int:shed_id>", views.ordered_shed, name="ordered_shed"),\n    path(\n        "copy_shed_to_order/<int:shed_id>",\n        views.copy_shed_to_order,\n        name="copy_shed_to_order",\n    ),\n    path("sold_sheds", views.sold_sheds, name="sold_sheds"),\n    path("sell_shed/<int:shed_id>", views.sell_shed, name="sell_shed"),\n    # path('create_buildsheet/<int:shed_id>', views.create_shed_buildsheet, name='create_buildsheet'),\n    path("filled_form/<int:shed_id>", views.filled_form, name="filled_form"),\n    # path('filled_form', views.filled_form, name='filled_form')\n    path("shed_report", views.shed_report, name="shed_report"),\n    path(\n        "shed_signs/pdf",\n        report_views.shed_signs_pdf,\n        name="inventory_shed_signs_pdf",\n    ),\n    path("shed_signs/pdf/", report_views.shed_signs_pdf),\n    path(\n        "inventory/review/<int:shed_id>/",\n        views.mark_shed_reviewed,\n        name="mark_shed_reviewed",\n    ),\n    path("sheds/<int:shed_id>/receive/", views.receive_shed, name="receive_shed"),\n    path("loads/<int:load_id>/receive/", views.receive_load, name="receive_load"),\n    # Shade Structure URLs\n    path("shade_structures/", views.shade_structures, name="shade_structures"),\n    path("add_shade_structure/", views.add_shade_structure, name="add_shade_structure"),\n    path(\n        "edit_shade_structure/<int:structure_id>/",\n        views.edit_shade_structure,\n        name="edit_shade_structure",\n    ),\n    path(\n        "delete_shade_structure/<int:structure_id>/",\n        views.delete_shade_structure,\n        name="delete_shade_structure",\n    ),\n    # Buildsheet Layout Editor URLs\n    path(\n        "buildsheet/layouts/",\n        views.buildsheet_layout_list,\n        name="buildsheet_layout_list",\n    ),\n    path(\n        "buildsheet/layouts/create/",\n        views.buildsheet_layout_create,\n        name="buildsheet_layout_create",\n    ),\n    path(\n        "buildsheet/layouts/<int:pk>/editor/",\n        views.buildsheet_layout_editor,\n        name="buildsheet_layout_editor",\n    ),\n    path(\n        "buildsheet/layouts/<int:pk>/pdf-preview/",\n        views.buildsheet_layout_pdf_preview,\n        name="buildsheet_layout_pdf_preview",\n    ),\n    path(\n        "buildsheet/layouts/<int:pk>/save/",\n        views.buildsheet_layout_save,\n        name="buildsheet_layout_save",\n    ),\n    path(\n        "buildsheet/layouts/<int:pk>/delete/",\n        views.buildsheet_layout_delete,\n        name="buildsheet_layout_delete",\n    ),\n    # Floorplan Editor URLs\n    path(\n        "sheds/<int:shed_id>/floorplan/",\n        views.floorplan_editor,\n        name="floorplan_editor",\n    ),\n    path(\n        "sheds/<int:shed_id>/floorplan/save/",\n        views.floorplan_save,\n        name="floorplan_save",\n    ),\n]\n
+from django.urls import path
+from reports import views as report_views
+from delivery import views as delivery_views
+
+from . import views
+from .views_search import search_sheds
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("search", search_sheds, name="search_sheds"),
+    path("add_shed", views.add_shed, name="add_shed"),
+    path("wishlist", views.wishlist, name="wishlist"),
+    # Keep the old URL working while load contents is owned by the delivery app.
+    path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
+    path(
+        "po_shipping_pdf_import/",
+        views.po_shipping_pdf_import,
+        name="po_shipping_pdf_import",
+    ),
+    path(
+        "po_shipping_pdf_import/create-extra-load-item/",
+        views.po_extra_load_item_create,
+        name="po_extra_load_item_create",
+    ),
+    path(
+        "po_shipping_pdf_import/link-shed/",
+        views.po_shed_link_create,
+        name="po_shed_link_create",
+    ),
+    path("add_extra_load_item/", views.add_extra_load_item, name="add_extra_load_item"),
+    path(
+        "config-validation-lab/",
+        views.config_validation_lab,
+        name="config_validation_lab",
+    ),
+    path("checklists", views.checklists, name="checklists"),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/detail/",
+        views.checklist_detail,
+        name="checklist_detail",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/assign/",
+        views.checklist_assign_template,
+        name="checklist_assign_template",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/templates/<int:template_id>/remove/",
+        views.checklist_remove_template,
+        name="checklist_remove_template",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/row/",
+        views.checklist_row,
+        name="checklist_row",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/set/",
+        views.checklist_set_item,
+        name="checklist_set_item",
+    ),
+    path(
+        "checklists/bulk-update/",
+        views.checklist_bulk_update,
+        name="checklist_bulk_update",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/",
+        views.checklist_data,
+        name="checklist_data",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/toggle/",
+        views.checklist_toggle,
+        name="checklist_toggle",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/panel/",
+        views.checklist_panel_fragment,
+        name="checklist_panel_fragment",
+    ),
+    path(
+        "checklists/<str:target_type>/<int:object_id>/<int:template_item_id>/panel-toggle/",
+        views.checklist_panel_toggle,
+        name="checklist_panel_toggle",
+    ),
+    path("edit_shed/<int:shed_id>", views.edit_shed, name="edit_shed"),
+    path("delete_shed/<int:shed_id>", views.delete_shed, name="delete_shed"),
+    path("to_order/<int:shed_id>", views.to_order, name="to_order"),
+    path(
+        "to_order/<int:shed_id>/load/",
+        views.update_to_order_load,
+        name="update_to_order_load",
+    ),
+    path("ordered_shed/<int:shed_id>", views.ordered_shed, name="ordered_shed"),
+    path(
+        "copy_shed_to_order/<int:shed_id>",
+        views.copy_shed_to_order,
+        name="copy_shed_to_order",
+    ),
+    path("sold_sheds", views.sold_sheds, name="sold_sheds"),
+    path("sell_shed/<int:shed_id>", views.sell_shed, name="sell_shed"),
+    # path('create_buildsheet/<int:shed_id>', views.create_shed_buildsheet, name='create_buildsheet'),
+    path("filled_form/<int:shed_id>", views.filled_form, name="filled_form"),
+    # path('filled_form', views.filled_form, name='filled_form')
+    path("shed_report", views.shed_report, name="shed_report"),
+    path(
+        "shed_signs/pdf",
+        report_views.shed_signs_pdf,
+        name="inventory_shed_signs_pdf",
+    ),
+    path("shed_signs/pdf/", report_views.shed_signs_pdf),
+    path(
+        "inventory/review/<int:shed_id>/",
+        views.mark_shed_reviewed,
+        name="mark_shed_reviewed",
+    ),
+    path("sheds/<int:shed_id>/receive/", views.receive_shed, name="receive_shed"),
+    path("loads/<int:load_id>/receive/", views.receive_load, name="receive_load"),
+    # Shade Structure URLs
+    path("shade_structures/", views.shade_structures, name="shade_structures"),
+    path("add_shade_structure/", views.add_shade_structure, name="add_shade_structure"),
+    path(
+        "edit_shade_structure/<int:structure_id>/",
+        views.edit_shade_structure,
+        name="edit_shade_structure",
+    ),
+    path(
+        "delete_shade_structure/<int:structure_id>/",
+        views.delete_shade_structure,
+        name="delete_shade_structure",
+    ),
+    # Buildsheet Layout Editor URLs
+    path(
+        "buildsheet/layouts/",
+        views.buildsheet_layout_list,
+        name="buildsheet_layout_list",
+    ),
+    path(
+        "buildsheet/layouts/create/",
+        views.buildsheet_layout_create,
+        name="buildsheet_layout_create",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/editor/",
+        views.buildsheet_layout_editor,
+        name="buildsheet_layout_editor",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/pdf-preview/",
+        views.buildsheet_layout_pdf_preview,
+        name="buildsheet_layout_pdf_preview",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/save/",
+        views.buildsheet_layout_save,
+        name="buildsheet_layout_save",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/delete/",
+        views.buildsheet_layout_delete,
+        name="buildsheet_layout_delete",
+    ),
+    # Floorplan Editor URLs
+    path(
+        "sheds/<int:shed_id>/floorplan/",
+        views.floorplan_editor,
+        name="floorplan_editor",
+    ),
+    path(
+        "sheds/<int:shed_id>/floorplan/save/",
+        views.floorplan_save,
+        name="floorplan_save",
+    ),
+]
