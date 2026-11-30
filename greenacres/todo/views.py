@@ -37,6 +37,18 @@ def _q(x: Decimal) -> Decimal:
     return x.quantize(Decimal("0.01"))
 
 
+def build_cash_audit_summary_rows(audit):
+    """Build the denomination breakdown used by saved audit reports."""
+    return [
+        {
+            "label": DENOM_LABELS.get(str(denom), f"${format(denom, 'f')}"),
+            "count": audit.counts.get(str(denom), 0),
+            "subtotal": audit.subtotals.get(str(denom), "0.00"),
+        }
+        for denom in DENOMS
+    ]
+
+
 def todo_index(request):
     return render(request, "todo/todo_index.html")
 
@@ -84,14 +96,7 @@ def cash_audit(request):
             notes=request.POST.get("notes", ""),
         )
 
-        summary_rows = [
-            {
-                "label": DENOM_LABELS.get(str(d), f"${format(d, 'f')}"),
-                "count": audit.counts.get(str(d), 0),
-                "subtotal": audit.subtotals.get(str(d), "0.00"),
-            }
-            for d in DENOMS
-        ]
+        summary_rows = build_cash_audit_summary_rows(audit)
 
         ctx = {
             "denominations": [format(d, "f") for d in DENOMS],

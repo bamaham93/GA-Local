@@ -59,6 +59,11 @@ NAV_LINKS: list[dict] = [
         "management_only": True,
     },
     {
+        "label": "Cash Drawer Audits",
+        "url_name": "management:cash_audit_list",
+        "management_only": True,
+    },
+    {
         "label": "Site Prep ZIP Pricing",
         "url_name": "management:site_prep_pricing",
         "admin_or_management_only": True,

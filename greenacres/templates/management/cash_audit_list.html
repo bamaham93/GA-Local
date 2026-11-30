@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block section1 %}
+<div class="container-fluid my-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Cash Drawer Audits</h2>
+      <p class="text-muted mb-0">{{ page_obj.paginator.count }} audit{{ page_obj.paginator.count|pluralize }} &middot; newest first</p>
+    </div>
+    <button type="button" class="btn btn-outline-secondary" data-cash-audit-print="audit-list-printable" data-print-title="Cash Drawer Audit Summary">
+      &#128424; Print Table
+    </button>
+  </div>
+
+  {% if page_obj.object_list %}
+  <div id="audit-list-printable">
+    <h2 class="mb-3">Cash Drawer Audit Summary</h2>
+    <div class="table-responsive">
+      <table class="table table-sm table-striped table-hover align-middle text-nowrap">
+        <thead class="table-dark">
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Auditor</th>
+            {% for denomination in denomination_columns %}<th class="text-end">{{ denomination.label }}</th>{% endfor %}
+            <th class="text-end">Cash Counted</th>
+            <th class="text-end">EBMS Balance</th>
+            <th class="text-end">Difference</th>
+            <th data-print-exclude="true">Report</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for audit in page_obj.object_list %}
+          <tr>
+            <td>{{ audit.created_at|date:"N j, Y" }} {{ audit.created_at|date:"g:i A" }}</td>
+            <td>{% if audit.user %}{{ audit.user.get_full_name|default:audit.user.username }}{% else %}Unknown{% endif %}</td>
+            {% for count in audit.display_counts %}<td class="text-end">{{ count }}</td>{% endfor %}
+            <td class="text-end">${{ audit.total|floatformat:2 }}</td>
+            <td class="text-end">${{ audit.ebms_balance|floatformat:2 }}</td>
+            <td class="text-end {% if audit.difference < 0 %}text-danger{% elif audit.difference > 0 %}text-warning-emphasis{% else %}text-success{% endif %}">
+              {{ audit.difference_display }}
+            </td>
+            <td class="d-flex gap-1" data-print-exclude="true">
+              <a class="btn btn-sm btn-primary" href="{% url 'management:cash_audit_detail' audit.pk %}">View</a>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-cash-audit-print="audit-report-printable-{{ audit.pk }}" data-print-title="Cash Drawer Audit Report #{{ audit.pk }}">Print</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <nav aria-label="Cash drawer audit pages" class="d-flex justify-content-between align-items-center">
+    <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <ul class="pagination mb-0">
+      {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?page=1">First</a></li>
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+      {% else %}
+      <li class="page-item disabled"><span class="page-link">First</span></li>
+      <li class="page-item disabled"><span class="page-link">Previous</span></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">Last</a></li>
+      {% else %}
+      <li class="page-item disabled"><span class="page-link">Next</span></li>
+      <li class="page-item disabled"><span class="page-link">Last</span></li>
+      {% endif %}
+    </ul>
+  </nav>
+
+  {% for audit in page_obj.object_list %}
+  <div id="audit-report-printable-{{ audit.pk }}" class="d-none">
+    {% with summary_rows=audit.report_rows %}
+      {% include "todo/partials/cash_audit_report.html" %}
+    {% endwith %}
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="alert alert-info">No cash drawer audits have been recorded yet.</div>
+  {% endif %}
+</div>
+<script src="{% static 'js/cash_audit_print.js' %}"></script>
+{% endblock %}
