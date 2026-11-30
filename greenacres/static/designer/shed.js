@@ -2,7 +2,7 @@
 // X runs along the length, Z across the width (front wall faces +Z), Y is up.
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { OPENING_TYPES, wallLength } from './openings.js';
+import { OPENING_TYPES, WINDOW_TOP, dormerSpec, wallLength } from './openings.js';
 
 const DEG = Math.PI / 180;
 const VIEW_AZIMUTH = 47 * DEG;   // camera swings from the front wall toward the left gable end
@@ -88,16 +88,17 @@ function textures() {
 }
 
 /* ---------- Roof profiles: points (z, y) from back eave to front eave ---------- */
-export function roofProfile(style, W, h) {
+export function roofProfile(style, W, h, pitch) {
   const half = W / 2;
+  const rise = (fallback) => half * (pitch ? pitch / 12 : fallback);
   switch (style) {
     case 'gambrel': return [[-half, h], [-half + W * 0.17, h + W * 0.27], [0, h + W * 0.37], [half - W * 0.17, h + W * 0.27], [half, h]];
     case 'barn': return [[-half, h], [-half + W * 0.2, h + W * 0.22], [0, h + W * 0.3], [half - W * 0.2, h + W * 0.22], [half, h]];
-    case 'cape': return [[-half, h], [0, h + half * 0.75], [half, h]];
+    case 'cape': return [[-half, h], [0, h + rise(0.75)], [half, h]];
     case 'quaker': return [[-half, h], [-W * 0.14, h + half * 0.5], [half, h]];
     case 'lean': return [[-half, h], [half, h + W * 0.22]];
     case 'low': return [[-half, h], [0, h + half * 0.36], [half, h]];
-    default: return [[-half, h], [0, h + half * 0.5], [half, h]];
+    default: return [[-half, h], [0, h + rise(0.5)], [half, h]];
   }
 }
 
@@ -124,7 +125,7 @@ export function buildShed(cfg) {
   const L = cfg.length, W = cfg.width;
   const base = 0.4; // floor system height
   const wallH = cfg.style === 'barn' ? Math.max(4.5, cfg.wallH - 2) : cfg.wallH;
-  const prof = roofProfile(cfg.style, W, wallH).map(([z, y]) => [z, y + base]);
+  const prof = roofProfile(cfg.style, W, wallH, cfg.pitch).map(([z, y]) => [z, y + base]);
   const backH = prof[0][1], frontH = prof[prof.length - 1][1];
 
   const sidingTex = (cfg.siding === 'lap' ? T.lap : T.panel).clone();
@@ -171,37 +172,49 @@ export function buildShed(cfg) {
   const roofMat = roofMaterial(cfg, T);
   const lenTotal = L + 2 * o + porch;
   const xCenter = -porch / 2;
+  const dSpec = cfg.dormer && prof.length === 3 ? dormerSpec(cfg.dormer.windows) : null;
+  const xL = xCenter - lenTotal / 2, xR = xCenter + lenTotal / 2;
   for (let i = 0; i < prof.length - 1; i++) {
-    let [z1, y1] = prof[i];
-    let [z2, y2] = prof[i + 1];
-    let dz = z2 - z1, dy = y2 - y1;
+    const [pz1, py1] = prof[i];
+    const [pz2, py2] = prof[i + 1];
+    const dz = pz2 - pz1, dy = py2 - py1;
     const len = Math.hypot(dz, dy);
     const ux = dz / len, uy = dy / len;
-    if (i === 0) { z1 -= ux * o; y1 -= uy * o; }
-    if (i === prof.length - 2) { z2 += ux * o; y2 += uy * o; }
-    const segLen = Math.hypot(z2 - z1, y2 - y1);
     const nz = -uy, ny = ux; // outward normal
     const angle = Math.atan2(-dy, dz);
-    const material = roofMat.clone();
-    if (material.map) {
-      material.map = roofMat.map.clone();
-      material.map.needsUpdate = true;
-      material.map.repeat.set(lenTotal / roofMat.userData.tile[0], segLen / roofMat.userData.tile[1]);
-    }
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(lenTotal, t, segLen), material);
-    slab.rotation.x = angle;
-    slab.position.set(xCenter, (y1 + y2) / 2 + ny * (t / 2), (z1 + z2) / 2 + nz * (t / 2));
-    slab.castShadow = true; slab.receiveShadow = true;
-    g.add(slab);
-    // Rake trim at both gable ends
-    for (const xs of [xCenter - lenTotal / 2, xCenter + lenTotal / 2]) {
-      const rk = box(0.1, 0.32, segLen, trim, xs, (y1 + y2) / 2 - ny * 0.05, (z1 + z2) / 2 - nz * 0.05);
-      rk.rotation.x = angle; g.add(rk);
-    }
-    // Fascia at the eaves
-    if (i === 0 || i === prof.length - 2) {
-      const ez = i === 0 ? z1 : z2, ey = i === 0 ? y1 : y2;
-      g.add(box(lenTotal, 0.3, 0.1, trim, xCenter, ey - 0.08, ez));
+    const isFront = i === prof.length - 2;
+    // The front roof is cut away behind the dormer face (it sits inside the dormer volume)
+    const pieces = dSpec && isFront
+      ? [[xL, -dSpec.width / 2], [dSpec.width / 2, xR]]
+      : [[xL, xR]];
+    for (const [xa, xb] of pieces) {
+      let z1 = pz1, y1 = py1, z2 = pz2, y2 = py2;
+      if (i === 0) { z1 -= ux * o; y1 -= uy * o; }
+      if (isFront) { z2 += ux * o; y2 += uy * o; }
+      const segLen = Math.hypot(z2 - z1, y2 - y1);
+      const pw = xb - xa, xm = (xa + xb) / 2;
+      const material = roofMat.clone();
+      if (material.map) {
+        material.map = roofMat.map.clone();
+        material.map.needsUpdate = true;
+        material.map.repeat.set(pw / roofMat.userData.tile[0], segLen / roofMat.userData.tile[1]);
+      }
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(pw, t, segLen), material);
+      slab.rotation.x = angle;
+      slab.position.set(xm, (y1 + y2) / 2 + ny * (t / 2), (z1 + z2) / 2 + nz * (t / 2));
+      slab.castShadow = true; slab.receiveShadow = true;
+      g.add(slab);
+      // Rake trim at both gable ends
+      for (const xs of [xL, xR]) {
+        if (xs !== xa && xs !== xb) continue;
+        const rk = box(0.1, 0.32, segLen, trim, xs, (y1 + y2) / 2 - ny * 0.05, (z1 + z2) / 2 - nz * 0.05);
+        rk.rotation.x = angle; g.add(rk);
+      }
+      // Fascia at the eaves
+      if (i === 0 || isFront) {
+        const ez = i === 0 ? z1 : z2, ey = i === 0 ? y1 : y2;
+        g.add(box(pw, 0.3, 0.1, trim, xm, ey - 0.08, ez));
+      }
     }
   }
   // Ridge cap(s)
@@ -210,6 +223,8 @@ export function buildShed(cfg) {
     const capMat = roofMat.clone(); capMat.map = null; capMat.color = new THREE.Color(cfg.colors.roof).multiplyScalar(0.8);
     g.add(box(lenTotal, 0.12, 0.6, capMat, xCenter, y + t + 0.02, z));
   }
+
+  if (dSpec) addCountryDormer(g, { W, frontH, peak: prof[1][1], base, trim, siding, shutterM, roofMat, dSpec });
 
   // Porch deck and posts on the left gable end
   if (porch) {
@@ -248,7 +263,7 @@ export function buildShed(cfg) {
       const w = o.type === 'garage' ? Math.min(9, len - 2) : spec.w;
       const top = Math.min(f.top(o.x - w / 2), f.top(o.x + w / 2)); // lowest wall top over the opening
       const room = top - base - 0.35;
-      if (o.type === 'window') addWindow(og, trim, shutterM, o.x, Math.min(base + 6.2, top - 0.4), 0.03, cfg.shutters);
+      if (o.type === 'window') addWindow(og, trim, shutterM, o.x, Math.min(base + WINDOW_TOP, top - 0.4), 0.03, cfg.shutters);
       else if (o.type === 'garage') addGarage(og, cfg, trim, o.x, base, w, Math.max(3, Math.min(spec.h, room)), T);
       else addDoor(og, cfg, trim, o.x, base, 0.03, o.type, T, Math.max(3, Math.min(spec.h, room)));
     }
@@ -258,6 +273,43 @@ export function buildShed(cfg) {
 
   g.userData = { L, W, height: Math.max(...prof.map((p) => p[1])) + t, porch };
   return g;
+}
+
+/* Country dormer: a shed-roof dormer flush with the front wall (measured from the Lantz Classic drawing).
+   Window tops are 100 in. above the floor, the fascia 105 in., and the dormer roof pitches 2:12. */
+function addCountryDormer(g, { W, frontH, peak, base, trim, siding, shutterM, roofMat, dSpec }) {
+  const half = W / 2, dw = dSpec.width, s = 2 / 12;
+  const m = (peak - frontH) / half;            // main roof rise per foot of depth
+  if (m <= s + 0.05) return;                   // roof too flat for this dormer
+  let yTop = base + 8.75;
+  let D = (yTop - frontH) / (m - s);           // depth where the dormer roof meets the main roof
+  if (D > half - 0.6) { D = half - 0.6; yTop = frontH + (m - s) * D; }
+  const yMeet = frontH + m * D;
+  const t = 0.22;
+
+  const face = shapeMesh([[-dw / 2, frontH - 0.2], [dw / 2, frontH - 0.2], [dw / 2, yTop], [-dw / 2, yTop]], siding);
+  face.position.z = half + 0.005; face.userData.wall = 'front'; g.add(face);
+  for (const sx of [-1, 1]) {
+    const cheek = shapeMesh([[half, frontH - 0.2], [half, yTop], [half - D, yMeet + 0.1]], siding);
+    cheek.rotation.y = -Math.PI / 2; cheek.position.x = sx * dw / 2; cheek.userData.wall = 'front'; g.add(cheek);
+  }
+  // Dormer roof: from a short overhang at the front back to where it meets the main roof
+  const zFront = half + 0.3, zBack = half - D - 0.4;
+  const run = zFront - zBack, rise = s * run;
+  const len = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+  const mat2 = roofMat.clone();
+  if (mat2.map) { mat2.map = roofMat.map.clone(); mat2.map.needsUpdate = true; mat2.map.repeat.set((dw + 0.5) / roofMat.userData.tile[0], len / roofMat.userData.tile[1]); }
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.5, t, len), mat2);
+  slab.rotation.x = ang;
+  slab.position.set(0, yTop + rise / 2 + Math.cos(ang) * t / 2, (zFront + zBack) / 2 + Math.sin(ang) * t / 2);
+  slab.castShadow = true; slab.receiveShadow = true; slab.userData.wall = 'front'; g.add(slab);
+  g.add(box(dw + 0.5, 0.3, 0.1, trim, 0, yTop - 0.05, zFront));
+  // Windows on the dormer face
+  const og = new THREE.Group();
+  og.position.set(0, 0, half);
+  for (const x of dSpec.xs) addWindow(og, trim, shutterM, x, base + 8.33, 0.03, false, 0.12);
+  og.traverse((o) => { o.userData.wall = 'front'; });
+  g.add(og);
 }
 
 function addGarage(g, cfg, trim, x, base, gw, gh, T) {
@@ -270,7 +322,8 @@ function addGarage(g, cfg, trim, x, base, gw, gh, T) {
 }
 
 function addDoor(g, cfg, trim, x, base, z, type, T, dh = 6) {
-  const dw = type === 'double' ? 4 : 3;
+  const dw = OPENING_TYPES[type].w;
+  const double = dw >= 4;
   const doorTex = T.panel.clone(); doorTex.needsUpdate = true; doorTex.repeat.set(dw / 4, dh / 4);
   const doorMat = mat(cfg.colors.door, { map: doorTex });
   const panel = box(dw, dh, 0.06, doorMat, x, base + dh / 2, z);
@@ -281,10 +334,10 @@ function addDoor(g, cfg, trim, x, base, z, type, T, dh = 6) {
   g.add(box(dw, b, 0.08, trim, x, base + dh - b / 2, zt));
   g.add(box(dw, b, 0.08, trim, x, base + b / 2, zt));
   g.add(box(dw, b, 0.08, trim, x, base + dh * 0.45, zt));
-  if (type === 'double') g.add(box(0.16, dh, 0.09, trim, x, base + dh / 2, zt));
+  if (double) g.add(box(0.16, dh, 0.09, trim, x, base + dh / 2, zt));
   // X braces in the lower half of each leaf
-  const leaves = type === 'double' ? [x - dw / 4, x + dw / 4] : [x];
-  const lw = type === 'double' ? dw / 2 : dw;
+  const leaves = double ? [x - dw / 4, x + dw / 4] : [x];
+  const lw = double ? dw / 2 : dw;
   const bh = dh * 0.45 - b;
   for (const cx of leaves) {
     const diag = Math.hypot(lw - 2 * b, bh - b);
@@ -296,7 +349,7 @@ function addDoor(g, cfg, trim, x, base, z, type, T, dh = 6) {
   }
 }
 
-function addWindow(g, trim, shutterM, x, top, z, shutters) {
+function addWindow(g, trim, shutterM, x, top, z, shutters, sill = 0.3) {
   const ww = 2, wh = 3;
   const cy = top - wh / 2;
   g.add(box(ww - 0.2, wh - 0.2, 0.04, mat('#20242a'), x, cy, z));
@@ -304,7 +357,7 @@ function addWindow(g, trim, shutterM, x, top, z, shutters) {
   g.add(box(b, wh, 0.08, trim, x - ww / 2 + b / 2, cy, zt));
   g.add(box(b, wh, 0.08, trim, x + ww / 2 - b / 2, cy, zt));
   g.add(box(ww, b, 0.08, trim, x, cy + wh / 2 - b / 2, zt));
-  g.add(box(ww + 0.3, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt));
+  g.add(box(ww + sill, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt));
   g.add(box(0.07, wh - 0.3, 0.06, trim, x, cy, zt));
   for (let k = 1; k <= 2; k++) g.add(box(ww - 0.3, 0.07, 0.06, trim, x, cy - wh / 2 + (wh * k) / 3, zt));
   if (shutters) {

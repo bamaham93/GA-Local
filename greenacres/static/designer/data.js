@@ -3,41 +3,19 @@
 
 const std = (id, name, profile, family, extra = {}) => ({ id, name, profile, family, ...extra });
 
+// pitch: roof rise per 12 in. of run. dormers: dormer types this style can take.
 export const CATEGORIES = [
   {
-    id: 'standard', name: 'Standard Series', styles: [
-      std('painted-a-frame', 'Painted A-Frame', 'gable', 'painted'),
-      std('vinyl-a-frame', 'Vinyl A-Frame', 'gable', 'vinyl'),
-      std('painted-dutch', 'Painted Dutch', 'gambrel', 'painted'),
-      std('vinyl-dutch', 'Vinyl Dutch', 'gambrel', 'vinyl'),
-      std('painted-mini-barn', 'Painted Mini Barn', 'barn', 'painted'),
-      std('vinyl-mini-barn', 'Vinyl Mini Barn', 'barn', 'vinyl'),
-      std('painted-cape', 'Painted Cape', 'cape', 'painted'),
-      std('vinyl-cape', 'Vinyl Cape', 'cape', 'vinyl'),
-      std('painted-quaker', 'Painted Quaker', 'quaker', 'painted'),
-      std('vinyl-quaker', 'Vinyl Quaker', 'quaker', 'vinyl'),
-      std('painted-lean-to', 'Painted Lean-to', 'lean', 'painted'),
-      std('vinyl-lean-to', 'Vinyl Lean-to', 'lean', 'vinyl'),
-      std('painted-a-frame-garage', 'Painted A-Frame Garage', 'gable', 'painted', { garage: true }),
-      std('vinyl-a-frame-garage', 'Vinyl A-Frame Garage', 'gable', 'vinyl', { garage: true }),
-      std('painted-dutch-garage', 'Painted Dutch Garage', 'gambrel', 'painted', { garage: true }),
-      std('vinyl-dutch-garage', 'Vinyl Dutch Garage', 'gambrel', 'vinyl', { garage: true }),
-      std('painted-cape-garage', 'Painted Cape Garage', 'cape', 'painted', { garage: true }),
-      std('vinyl-cape-garage', 'Vinyl Cape Garage', 'cape', 'vinyl', { garage: true }),
-      std('painted-5-pitch-double-wide', 'Painted 5 Pitch Double Wide', 'low', 'painted', { wide: true }),
-      std('vinyl-5-pitch-double-wide', 'Vinyl 5 Pitch Double Wide', 'low', 'vinyl', { wide: true }),
-      std('painted-3-pitch-double-wide', 'Painted 3 Pitch Double Wide', 'low', 'painted', { wide: true, flat: true }),
-      std('vinyl-3-pitch-double-wide', 'Vinyl 3 Pitch Double Wide', 'low', 'vinyl', { wide: true, flat: true }),
+    id: 'lantz', name: 'Lantz Series', styles: [
+      std('classic', 'Classic', 'gable', 'painted', { pitch: 9, dormers: ['country'] }),
+      std('cape-cod', 'Cape Cod', 'gable', 'painted', { pitch: 6.5 }),
+      std('a-frame', 'A-Frame', 'gable', 'painted', { pitch: 5 }),
     ],
   },
-  { id: 'budget', name: 'Budget Series', styles: [std('utility-a-frame', 'Utility A-Frame', 'gable', 'painted'), std('utility-lean-to', 'Utility Lean-to', 'lean', 'painted'), std('utility-barn', 'Utility Barn', 'gambrel', 'painted')] },
-  { id: 'new-england', name: 'New England Series', styles: [std('ne-colonial', 'Colonial', 'cape', 'painted'), std('ne-saltbox', 'Saltbox', 'quaker', 'painted'), std('ne-gambrel', 'Gambrel', 'gambrel', 'vinyl')] },
-  { id: 'farmhouse', name: 'Farmhouse Series', styles: [std('farmhouse', 'Farmhouse', 'cape', 'painted'), std('farmhouse-garage', 'Farmhouse Garage', 'cape', 'painted', { garage: true })] },
-  { id: 'garages', name: 'Prefab Garages', styles: [std('garage-1', 'One-Car Garage', 'gable', 'painted', { garage: true }), std('garage-2', 'Two-Car Garage', 'low', 'vinyl', { garage: true, wide: true })] },
-  { id: 'greenhouses', name: 'Greenhouses', styles: [std('greenhouse', 'Gable Greenhouse', 'gable', 'painted', { greenhouse: true })] },
-  { id: 'pool-bars', name: 'Pool Bars', styles: [std('pool-bar', 'Cabana Bar', 'lean', 'vinyl')] },
-  { id: 'saunas', name: 'Saunas', styles: [std('sauna', 'Sauna Cabin', 'gable', 'painted')] },
-  { id: 'horse-barns', name: 'Horse Barns', styles: [std('run-in', 'Run-In Shed', 'lean', 'painted'), std('horse-barn', 'Horse Barn', 'gambrel', 'painted')] },
+];
+
+export const DORMERS = [
+  { id: 'country', name: 'Country Dormer', defaultWindows: 3 },
 ];
 
 export const SIDING = [
@@ -57,6 +35,7 @@ export const PORCH = [
 ];
 
 export const HEIGHTS = [
+  { id: 6 + 1 / 3, name: `6'4"` },
   { id: 6.5, name: `6'6"` },
   { id: 7, name: `7'` },
   { id: 7.5, name: `7'6"` },

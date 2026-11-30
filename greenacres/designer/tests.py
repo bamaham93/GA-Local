@@ -60,3 +60,53 @@ def test_model_and_design_round_trip():
     assert result["hasNotes"] is False
     assert result["back"]["walls"]["front"] == [{"type": "double", "x": 0.9}]
     assert result["back"]["kind"] == "shed"
+
+
+def _node(script):
+    out = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_dormer_matches_lantz_drawing():
+    """Five windows -> 12 ft dormer; windows sit on a 27 in. pitch (Classic 10x20 drawing)."""
+    res = _node(
+        f"""
+    import {{ dormerSpec, fits, OPENING_TYPES }} from '{(STATIC / "openings.js").as_posix()}';
+    const spec = dormerSpec(5);
+    const door = {{ type: 'door3', x: 8 }};
+    const list = [door];
+    let allFit = true;
+    for (const x of spec.xs) {{
+      const w = {{ type: 'window', x }};
+      if (!fits(list, w, 20, false)) allFit = false;
+      list.push(w);
+    }}
+    const tooMany = dormerSpec(7);
+    const sevenFit = tooMany.xs.every((x) => fits([door], {{ type: 'window', x }}, 20, false));
+    console.log(JSON.stringify({{ width: spec.width, xs: spec.xs, allFit, sevenFit, door: OPENING_TYPES.door3 }}));
+    """
+    )
+    assert res["width"] == 12
+    assert res["xs"] == [-4.5, -2.25, 0, 2.25, 4.5]
+    assert res["allFit"] is True
+    assert res["sevenFit"] is False
+    assert res["door"]["w"] == 3
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_lantz_roof_pitches():
+    """Classic 9/12, Cape Cod 6.5/12, A-Frame 5/12 on a 10 ft wide shed (5 ft half-span)."""
+    res = _node(
+        f"""
+    import {{ CATEGORIES }} from '{(STATIC / "data.js").as_posix()}';
+    const styles = Object.fromEntries(CATEGORIES.flatMap((c) => c.styles).map((s) => [s.id, s.pitch]));
+    console.log(JSON.stringify(styles));
+    """
+    )
+    assert res == {"classic": 9, "cape-cod": 6.5, "a-frame": 5}

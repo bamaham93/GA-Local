@@ -3,11 +3,22 @@
 // measured left (-) to right (+) as seen from outside that wall.
 
 export const OPENING_TYPES = {
-  window: { name: 'Window', w: 2, h: 3 },
-  single: { name: 'Single Door', w: 3, h: 6 },
-  double: { name: 'Double Door', w: 4, h: 6 },
+  window: { name: 'Window (24x36)', w: 2, h: 3 },
+  // Doors are built to order; w and h are the actual opening size in feet (h from the Lantz drawing, to confirm).
+  door3: { name: "3' Door", w: 3, h: 5 },
+  door5: { name: "5' Double Door", w: 5, h: 5 },
+  door6: { name: "6' Double Door", w: 6, h: 5 },
   garage: { name: 'Garage Door', w: 9, h: 7 },
 };
+
+export const WINDOW_TOP = 4.8; // feet above the floor (22 in. sill, 36 in. window)
+
+// Country dormer: windows are 24 in. wide on a 27 in. pitch, with 6 in. of wall at each end.
+export const DORMER_WINDOW_PITCH = 2.25;
+export function dormerSpec(n) {
+  const xs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * DORMER_WINDOW_PITCH);
+  return { n, xs, width: n * 2 + (n - 1) * 0.25 + 1 };
+}
 
 export const WALLS = [
   { id: 'front', name: 'Front Wall' },
@@ -16,8 +27,10 @@ export const WALLS = [
   { id: 'right', name: 'Right Gable' },
 ];
 
-const EDGE = 0.6;  // keep clear of the corner boards
+const EDGE = 0.5;  // keep clear of the corner boards
 const GAP = 0.4;   // space between neighbouring openings
+const WINDOW_GAP = 0.25; // 3 in. between side-by-side windows
+const gapBetween = (a, b) => (a.type === 'window' && b.type === 'window' ? WINDOW_GAP : GAP);
 
 export const wallLength = (wall, L, W) => (wall === 'front' || wall === 'back' ? L : W);
 
@@ -32,7 +45,7 @@ export function fits(list, cand, wallLen, shutters, ignore = -1) {
   const half = openingWidth(cand, wallLen, shutters) / 2;
   const edge = wallLen / 2 - EDGE;
   if (cand.x - half < -edge - 1e-6 || cand.x + half > edge + 1e-6) return false;
-  return list.every((o, i) => i === ignore || Math.abs(o.x - cand.x) >= half + openingWidth(o, wallLen, shutters) / 2 + GAP - 1e-6);
+  return list.every((o, i) => i === ignore || Math.abs(o.x - cand.x) >= half + openingWidth(o, wallLen, shutters) / 2 + gapBetween(o, cand) - 1e-6);
 }
 
 /** Nearest free spot to the middle of the wall (0.5 ft steps), or null when the wall is full. */
@@ -68,9 +81,9 @@ export function defaultWalls(L, W, garage, shutters = true) {
   const walls = { front: [], back: [], left: [], right: [] };
   if (garage) {
     walls.left.push({ type: 'garage', x: 0 });
-    walls.front.push({ type: 'single', x: L / 2 - 2.5 });
+    walls.front.push({ type: 'door3', x: L / 2 - 2.5 });
   } else {
-    walls.front.push({ type: 'double', x: L >= 12 ? 0.9 : 0 });
+    walls.front.push({ type: 'door3', x: L / 2 - 2 });
   }
   const door = walls.front[0];
   const doorHalf = openingWidth(door, L, shutters) / 2 + 0.6;

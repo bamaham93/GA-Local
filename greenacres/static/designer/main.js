@@ -1,6 +1,6 @@
 import { ICONS, hydrateIcons } from './icons.js';
-import { CATEGORIES, SIDING, TRIM, PORCH, HEIGHTS, ROOFS, FRAMES, SIZES, COLORS, INTERIOR, FLOORING } from './data.js';
-import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText } from './openings.js';
+import { CATEGORIES, DORMERS, SIDING, TRIM, PORCH, HEIGHTS, ROOFS, FRAMES, SIZES, COLORS, INTERIOR, FLOORING } from './data.js';
+import { OPENING_TYPES, dormerSpec, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText } from './openings.js';
 
 const CFG = JSON.parse(document.getElementById('designer-config').textContent);
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -8,10 +8,10 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /* ---------- State ---------- */
 const DEFAULT = {
-  kind: 'shed', category: 'standard', style: 'painted-a-frame', width: 10, length: 16,
-  siding: 'panel', trim: 'aluminum', porch: false, wallH: 6.5, roof: 'shingles', buildOnSite: false, frame: '2x4',
-  shutters: true,
-  walls: defaultWalls(16, 10, false),
+  kind: 'shed', category: 'lantz', style: 'classic', width: 10, length: 20, dormer: null,
+  siding: 'panel', trim: 'aluminum', porch: false, wallH: 6 + 1 / 3, roof: 'shingles', buildOnSite: false, frame: '2x4',
+  shutters: false,
+  walls: defaultWalls(20, 10, false, false),
   colors: { siding: '#737985', trim: '#c6cad0', roof: '#34373d', door: 'match', shutter: '#1d2025' },
   interior: [], flooring: 'standard', notes: '',
 };
@@ -23,6 +23,8 @@ function normalize(s) {
   const out = { ...structuredClone(DEFAULT), ...s };
   if (!out.walls) out.walls = defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
   delete out.door; delete out.windows;
+  const LEGACY = { single: 'door3', double: 'door5' };
+  for (const list of Object.values(out.walls)) for (const o of list) if (LEGACY[o.type]) o.type = LEGACY[o.type];
   return out;
 }
 
@@ -36,6 +38,10 @@ function change(patch, quiet = false) {
   undoStack.push(structuredClone(state));
   if (undoStack.length > 50) undoStack.shift();
   Object.assign(state, patch);
+  if (state.dormer && (!supportsDormer(styleOf(state.style)) || dormerSpec(state.dormer.windows).width > state.length - 1)) {
+    state.dormer = null;
+    if (!quiet) toast('The dormer was removed because it does not fit this style or size');
+  }
   if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch) {
     const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
     state.walls = walls;
@@ -50,6 +56,8 @@ function modelConfig() {
   const sidingColor = state.colors.siding;
   return {
     style: st.flat ? 'low' : st.profile,
+    pitch: st.pitch || null,
+    dormer: state.dormer,
     width: state.width, length: state.length,
     wallH: st.garage || hasGarage(state.walls) ? Math.max(8, state.wallH) : state.wallH,
     siding: state.siding, trim: state.trim, porch: state.porch, roof: state.roof,
@@ -81,7 +89,7 @@ function styleIcon(st) {
     case 'quaker': roofPts = [[x0 - 4, eave + 2], [mid - 8, 20], [x1 + 4, eave]]; break;
     case 'lean': roofPts = [[x0 - 4, 32], [x1 + 4, eave]]; break;
     case 'low': roofPts = [[x0 - 4, eave], [mid, st.flat ? 34 : 30], [x1 + 4, eave]]; break;
-    default: roofPts = [[x0 - 4, eave], [mid, 22], [x1 + 4, eave]];
+    default: roofPts = [[x0 - 4, eave], [mid, st.pitch ? eave - ((x1 - x0) / 2) * (st.pitch / 12) * 1.3 : 22], [x1 + 4, eave]];
   }
   const wallPts = [[x0, base], ...roofPts.map(([x, y]) => [Math.min(Math.max(x, x0), x1), y + 3]), [x1, base]];
   const pts = (a) => a.map((p) => p.join(',')).join(' ');
@@ -131,6 +139,23 @@ function section(id, title, body) {
   </section>`;
 }
 
+const supportsDormer = (st) => !!(st.dormers && st.dormers.length);
+
+/** Build the state patch for a dormer with n windows (0 removes it); null when it will not fit. */
+function dormerPatch(n) {
+  if (!n) return { dormer: null };
+  const spec = dormerSpec(n);
+  if (spec.width > state.length - 1) return null;
+  const next = (state.walls.front || []).filter((o) => !(o.type === 'window' && Math.abs(o.x) <= spec.width / 2 + 1));
+  for (const x of spec.xs) {
+    const cand = { type: 'window', x };
+    if (!fits(next, cand, state.length, false)) return null;
+    next.push(cand);
+  }
+  // Matching windows go on the wall below the dormer; shutters would not fit between them
+  return { dormer: { type: 'country', windows: n }, shutters: false, walls: { ...state.walls, front: next } };
+}
+
 function renderSections() {
   const st = styleOf(state.style);
   const cat = CATEGORIES.find((c) => c.id === state.category) || CATEGORIES[0];
@@ -173,6 +198,15 @@ function renderSections() {
     </div>
     <div class="group"><div class="opts"><button class="opt${state.shutters ? ' sel' : ''}" data-flag="shutters" role="checkbox" aria-checked="${state.shutters}">${check(state.shutters)}<span>Window Shutters</span></button></div></div>`;
 
+  const dormerOn = !!state.dormer;
+  const dormer = supportsDormer(st) ? `<p class="desc">A dormer adds a row of windows above the front wall, with a matching row of windows below it.</p>
+    <div class="group">${label('Dormer:', dormerOn ? DORMERS[0].name : 'None')}
+      <div class="opts">
+        <button class="opt${dormerOn ? '' : ' sel'}" data-dormer="0" role="radio" aria-checked="${!dormerOn}">${radio(!dormerOn)}<span>None</span></button>
+        <button class="opt${dormerOn ? ' sel' : ''}" data-dormer="${DORMERS[0].defaultWindows}" role="radio" aria-checked="${dormerOn}">${radio(dormerOn)}<span>${DORMERS[0].name}</span></button>
+      </div></div>
+    ${dormerOn ? `<div class="group">${label('Windows in each row:', state.dormer.windows)}<div class="add-grid"><button class="add-btn" data-dormer-n="-1">− Fewer</button><button class="add-btn" data-dormer-n="1">+ More</button></div></div>` : ''}` : '';
+
   const colorBody = ['siding', 'trim', 'roof', 'door', 'shutter'].map((k) =>
     `<div class="group">${label(`${k[0].toUpperCase() + k.slice(1)}${k === 'door' ? ' Color' : ' Color'}:`, colorName(k, state.colors[k]))}${colors(k, COLORS[k], state.colors[k])}</div>`).join('');
 
@@ -188,7 +222,7 @@ function renderSections() {
 
   $('#sections').innerHTML =
     section('style', 'Style', style) + section('size', 'Size', size) + section('doors', 'Doors &amp; Windows', doors) +
-    section('colors', 'Colors', colorBody) + section('interior', 'Interior', interior) + section('flooring', 'Flooring', flooring) +
+    (dormer ? section('dormer', 'Dormer', dormer) : '') + section('colors', 'Colors', colorBody) + section('interior', 'Interior', interior) + section('flooring', 'Flooring', flooring) +
     section('details', 'Details', details);
 }
 
@@ -197,7 +231,7 @@ function specRows() {
   return [
     ['Style', st.name], ['Size', `${state.width}' × ${state.length}'`], ['Siding', nameOf(SIDING, state.siding)],
     ['Siding Color', colorName('siding', state.colors.siding)], ['Trim', nameOf(TRIM, state.trim)], ['Porch', nameOf(PORCH, state.porch)],
-    ['Sidewall Height', nameOf(HEIGHTS, state.wallH)], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
+    ['Sidewall Height', nameOf(HEIGHTS, state.wallH)], ['Dormer', state.dormer ? `${DORMERS[0].name} (${state.dormer.windows} windows)` : 'None'], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
     ...WALLS.map((w) => [w.name, wallSummary(state.walls[w.id] || [])]), ['Wall Frame', nameOf(FRAMES, state.frame)],
     ['Flooring', nameOf(FLOORING, state.flooring)], ['Interior', state.interior.map((i) => nameOf(INTERIOR, i)).join(', ') || 'None'],
     ['Build on Site', state.buildOnSite ? 'Yes' : 'No'], ['Delivery ZIP', zip || 'Not entered'],
@@ -236,6 +270,18 @@ $('#sections').addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.toggle) { open.has(d.toggle) ? open.delete(d.toggle) : open.add(d.toggle); refreshUI(); return; }
   if (d.wall) { selectedWall = d.wall; refreshUI(); return; }
+  if (d.dormer !== undefined) {
+    const patch = dormerPatch(+d.dormer);
+    if (!patch) { toast('There is no room for the dormer on this size'); return; }
+    change(patch); return;
+  }
+  if (d.dormerN !== undefined) {
+    const n = (state.dormer ? state.dormer.windows : 0) + +d.dormerN;
+    if (n < 1) return;
+    const patch = dormerPatch(n);
+    if (!patch) { toast('No room for more windows'); return; }
+    change(patch); return;
+  }
   if (d.add) { addOpening(d.add); return; }
   if (d.move) { moveOpening(+d.idx, +d.move); return; }
   if (d.remove) {
