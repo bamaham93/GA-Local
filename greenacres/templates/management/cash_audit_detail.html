@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Cash Drawer Audit Report #{{ audit.pk }}</h2>
+      <p class="text-muted mb-0">View-only report</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary" href="{% url 'management:cash_audit_list' %}">Back to Audits</a>
+      <button type="button" class="btn btn-primary" data-cash-audit-print="audit-report-printable" data-print-title="Cash Drawer Audit Report #{{ audit.pk }}">&#128424; Print Report</button>
+    </div>
+  </div>
+
+  <div id="audit-report-printable">
+    {% include "todo/partials/cash_audit_report.html" %}
+  </div>
+</div>
+<script src="{% static 'js/cash_audit_print.js' %}"></script>
+{% endblock %}
