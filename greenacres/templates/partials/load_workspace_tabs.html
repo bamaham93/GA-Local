@@ -1,13 +1,1 @@
-<nav aria-label="Loads workspace" class="mb-4">
-  <div class="nav nav-tabs">
-    <a class="nav-link {% if active_load_workspace_tab == 'contents' %}active{% endif %}"
-       {% if active_load_workspace_tab == 'contents' %}aria-current="page"{% endif %}
-       href="{% url 'loads' %}">Load Contents</a>
-    <a class="nav-link {% if active_load_workspace_tab == 'planning' %}active{% endif %}"
-       {% if active_load_workspace_tab == 'planning' %}aria-current="page"{% endif %}
-       href="{% url 'load_planning_dashboard' %}">Truck Loads</a>
-    <a class="nav-link {% if active_load_workspace_tab == 'extra_items' %}active{% endif %}"
-       {% if active_load_workspace_tab == 'extra_items' %}aria-current="page"{% endif %}
-       href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a>
-  </div>
-</nav>
+<nav aria-label="Loads workspace" class="mb-4">\n  <div class="nav nav-tabs">\n    <a class="nav-link {% if active_load_workspace_tab == 'contents' %}active{% endif %}"\n       {% if active_load_workspace_tab == 'contents' %}aria-current="page"{% endif %}\n       href="{% url 'loads' %}">Load Contents</a>\n    <a class="nav-link {% if active_load_workspace_tab == 'planning' %}active{% endif %}"\n       {% if active_load_workspace_tab == 'planning' %}aria-current="page"{% endif %}\n       href="{% url 'load_planning_dashboard' %}">Truck Loads</a>\n    <a class="nav-link {% if active_load_workspace_tab == 'extra_items' %}active{% endif %}"\n       {% if active_load_workspace_tab == 'extra_items' %}aria-current="page"{% endif %}\n       href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a>\n  </div>\n</nav>\n
