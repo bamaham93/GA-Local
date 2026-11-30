@@ -1,4 +1,5 @@
 from django.urls import path
+from delivery import views as delivery_views
 from reports import views as report_views
 
 from . import views
@@ -9,7 +10,8 @@ urlpatterns = [
     path("search", search_sheds, name="search_sheds"),
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
-    path("loads", views.loads, name="loads"),
+    # Legacy URL retained while load contents is owned by delivery.
+    path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
     path(
         "po_shipping_pdf_import/",
         views.po_shipping_pdf_import,
