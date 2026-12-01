@@ -1,0 +1,456 @@
+(() => {
+    "use strict";
+    const byId = id => document.getElementById(id);
+    const read = id => JSON.parse(byId(id).textContent);
+    const elements = read("native-data");
+    const options = read("native-options");
+    const tokens = read("native-tokens");
+    const fields = read("native-fields");
+    const page = byId("native-page");
+    const elementSelect = byId("native-elements");
+    const properties = byId("native-properties");
+    const status = byId("layout-status");
+    const preview = byId("native-preview");
+    const defaultToggle = byId("use-layout-default");
+    const save = byId("save-layout");
+    const width = 612;
+    const height = 792;
+    const marks = [["circle", "Circle"], ["filled", "Filled box"], ["outline", "Box outline"]];
+    const names = { text: "Text", box: "Box", option: "Option", table: "Table" };
+    let selected = elements.length ? 0 : -1;
+    let cellKey = "";
+    let dirty = false;
+    let drag = null;
+    let fieldId = 0;
+
+    function node(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined) el.textContent = text;
+        return el;
+    }
+
+    function button(text, action, style = "secondary") {
+        const el = node("button", "btn btn-sm btn-outline-" + style, text);
+        el.type = "button";
+        el.addEventListener("click", action);
+        return el;
+    }
+
+    function markRule(mark) {
+        return { mark, option_ids: [], field: "", value: "", default: false, group: "" };
+    }
+
+    function documentData() {
+        return { format: "native-v1", elements };
+    }
+
+    function setStatus(message, isError = false) {
+        status.textContent = message;
+        status.classList.toggle("text-danger", isError);
+    }
+
+    function changed() {
+        dirty = true;
+        setStatus("Unsaved changes");
+        renderCanvas();
+    }
+
+    function selectElement(index, cell = "") {
+        selected = index;
+        cellKey = cell;
+        renderEditor();
+    }
+
+    function elementName(element, index) {
+        return (index + 1) + ". " + names[element.type] +
+            (element.text ? " · " + element.text.slice(0, 45) : "");
+    }
+
+    function renderElementList() {
+        elementSelect.replaceChildren();
+        if (!elements.length) {
+            elementSelect.append(new Option("No elements yet", "-1"));
+        } else {
+            elements.forEach((element, i) => {
+                elementSelect.append(new Option(elementName(element, i), String(i)));
+            });
+        }
+        elementSelect.value = String(selected);
+        elementSelect.disabled = !elements.length;
+    }
+
+    function renderCanvas() {
+        page.replaceChildren();
+        elements.forEach((element, index) => {
+            const el = node("div", "buildsheet-element");
+            el.dataset.index = index;
+            el.dataset.type = element.type;
+            if (element.style) el.dataset.style = element.style;
+            el.classList.toggle("is-selected", index === selected);
+            el.style.left = element.x / width * 100 + "%";
+            el.style.top = element.y / height * 100 + "%";
+            el.style.width = element.w / width * 100 + "%";
+            el.style.height = element.h / height * 100 + "%";
+            el.style.fontSize = (element.font_size || 10) / width * 100 + "cqw";
+
+            if (element.type === "table") {
+                const headerWidth = Math.min(45, 160 / (element.columns.length + 1));
+                el.style.gridTemplateColumns = headerWidth + "% repeat(" + element.columns.length + ", minmax(0, 1fr))";
+                el.style.gridTemplateRows = "repeat(" + (element.rows.length + 1) + ", minmax(0, 1fr))";
+                el.append(node("div", "buildsheet-cell is-header", element.text));
+                for (const column of element.columns) {
+                    el.append(node("div", "buildsheet-cell is-header", column));
+                }
+                element.rows.forEach((name, row) => {
+                    el.append(node("div", "buildsheet-cell is-header", name));
+                    element.columns.forEach((column, col) => {
+                        const key = row + ":" + col;
+                        const cell = node("button", "buildsheet-cell");
+                        cell.type = "button";
+                        cell.classList.toggle("has-rule", Boolean(element.cells[key]));
+                        cell.classList.toggle("is-active", index === selected && key === cellKey);
+                        cell.setAttribute("aria-label", (name || "Row " + (row + 1)) + " / " +
+                            (column || "Column " + (col + 1)));
+                        cell.addEventListener("click", () => {
+                            selectElement(index, key);
+                            byId("native-cell-select").focus();
+                        });
+                        el.append(cell);
+                    });
+                });
+            } else if (element.type === "option") {
+                if (element.rule.default) {
+                    const mark = node("span", "buildsheet-option-default");
+                    mark.dataset.mark = element.rule.mark;
+                    el.append(mark);
+                }
+                el.append(node("span", "buildsheet-option-label", element.text));
+            } else {
+                el.textContent = element.text;
+            }
+            page.append(el);
+        });
+    }
+
+    function labeled(parent, label, control) {
+        const wrapper = node("div", "mb-2");
+        control.id = "buildsheet-field-" + ++fieldId;
+        const caption = node("label", "form-label mb-1", label);
+        caption.htmlFor = control.id;
+        wrapper.append(caption, control);
+        parent.append(wrapper);
+        return control;
+    }
+
+    function dropdown(parent, label, choices, current, onChange) {
+        const select = node("select", "form-select form-select-sm");
+        for (const [value, text] of choices) select.append(new Option(text, value));
+        select.value = current;
+        select.addEventListener("change", () => onChange(select.value));
+        return labeled(parent, label, select);
+    }
+
+    function textInput(parent, label, value, maxLength, onInput, multiline = false) {
+        const input = node(multiline ? "textarea" : "input", "form-control form-control-sm");
+        if (multiline) input.rows = 2;
+        input.value = value;
+        input.maxLength = maxLength;
+        input.addEventListener("input", () => onInput(input.value));
+        return labeled(parent, label, input);
+    }
+
+    function geometryInputs(parent, element) {
+        const grid = node("div", "row row-cols-2 g-2");
+        const geometry = [
+            ["x", "Left (pt)", 0, () => width - element.w],
+            ["y", "Top (pt)", 0, () => height - element.h],
+            ["w", "Width (pt)", 8, () => width - element.x],
+            ["h", "Height (pt)", 8, () => height - element.y],
+        ];
+        if (element.type !== "table") geometry.push(["font_size", "Font size (pt)", 6, () => 48]);
+        for (const [key, label, min, max] of geometry) {
+            const col = node("div", "col");
+            const input = node("input", "form-control form-control-sm");
+            input.type = "number";
+            input.step = "any";
+            input.min = min;
+            input.max = max();
+            input.value = element[key];
+            input.dataset.geometry = key;
+            input.addEventListener("change", () => {
+                element[key] = input.value === "" ? element[key] : Math.min(max(), Math.max(min, input.valueAsNumber));
+                for (const [otherKey, , , otherMax] of geometry) {
+                    const other = grid.querySelector('[data-geometry="' + otherKey + '"]');
+                    other.max = otherMax();
+                    other.value = element[otherKey];
+                }
+                changed();
+            });
+            labeled(col, label, input);
+            grid.append(col);
+        }
+        parent.append(grid);
+    }
+
+    function ruleSettings(parent, rule) {
+        dropdown(parent, "Selection mark", marks, rule.mark, value => {
+            rule.mark = value;
+            changed();
+        });
+        const optionsSelect = node("select", "form-select form-select-sm");
+        optionsSelect.multiple = true;
+        optionsSelect.size = 5;
+        for (const option of options) {
+            optionsSelect.append(new Option(option.name + (option.code ? " (" + option.code + ")" : ""),
+                option.id, false, rule.option_ids.includes(option.id)));
+        }
+        for (const id of rule.option_ids.filter(id => !options.some(option => option.id === id))) {
+            optionsSelect.append(new Option("Deleted option " + id, id, false, true));
+        }
+        optionsSelect.addEventListener("change", () => {
+            rule.option_ids = Array.from(optionsSelect.selectedOptions, item => Number(item.value));
+            changed();
+        });
+        labeled(parent, "Mark when any selected shed option is present", optionsSelect);
+        parent.append(node("p", "form-text", "Use Ctrl or Command to select multiple options. If you also choose a field, both conditions must match."));
+        dropdown(parent, "Shed field", [["", "No field condition"], ...fields.map(field => [field.name, field.label])],
+            rule.field, value => {
+                rule.field = value;
+                rule.value = fields.find(field => field.name === value)?.choices[0]?.value || "";
+                changed();
+                renderProperties();
+            });
+        if (rule.field) {
+            const field = fields.find(item => item.name === rule.field);
+            dropdown(parent, "Field value", (field?.choices || []).map(choice => [choice.value, choice.label]),
+                rule.value, value => { rule.value = value; changed(); });
+        }
+
+        const check = node("input", "form-check-input");
+        check.type = "checkbox";
+        check.checked = rule.default;
+        check.id = "buildsheet-default-" + ++fieldId;
+        check.addEventListener("change", () => { rule.default = check.checked; changed(); });
+        const description = node("label", "form-check-label", "Mark by default");
+        description.htmlFor = check.id;
+        const checkRow = node("div", "form-check my-2");
+        checkRow.append(check, description);
+        parent.append(checkRow);
+        textInput(parent, "Selection group (optional)", rule.group, 60, value => { rule.group = value; changed(); });
+        parent.append(node("p", "form-text", "Give competing choices the same group name. The first matching choice replaces the group’s default. Each group can have one default."));
+    }
+
+    function tableSettings(parent, table) {
+        for (const [axis, singular] of [["rows", "Row"], ["columns", "Column"]]) {
+            const details = node("details", "mb-2");
+            details.append(node("summary", "fw-semibold mb-2", singular + " headings (" + table[axis].length + ")"));
+            table[axis].forEach((label, index) => {
+                textInput(details, singular + " " + (index + 1) + " heading", label, 120, value => {
+                    table[axis][index] = value;
+                    changed();
+                    refreshCellOptions(byId("native-cell-select"), table);
+                });
+            });
+            const add = button("Add " + singular, () => {
+                table[axis].push(singular + " " + (table[axis].length + 1));
+                changed();
+                renderProperties(axis);
+            });
+            add.disabled = table[axis].length >= 24;
+            const remove = button("Remove Last " + singular, () => {
+                const i = axis === "rows" ? 0 : 1;
+                const last = table[axis].length - 1;
+                for (const key of Object.keys(table.cells)) {
+                    if (Number(key.split(":")[i]) === last) delete table.cells[key];
+                }
+                if (cellKey && Number(cellKey.split(":")[i]) === last) cellKey = "";
+                table[axis].pop();
+                changed();
+                renderProperties(axis);
+            }, "danger");
+            remove.disabled = table[axis].length <= 1;
+            details.append(add, document.createTextNode(" "), remove);
+            details.dataset.axis = axis;
+            parent.append(details);
+        }
+        const cellSelect = labeled(parent, "Table cell to configure", node("select", "form-select form-select-sm"));
+        cellSelect.id = "native-cell-select";
+        cellSelect.previousElementSibling.htmlFor = cellSelect.id;
+        refreshCellOptions(cellSelect, table);
+        cellSelect.addEventListener("change", () => {
+            cellKey = cellSelect.value;
+            renderCanvas();
+            renderProperties();
+            byId("native-cell-select").focus();
+        });
+        if (!cellKey) return;
+        if (table.cells[cellKey]) {
+            ruleSettings(parent, table.cells[cellKey]);
+            parent.append(button("Remove Cell Rule", () => {
+                delete table.cells[cellKey];
+                changed();
+                renderProperties();
+            }, "danger"));
+        } else {
+            parent.append(button("Add Cell Rule", () => {
+                table.cells[cellKey] = markRule("filled");
+                changed();
+                renderProperties();
+            }, "primary"));
+        }
+    }
+
+    function refreshCellOptions(select, table) {
+        select.replaceChildren(new Option("Choose a cell", ""));
+        table.rows.forEach((row, i) => {
+            table.columns.forEach((column, j) => {
+                select.append(new Option((row || "Row " + (i + 1)) + " / " +
+                    (column || "Column " + (j + 1)), i + ":" + j));
+            });
+        });
+        select.value = cellKey;
+    }
+
+    function renderProperties(openAxis = "") {
+        const open = new Set(Array.from(properties.querySelectorAll("details[open]"), el => el.dataset.axis));
+        if (openAxis) open.add(openAxis);
+        properties.replaceChildren();
+        const element = elements[selected];
+        if (!element) {
+            properties.append(node("p", "text-muted mb-0", "Add text, a box, an option, or a table to start."));
+            return;
+        }
+        geometryInputs(properties, element);
+        const label = textInput(properties, element.type === "table" ? "Corner heading" : "Text",
+            element.text, element.type === "table" ? 120 : 250, value => {
+                element.text = value;
+                renderElementList();
+                changed();
+            }, element.type !== "table");
+        const tokensSelect = dropdown(properties, "Insert shed value into text", [["", "Choose a shed value"],
+            ...tokens.map(token => [token.token, token.label])], "", value => {
+            if (!value) return;
+            if (label.value.length + value.length <= label.maxLength) {
+                label.setRangeText(value);
+                label.dispatchEvent(new Event("input"));
+            }
+            tokensSelect.value = "";
+            label.focus();
+        });
+        if (element.type === "box") dropdown(properties, "Box style", marks.slice(1), element.style, value => {
+            element.style = value;
+            changed();
+        });
+        if (element.type === "option") ruleSettings(properties, element.rule);
+        if (element.type === "table") {
+            tableSettings(properties, element);
+            for (const details of properties.querySelectorAll("details")) details.open = open.has(details.dataset.axis);
+        }
+
+        const actions = node("div", "d-flex flex-wrap gap-2 border-top pt-3 mt-3");
+        const move = (label, offset) => {
+            const target = selected + offset;
+            const control = button(label, () => {
+                const [item] = elements.splice(selected, 1);
+                elements.splice(target, 0, item);
+                changed();
+                selectElement(target, cellKey);
+            });
+            control.disabled = target < 0 || target >= elements.length;
+            return control;
+        };
+        actions.append(move("Move Earlier", -1), move("Move Later", 1), button("Remove Element", () => {
+            elements.splice(selected, 1);
+            changed();
+            selectElement(Math.min(selected, elements.length - 1));
+        }, "danger"));
+        properties.append(actions);
+    }
+
+    function renderEditor() {
+        renderElementList();
+        renderProperties();
+        renderCanvas();
+    }
+
+    for (const add of document.querySelectorAll("[data-add]")) {
+        add.addEventListener("click", () => {
+            if (elements.length >= 150) {
+                setStatus("This layout already has 150 elements.", true);
+                return;
+            }
+            const type = add.dataset.add;
+            const table = type === "table";
+            const offset = 24 + (elements.length % 20) * 12;
+            const element = { type, text: table ? "" : names[type], x: offset, y: offset,
+                w: table ? 290 : 140, h: table ? 120 : 26 };
+            if (table) Object.assign(element, { rows: ["Row 1", "Row 2"], columns: ["Column 1", "Column 2"], cells: {} });
+            else element.font_size = 12;
+            if (type === "box") element.style = "outline";
+            if (type === "option") element.rule = markRule("circle");
+            elements.push(element);
+            changed();
+            selectElement(elements.length - 1);
+        });
+    }
+
+    elementSelect.addEventListener("change", () => selectElement(Number(elementSelect.value)));
+    page.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || event.target.closest("button")) return;
+        const target = event.target.closest(".buildsheet-element");
+        if (!target) return;
+        const index = Number(target.dataset.index);
+        const element = elements[index];
+        const scale = width / page.getBoundingClientRect().width;
+        drag = { element, scale, x: event.clientX, y: event.clientY,
+            left: element.x, top: element.y, id: event.pointerId };
+        page.setPointerCapture(event.pointerId);
+        selectElement(index);
+    });
+    page.addEventListener("pointermove", event => {
+        if (drag?.id !== event.pointerId) return;
+        const { element, scale } = drag;
+        const x = Math.max(0, Math.min(width - element.w, Math.round(drag.left + (event.clientX - drag.x) * scale)));
+        const y = Math.max(0, Math.min(height - element.h, Math.round(drag.top + (event.clientY - drag.y) * scale)));
+        if (x === element.x && y === element.y) return;
+        Object.assign(element, { x, y });
+        properties.querySelector('[data-geometry="x"]').value = x;
+        properties.querySelector('[data-geometry="y"]').value = y;
+        changed();
+    });
+    page.addEventListener("lostpointercapture", () => {
+        drag = null;
+        renderProperties();
+    });
+
+    defaultToggle.addEventListener("change", changed);
+    preview.addEventListener("submit", () => {
+        preview.elements.layout_data.value = JSON.stringify(documentData());
+    });
+    save.addEventListener("click", async () => {
+        const payload = JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
+        save.disabled = true;
+        setStatus("Saving…");
+        try {
+            const response = await fetch(byId("native-buildsheet").dataset.saveUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": preview.elements.csrfmiddlewaretoken.value },
+                body: payload,
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Save failed.");
+            dirty = payload !== JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
+            setStatus(dirty ? "Layout saved. Newer edits are unsaved." : "Layout saved.");
+        } catch (error) {
+            setStatus("Could not save layout. " + error.message, true);
+        } finally {
+            save.disabled = false;
+        }
+    });
+    window.addEventListener("beforeunload", event => {
+        if (dirty) event.preventDefault();
+    });
+    renderEditor();
+})();
+

@@ -10,9 +10,30 @@
     Changes are automatically tracked in an audit trail.
 </p>
 
-<!-- Create Layout Form -->
 <div class="card mb-4">
-    <div class="card-header fw-semibold">Create New Layout</div>
+    <div class="card-header fw-semibold">Create a Generated Layout</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'buildsheet_layout_create' %}" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="layout_format" value="native-v1">
+            <div class="col-md-5">
+                <label for="generated-layout-name" class="form-label">Layout name</label>
+                <input id="generated-layout-name" name="name" class="form-control" maxlength="100" required>
+            </div>
+            <div class="col-md-4">
+                <label for="generated-layout-description" class="form-label">Description (optional)</label>
+                <input id="generated-layout-description" name="description" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-success">Create Blank Layout</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Create Overlay Layout Form -->
+<div class="card mb-4">
+    <div class="card-header fw-semibold">Create an Overlay Layout</div>
     <div class="card-body">
         <form method="post" action="{% url 'buildsheet_layout_create' %}" enctype="multipart/form-data">
             {% csrf_token %}
