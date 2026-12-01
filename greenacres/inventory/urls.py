@@ -152,6 +152,16 @@ urlpatterns = [
         name="buildsheet_layout_pdf_preview",
     ),
     path(
+        "buildsheet/layouts/<int:pk>/preview/",
+        views.native_buildsheet_preview,
+        name="native_buildsheet_preview",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/duplicate/",
+        views.duplicate_native_buildsheet,
+        name="duplicate_native_buildsheet",
+    ),
+    path(
         "buildsheet/layouts/<int:pk>/save/",
         views.buildsheet_layout_save,
         name="buildsheet_layout_save",

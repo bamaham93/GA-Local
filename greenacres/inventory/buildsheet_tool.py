@@ -10,6 +10,7 @@ from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from .buildsheet_native import draw_native_page, is_native
 from .buildsheet_text import render_dynamic_text
 from .models import Shed
 
@@ -328,6 +329,13 @@ class Buildsheet:
         # Normal buildsheet generation keeps these hidden so only content renders.
         self.show_layout_bounds = show_layout_bounds
         self.background_pdf_path = None
+        self.native_layout = (
+            layout.layout_data
+            if layout and is_native(getattr(layout, "layout_data", None))
+            else None
+        )
+        if self.native_layout is not None:
+            return
 
         # If the layout provides a custom background image, use it; otherwise
         # fall back to the bundled default.
@@ -820,6 +828,14 @@ class Buildsheet:
         self.shed = shed
 
         c = canvas.Canvas(self.buffer, pagesize=(self.TARGET_WIDTH, self.TARGET_HEIGHT))
+        if self.native_layout is not None:
+            draw_native_page(c, self.native_layout, shed)
+            c.showPage()
+            self.draw_options_page(c)
+            c.save()
+            self.buffer.seek(0)
+            return self.buffer
+
         if self.img is not None:
             c.drawImage(self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT)
 
