@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.index, name="load_index"),
     path("index", views.index, name="load_index"),
     path("make_load", views.make_load, name="make_load"),
+    path("loads/contents/", views.load_contents, name="loads"),
     path("dashboard/", views.load_planning_dashboard, name="load_planning_dashboard"),
     path(
         "extra-load-items/",
