@@ -130,7 +130,7 @@ class OperationalProcessRenderingTests(TestCase):
         self.assertContains(response, 'href="/inventory/wishlist#wishlist-stage"')
         self.assertContains(response, 'href="/inventory/wishlist#to-order-stage"')
         self.assertContains(response, 'href="/inventory/wishlist#ordered-stage"')
-        self.assertContains(response, 'href="/inventory/loads"')
+        self.assertContains(response, 'href="/delivery/loads/contents/"')
         self.assertContains(response, 'href="/delivery/dashboard/"')
         self.assertContains(response, 'href="/inventory/"')
         self.assertContains(response, 'href="/inventory/sold_sheds"')
