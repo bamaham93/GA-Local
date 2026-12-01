@@ -18,8 +18,17 @@ from django.views.decorators.http import require_GET, require_POST
 from stores.decorators import management_required
 from stores.helpers import get_default_store
 
-from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
+from .buildsheet_native import (
+    NATIVE_FORMAT,
+    PAGE_HEIGHT,
+    PAGE_WIDTH,
+    draw_native_page,
+    is_native,
+    rule_fields,
+    validate_native,
+)
 from .buildsheet_text import dynamic_text_editor_fields
+from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
 from .calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -1999,6 +2008,10 @@ def buildsheet_layout_create(request):
         messages.error(request, "Buildsheet template upload must be a PDF file.")
         return redirect("buildsheet_layout_list")
 
+    native = request.POST.get("layout_format") == NATIVE_FORMAT and not background_pdf
+    if native:
+        return _create_native_buildsheet(request, name, description, [])
+
     layout_data = _default_layout_data()
 
     layout = BuildsheetLayout.objects.create(
@@ -2024,6 +2037,39 @@ def buildsheet_layout_create(request):
     return redirect("buildsheet_layout_editor", pk=layout.pk)
 
 
+@transaction.atomic
+def _create_native_buildsheet(request, name, description, elements):
+    data = {"format": NATIVE_FORMAT, "elements": elements}
+    layout = BuildsheetLayout.objects.create(
+        name=name,
+        description=description,
+        layout_data=data,
+        created_by=request.user,
+    )
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.CREATE,
+        new_data=data,
+    )
+    return redirect("buildsheet_layout_editor", pk=layout.pk)
+
+
+@login_required
+@require_POST
+def duplicate_native_buildsheet(request, pk):
+    if not request.user.is_staff:
+        return HttpResponse("Permission denied.", status=403)
+    source = get_object_or_404(BuildsheetLayout, pk=pk)
+    if not is_native(source.layout_data):
+        raise Http404("Only generated layouts can be duplicated here.")
+    name = request.POST.get("name", "").strip() or f"Copy of {source.name}"
+    return _create_native_buildsheet(
+        request, name[:100], source.description, source.layout_data["elements"]
+    )
+
+
 @login_required
 def buildsheet_layout_editor(request, pk):
     """Drag-and-drop layout editor. Staff only."""
@@ -2035,6 +2081,20 @@ def buildsheet_layout_editor(request, pk):
     audit_logs = layout.audit_logs.select_related("changed_by").order_by("-timestamp")[
         :20
     ]
+
+    if is_native(layout.layout_data):
+        return render(
+            request,
+            "inventory/buildsheet_native_editor.html",
+            {
+                "layout": layout,
+                "audit_logs": audit_logs,
+                "elements": layout.layout_data["elements"],
+                "dynamic_text_fields": dynamic_text_editor_fields(),
+                "rule_fields": rule_fields(),
+                "shed_options": list(ShedOption.objects.order_by("name").values("id", "name", "code")),
+            },
+        )
 
     # Normalise saved data (handles both legacy list and new dict formats).
     # Start from the saved layout data (not merged with defaults) so that
@@ -2119,8 +2179,13 @@ def buildsheet_layout_save(request, pk):
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({"error": "Invalid JSON body"}, status=400)
 
+    if not isinstance(body, dict):
+        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+
     new_layout_data = body.get("layout_data")
-    if not isinstance(new_layout_data, dict):
+    if is_native(layout.layout_data):
+        return _save_native_buildsheet(request, layout, new_layout_data, body)
+    if not isinstance(new_layout_data, dict) or is_native(new_layout_data):
         return JsonResponse({"error": "layout_data must be a JSON object"}, status=400)
 
     # Normalise to ensure consistent schema before storing
@@ -2148,6 +2213,70 @@ def buildsheet_layout_save(request, pk):
     layout.save()
 
     return JsonResponse({"success": True, "message": "Layout saved successfully."})
+
+
+@transaction.atomic
+def _save_native_buildsheet(request, layout, data, body):
+    try:
+        data = validate_native(data)
+        make_default = body.get("is_default", layout.is_default)
+        if type(make_default) is not bool:
+            raise ValueError("Invalid default template setting.")
+        if make_default and not data["elements"]:
+            raise ValueError("Add at least one element before using this layout as the default.")
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+
+    if make_default:
+        BuildsheetLayout.objects.exclude(pk=layout.pk).filter(is_default=True).update(is_default=False)
+    BuildsheetLayoutAuditLog.objects.create(
+        layout=layout,
+        layout_name=layout.name,
+        changed_by=request.user,
+        action=BuildsheetLayoutAuditLog.Action.UPDATE,
+        previous_data=layout.layout_data,
+        new_data=data,
+        note=str(body.get("note", ""))[:500],
+    )
+    layout.layout_data = data
+    layout.is_default = make_default
+    layout.save(update_fields=["layout_data", "is_default", "updated_at"])
+    return JsonResponse({"success": True, "message": "Layout saved successfully."})
+
+
+@login_required
+@require_POST
+def native_buildsheet_preview(request, pk):
+    from io import BytesIO
+
+    from reportlab.pdfgen.canvas import Canvas
+
+    if not request.user.is_staff:
+        return HttpResponse("Permission denied.", status=403)
+    layout = get_object_or_404(BuildsheetLayout, pk=pk)
+    if not is_native(layout.layout_data):
+        raise Http404("This is not a generated layout.")
+    try:
+        data = validate_native(json.loads(request.POST.get("layout_data", "")))
+    except (ValueError, TypeError) as error:
+        return HttpResponse(f"Could not preview buildsheet. {error}", status=400, content_type="text/plain")
+
+    serial = request.POST.get("serial", "").strip()
+    if serial:
+        shed = Shed.objects.filter(serial__iexact=serial).first()
+        if shed is None:
+            return HttpResponse("No shed found with that serial number.", status=404, content_type="text/plain")
+        layout.layout_data = data
+        pdf = Buildsheet(shed, layout=layout).generate()
+    else:
+        pdf = BytesIO()
+        canvas = Canvas(pdf, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
+        draw_native_page(canvas, data)
+        canvas.showPage()
+        canvas.save()
+        pdf.seek(0)
+
+    return FileResponse(pdf, filename="buildsheet-preview.pdf", content_type="application/pdf")
 
 
 @login_required
