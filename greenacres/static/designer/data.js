@@ -35,8 +35,7 @@ export const PORCH = [
 ];
 
 export const HEIGHTS = [
-  { id: 5 + 2 / 3, name: `5'8"` },
-  { id: 6.25, name: `6'3"` },
+  { id: 5.75, name: `5'9"` },
   { id: 6 + 1 / 3, name: `6'4"` },
   { id: 6.5, name: `6'6"` },
   { id: 7, name: `7'` },
@@ -57,10 +56,18 @@ export const FRAMES = [
   { id: '2x6', name: '2x6 Wall Framing' },
 ];
 
+// Nominal widths are 6, 8, 10, 12 and 14 ft. TODO: confirm which lengths each width comes in.
 export const SIZES = {
-  normal: [[8, 10], [8, 12], [10, 12], [10, 14], [10, 16], [10, 20], [12, 16], [12, 20], [12, 24]],
+  normal: [[8, 10], [8, 12], [10, 12], [10, 14], [10, 16], [10, 20], [12, 16], [12, 20], [12, 24], [14, 20]],
   wide: [[14, 20], [16, 20], [16, 24], [20, 20], [20, 24], [24, 24]],
 };
+
+// Built (frame) widths in inches from the Lantz skid layout sheet. TODO: 14 wide is not on that sheet yet.
+const FRAME_WIDTH_IN = { 6: 71, 8: 92, 10: 117.5, 12: 138 };
+export const actualWidth = (nominal) => (FRAME_WIDTH_IN[nominal] ?? nominal * 12 - 6) / 12;
+
+// Default sidewall height: 6'4", except the 12 wide Classic at 5'9".
+export const defaultWallHeight = (styleId, width) => (styleId === 'classic' && width === 12 ? 5.75 : 6 + 1 / 3);
 
 export const COLORS = {
   siding: [

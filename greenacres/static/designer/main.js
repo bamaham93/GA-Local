@@ -1,5 +1,5 @@
 import { ICONS, hydrateIcons } from './icons.js';
-import { CATEGORIES, DORMERS, SIDING, TRIM, PORCH, HEIGHTS, ROOFS, FRAMES, SIZES, COLORS, INTERIOR, FLOORING } from './data.js';
+import { actualWidth, defaultWallHeight, CATEGORIES, DORMERS, SIDING, TRIM, PORCH, HEIGHTS, ROOFS, FRAMES, SIZES, COLORS, INTERIOR, FLOORING } from './data.js';
 import { OPENING_TYPES, dormerSpec, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText } from './openings.js';
 
 const CFG = JSON.parse(document.getElementById('designer-config').textContent);
@@ -11,7 +11,7 @@ const DEFAULT = {
   kind: 'shed', category: 'lantz', style: 'classic', width: 10, length: 20, dormer: null,
   siding: 'panel', trim: 'aluminum', porch: false, wallH: 6 + 1 / 3, roof: 'shingles', buildOnSite: false, frame: '2x4',
   shutters: false,
-  walls: defaultWalls(20, 10, false, false),
+  walls: defaultWalls(20, actualWidth(10), false, false),
   colors: { siding: '#737985', trim: '#c6cad0', roof: '#34373d', door: 'match', shutter: '#1d2025' },
   interior: [], flooring: 'standard', notes: '',
 };
@@ -21,7 +21,7 @@ const styleOf = (id) => allStyles.find((s) => s.id === id) || allStyles[0];
 /** Fill in anything missing from older saved designs or links (they had no per-wall openings). */
 function normalize(s) {
   const out = { ...structuredClone(DEFAULT), ...s };
-  if (!out.walls) out.walls = defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
+  if (!out.walls) out.walls = defaultWalls(out.length, actualWidth(out.width), !!styleOf(out.style).garage, out.shutters);
   delete out.door; delete out.windows;
   const LEGACY = { single: 'door3', double: 'door5' };
   for (const list of Object.values(out.walls)) for (const o of list) if (LEGACY[o.type]) o.type = LEGACY[o.type];
@@ -35,15 +35,18 @@ let zip = localStorage.getItem('shed.zip') || '';
 let selectedWall = 'front';
 
 function change(patch, quiet = false) {
+  const prevWallH = defaultWallHeight(state.style, state.width);
   undoStack.push(structuredClone(state));
   if (undoStack.length > 50) undoStack.shift();
   Object.assign(state, patch);
+  // A style or size change moves the sidewall to its new default unless the customer chose a different one
+  if (!('wallH' in patch) && ('style' in patch || 'width' in patch) && state.wallH === prevWallH) state.wallH = defaultWallHeight(state.style, state.width);
   if (state.dormer && (!supportsDormer(styleOf(state.style)) || dormerSpec(state.dormer.windows).width > state.length - 1)) {
     state.dormer = null;
     if (!quiet) toast('The dormer was removed because it does not fit this style or size');
   }
   if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch) {
-    const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
+    const { walls, dropped } = fitWalls(state.walls, state.length, actualWidth(state.width), state.shutters);
     state.walls = walls;
     if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
   }
@@ -58,7 +61,7 @@ function modelConfig() {
     style: st.flat ? 'low' : st.profile,
     pitch: st.pitch || null,
     dormer: state.dormer,
-    width: state.width, length: state.length,
+    width: actualWidth(state.width), length: state.length,
     wallH: st.garage || hasGarage(state.walls) ? Math.max(8, state.wallH) : state.wallH,
     siding: state.siding, trim: state.trim, porch: state.porch, roof: state.roof,
     walls: state.walls, shutters: state.shutters,
@@ -311,7 +314,7 @@ const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
 
 function addOpening(type) {
   const list = state.walls[selectedWall] || [];
-  const len = wallLength(selectedWall, state.length, state.width);
+  const len = wallLength(selectedWall, state.length, actualWidth(state.width));
   const x = findSpot(list, type, len, state.shutters);
   if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
   const patch = { walls: { ...state.walls, [selectedWall]: [...list, { type, x }] } };
@@ -321,7 +324,7 @@ function addOpening(type) {
 
 function moveOpening(i, dir) {
   const list = state.walls[selectedWall];
-  const len = wallLength(selectedWall, state.length, state.width);
+  const len = wallLength(selectedWall, state.length, actualWidth(state.width));
   const o = list[i];
   // Step 1 ft; hop over a neighbour if the next free spot is past it
   for (let step = 1; step <= len; step += 0.5) {
@@ -356,7 +359,7 @@ function selectWallFromModel(wall) {
 function styleDefaults(st) {
   const patch = { style: st.id };
   if (st.garage && !hasGarage(state.walls)) {
-    const len = wallLength('left', state.length, state.width);
+    const len = wallLength('left', state.length, actualWidth(state.width));
     const left = (state.walls.left || []).filter((o) => o.type === 'window');
     const x = findSpot(left, 'garage', len, state.shutters);
     patch.walls = { ...state.walls, left: x === null ? [{ type: 'garage', x: 0 }] : [...left, { type: 'garage', x }] };

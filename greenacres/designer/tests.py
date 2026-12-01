@@ -110,3 +110,22 @@ def test_lantz_roof_pitches():
     """
     )
     assert res == {"classic": 9, "cape-cod": 6.5, "a-frame": 5}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_actual_width_and_default_wall_height():
+    res = _node(
+        f"""
+    import {{ actualWidth, defaultWallHeight }} from '{(STATIC / "data.js").as_posix()}';
+    console.log(JSON.stringify({{
+      w12: actualWidth(12), w6: actualWidth(6), w10: actualWidth(10),
+      classic12: defaultWallHeight('classic', 12), classic10: defaultWallHeight('classic', 10),
+      cape12: defaultWallHeight('cape-cod', 12),
+    }}));
+    """
+    )
+    assert res["w12"] == 11.5
+    assert res["w6"] == pytest.approx(71 / 12)
+    assert res["w10"] == pytest.approx(117.5 / 12)
+    assert res["classic12"] == 5.75
+    assert res["classic10"] == res["cape12"] == pytest.approx(76 / 12)
