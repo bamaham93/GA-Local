@@ -62,8 +62,8 @@ export const SIZES = {
   wide: [[14, 20], [16, 20], [16, 24], [20, 20], [20, 24], [24, 24]],
 };
 
-// Built (frame) widths in inches from the Lantz skid layout sheet. TODO: 14 wide is not on that sheet yet.
-const FRAME_WIDTH_IN = { 6: 71, 8: 92, 10: 117.5, 12: 138 };
+// Built widths in inches, outside to outside of the wall studs (siding not included).
+const FRAME_WIDTH_IN = { 6: 71, 8: 92, 10: 117.5, 12: 138, 14: 161 };
 export const actualWidth = (nominal) => (FRAME_WIDTH_IN[nominal] ?? nominal * 12 - 6) / 12;
 
 // Default sidewall height: 6'4", except the 12 wide Classic at 5'9".

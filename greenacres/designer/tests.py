@@ -118,7 +118,7 @@ def test_actual_width_and_default_wall_height():
         f"""
     import {{ actualWidth, defaultWallHeight }} from '{(STATIC / "data.js").as_posix()}';
     console.log(JSON.stringify({{
-      w12: actualWidth(12), w6: actualWidth(6), w10: actualWidth(10),
+      w12: actualWidth(12), w6: actualWidth(6), w10: actualWidth(10), w14: actualWidth(14),
       classic12: defaultWallHeight('classic', 12), classic10: defaultWallHeight('classic', 10),
       cape12: defaultWallHeight('cape-cod', 12),
     }}));
@@ -127,5 +127,6 @@ def test_actual_width_and_default_wall_height():
     assert res["w12"] == 11.5
     assert res["w6"] == pytest.approx(71 / 12)
     assert res["w10"] == pytest.approx(117.5 / 12)
+    assert res["w14"] == pytest.approx(161 / 12)
     assert res["classic12"] == 5.75
     assert res["classic10"] == res["cape12"] == pytest.approx(76 / 12)
