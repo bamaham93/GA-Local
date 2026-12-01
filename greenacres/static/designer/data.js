@@ -35,6 +35,8 @@ export const PORCH = [
 ];
 
 export const HEIGHTS = [
+  { id: 5 + 2 / 3, name: `5'8"` },
+  { id: 6.25, name: `6'3"` },
   { id: 6 + 1 / 3, name: `6'4"` },
   { id: 6.5, name: `6'6"` },
   { id: 7, name: `7'` },

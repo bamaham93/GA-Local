@@ -123,7 +123,7 @@ export function buildShed(cfg) {
   const T = textures();
   const g = new THREE.Group();
   const L = cfg.length, W = cfg.width;
-  const base = 0.4; // floor system height
+  const base = 7.625 / 12; // floor system height: skid bottom to top of floor (Lantz drawing, Detail A)
   const wallH = cfg.style === 'barn' ? Math.max(4.5, cfg.wallH - 2) : cfg.wallH;
   const prof = roofProfile(cfg.style, W, wallH, cfg.pitch).map(([z, y]) => [z, y + base]);
   const backH = prof[0][1], frontH = prof[prof.length - 1][1];
