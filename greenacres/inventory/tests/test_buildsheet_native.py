@@ -192,3 +192,18 @@ def test_table_cells_keep_wireframe_and_fill_only_selected_blocks():
     assert rectangles[-2].kwargs == {"fill": 1, "stroke": 1}
     assert rectangles[-1].kwargs == {"fill": 0, "stroke": 1}
 
+
+
+def test_multiple_field_values_and_legacy_rules(shed, brace):
+    data = document(brace)
+    rule = data["elements"][4]["rule"]
+    rule.update(field="siding_color", values=["Whi", "Black"], option_ids=[])
+    elements = validate_native(data)["elements"]
+    assert (4, None) in selected_marks(elements, shed)
+    shed.siding_color = "Black"
+    assert (4, None) in selected_marks(elements, shed)
+    shed.siding_color = "Avocado"
+    assert (4, None) not in selected_marks(elements, shed)
+    rule["values"] = ["invalid"]
+    with pytest.raises(ValueError):
+        validate_native(data)
