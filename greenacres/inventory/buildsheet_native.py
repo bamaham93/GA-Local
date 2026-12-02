@@ -271,20 +271,23 @@ def _table(pdf, element, index, selected, rect, values):
                 cell_width if column else header_width,
                 cell_height,
             )
-            pdf.setFillColor(HexColor("#e9ecef"))
+            is_header = row == 0 or column == 0
+            key = f"{row - 1}:{column - 1}"
+            is_selected = not is_header and (index, key) in selected
+            pdf.setFillColor(HexColor("#e9ecef") if is_header else black if is_selected else white)
             pdf.setStrokeColor(black)
-            pdf.rect(*cell, fill=row == 0 or column == 0)
-            if row == 0 or column == 0:
+            pdf.rect(*cell, fill=1, stroke=1)
+            if is_header:
                 _label(
                     pdf,
                     substitute_dynamic_text(top if column else heading, values),
                     cell,
                     10,
                 )
-            else:
-                key = f"{row - 1}:{column - 1}"
-                if (index, key) in selected:
-                    _mark(pdf, cell, element["cells"][key]["mark"])
+            elif is_selected:
+                # Keep a visible wireframe over the selected cell's dark fill.
+                pdf.setStrokeColor(black)
+                pdf.rect(*cell, fill=0, stroke=1)
 
 
 def draw_native_page(pdf, data, shed=None):

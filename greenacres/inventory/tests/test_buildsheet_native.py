@@ -171,3 +171,24 @@ def test_invalid_layout_and_nonstaff_access_are_rejected(client, brace):
     client.force_login(User.objects.create_user("regular-user"))
     assert client.post(preview).status_code == 403
     assert client.post(save, {}, content_type="application/json").status_code == 403
+
+
+def test_table_cells_keep_wireframe_and_fill_only_selected_blocks():
+    from unittest.mock import Mock
+
+    from inventory.buildsheet_native import _table
+
+    pdf = Mock()
+    table = {
+        "text": "Colors",
+        "rows": ["White"],
+        "columns": ["Siding"],
+        "cells": {"0:0": {"mark": "filled"}},
+    }
+    _table(pdf, table, 0, {(0, "0:0")}, (20, 200, 160, 90), {})
+
+    rectangles = pdf.rect.call_args_list
+    assert len(rectangles) == 5
+    assert rectangles[-2].kwargs == {"fill": 1, "stroke": 1}
+    assert rectangles[-1].kwargs == {"fill": 0, "stroke": 1}
+
