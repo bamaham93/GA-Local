@@ -2269,9 +2269,19 @@ def native_buildsheet_preview(request, pk):
         layout.layout_data = data
         pdf = Buildsheet(shed, layout=layout).generate()
     else:
+        from types import SimpleNamespace
+
+        sample = SimpleNamespace(option_links=SimpleNamespace(all=lambda: []))
+        for field in rule_fields():
+            value = request.POST.get("sample_" + field["name"], "")
+            choices = {choice["value"]: choice["label"] for choice in field["choices"]}
+            if value and value not in choices:
+                return HttpResponse("Invalid sample value.", status=400, content_type="text/plain")
+            setattr(sample, field["name"], value)
+            setattr(sample, "get_" + field["name"] + "_display", lambda label=choices.get(value, ""): label)
         pdf = BytesIO()
         canvas = Canvas(pdf, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
-        draw_native_page(canvas, data)
+        draw_native_page(canvas, data, sample)
         canvas.showPage()
         canvas.save()
         pdf.seek(0)
