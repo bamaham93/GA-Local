@@ -396,9 +396,9 @@
             const table = type === "table";
             const offset = 24 + (elements.length % 20) * 12;
             const element = { type, text: table ? "" : names[type], x: offset, y: offset,
-                w: table ? 290 : 140, h: table ? 120 : 26 };
+                w: table ? 290 : type === "box" ? 140 : 75, h: table ? 120 : type === "box" ? 26 : 20 };
             if (table) Object.assign(element, { rows: ["Row 1", "Row 2"], columns: ["Column 1", "Column 2"], cells: {} });
-            else element.font_size = 12;
+            else element.font_size = 10;
             if (type === "box") element.style = "outline";
             if (type === "option") element.rule = markRule("circle");
             elements.push(element);
