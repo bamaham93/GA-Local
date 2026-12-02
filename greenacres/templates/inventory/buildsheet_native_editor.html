@@ -32,6 +32,20 @@
                 <input id="preview-serial" name="serial" type="text" class="form-control" autocomplete="off">
             </div>
             <button class="btn btn-outline-primary" type="submit">Preview PDF</button>
+            <details class="w-100">
+                <summary>Sample values for preview</summary>
+                <p class="text-muted">Used when no shed serial is entered. These values are not saved to a shed.</p>
+                <div class="row g-2">
+                    {% for field in rule_fields %}
+                    <div class="col-md-4"><label class="form-label" for="sample-{{ field.name }}">{{ field.label }}</label>
+                        <select class="form-select" name="sample_{{ field.name }}" id="sample-{{ field.name }}">
+                            <option value="">Not specified</option>
+                            {% for choice in field.choices %}<option value="{{ choice.value }}">{{ choice.label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% endfor %}
+                </div>
+            </details>
         </form>
     </div>
     <p id="layout-status" role="status" class="mb-2"></p>
