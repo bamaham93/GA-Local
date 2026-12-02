@@ -360,7 +360,19 @@
             control.disabled = target < 0 || target >= elements.length;
             return control;
         };
-        actions.append(move("Move Earlier", -1), move("Move Later", 1), button("Remove Element", () => {
+        const duplicate = button("Duplicate Element", () => {
+            if (elements.length >= 150) {
+                setStatus("This layout already has 150 elements.", true);
+                return;
+            }
+            const copy = JSON.parse(JSON.stringify(element));
+            copy.x = Math.min(width - copy.w, element.x + 16);
+            copy.y = Math.min(height - copy.h, element.y + 16);
+            elements.splice(selected + 1, 0, copy);
+            changed();
+            selectElement(selected + 1);
+        }, "primary");
+        actions.append(move("Move Earlier", -1), move("Move Later", 1), duplicate, button("Remove Element", () => {
             elements.splice(selected, 1);
             changed();
             selectElement(Math.min(selected, elements.length - 1));
