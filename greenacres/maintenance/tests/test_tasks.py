@@ -17,6 +17,7 @@ from maintenance.tasks import (
     _get_backup_dir,
     backup_sqlite_db,
     deliver_backup,
+    prune_backup_artifacts,
 )
 
 
@@ -170,3 +171,45 @@ def test_backup_sqlite_db_calls_deliver_backup(tmp_path, settings, caplog):
 
     # The deliver_backup stub logs this message; presence confirms it was called.
     assert "deliver_backup stub" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Artifact retention
+# ---------------------------------------------------------------------------
+
+
+def test_prune_backup_artifacts_keeps_newest(tmp_path, settings):
+    """Nothing pruned artifacts before; production is a Pi on an SD card."""
+    settings.BACKUP_DIR = str(tmp_path)
+    names = [
+        "greenacres-20260101-000000.sqlite3.gz",
+        "greenacres-20260108-000000.sqlite3.gz",
+        "greenacres-20260115-000000.sqlite3.gz",
+        "greenacres-20260122-000000.sqlite3.gz",
+    ]
+    for name in names:
+        (tmp_path / name).write_bytes(b"artifact")
+
+    removed = prune_backup_artifacts(keep=2)
+
+    assert {path.name for path in removed} == set(names[:2])
+    remaining = sorted(path.name for path in tmp_path.glob("greenacres-*.sqlite3.gz"))
+    assert remaining == names[2:]
+
+
+def test_prune_backup_artifacts_disabled_when_keep_is_zero(tmp_path, settings):
+    settings.BACKUP_DIR = str(tmp_path)
+    (tmp_path / "greenacres-20260101-000000.sqlite3.gz").write_bytes(b"artifact")
+
+    assert prune_backup_artifacts(keep=0) == []
+    assert len(list(tmp_path.glob("greenacres-*.sqlite3.gz"))) == 1
+
+
+def test_prune_backup_artifacts_ignores_unrelated_files(tmp_path, settings):
+    settings.BACKUP_DIR = str(tmp_path)
+    (tmp_path / "greenacres-20260101-000000.sqlite3.gz").write_bytes(b"artifact")
+    (tmp_path / "notes.txt").write_text("keep me")
+
+    prune_backup_artifacts(keep=0)
+
+    assert (tmp_path / "notes.txt").exists()

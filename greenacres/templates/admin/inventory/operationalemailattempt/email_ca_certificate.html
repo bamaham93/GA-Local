@@ -1,0 +1,52 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{{ changelist_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; Email root certificate
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <p>
+      This emails CrossCut's <strong>public</strong> root certificate
+      (<code>rootCA.crt</code>) so a phone can trust <code>https://gaga.local</code>.
+      The private key is never sent and cannot be configured here.
+    </p>
+
+    {% if certificate_error %}
+      <ul class="messagelist">
+        <li class="error">{{ certificate_error }}</li>
+      </ul>
+    {% else %}
+      <p>
+        SHA-256 fingerprint to compare on the phone:<br>
+        <code>{{ certificate.fingerprint_sha256 }}</code>
+      </p>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <fieldset class="module aligned">
+          {% for field in form %}
+            <div class="form-row{% if field.errors %} errors{% endif %}">
+              {{ field.errors }}
+              <div>
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}
+                  <div class="help">{{ field.help_text }}</div>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </fieldset>
+        <div class="submit-row">
+          <input type="submit" value="Email certificate" class="default">
+          <a href="{{ changelist_url }}" class="button cancel-link">Cancel</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

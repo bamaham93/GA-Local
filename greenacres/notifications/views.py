@@ -28,6 +28,18 @@ def get_notifications(request):
                 action_url = reverse("review_load", args=[notif.object_id])
             except NoReverseMatch:
                 action_url = None
+        elif (
+            notif.category.startswith("duplicate_serial_")
+            and notif.object_id
+            and notif.content_type
+        ):
+            try:
+                if notif.content_type.model == "shed":
+                    action_url = reverse("edit_shed", args=[notif.object_id])
+                elif notif.content_type.model == "shadestructure":
+                    action_url = reverse("edit_shade_structure", args=[notif.object_id])
+            except NoReverseMatch:
+                action_url = None
 
         data.append(
             {

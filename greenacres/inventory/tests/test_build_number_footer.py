@@ -19,3 +19,10 @@ class BuildNumberFooterTests(TestCase):
         html = render_to_string("base.html", {"title": "Test"}, request=request)
 
         self.assertIn("Build 264001", html)
+
+    @override_settings(BUILD_NUMBER="264001", DEBUG=False)
+    def test_base_template_versions_app_stylesheet(self):
+        request = self.request_factory.get("/")
+        html = render_to_string("base.html", {"title": "Test"}, request=request)
+
+        self.assertIn('href="/static/css/stylesheet.css?v=264001"', html)

@@ -11,12 +11,15 @@ required so that:
 """
 
 from datetime import timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from inventory.models import Shed, TruckLoad
 from leadtime.models import LeadTime
@@ -27,6 +30,7 @@ from rest_framework.views import APIView
 from schedule.models import CalendarEvent
 from webtools.models import SerialAlias
 
+from .offline_snapshot import build_snapshot
 from .serializers import (
     CalendarEventSerializer,
     LeadTimeSerializer,
@@ -87,8 +91,10 @@ def service_worker_view(request):
     (which can confuse the Django template parser when the tag syntax appears
     in comments).
     """
+    asset_version = _static_asset_version()
     context = {
-        "css_url": static("css/stylesheet.css"),
+        "cache_version": asset_version,
+        "css_url": f"{static('css/stylesheet.css')}?v={asset_version}",
         "icon_192_url": static("icons/icon-192x192.png"),
         "icon_512_url": static("icons/icon-512x512.png"),
     }
@@ -98,6 +104,19 @@ def service_worker_view(request):
     response["Service-Worker-Allowed"] = "/"
     response["Cache-Control"] = "no-store"
     return response
+
+
+def _static_asset_version() -> str:
+    build_number = str(getattr(settings, "BUILD_NUMBER", "000000")).strip()
+    if build_number.isdigit():
+        build_number = build_number.zfill(6)
+    if getattr(settings, "DEBUG", False):
+        stylesheet_path = Path(settings.BASE_DIR) / "static" / "css" / "stylesheet.css"
+        try:
+            return str(int(stylesheet_path.stat().st_mtime))
+        except OSError:
+            pass
+    return build_number
 
 
 def _six_months_ago():
@@ -176,3 +195,35 @@ class OfflineSyncView(APIView):
                 ).data,
             }
         )
+
+
+class OfflineSnapshotView(APIView):
+    """
+    Read-only snapshot for the offline viewer (issue #491).
+
+    Upcoming loads (pickup date set, not received) with their sheds, shed
+    shipment parts, extra load items and shade structures, plus the sheds
+    currently in inventory.  Scoped to the requesting user's store; see
+    ``api.offline_snapshot`` for the contract and the scoping rules.
+
+    GET only.  The payload holds customer codes, so it is marked ``no-store``
+    to keep browsers and proxies from caching it; the viewer keeps its own copy
+    in IndexedDB and replaces it wholesale on every refresh.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Get offline viewer snapshot",
+        description=(
+            "Versioned, store-scoped, read-only snapshot of upcoming loads "
+            "and current inventory for the offline viewer. Includes "
+            "``schema_version`` and ``min_viewer_version`` so an older viewer "
+            "can refuse a shape it does not understand."
+        ),
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        response = Response(build_snapshot(request.user))
+        response["Cache-Control"] = "no-store"
+        return response

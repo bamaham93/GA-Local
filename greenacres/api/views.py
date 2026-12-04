@@ -9,10 +9,11 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from inventory.models import Shed, ShedOption, TruckLoad
+from inventory.models import HistoricalInventoryItem, Shed, ShedOption, TruckLoad
 from leadtime.models import LeadTime
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from schedule.models import CalendarEvent
@@ -22,6 +23,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 
 from .serializers import (
     CalendarEventSerializer,
+    HistoricalInventoryItemSerializer,
     LeadTimeSerializer,
     SerialAliasSerializer,
     ShedFieldChoicesResponseSerializer,
@@ -34,6 +36,18 @@ from .serializers import (
 def get_six_months_ago():
     """Calculate the date 6 months ago from today."""
     return timezone.now().date() - timedelta(days=180)
+
+
+INCLUDE_OLD_PARAMETER = OpenApiParameter(
+    name="include_old",
+    type=bool,
+    location=OpenApiParameter.QUERY,
+    description=(
+        "Set to true to include all historical records. "
+        "By default, endpoints return a rolling six-month window."
+    ),
+    required=False,
+)
 
 
 class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
@@ -130,6 +144,72 @@ class ShedViewSet(viewsets.ModelViewSet):
             | Q(order_date__gt=timezone.now().date())  # Future order dates
             | Q(pickup_date__gt=timezone.now().date())  # Future pickup dates
         )
+
+    @extend_schema(
+        summary="Download sold sheds as JSON",
+        description=(
+            "Downloads sold sheds from the rolling six-month window. "
+            "Set include_old=true to download all sold sheds."
+        ),
+        parameters=[INCLUDE_OLD_PARAMETER],
+        responses={200: ShedSerializer(many=True)},
+    )
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="sold-export",
+        renderer_classes=[JSONRenderer],
+    )
+    def sold_export(self, request):
+        """Return an unpaginated JSON attachment containing sold sheds."""
+        sheds = (
+            self.get_queryset()
+            .filter(status=Shed.Status.SOLD)
+            .select_related("load")
+            .prefetch_related("option_links__option")
+            .order_by("-order_date", "-pickup_date", "serial")
+        )
+        serializer = self.get_serializer(sheds, many=True)
+        response = Response(serializer.data)
+        scope = (
+            "all"
+            if request.query_params.get("include_old", "false").lower() == "true"
+            else "last-six-months"
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="sold-sheds-{scope}-'
+            f'{timezone.now().date().isoformat()}.json"'
+        )
+        return response
+
+
+class HistoricalInventoryItemViewSet(viewsets.ModelViewSet):
+    """
+    API endpoint for historical-only inventory reference data.
+
+    These records preserve legacy inventory rows without creating live Shed,
+    ShadeStructure, load-planning, checklist, or calendar workflow records.
+    Serial numbers are unique within this historical table.
+    """
+
+    queryset = HistoricalInventoryItem.objects.all()
+    serializer_class = HistoricalInventoryItemSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filterset_fields = [
+        "vendor_code",
+        "status",
+        "product_category",
+        "material",
+        "date_purchased_from_vendor",
+    ]
+    search_fields = ["serial_number", "customer_code", "raw_description"]
+    ordering_fields = [
+        "serial_number",
+        "date_purchased_from_vendor",
+        "customer_code",
+        "imported_at",
+    ]
+    ordering = ["serial_number"]
 
 
 class CalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
@@ -236,17 +316,6 @@ class ShedFieldChoicesView(APIView):
         serializer = ShedFieldChoicesResponseSerializer({"fields": fields})
         return Response(serializer.data)
 
-
-INCLUDE_OLD_PARAMETER = OpenApiParameter(
-    name="include_old",
-    type=bool,
-    location=OpenApiParameter.QUERY,
-    description=(
-        "Set to true to include all historical records. "
-        "By default, endpoints return a rolling six-month window."
-    ),
-    required=False,
-)
 
 TruckLoadViewSet = extend_schema_view(
     list=extend_schema(

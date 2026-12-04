@@ -1,0 +1,247 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="text-primary mb-0">Move Request #{{ task.pk }}</h2>
+      <span class="badge fs-6
+        {% if task.status == 'open' %}bg-secondary
+        {% elif task.status == 'assigned' %}bg-info text-dark
+        {% elif task.status == 'in_progress' %}bg-primary
+        {% elif task.status == 'completed' %}bg-success
+        {% elif task.status == 'blocked' %}bg-danger
+        {% elif task.status == 'cancelled' %}bg-secondary
+        {% elif task.status == 'needs_review' %}bg-warning text-dark
+        {% else %}bg-light text-dark{% endif %}">
+        {{ task.get_status_display }}
+      </span>
+    </div>
+    <div>
+      <a href="{{ gmail_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger me-2">
+        ✉ Email Move Request
+      </a>
+      <a href="{% url 'lot:move_request_list' %}" class="btn btn-outline-secondary">← All Requests</a>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Left: Shed details + movement info -->
+    <div class="col-lg-7">
+
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Movement</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="text-muted small">From Zone</div>
+              <div class="fw-semibold fs-5">{{ task.from_zone }}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="text-muted small">To Zone</div>
+              <div class="fw-semibold fs-5 text-primary">{{ task.to_zone }}</div>
+            </div>
+          </div>
+          {% if task.reason %}
+          <hr>
+          <div class="text-muted small">Reason</div>
+          <div>{{ task.reason }}</div>
+          {% endif %}
+          {% if task.notes %}
+          <hr>
+          <div class="text-muted small">Notes</div>
+          <div>{{ task.notes }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Shed Identification — {{ shed.serial }}</div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Size</div>
+              <div>{{ shed.width }}x{{ shed.length }}</div>
+            </div>
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Style</div>
+              <div>{{ shed.get_style_display }}</div>
+            </div>
+            {% if shed.NED %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">NED</div>
+              <div><span class="badge bg-warning text-dark">NED</span></div>
+            </div>
+            {% endif %}
+            {% if shed.siding_color %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Siding</div>
+              <div>{{ shed.get_siding_color_display }}</div>
+            </div>
+            {% endif %}
+            {% if shed.trim_color %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Trim</div>
+              <div>{{ shed.get_trim_color_display }}</div>
+            </div>
+            {% endif %}
+            {% if shed.roofing_color %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Shingles</div>
+              <div>{{ shed.get_roofing_color_display }}</div>
+            </div>
+            {% endif %}
+            {% if shed.door_location %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Door Location</div>
+              <div>{{ shed.get_door_location_display }}</div>
+            </div>
+            {% endif %}
+            {% if shed.customer_code %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Customer Code</div>
+              <div>{{ shed.customer_code }}</div>
+            </div>
+            {% endif %}
+            {% if shed.current_lot_zone %}
+            <div class="col-6 col-md-4">
+              <div class="text-muted small">Current Zone (on shed)</div>
+              <div>{{ shed.current_lot_zone }}</div>
+            </div>
+            {% endif %}
+            {% if shed.notes %}
+            <div class="col-12">
+              <div class="text-muted small">Shed Notes</div>
+              <div class="small">{{ shed.notes }}</div>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {% if task.worker_notes %}
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Worker Notes</div>
+        <div class="card-body">
+          <pre class="mb-0" style="white-space: pre-wrap; font-family: inherit;">{{ task.worker_notes }}</pre>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Right: Status / actions + meta -->
+    <div class="col-lg-5">
+
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Request Info</div>
+        <div class="card-body small">
+          <div class="mb-1"><span class="text-muted">Priority:</span> <strong>{{ task.priority }}</strong></div>
+          <div class="mb-1"><span class="text-muted">Requested by:</span> {{ task.requested_by }}</div>
+          <div class="mb-1"><span class="text-muted">Requested at:</span> {{ task.requested_at|date:"m/d/Y H:i" }}</div>
+          {% if task.assigned_to %}
+          <div class="mb-1"><span class="text-muted">Assigned to:</span> {{ task.assigned_to }}</div>
+          {% endif %}
+          {% if task.started_at %}
+          <div class="mb-1"><span class="text-muted">Started:</span> {{ task.started_at|date:"m/d/Y H:i" }}</div>
+          {% endif %}
+          {% if task.completed_at %}
+          <div class="mb-1"><span class="text-muted">Completed:</span> {{ task.completed_at|date:"m/d/Y H:i" }}</div>
+          {% endif %}
+          {% if task.completed_by %}
+          <div class="mb-1"><span class="text-muted">Completed by:</span> {{ task.completed_by }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if task.is_active %}
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Worker Actions</div>
+        <div class="card-body">
+          {% if action_form.non_field_errors %}
+          <div class="alert alert-danger py-2">
+            {% for error in action_form.non_field_errors %}{{ error }}{% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="mb-3">
+            <label class="form-label" for="{{ action_form.worker_notes.id_for_label }}">Add Note</label>
+            {{ action_form.worker_notes }}
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            {% if task.status == 'open' or task.status == 'assigned' %}
+            <form method="post" id="start-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="start">
+              <input type="hidden" name="worker_notes" id="start-notes" value="">
+              <button type="button" class="btn btn-primary" onclick="submitWithNotes('start-form', 'start-notes')">▶ Start Move</button>
+            </form>
+            {% endif %}
+
+            {% if task.status == 'in_progress' or task.status == 'assigned' or task.status == 'open' %}
+            <form method="post" id="complete-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="complete">
+              <input type="hidden" name="worker_notes" id="complete-notes" value="">
+              <button type="button" class="btn btn-success" onclick="submitWithNotes('complete-form', 'complete-notes')">✓ Complete</button>
+            </form>
+
+            <form method="post" id="block-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="block">
+              <input type="hidden" name="worker_notes" id="block-notes" value="">
+              <button type="button" class="btn btn-warning" onclick="submitWithNotes('block-form', 'block-notes')">⚠ Block</button>
+            </form>
+            {% endif %}
+
+            <form method="post" id="cancel-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel">
+              <input type="hidden" name="worker_notes" id="cancel-notes" value="">
+              <button type="button" class="btn btn-outline-danger btn-sm" onclick="submitWithNotes('cancel-form', 'cancel-notes')">✕ Cancel</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if shed_history %}
+      <div class="card">
+        <div class="card-header fw-semibold">Recent Move History for {{ shed.serial }}</div>
+        <ul class="list-group list-group-flush">
+          {% for h in shed_history %}
+          <li class="list-group-item small">
+            <div class="d-flex justify-content-between">
+              <span>{{ h.from_zone }} → {{ h.to_zone }}</span>
+              <span class="badge
+                {% if h.status == 'completed' %}bg-success
+                {% elif h.status == 'blocked' %}bg-danger
+                {% elif h.status == 'cancelled' %}bg-secondary
+                {% else %}bg-light text-dark{% endif %}">
+                {{ h.get_status_display }}
+              </span>
+            </div>
+            <div class="text-muted">{{ h.requested_at|date:"m/d/Y" }} · {{ h.requested_by }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="card-footer">
+          <a href="{% url 'lot:shed_move_history' shed.pk %}" class="small">View full history →</a>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .gap-2 { gap: 0.5rem; }
+</style>
+{% endblock %}
+
+{% block section2 %}
+<script src="{% static 'js/lot_move_request.js' %}"></script>
+{% endblock %}

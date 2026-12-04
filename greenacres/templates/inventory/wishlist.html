@@ -1,24 +1,53 @@
 {% extends 'base.html' %}
+{% load icons %}
 
 {% block section1 %}
 <div class="m-4">
+{% if show_add_shed_modal %}
+<div class="alert alert-danger" role="alert">
+    <strong>The shed was not added.</strong> Correct the highlighted form errors and submit again.
+    {% if form.non_field_errors %}<div>{{ form.non_field_errors }}</div>{% endif %}
+    {% if option_formset.non_form_errors %}<div>{{ option_formset.non_form_errors }}</div>{% endif %}
+</div>
+{% endif %}
+{% if ENABLE_REVIEW_TASK_HUB %}
+{% include 'inventory/partials/review_task_hub.html' %}
+{% endif %}
 <div class="d-flex justify-content-end mb-3">
     <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#loadAuditModal">
+        {% cc_icon "warning" "warning" %}
         Load Audit
         <span class="badge bg-danger ms-1">{{ load_audit_total }}</span>
     </button>
 </div>
-<h2>Ordered Sheds</h2>
-<h3> Count: {{ ordered_count }}</h3>
+<div id="ordered-stage" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h2 class="cc-icon-label mb-0">{% cc_icon "ordered" "brand" %}<span>Ordered Sheds</span></h2>
+    <a class="btn btn-outline-secondary btn-sm" href="/wiki/crosscut/wishlist-workflow/">
+        {% cc_icon "info" "info" %}
+        Wishlist Workflow
+    </a>
+</div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="workflow-count-strip mb-0">
+        {% include 'inventory/partials/flapper_count.html' with label='Ordered' count=ordered_count icon_name='ordered' tone='brand' %}
+    </div>
+    <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#addShedModal">
+        Add Shed
+    </button>
+</div>
 {% include 'inventory/ordered_sheds.html' %}
 <hr>
-<h2>To Order</h2>
-<h3>Count: {{ to_order_count }}</h3>
+<h2 id="to-order-stage" class="cc-icon-label">{% cc_icon "to-order" "secondary" %}<span>To Order</span></h2>
+<div class="workflow-count-strip">
+    {% include 'inventory/partials/flapper_count.html' with label='To Order' count=to_order_count icon_name='to-order' tone='secondary' %}
+</div>
 {% include 'inventory/to_order_shed_table.html' %}
 
 <hr>
-<h2>Wish List</h2>
-<h3>Count: {{ wishlist_count }}</h3>
+<h2 id="wishlist-stage" class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>Wish List</span></h2>
+<div class="workflow-count-strip">
+    {% include 'inventory/partials/flapper_count.html' with label='Wishlist' count=wishlist_count icon_name='wishlist' tone='brand' %}
+</div>
 {% include 'inventory/wishlist_table.html' %}
 
 {% include 'inventory/shed_form.html' %}

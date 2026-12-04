@@ -25,6 +25,10 @@
           <span class="badge bg-secondary">{{ shed.status }}</span>
         {% endif %}
 
+        <div class="my-2">
+          {% include 'inventory/partials/shed_checklist_summary.html' with summary=shed.checklist_summary %}
+        </div>
+
         {% firstof shed.description shed.title as body_text %}
         {% if body_text %}
           <p class="card-text mt-2">{{ body_text }}</p>

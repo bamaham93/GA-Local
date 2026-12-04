@@ -123,3 +123,14 @@ class InventoryExplorerComparisonOperatorTests(TestCase):
         self.assertIn('value="gt"', html)
         self.assertIn('value="lt"', html)
         self.assertIn('value="eq"', html)
+
+    def test_inventory_explorer_page_displays_active_operator_summary(self):
+        response = self.client.get(reverse("inventory_explorer"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+
+        self.assertIn('id="active-filter-summary"', html)
+        self.assertIn("Comparison filters", html)
+        self.assertIn("more than", html)
+        self.assertIn("less than", html)
+        self.assertIn("exactly", html)

@@ -6,7 +6,24 @@ urlpatterns = [
     path("", views.index, name="load_index"),
     path("index", views.index, name="load_index"),
     path("make_load", views.make_load, name="make_load"),
+    path("loads/contents/", views.load_contents, name="loads"),
     path("dashboard/", views.load_planning_dashboard, name="load_planning_dashboard"),
+    path(
+        "extra-load-items/",
+        views.extra_load_items_dashboard,
+        name="extra_load_items_dashboard",
+    ),
+    path(
+        "extra-load-items/<int:item_id>/assign/",
+        views.assign_extra_load_item,
+        name="assign_extra_load_item",
+    ),
+    path(
+        "logistics-graph/",
+        views.logistics_graph_dashboard,
+        name="logistics_graph_dashboard",
+    ),
+    path("logistics-graph/data/", views.logistics_graph_data, name="logistics_graph_data"),
     path(
         "dashboard/calendar-events/",
         views.load_planning_calendar_events,
@@ -15,6 +32,18 @@ urlpatterns = [
     path("loads/next-number/", views.next_load_number, name="next_load_number"),
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
-    path("loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"),
+    path(
+        "loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"
+    ),
+    path(
+        "loads/<int:load_id>/mark-ordered/",
+        views.mark_load_ordered,
+        name="mark_load_ordered",
+    ),
+    path(
+        "loads/<int:load_id>/advance-lane/",
+        views.advance_load_logistics_lane,
+        name="advance_load_logistics_lane",
+    ),
     path("assign/<int:shed_id>/<str:deck>/", views.reassign_shed, name="reassign_shed"),
 ]

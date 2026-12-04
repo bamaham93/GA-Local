@@ -61,6 +61,30 @@ pytest e2e_tests/
 
 Authentication supports session auth and DRF token auth.
 
+## Google Workspace SSO
+
+CrossCut supports Google Workspace SSO through django-allauth. Google verifies
+identity, and CrossCut keeps using Django users, groups, staff flags, superuser
+flags, store assignments, and application permissions for authorization.
+
+Required environment values:
+
+```bash
+GOOGLE_WORKSPACE_ALLOWED_DOMAINS=greenacres.info
+GOOGLE_OAUTH_CLIENT_ID=<google-oauth-client-id>
+GOOGLE_OAUTH_CLIENT_SECRET=<google-oauth-client-secret>
+```
+
+Use Google OAuth redirect URIs such as:
+
+```text
+https://crosscut.greenacres.com/accounts/google/login/callback/
+http://localhost:8000/accounts/google/login/callback/
+```
+
+The Google OAuth client only needs OpenID Connect identity scopes:
+`openid`, `email`, and `profile`.
+
 Common endpoints:
 
 - `/api/truckloads/`
@@ -110,6 +134,34 @@ After updates, run:
 ```bash
 python manage.py collectstatic --noinput
 ```
+
+## UI highlighting and animation
+
+CrossCut self-hosts [Animate.css v4.1.1](https://animate.style/) at
+`greenacres/static/css/animate.min.css`, so the animation library does not
+depend on internet access. It is loaded by `base.html` for every page.
+
+For a server-rendered element, use Animate.css classes directly:
+
+```django
+<tr class="animate__animated animate__flash">...</tr>
+```
+
+For an existing element, the global `highlight()` helper replays an animation:
+
+```js
+highlight(document.querySelector('#email-field'), 'headShake');
+highlight(document.querySelector('#cart-count'), 'heartBeat');
+```
+
+Use the `.highlight` class for a subtle yellow background fade. Both Animate.css
+animations and `.highlight` respect the user's reduced-motion preference.
+
+## Operations
+
+How CrossCut is deployed, monitored, rolled back and restored (dev and production) is in
+[`docs/operations-runbook.md`](docs/operations-runbook.md). Start there if you are
+taking over the system.
 
 ## Contributing
 

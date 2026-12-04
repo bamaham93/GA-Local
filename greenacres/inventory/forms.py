@@ -1,15 +1,39 @@
 # inventory/forms.py
 from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
+from leadtime.models import Manufacturer
 
-from .config_checker import build_configuration_context, get_default_configuration_checker
-from .models import ChecklistVariant, ShadeStructure, Shed, ShedOption, ShedOptionAssignment
+from .config_checker import (
+    build_configuration_context,
+    get_default_configuration_checker,
+)
+from .models import (
+    ChecklistVariant,
+    ExtraLoadItem,
+    ShadeStructure,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+)
 
 US_DATE_INPUT_FORMATS = ["%m-%d-%Y", "%Y-%m-%d"]
 HTML5_DATE_FORMAT = "%Y-%m-%d"
 
 
-class ShedForm(ModelForm):
+class ActiveManufacturerFormMixin:
+    """Keep inactive vendors out of new entry while preserving old assignments."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "manufacturer" in self.fields:
+            self.fields["manufacturer"].queryset = Manufacturer.selectable(
+                getattr(self.instance, "manufacturer_id", None)
+            )
+
+
+class ShedForm(ActiveManufacturerFormMixin, ModelForm):
     order_date = forms.DateField(
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
@@ -82,7 +106,14 @@ class ShedForm(ModelForm):
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
             "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound and not self.instance.pk:
+            self.initial.setdefault("status", Shed.Status.TO_ORDER)
+            self.initial.setdefault("planner_assigned_deck", "lower")
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
@@ -92,7 +123,13 @@ class ShedForm(ModelForm):
 
         # Validate color selections against siding type
         siding_painted = cleaned_data.get("siding_painted", True)
-        color_field_names = ["siding_color", "trim_color", "window_trim_color", "shutter_color", "door_color"]
+        color_field_names = [
+            "siding_color",
+            "trim_color",
+            "window_trim_color",
+            "shutter_color",
+            "door_color",
+        ]
         if siding_painted:
             for field in color_field_names:
                 value = cleaned_data.get(field)
@@ -125,7 +162,7 @@ class ShedForm(ModelForm):
 
 
 class ShedOptionAssignmentForm(ModelForm):
-    # Make both fields optional at the form level so blank rows don't error.
+    # Keep option, quantity, and color fields optional so blank rows don't error.
     option = forms.ModelChoiceField(
         queryset=ShedOption.objects.order_by("name"),
         required=False,
@@ -136,10 +173,20 @@ class ShedOptionAssignmentForm(ModelForm):
         required=False,
         widget=forms.NumberInput(attrs={"min": 1}),
     )
+    color = forms.ChoiceField(
+        choices=[("", "---------"), *Shed.Color.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "w-full"}),
+    )
+    window_grid_color = forms.ChoiceField(
+        choices=[("", "---------"), *ShedOptionAssignment.WindowGridColor.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "w-full"}),
+    )
 
     class Meta:
         model = ShedOptionAssignment
-        fields = ["option", "quantity", "note"]
+        fields = ["option", "quantity", "color", "window_grid_color", "note"]
         widgets = {
             "note": forms.TextInput(attrs={"placeholder": "Optional note"}),
         }
@@ -155,6 +202,12 @@ class ShedOptionAssignmentForm(ModelForm):
             # Mark as "to be ignored"
             self.cleaned_data["DELETE"] = True
             return cleaned
+
+        # Only color-specific option rows retain a color. This also clears a
+        # stale value if someone changes Window Box to a different option.
+        if not option or option.name.casefold() != "window box":
+            cleaned["color"] = ""
+            cleaned["window_grid_color"] = ""
 
         # If an option is chosen but quantity left blank, default to 1.
         if option and not quantity:
@@ -272,7 +325,28 @@ class ShedSoldForm(forms.Form):
         return stripped_code.upper()
 
 
-class ShadeStructureForm(ModelForm):
+class ShedCopyToOrderForm(ShedSoldForm):
+    """
+    Form for copying an existing shed into the order workflow.
+    """
+
+    customer_code = forms.CharField(
+        max_length=10,
+        required=True,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter customer code",
+                "required": "required",
+                "style": "text-transform: uppercase;",
+                "oninput": "this.value = this.value.toUpperCase();",
+            }
+        ),
+        error_messages={"required": "Customer code is required to order a copy."},
+    )
+
+
+class ShadeStructureForm(ActiveManufacturerFormMixin, ModelForm):
     order_date = forms.DateField(
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
@@ -315,6 +389,7 @@ class ShadeStructureForm(ModelForm):
             "customer_code",
             "order_date",
             "checklist_type",
+            "manufacturer",
             "store",
             "width",
             "length",
@@ -342,9 +417,95 @@ class ShadeStructureForm(ModelForm):
             "kit_width": forms.TextInput(attrs={"class": "form-control"}),
             "kit_length": forms.TextInput(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
             "contained_in_shed": forms.Select(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
         }
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
+
+
+class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
+    checklist_type = forms.ChoiceField(
+        choices=ChecklistVariant.choices,
+        required=False,
+        initial=ChecklistVariant.ORDERED_SHED,
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+
+    class Meta:
+        model = ExtraLoadItem
+        fields = [
+            "name",
+            "category",
+            "checklist_type",
+            "serial",
+            "customer_code",
+            "manufacturer",
+            "width",
+            "length",
+            "store",
+            "load",
+            "contained_in_sheds",
+            "notes",
+        ]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "category": forms.Select(attrs={"class": "form-control"}),
+            "serial": forms.TextInput(attrs={"class": "form-control"}),
+            "customer_code": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "text-transform: uppercase;",
+                    "oninput": "this.value = this.value.toUpperCase();",
+                }
+            ),
+            "width": forms.TextInput(attrs={"class": "form-control"}),
+            "length": forms.TextInput(attrs={"class": "form-control"}),
+            "store": forms.Select(attrs={"class": "form-control"}),
+            "manufacturer": forms.Select(attrs={"class": "form-control"}),
+            "load": forms.Select(attrs={"class": "form-control"}),
+            "contained_in_sheds": forms.SelectMultiple(
+                attrs={"class": "form-control", "size": 6}
+            ),
+            "notes": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["load"].queryset = self.fields["load"].queryset.order_by(
+            "-year", "-load_number"
+        )
+        self.fields["contained_in_sheds"].queryset = self.fields[
+            "contained_in_sheds"
+        ].queryset.order_by("serial")
+
+    def clean_checklist_type(self):
+        return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
+
+    def clean(self):
+        cleaned_data = super().clean()
+        requested_load = cleaned_data.get("load")
+        if (
+            requested_load
+            and self.instance.is_received
+            and requested_load.pk != self.instance.load_id
+        ):
+            raise ValidationError(
+                "This item has a received quantity on its PO and cannot be assigned to a load."
+            )
+        return cleaned_data
+
+
+class POShippingPdfImportForm(forms.Form):
+    pdf = forms.FileField(
+        label="PO Shipping PDF",
+        validators=[FileExtensionValidator(["pdf"])],
+        widget=forms.ClearableFileInput(
+            attrs={
+                "accept": "application/pdf,.pdf",
+                "class": "form-control",
+            }
+        ),
+    )

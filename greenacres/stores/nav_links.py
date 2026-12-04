@@ -17,7 +17,7 @@ plain dict with the following keys:
     ``@management_required`` (or ``ManagementRequiredMixin``).
     Defaults to ``False``.
 
-Example — adding a new management-only link::
+Example - adding a new management-only link::
 
     NAV_LINKS = [
         {
@@ -35,6 +35,7 @@ To protect the corresponding view use::
     def reports_dashboard(request):
         ...
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -52,6 +53,31 @@ NAV_LINKS: list[dict] = [
         "url_name": "management:dashboard",
         "management_only": True,
     },
+    {
+        "label": "Revenue Dashboard",
+        "url_name": "management:revenue_dashboard",
+        "management_only": True,
+    },
+    {
+        "label": "Cash Drawer Audits",
+        "url_name": "management:cash_audit_list",
+        "management_only": True,
+    },
+    {
+        "label": "Site Prep ZIP Pricing",
+        "url_name": "management:site_prep_pricing",
+        "admin_or_management_only": True,
+    },
+    {
+        "label": "Time Card Hours",
+        "url_name": "management:time_card_hours",
+        "management_only": True,
+    },
+    {
+        "label": "PO Shipping PDF Import",
+        "url_name": "po_shipping_pdf_import",
+        "management_only": True,
+    },
 ]
 
 
@@ -62,11 +88,18 @@ def get_nav_links_for_user(user: "AbstractBaseUser") -> list[dict]:
     Management-only links are filtered out unless *user* belongs to the
     "Management" Django group.
     """
-    from stores.helpers import is_management
+    from stores.helpers import is_admin, is_management
 
     user_is_management = is_management(user)
+    user_is_admin = is_admin(user)
     return [
         link
         for link in NAV_LINKS
-        if not link.get("management_only", False) or user_is_management
+        if (not link.get("management_only", False) or user_is_management)
+        and (
+            not link.get("admin_or_management_only", False)
+            or user_is_admin
+            or user_is_management
+        )
     ]
+

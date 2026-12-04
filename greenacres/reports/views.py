@@ -4,18 +4,27 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, IntegerField
+from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
 from django.db.models.functions import Cast, Trim, Upper
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
+from reports.querying.inventory_explorer import (
+    GARAGE_STYLE_FILTER,
+    GARAGE_STYLE_VALUES,
+    build_queryset,
+    parse_params,
+)
+from reports.shed_signs import generate_shed_signs_pdf
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from stores.models import Store
 
 
 def _to_int(value, min_value=None, max_value=None):
@@ -209,7 +218,7 @@ def inventory_explorer(request):
         ],
         "width_choices": Shed.Width.choices,
         "length_choices": Shed.Length.choices,
-        "style_choices": Shed.Style.choices,
+        "style_choices": [(GARAGE_STYLE_FILTER, "All Garages"), *Shed.Style.choices],
         "color_choices": Shed.Color.choices,
         "roof_choices": Shed.RoofingColor.choices,
         "door_location_choices": Shed.DoorLocation.choices,
@@ -231,6 +240,16 @@ def inventory_explorer_data(request):
         )
         .select_related("load")
         .prefetch_related("option_links")
+        .annotate(
+            sold_at=Subquery(
+                ShedStatusLog.objects.filter(
+                    shed_id=OuterRef("pk"),
+                    new_status=Shed.Status.SOLD,
+                )
+                .order_by("-timestamp")
+                .values("timestamp")[:1]
+            )
+        )
     )
 
     sheds = []
@@ -245,6 +264,7 @@ def inventory_explorer_data(request):
                 "length": shed.length or "",
                 "style": shed.style or "",
                 "style_display": shed.get_style_display(),
+                "is_garage": shed.style in GARAGE_STYLE_VALUES,
                 "siding_color": shed.siding_color or "",
                 "siding_color_display": shed.get_siding_color_display(),
                 "lp_smart_siding": shed.lp_smart_siding,
@@ -255,8 +275,14 @@ def inventory_explorer_data(request):
                 "door_location": shed.door_location or "",
                 "door_location_display": shed.get_door_location_display() or "",
                 "notes": shed.notes or "",
+                "website_url": shed.website_url or "",
                 "pickup_date": (
                     shed.pickup_date.isoformat() if shed.pickup_date else None
+                ),
+                "sold_date": (
+                    timezone.localdate(shed.sold_at).isoformat()
+                    if shed.sold_at
+                    else None
                 ),
                 "pickup_year": (
                     shed.pickup_date.year if shed.pickup_date else None
@@ -275,6 +301,17 @@ def inventory_explorer_data(request):
     return JsonResponse({"sheds": sheds})
 
 
+@login_required
+def shed_signs_pdf(request):
+    params = parse_params(request.GET)
+    sheds = build_queryset(params).order_by("style", "-length_i", "-width_i", "serial")
+    buffer = generate_shed_signs_pdf(sheds)
+
+    response = HttpResponse(buffer, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="shed_signs.pdf"'
+    return response
+
+
 def _pipeline_qs():
     """Return the queryset of GAGA-coded stock sheds on order (pipeline)."""
     return (
@@ -287,12 +324,25 @@ def _pipeline_qs():
 @login_required
 def executive_report(request):
     """Executive dashboard: inventory snapshot + width breakdown."""
+    return render(request, "reports/executive_report.html", _executive_report_context())
+
+
+def _executive_report_context():
+    """Build the shared data snapshot for the Executive Report HTML and PDF."""
     inv_qs = Shed.objects.filter(status=Shed.Status.INVENTORY)
     pipeline_qs = _pipeline_qs()
 
     inv_count = inv_qs.count()
     pipeline_count = pipeline_qs.count()
     total = inv_count + pipeline_count
+    stock_shed_target = (
+        Store.objects.filter(active=True).aggregate(total=Sum("stock_shed_target"))[
+            "total"
+        ]
+        or 0
+    )
+    stock_shed_gap = max(stock_shed_target - inv_count, 0)
+    stock_shed_gap_after_pipeline = total - stock_shed_target
 
     # Sheds sold in the last 30 days (by when they transitioned to SOLD status)
     cutoff = date.today() - timedelta(days=30)
@@ -402,6 +452,9 @@ def executive_report(request):
         "inv_count": inv_count,
         "pipeline_count": pipeline_count,
         "total": total,
+        "stock_shed_target": stock_shed_target,
+        "stock_shed_gap": stock_shed_gap,
+        "stock_shed_gap_after_pipeline": stock_shed_gap_after_pipeline,
         "width_rows": width_rows,
         "inventory_chart_rows": inventory_chart_rows,
         "sold_last_month_count": sold_last_month_count,
@@ -409,4 +462,129 @@ def executive_report(request):
         "sales_chart_rows": sales_chart_rows,
         "months_of_supply_rows": months_of_supply_rows,
     }
-    return render(request, "reports/executive_report.html", context)
+    return context
+
+
+def _format_after_pipeline(value):
+    if value > 0:
+        return f"+{value} above target"
+    if value < 0:
+        return f"{abs(value)} below target"
+    return "On target"
+
+
+def _section_title(text, styles):
+    return Paragraph(f"<b>{text}</b>", styles["Heading3"])
+
+
+def _table(data, widths=None):
+    table = Table(data, colWidths=widths, repeatRows=1)
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4b8b3b")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, 0), 9),
+                ("FONTSIZE", (0, 1), (-1, -1), 8),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+                ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cccccc")),
+                (
+                    "ROWBACKGROUNDS",
+                    (0, 1),
+                    (-1, -1),
+                    [colors.white, colors.HexColor("#f4f6f3")],
+                ),
+            ]
+        )
+    )
+    return table
+
+
+@login_required
+def executive_report_pdf(request):
+    """Downloadable Executive Report snapshot for offline presentation."""
+    context = _executive_report_context()
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(letter),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("Executive Report", styles["Title"]),
+        Paragraph(
+            f"Generated {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            styles["Normal"],
+        ),
+        Spacer(1, 8),
+    ]
+
+    after_pipeline = context["stock_shed_gap_after_pipeline"]
+    kpi_data = [
+        ["Metric", "Value", "Notes"],
+        [
+            "Inventory / Target",
+            f"{context['inv_count']} / {context['stock_shed_target'] or 'Not Set'}",
+            f"{context['stock_shed_gap']} below target in stock"
+            if context["stock_shed_gap"]
+            else "At or above target in stock",
+        ],
+        ["On Order", context["pipeline_count"], "GAGA-coded stock sheds on order"],
+        [
+            "Inventory + Pipeline / Target",
+            f"{context['total']} / {context['stock_shed_target'] or 'Not Set'}",
+            _format_after_pipeline(after_pipeline),
+        ],
+        [
+            "Sold Last 30 Days",
+            context["sold_last_month_count"],
+            "Recent sold status changes",
+        ],
+    ]
+    story.append(_table(kpi_data, widths=[45 * mm, 35 * mm, 95 * mm]))
+    story.append(Spacer(1, 10))
+
+    width_data = [["Width", "In Stock", "On Order", "Total"]]
+    width_data.extend(
+        [row["label"], row["inv"], row["pipeline"], row["total"]]
+        for row in context["width_rows"]
+    )
+    story.append(_section_title("Inventory + Pipeline by Width", styles))
+    story.append(_table(width_data or [["Width", "In Stock", "On Order", "Total"]]))
+    story.append(Spacer(1, 10))
+
+    sales_data = [["Width", "Sold Last 30 Days"]]
+    sales_data.extend(
+        [row["label"], row["count"]]
+        for row in context["sold_last_month_width_rows"]
+    )
+    story.append(_section_title("Sold Last 30 Days by Width", styles))
+    story.append(_table(sales_data))
+    story.append(Spacer(1, 10))
+
+    supply_data = [
+        ["Width", "Inventory + Pipeline", "Sold Last 30 Days", "Months of Supply"]
+    ]
+    for row in context["months_of_supply_rows"]:
+        months = (
+            f"{row['months_of_supply']:.1f}"
+            if row["months_of_supply"] is not None
+            else "No recent sales"
+        )
+        supply_data.append([row["label"], row["total"], row["sold"], months])
+    story.append(_section_title("Directional Months of Supply", styles))
+    story.append(_table(supply_data))
+
+    doc.build(story)
+    buffer.seek(0)
+    response = HttpResponse(buffer, content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="executive_report.pdf"'
+    return response

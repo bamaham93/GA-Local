@@ -6,45 +6,54 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
 
-  # Use system-installed Black/Isort/Flake8 (e.g. in .venv) to avoid installing hook venvs during commit
-  - repo: local
+  # Formatters and linters run from pre-commit's own cached environments, so
+  # they work in any shell whether or not .venv is activated. Revisions are
+  # kept in step with the pins in requirements.txt so a hook run and a local
+  # `python -m black .` cannot disagree.
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 25.12.0
     hooks:
       - id: black
-        name: Black (system)
-        entry: python -m black
-        language: system
-        pass_filenames: true
-        types: [python]
-        stages: [pre-commit, pre-push]
-      - id: isort
-        name: isort (system)
-        entry: python -m isort
-        language: system
-        pass_filenames: true
-        types: [python]
-        stages: [pre-commit, pre-push]
-      - id: flake8
-        name: flake8 (system)
-        entry: python -m flake8
-        language: system
-        pass_filenames: true
-        types: [python]
         stages: [pre-commit, pre-push]
 
-  # Local hook to run the project's test suite locally (commit runs). Removed pre-push stage to avoid duplicate CI runs.
+  - repo: https://github.com/PyCQA/isort
+    rev: 7.0.0
+    hooks:
+      - id: isort
+        args: [--profile, black]
+        stages: [pre-commit, pre-push]
+
+  - repo: https://github.com/PyCQA/flake8
+    rev: 7.3.0
+    hooks:
+      - id: flake8
+        additional_dependencies: [flake8-bugbear==25.11.29]
+        stages: [pre-commit, pre-push]
+
+  # Local hook to run the project's test suite. It is opt-in (manual stage)
+  # because CI already runs the same suite on every PR push; running it on
+  # every push as well doubled the work. Run it on demand with:
+  #   pre-commit run run-tests --hook-stage manual
+  # It needs the project environment, so activate .venv first.
   - repo: local
     hooks:
       - id: run-tests
         name: Run test suite
         entry: python -m pytest -q
         language: system
-        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
       - id: block-push-main
         name: Prevent direct pushes to protected branches
         entry: bash greenacres/block-push-main.sh
         language: system
+        pass_filenames: false
+        always_run: true
         stages: [pre-push]
 
 # Notes:
-# - `run-tests` is a system-language hook and will run using the user's active Python.
-#   Ensure tests run locally in your environment (activate venv) or rely on CI for canonical checks.
+# - Install with: pre-commit install --hook-type pre-commit --hook-type pre-push
+# - `run-tests` runs the whole suite (~1300 tests) only when invoked manually,
+#   and uses the active Python, so it needs .venv on PATH. The lint hooks
+#   above do not.

@@ -1,0 +1,36 @@
+{% load icons %}
+
+{% if operational_process_stages %}
+<nav class="operational-process-strip" aria-label="CrossCut operational process">
+  <div class="operational-process-scroll">
+    <ol class="operational-process-list">
+      {% for stage in operational_process_stages %}
+        <li class="operational-process-item operational-process-item-{{ stage.health }}{% if stage.is_current %} is-current{% endif %}">
+          <a
+            class="operational-process-link"
+            href="{{ stage.url }}"
+            aria-label="{{ stage.action_label }}: {{ stage.detail }}"
+            title="{{ stage.detail }}"
+          >
+            <span class="operational-process-icon" aria-hidden="true">
+              {% cc_icon stage.icon_name stage.icon_tone %}
+            </span>
+            <span class="operational-process-copy">
+              <span class="operational-process-label">{{ stage.label }}</span>
+              <span class="operational-process-detail">{{ stage.detail }}</span>
+            </span>
+            <span class="operational-process-count" aria-label="{{ stage.label }} count">
+              {{ stage.count }}
+            </span>
+            {% if stage.exception_count %}
+              <span class="operational-process-exception" aria-label="{{ stage.exception_count }} exceptions">
+                {{ stage.exception_count }}
+              </span>
+            {% endif %}
+          </a>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+</nav>
+{% endif %}

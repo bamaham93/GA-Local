@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="text-primary mb-0">Move Request History</h2>
+    <a href="{% url 'lot:move_request_list' %}" class="btn btn-outline-primary">← Active Requests</a>
+  </div>
+
+  {% if tasks %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mobile-card-table">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>Shed</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Status</th>
+            <th>Requested By</th>
+            <th>Completed By</th>
+            <th>Requested</th>
+            <th>Completed</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+          <tr>
+            <td>{{ task.pk }}</td>
+            <td>
+              <strong>{{ task.shed.serial }}</strong>
+              <div class="text-muted small">{{ task.shed.width }}x{{ task.shed.length }} {{ task.shed.get_style_display }}</div>
+            </td>
+            <td>{{ task.from_zone }}</td>
+            <td>{{ task.to_zone }}</td>
+            <td>
+              <span class="badge
+                {% if task.status == 'completed' %}bg-success
+                {% elif task.status == 'blocked' %}bg-danger
+                {% elif task.status == 'cancelled' %}bg-secondary
+                {% else %}bg-light text-dark{% endif %}">
+                {{ task.get_status_display }}
+              </span>
+            </td>
+            <td class="small">{{ task.requested_by }}</td>
+            <td class="small">{{ task.completed_by|default:"—" }}</td>
+            <td class="text-muted small">{{ task.requested_at|date:"m/d/Y" }}</td>
+            <td class="text-muted small">{{ task.completed_at|date:"m/d/Y"|default:"—" }}</td>
+            <td class="table-actions-cell">
+              <a href="{% url 'lot:move_request_detail' task.pk %}" class="btn btn-sm btn-outline-secondary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">No completed, blocked, or cancelled move requests found.</div>
+  {% endif %}
+</div>
+{% endblock %}

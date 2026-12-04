@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-to-order">
+  <title id="title-to-order">To Order</title>
+  <path d="M3.5 5.5h2l2 9.5h9.8l1.2-6.2H8"/>
+  <path d="M8.2 18.5h.1M16.3 18.5h.1"/>
+  <circle cx="8.2" cy="18.5" r="1"/><circle cx="16.3" cy="18.5" r="1"/>
+  <circle cx="18.5" cy="6" r="3.2"/>
+  <path d="M18.5 4.5v3M17 6h3"/>
+</svg>

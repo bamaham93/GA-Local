@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-shed-calculator">
+  <title id="title-shed-calculator">Shed Calculator</title>
+  <path d="M4 8.5 12 4l8 4.5"/>
+  <path d="M6 8.7v5.1h12V8.7"/>
+  <rect x="9.2" y="10.4" width="5.6" height="3.4"/>
+  <rect x="6.2" y="15.4" width="11.6" height="4.2" stroke-dasharray="2 1.5"/>
+  <path d="M6.2 21h11.6M6.2 20.1V22m11.6-1.9V22m-10.5-1 1.2-.9m-1.2.9 1.2.9m8.3-1-1.2-.9m1.2.9-1.2.9"/>
+  <path d="M20.5 15.4v4.2M19.5 15.4h2m-2 4.2h2m0-3.4-1-1m1 1 1-1m-2 2.6 1 1m-1-1-1 1"/>
+</svg>
