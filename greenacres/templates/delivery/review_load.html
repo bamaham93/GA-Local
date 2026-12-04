@@ -40,6 +40,16 @@
   </div>
   <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
 
+  <!-- 3D Trailer Visualization -->
+  <div class="card mb-4">
+    <div class="card-header">
+      <strong>3D Load Visualization</strong>
+    </div>
+    <div class="card-body" style="min-height: 500px;">
+      {% include "delivery/includes/trailer_3d_viewer.html" %}
+    </div>
+  </div>
+
   {% if validation_warnings %}
   <div class="mb-3">
     <button class="btn btn-outline-warning btn-sm" type="button"
