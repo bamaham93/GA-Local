@@ -15,6 +15,7 @@ from delivery.services.logistics_lanes import (
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
 from delivery.services.load_recommendations import generate_load_recommendations
+from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -349,6 +350,8 @@ def review_load(request, load_id):
     total_over_capacity = total_used > TRAILER_LENGTH
     total_remaining = TRAILER_LENGTH - total_used
 
+    load_visualization = build_load_visualization(top_deck, lower_deck, undecided)
+
     return render(
         request,
         "delivery/review_load.html",
@@ -370,6 +373,7 @@ def review_load(request, load_id):
             "lower_over_capacity": lower_over_capacity,
             "total_used": total_used,
             "total_remaining": total_remaining,
+            "load_visualization": load_visualization,
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
