@@ -1,0 +1,535 @@
+/**
+ * Step-deck trailer 3D visualization using Three.js
+ * Renders a 53ft step-deck trailer with assigned items
+ */
+
+class TrailerVisualization {
+  constructor(containerId, data = {}) {
+    this.containerId = containerId;
+    this.container = document.getElementById(containerId);
+    if (!this.container) {
+      console.error(`Container with id "${containerId}" not found`);
+      return;
+    }
+
+    // Trailer dimensions (in feet)
+    this.trailerSpecs = {
+      lowerDeckLength: 43,
+      topDeckLength: 10,
+      totalLength: 53,
+      lowerDeckHeight: 34 / 12, // 34 inches -> feet
+      topDeckHeight: 54 / 12, // 54 inches -> feet
+      stepLocation: 10, // where top deck ends
+      trailerWidth: 8.5, // standard 53ft trailer width
+    };
+
+    // Items to render
+    this.items = data.items || [];
+    this.itemColors = {
+      shed: 0x0066cc,
+      shade_structure: 0x00aa00,
+      extra_item: 0xffcc00,
+      shed_part: 0x888888,
+    };
+
+    // Three.js objects
+    this.scene = null;
+    this.camera = null;
+    this.renderer = null;
+    this.controls = null;
+    this.trailerGroup = null;
+    this.itemsGroup = null;
+
+    this.init();
+  }
+
+  init() {
+    this.setupScene();
+    this.setupCamera();
+    this.setupRenderer();
+    this.setupLighting();
+    this.createTrailer();
+    this.createItems();
+    this.setupControls();
+    this.setupEventListeners();
+    this.animate();
+  }
+
+  setupScene() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0xf0f0f0);
+    this.trailerGroup = new THREE.Group();
+    this.itemsGroup = new THREE.Group();
+    this.scene.add(this.trailerGroup);
+    this.scene.add(this.itemsGroup);
+  }
+
+  setupCamera() {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+
+    // Position camera to view trailer from an angled perspective
+    // Show both decks clearly
+    const trailerLength = this.trailerSpecs.totalLength;
+    const trailerWidth = this.trailerSpecs.trailerWidth;
+    const trailerHeight = this.trailerSpecs.topDeckHeight;
+
+    this.camera.position.set(
+      trailerLength / 2, // centered on length
+      trailerHeight * 2, // above the trailer
+      trailerWidth * 2.5 // back/right to see it in perspective
+    );
+    this.camera.lookAt(trailerLength / 2, trailerHeight / 2, 0);
+  }
+
+  setupRenderer() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setSize(
+      this.container.clientWidth,
+      this.container.clientHeight
+    );
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.shadowMap.enabled = true;
+    this.container.appendChild(this.renderer.domElement);
+  }
+
+  setupLighting() {
+    // Ambient light
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    this.scene.add(ambientLight);
+
+    // Directional light (sun)
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(
+      this.trailerSpecs.totalLength / 2,
+      this.trailerSpecs.topDeckHeight * 3,
+      this.trailerSpecs.trailerWidth * 2
+    );
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 2048;
+    directionalLight.shadow.mapSize.height = 2048;
+    this.scene.add(directionalLight);
+
+    // Ground plane for shadows
+    const groundGeometry = new THREE.PlaneGeometry(100, 100);
+    const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.3 });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.1;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+  }
+
+  createTrailer() {
+    const specs = this.trailerSpecs;
+
+    // Lower deck
+    this.createDeck(
+      specs.lowerDeckLength,
+      specs.trailerWidth,
+      0, // x position
+      specs.lowerDeckHeight,
+      0x444444
+    );
+
+    // Top deck (offset by lower deck length)
+    this.createDeck(
+      specs.topDeckLength,
+      specs.trailerWidth,
+      specs.lowerDeckLength, // x position (after lower deck)
+      specs.topDeckHeight,
+      0x555555
+    );
+
+    // Step edge visualization
+    this.createStepEdge();
+
+    // Trailer frame outlines
+    this.createFrameOutlines();
+  }
+
+  createDeck(length, width, xOffset, height, color) {
+    const geometry = new THREE.BoxGeometry(length, 0.2, width);
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      metalness: 0.3,
+      roughness: 0.6,
+    });
+    const deck = new THREE.Mesh(geometry, material);
+    deck.position.set(xOffset + length / 2, height, 0);
+    deck.receiveShadow = true;
+    deck.castShadow = true;
+    deck.userData.isDeck = true;
+    this.trailerGroup.add(deck);
+
+    // Add reflective striping (visual indicator)
+    this.addStriping(deck, xOffset, height, length, width);
+  }
+
+  addStriping(deck, xOffset, height, length, width) {
+    // Simple lines to indicate reflective striping
+    const lineMaterial = new THREE.LineBasicMaterial({
+      color: 0xff0000,
+      linewidth: 2,
+    });
+
+    // Red/white stripes at regular intervals
+    for (let i = 0; i < length; i += 1) {
+      if (i % 2 === 0) {
+        const points = [
+          new THREE.Vector3(xOffset + i, height + 0.1, -width / 2),
+          new THREE.Vector3(xOffset + i, height + 0.1, width / 2),
+        ];
+        const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+        const line = new THREE.Line(lineGeometry, lineMaterial);
+        this.trailerGroup.add(line);
+      }
+    }
+  }
+
+  createStepEdge() {
+    // Visual representation of the step between decks
+    const specs = this.trailerSpecs;
+    const stepX = specs.stepLocation;
+    const lowerHeight = specs.lowerDeckHeight;
+    const topHeight = specs.topDeckHeight;
+    const heightDiff = topHeight - lowerHeight;
+
+    // Vertical edge between decks
+    const edgeGeometry = new THREE.BoxGeometry(0.1, heightDiff, specs.trailerWidth);
+    const edgeMaterial = new THREE.MeshStandardMaterial({
+      color: 0x333333,
+      metalness: 0.4,
+      roughness: 0.5,
+    });
+    const edge = new THREE.Mesh(edgeGeometry, edgeMaterial);
+    edge.position.set(
+      stepX,
+      lowerHeight + heightDiff / 2,
+      0
+    );
+    edge.castShadow = true;
+    this.trailerGroup.add(edge);
+
+    // Edge line highlighting (like reflectors)
+    const linePoints = [
+      new THREE.Vector3(stepX, lowerHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(stepX, topHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(stepX, topHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(stepX, lowerHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(stepX, lowerHeight, -specs.trailerWidth / 2),
+    ];
+    const lineMaterial = new THREE.LineBasicMaterial({
+      color: 0xff3333,
+      linewidth: 2,
+    });
+    const lineGeometry = new THREE.BufferGeometry().setFromPoints(linePoints);
+    const lines = new THREE.Line(lineGeometry, lineMaterial);
+    this.trailerGroup.add(lines);
+  }
+
+  createFrameOutlines() {
+    const specs = this.trailerSpecs;
+    const lineMaterial = new THREE.LineBasicMaterial({
+      color: 0x666666,
+      linewidth: 1,
+    });
+
+    // Lower deck corners
+    const lowerCorners = [
+      new THREE.Vector3(0, specs.lowerDeckHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(specs.lowerDeckLength, specs.lowerDeckHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(specs.lowerDeckLength, specs.lowerDeckHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(0, specs.lowerDeckHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(0, specs.lowerDeckHeight, -specs.trailerWidth / 2),
+    ];
+    const lowerGeometry = new THREE.BufferGeometry().setFromPoints(lowerCorners);
+    this.trailerGroup.add(new THREE.Line(lowerGeometry, lineMaterial));
+
+    // Top deck corners
+    const topCorners = [
+      new THREE.Vector3(specs.lowerDeckLength, specs.topDeckHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(specs.totalLength, specs.topDeckHeight, -specs.trailerWidth / 2),
+      new THREE.Vector3(specs.totalLength, specs.topDeckHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(specs.lowerDeckLength, specs.topDeckHeight, specs.trailerWidth / 2),
+      new THREE.Vector3(specs.lowerDeckLength, specs.topDeckHeight, -specs.trailerWidth / 2),
+    ];
+    const topGeometry = new THREE.BufferGeometry().setFromPoints(topCorners);
+    this.trailerGroup.add(new THREE.Line(topGeometry, lineMaterial));
+  }
+
+  createItems() {
+    this.itemsGroup.clear();
+
+    if (!this.items || this.items.length === 0) {
+      return;
+    }
+
+    // Group items by deck
+    const lowerDeckItems = this.items.filter((item) => item.deck === "lower");
+    const topDeckItems = this.items.filter((item) => item.deck === "top");
+
+    // Render items on each deck
+    this.renderDeckItems(lowerDeckItems, "lower");
+    this.renderDeckItems(topDeckItems, "top");
+  }
+
+  renderDeckItems(deckItems, deckType) {
+    const specs = this.trailerSpecs;
+    const baseHeight =
+      deckType === "lower"
+        ? specs.lowerDeckHeight
+        : specs.topDeckHeight;
+    const deckStart =
+      deckType === "lower" ? 0 : specs.lowerDeckLength;
+    const deckLength =
+      deckType === "lower"
+        ? specs.lowerDeckLength
+        : specs.topDeckLength;
+
+    let currentX = deckStart;
+
+    deckItems.forEach((item) => {
+      const length = item.length || 1;
+      const width = specs.trailerWidth * 0.9; // Slightly narrower than trailer
+      const height = 6 / 12; // 6 feet default height
+
+      // Create item box
+      const geometry = new THREE.BoxGeometry(length, height, width);
+      const color = this.itemColors[item.type] || 0x0066cc;
+      const material = new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0.1,
+        roughness: 0.7,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+
+      // Position item
+      mesh.position.set(
+        currentX + length / 2,
+        baseHeight + height / 2,
+        0
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = {
+        itemId: item.id,
+        itemType: item.type,
+        serial: item.serial,
+      };
+
+      // Add label (using sprite text or simple indicator)
+      this.addItemLabel(mesh, item.serial);
+
+      this.itemsGroup.add(mesh);
+      currentX += length + 0.1; // 0.1 ft gap between items
+    });
+  }
+
+  addItemLabel(mesh, text) {
+    // Create a simple text label above the item
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.font = "Bold 24px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 128, 40);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+    const sprite = new THREE.Sprite(spriteMaterial);
+    sprite.scale.set(2, 0.5, 1);
+    sprite.position.copy(mesh.position);
+    sprite.position.y += 4; // Above the item
+
+    this.itemsGroup.add(sprite);
+  }
+
+  setupControls() {
+    if (typeof THREE.OrbitControls === "undefined") {
+      console.warn("OrbitControls not loaded");
+      return;
+    }
+
+    this.controls = new THREE.OrbitControls(
+      this.camera,
+      this.renderer.domElement
+    );
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.autoRotate = false;
+    this.controls.autoRotateSpeed = 2;
+
+    // Set reasonable zoom limits
+    this.controls.minDistance = 10;
+    this.controls.maxDistance = 100;
+  }
+
+  setupEventListeners() {
+    // Handle window resize
+    window.addEventListener("resize", () => this.onWindowResize());
+
+    // Listen for item updates via HTMX
+    document.body.addEventListener("htmx:afterSettle", (event) => {
+      if (
+        event.detail.target &&
+        event.detail.target.id === "deck-panels"
+      ) {
+        // Reload items data and re-render
+        this.updateFromDom();
+      }
+    });
+  }
+
+  updateFromDom() {
+    // Extract item data from the current DOM state
+    this.items = this.extractItemsFromDom();
+    this.createItems();
+  }
+
+  extractItemsFromDom() {
+    const items = [];
+
+    // Helper to extract items from a deck list
+    const extractDeckItems = (deckSelector, deckType) => {
+      const deckElement = document.querySelector(deckSelector);
+      if (!deckElement) return;
+
+      deckElement.querySelectorAll("[data-shed-id]").forEach((el) => {
+        // Skip contained items (they have ps-5 padding class indicating nesting)
+        if (el.classList.contains("ps-5")) return;
+
+        const shedId = el.dataset.shedId;
+        const textContent = el.textContent;
+        const serial = textContent.split("—")[0].trim();
+
+        // Extract length from parentheses
+        const lengthMatch = textContent.match(/\([\d.]+\s*(?:ft|ft \(kit\))/);
+        const length = lengthMatch
+          ? parseFloat(lengthMatch[0].match(/[\d.]+/)[0])
+          : 10;
+
+        // Determine item type from badges
+        let type = "shed";
+        if (textContent.includes("Shade Structure")) type = "shade_structure";
+        else if (textContent.includes("Extra Load Item")) type = "extra_item";
+        else if (textContent.includes("Shed Part")) type = "shed_part";
+
+        items.push({
+          id: shedId,
+          serial,
+          length,
+          type,
+          deck: deckType,
+        });
+      });
+    };
+
+    extractDeckItems("#top-deck", "top");
+    extractDeckItems("#lower-deck", "lower");
+
+    return items;
+  }
+
+  toggleTransparency() {
+    this.itemsGroup.children.forEach((mesh) => {
+      if (mesh.material && mesh.material.opacity !== undefined) {
+        mesh.material.opacity =
+          mesh.material.opacity > 0.5 ? 0.3 : 0.85;
+      }
+    });
+  }
+
+  resetCamera() {
+    const trailerLength = this.trailerSpecs.totalLength;
+    const trailerWidth = this.trailerSpecs.trailerWidth;
+    const trailerHeight = this.trailerSpecs.topDeckHeight;
+
+    this.camera.position.set(
+      trailerLength / 2,
+      trailerHeight * 2,
+      trailerWidth * 2.5
+    );
+    this.camera.lookAt(trailerLength / 2, trailerHeight / 2, 0);
+
+    if (this.controls) {
+      this.controls.target.set(trailerLength / 2, trailerHeight / 2, 0);
+      this.controls.update();
+    }
+  }
+
+  animate = () => {
+    requestAnimationFrame(this.animate);
+
+    if (this.controls) {
+      this.controls.update();
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  onWindowResize = () => {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  };
+
+  // Public method to update items
+  updateItems(newItems) {
+    this.items = newItems;
+    this.createItems();
+  }
+
+  // Destroy the visualization (cleanup)
+  destroy() {
+    if (this.renderer) {
+      this.container.removeChild(this.renderer.domElement);
+      this.renderer.dispose();
+    }
+    if (this.controls) {
+      this.controls.dispose();
+    }
+  }
+}
+
+// Global instance for page management
+let trailerViz = null;
+
+// Initialize on page load
+document.addEventListener("DOMContentLoaded", () => {
+  const container = document.getElementById("trailer-3d-viewer");
+  if (!container) return;
+
+  const dataElement = document.getElementById("trailer-data");
+  if (!dataElement) return;
+
+  try {
+    const data = JSON.parse(dataElement.textContent);
+    trailerViz = new TrailerVisualization("trailer-3d-viewer", data);
+
+    // Setup control buttons
+    const transparencyBtn = document.getElementById("toggle-transparency-btn");
+    if (transparencyBtn) {
+      transparencyBtn.addEventListener("click", () => {
+        trailerViz.toggleTransparency();
+      });
+    }
+
+    const resetBtn = document.getElementById("reset-camera-btn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        trailerViz.resetCamera();
+      });
+    }
+  } catch (error) {
+    console.error("Failed to initialize trailer visualization:", error);
+  }
+});
