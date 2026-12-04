@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-load-planning">
+  <title id="title-load-planning">Load Planning</title>
+  <rect x="4" y="4.5" width="13" height="14" rx="1.5"/>
+  <path d="M7 3v3M14 3v3M4 8h13"/>
+  <path d="M7 11h1.2m2.3 0h1.2m2.3 0h1.2M7 14h1.2m2.3 0h1.2"/>
+  <circle cx="17.5" cy="16.5" r="4"/>
+  <path d="M17.5 14v2.7l1.8 1.1"/>
+</svg>

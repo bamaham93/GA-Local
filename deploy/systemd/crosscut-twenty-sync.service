@@ -1,0 +1,30 @@
+[Unit]
+Description=CrossCut Twenty CRM sync worker
+After=network-online.target
+Wants=network-online.target
+
+# Restart=always retries forever, which is why a crash loop can run for
+# fifteen minutes without anyone being told: a unit that is always about to
+# restart never reaches the "failed" state, and OnFailure= only fires on
+# "failed". These limits make it give up after 5 failures in 5 minutes, which
+# turns a silent loop into an alert. The cost is that a persistent fault stays
+# down until someone intervenes -- which is the right outcome, because nothing
+# about restarting a sixth time was going to fix it.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=crosscut-alert@%n.service
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+WorkingDirectory=__PROJECT_DIR__
+EnvironmentFile=__ENV_FILE__
+ExecStart=__VENV_BIN__/python manage.py sync_twenty --watch --interval 30
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

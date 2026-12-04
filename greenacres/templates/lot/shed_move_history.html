@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="text-primary mb-0">Move History — {{ shed.serial }}</h2>
+    <div>
+      <a href="{% url 'lot:move_request_create' %}?shed={{ shed.pk }}" class="btn btn-primary me-2">+ New Move Request</a>
+      <a href="{% url 'lot:move_request_list' %}" class="btn btn-outline-secondary">All Requests</a>
+    </div>
+  </div>
+
+  <div class="mb-3 small text-muted">
+    {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}
+    {% if shed.NED %} · <span class="badge bg-warning text-dark">NED</span>{% endif %}
+    {% if shed.current_lot_zone %} · Currently in <strong>{{ shed.current_lot_zone }}</strong>{% endif %}
+  </div>
+
+  {% if tasks %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mobile-card-table">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Requested By</th>
+            <th>Completed By</th>
+            <th>Requested</th>
+            <th>Completed</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+          <tr>
+            <td>{{ task.pk }}</td>
+            <td>{{ task.from_zone }}</td>
+            <td>{{ task.to_zone }}</td>
+            <td>
+              <span class="badge
+                {% if task.status == 'completed' %}bg-success
+                {% elif task.status == 'in_progress' %}bg-primary
+                {% elif task.status == 'assigned' %}bg-info text-dark
+                {% elif task.status == 'open' %}bg-secondary
+                {% elif task.status == 'blocked' %}bg-danger
+                {% elif task.status == 'cancelled' %}bg-secondary
+                {% else %}bg-light text-dark{% endif %}">
+                {{ task.get_status_display }}
+              </span>
+            </td>
+            <td>{{ task.priority }}</td>
+            <td class="small">{{ task.requested_by }}</td>
+            <td class="small">{{ task.completed_by|default:"—" }}</td>
+            <td class="text-muted small">{{ task.requested_at|date:"m/d/Y" }}</td>
+            <td class="text-muted small">{{ task.completed_at|date:"m/d/Y"|default:"—" }}</td>
+            <td class="table-actions-cell">
+              <a href="{% url 'lot:move_request_detail' task.pk %}" class="btn btn-sm btn-outline-secondary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">No move history for this shed.</div>
+  {% endif %}
+</div>
+{% endblock %}

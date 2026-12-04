@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-sold">
+  <title id="title-sold">Sold</title>
+  <path d="M4.5 13.2 12.7 5H19v6.3l-8.2 8.2a2 2 0 0 1-2.8 0l-3.5-3.5a2 2 0 0 1 0-2.8z"/>
+  <circle cx="16.5" cy="7.5" r="1.1"/>
+  <path d="M8.5 13h5M7.5 16h3.5M10 10.5h3"/>
+</svg>

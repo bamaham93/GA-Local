@@ -1,0 +1,60 @@
+{% if zip_code and not rate %}
+<div class="alert alert-warning">No delivery rates found for ZIP code <strong>{{ zip_code }}</strong>.</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-12 col-xl-6">
+    <section class="card shadow-sm h-100">
+      <div class="card-header fw-semibold">Delivery prices{% if rate %} — ZIP {{ zip_code }}{% endif %}</div>
+      {% if rate %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 mobile-card-table">
+          <thead class="table-light"><tr><th scope="col">Item</th><th scope="col" class="text-end">Price</th></tr></thead>
+          <tbody>
+            {% for row in delivery_rows %}
+            <tr><td>{{ row.label }}</td><td class="text-end">{% if row.has_value %}<span class="fw-semibold text-success">${{ row.value }}</span>{% else %}<span class="text-muted">Not Available</span>{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body text-muted">Enter a ZIP code to see its complete delivery matrix.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="col-12 col-xl-6">
+    <section class="card shadow-sm h-100">
+      <div class="card-header fw-semibold">Site-prep prices{% if rate and dimensions %} — {{ selected_width }} × {{ selected_length }}{% endif %}</div>
+      {% if prep_rows %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 mobile-card-table">
+          <thead class="table-light"><tr><th scope="col">Prep type</th><th scope="col" class="text-end">ZIP adjustment</th><th scope="col" class="text-end">Customer price</th></tr></thead>
+          <tbody>
+            {% for row in prep_rows %}
+            <tr><td>{{ row.prep_type.name }}</td><td class="text-end">{% if row.surcharge_is_set %}${{ row.surcharge }} <span class="small text-muted">({{ row.surcharge_source }})</span>{% else %}<span class="text-muted">$0.00</span>{% endif %}</td><td class="text-end"><span class="fw-semibold text-success">${{ row.pricing.final_price }}</span></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body text-muted">Enter a ZIP code and shed size to calculate site-prep prices.</div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="card shadow-sm mt-4">
+  <div class="card-header fw-semibold">Shed measurements{% if dimensions %} — {{ selected_width }} × {{ selected_length }}{% endif %}</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 mobile-card-table">
+      <thead class="table-light"><tr><th scope="col">Metric</th><th scope="col" class="text-end">Value</th></tr></thead>
+      <tbody>
+        <tr><td>Linear feet</td><td class="text-end">{% if dimensions %}{{ dimensions.linear_feet }} ft{% else %}—{% endif %}</td></tr>
+        <tr><td>Perimeter</td><td class="text-end">{% if dimensions %}{{ dimensions.perimeter }} ft{% else %}—{% endif %}</td></tr>
+        <tr><td>Square footage</td><td class="text-end">{% if dimensions %}{{ dimensions.area }} sq ft{% else %}—{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+

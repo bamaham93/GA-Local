@@ -9,15 +9,45 @@ on Shed/TruckLoad in models.py.
 """
 from __future__ import annotations
 
+from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
 from django.utils import timezone
 
-from inventory.models import Shed, TruckLoad
+from inventory.models import (
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistVariant,
+    Shed,
+    TruckLoad,
+)
 
 
 def _determine_receive_status(shed: Shed) -> str:
     """GAGA customer code → Inventory; anything else → Sold."""
     code = (shed.customer_code or "").strip().upper()
     return Shed.Status.INVENTORY if code == "GAGA" else Shed.Status.SOLD
+
+
+def _assign_stock_shed_checklist_if_missing(shed: Shed, user) -> None:
+    if shed.status != Shed.Status.INVENTORY or not shed.style:
+        return
+
+    template = ChecklistTemplate.objects.filter(
+        target_type=ChecklistTemplate.TargetType.SHED,
+        category_key=shed.style,
+        checklist_type=ChecklistVariant.STOCK_SHED,
+        is_active=True,
+    ).first()
+    if not template:
+        return
+
+    content_type = ContentType.objects.get_for_model(Shed)
+    ChecklistTemplateAssignment.objects.get_or_create(
+        template=template,
+        content_type=content_type,
+        object_id=shed.id,
+        defaults={"created_by": user},
+    )
 
 
 def receive_shed(shed: Shed, user) -> None:
@@ -31,6 +61,7 @@ def receive_shed(shed: Shed, user) -> None:
     shed.status = _determine_receive_status(shed)
     shed._status_changed_by = user
     shed.save(update_fields=["status"])
+    _assign_stock_shed_checklist_if_missing(shed, user)
 
 
 def receive_load(load: TruckLoad, user) -> tuple[int, str]:
@@ -39,7 +70,9 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
 
     Marks the load received (respecting the DB constraint that
     received_date >= pickup_date), then applies receive_shed() to every
-    ORDERED shed on the load.
+    ORDERED or TO_ORDER shed on the load.  TO_ORDER sheds are included
+    because they can be assigned to a load before being formally moved to
+    ORDERED status, and should still be received when the load arrives.
 
     Returns (received_count, received_date_str) for use in flash messages.
     """
@@ -50,11 +83,16 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
         received_date = today
 
     load.received_date = received_date
-    load.save(update_fields=["received_date"])
+    load.current_lane = None
+    load.lane_updated_at = timezone.now()
+    load.save(update_fields=["received_date", "current_lane", "lane_updated_at"])
 
-    ordered_sheds = Shed.objects.filter(load=load, status=Shed.Status.ORDERED)
+    pending_sheds = Shed.objects.filter(
+        Q(load=load) | Q(contained_in_shed__load=load),
+        status__in=[Shed.Status.ORDERED, Shed.Status.TO_ORDER],
+    ).select_related("contained_in_shed")
     received_count = 0
-    for shed in ordered_sheds:
+    for shed in pending_sheds:
         receive_shed(shed, user)
         received_count += 1
 

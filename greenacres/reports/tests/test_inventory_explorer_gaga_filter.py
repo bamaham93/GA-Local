@@ -7,7 +7,16 @@ from django.test import TestCase
 from django.urls import reverse
 from inventory.models import Shed
 
-from reports.querying.inventory_explorer import ExplorerParams, build_queryset
+from reports.querying.inventory_explorer import (
+    GARAGE_STYLE_FILTER,
+    GARAGE_STYLE_VALUES,
+    ExplorerParams,
+    build_queryset,
+)
+
+
+def _inventory_garage_serial(style):
+    return f"INV-GARAGE-{style}".upper()
 
 
 class InventoryExplorerGAGAFilterTests(TestCase):
@@ -55,6 +64,17 @@ class InventoryExplorerGAGAFilterTests(TestCase):
             status=Shed.Status.INVENTORY,
             customer_code="",
         )
+        for style in GARAGE_STYLE_VALUES:
+            Shed.objects.create(
+                serial=_inventory_garage_serial(style),
+                width="12",
+                length="20",
+                style=style,
+                siding_color="Whi",
+                trim_color="Black",
+                roofing_color="DBla",
+                status=Shed.Status.INVENTORY,
+            )
 
         # TO_ORDER sheds (should appear in "pipeline" and "both" scopes - only GAGA)
         Shed.objects.create(
@@ -149,6 +169,17 @@ class InventoryExplorerGAGAFilterTests(TestCase):
             status=Shed.Status.SOLD,
             customer_code="GAGA",
         )
+        Shed.objects.create(
+            serial="SOLD-DW-GARAGE",
+            width="24",
+            length="24",
+            style=Shed.Style.DOUBLE_WIDE_GARAGE,
+            siding_color="Whi",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.SOLD,
+            customer_code="GARAGE",
+        )
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -163,6 +194,8 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         self.assertIn("INV-GAGA1", serials)
         self.assertIn("INV-OTHER1", serials)
         self.assertIn("INV-NONE", serials)
+        for style in GARAGE_STYLE_VALUES:
+            self.assertIn(_inventory_garage_serial(style), serials)
 
         # Should not include any other statuses
         self.assertNotIn("TO-GAGA1", serials)
@@ -171,8 +204,8 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         self.assertNotIn("ORD-OTHER1", serials)
         self.assertNotIn("SOLD-GAGA1", serials)
 
-        # Total should be 3 (all INVENTORY sheds)
-        self.assertEqual(qs.count(), 3)
+        # Total should be 8 (3 regular inventory + 5 garage styles)
+        self.assertEqual(qs.count(), 8)
 
     def test_pipeline_scope_includes_only_gaga_sheds(self):
         """Pipeline scope should show only TO_ORDER and ORDERED sheds with GAGA customer code."""
@@ -208,6 +241,8 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         self.assertIn("INV-GAGA1", serials)
         self.assertIn("INV-OTHER1", serials)
         self.assertIn("INV-NONE", serials)
+        for style in GARAGE_STYLE_VALUES:
+            self.assertIn(_inventory_garage_serial(style), serials)
 
         # Should include GAGA pipeline sheds
         self.assertIn("TO-GAGA1", serials)
@@ -223,8 +258,8 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         # Should NOT include sold sheds
         self.assertNotIn("SOLD-GAGA1", serials)
 
-        # Total should be 7 (3 inventory + 4 GAGA pipeline)
-        self.assertEqual(qs.count(), 7)
+        # Total should be 12 (8 inventory + 4 GAGA pipeline)
+        self.assertEqual(qs.count(), 12)
 
     def test_sold_scope_includes_all_sold_sheds(self):
         """Sold scope should show all SOLD sheds, regardless of customer code."""
@@ -234,14 +269,32 @@ class InventoryExplorerGAGAFilterTests(TestCase):
 
         # Should include sold sheds
         self.assertIn("SOLD-GAGA1", serials)
+        self.assertIn("SOLD-DW-GARAGE", serials)
 
         # Should not include any other statuses
         self.assertNotIn("INV-GAGA1", serials)
         self.assertNotIn("TO-GAGA1", serials)
         self.assertNotIn("ORD-GAGA1", serials)
 
-        # Total should be 1
-        self.assertEqual(qs.count(), 1)
+        # Total should be 2
+        self.assertEqual(qs.count(), 2)
+
+    def test_garage_style_filter_includes_all_inventory_garage_styles(self):
+        params = ExplorerParams(scope="inventory", style=GARAGE_STYLE_FILTER)
+        qs = build_queryset(params)
+        serials = set(qs.values_list("serial", flat=True))
+
+        self.assertEqual(
+            serials,
+            {_inventory_garage_serial(style) for style in GARAGE_STYLE_VALUES},
+        )
+
+    def test_garage_style_filter_applies_to_sold_scope(self):
+        params = ExplorerParams(scope="sold", style=GARAGE_STYLE_FILTER)
+        qs = build_queryset(params)
+        serials = set(qs.values_list("serial", flat=True))
+
+        self.assertEqual(serials, {"SOLD-DW-GARAGE"})
 
     def test_gaga_filter_case_insensitive(self):
         """GAGA filter should be case-insensitive."""
@@ -303,9 +356,11 @@ class InventoryExplorerGAGAFilterTests(TestCase):
         for serial in (
             "INV-GAGA1", "INV-OTHER1", "INV-NONE",
             "TO-GAGA1", "TO-GAGA2", "TO-GAGA3", "ORD-GAGA1",
-            "TO-OTHER1", "ORD-OTHER1", "SOLD-GAGA1",
+            "TO-OTHER1", "ORD-OTHER1", "SOLD-GAGA1", "SOLD-DW-GARAGE",
         ):
             self.assertIn(serial, serials)
+        for style in GARAGE_STYLE_VALUES:
+            self.assertIn(_inventory_garage_serial(style), serials)
 
         # Inventory sheds have status='inv'
         inv_sheds = {s["serial"]: s for s in data["sheds"] if s["serial"].startswith("INV-")}

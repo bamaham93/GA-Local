@@ -13,7 +13,7 @@
         background-color: #fff3cd !important; /* Light yellow background */
         --bs-table-bg-type: #fff3cd !important; /* Bootstrap 5 variable override */
     }
-    
+
     .table-hover > tbody > tr.kit-shed-row:hover,
     .table-hover > tbody > tr.kit-shed-row:hover > *,
     tr.kit-shed-row:hover,
@@ -29,7 +29,7 @@
   {% if show_empty %}
     <div class="alert alert-warning">
       <h4 class="alert-heading">Enter a search term</h4>
-      <p>Use the search box in the navigation bar to search for sheds by serial number, customer code, or load number.</p>
+      <p>Use the search box in the navigation bar to search inventory, loads, shade structures, extra load items, and historical records.</p>
       <hr>
       <p class="mb-0">
         For advanced filtering, try the
@@ -39,18 +39,61 @@
 
   {% elif count == 0 %}
     <div class="alert alert-info">
-      <h4 class="alert-heading">No sheds found matching "{{ query }}"</h4>
+      <h4 class="alert-heading">No results found matching "{{ query }}"</h4>
       <p>Try a different search term or use the <a href="{% url 'inventory_explorer' %}" class="alert-link">Inventory Explorer</a> for advanced filtering.</p>
     </div>
 
   {% else %}
     <div class="alert alert-success mb-4">
-      Found <strong>{{ count }}</strong> shed{{ count|pluralize }} matching "{{ query }}"
+      Found <strong>{{ count }}</strong> result{{ count|pluralize }} matching "{{ query }}"
       {% if count > 50 %}(showing first 50){% endif %}
     </div>
 
+    {% if grouped_results %}
+      {% for group in grouped_results %}
+        <section class="mb-4">
+          <h2 class="h5 mb-2">{{ group.heading }} <span class="badge bg-secondary">{{ group.count }}</span></h2>
+          <div class="list-group">
+            {% for result in group.results %}
+              <div class="list-group-item">
+                <div class="d-flex justify-content-between gap-3">
+                  {% if result.url %}
+                    <a href="{{ result.url }}" class="fw-semibold text-decoration-none">
+                      {{ result.title }}
+                    </a>
+                  {% else %}
+                    <strong>{{ result.title }}</strong>
+                  {% endif %}
+                  <span class="badge bg-light text-dark">{{ result.label }}</span>
+                </div>
+                <div class="small text-muted">{{ result.details }}</div>
+                {% if result.actions %}
+                  <div class="table-actions mt-2">
+                    {% for action in result.actions %}
+                      {% if action.url %}
+                        <a href="{{ action.url }}"
+                           class="btn btn-outline-secondary btn-sm"
+                           {% if action.target %}target="{{ action.target }}"{% endif %}
+                           {% if action.rel %}rel="{{ action.rel }}"{% endif %}>
+                          {{ action.label }}
+                        </a>
+                      {% else %}
+                        <span class="btn btn-outline-secondary btn-sm">{{ action.label }}</span>
+                      {% endif %}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+          {% if group.count > 50 %}
+            <div class="small text-muted mt-1">Showing first 50 {{ group.heading|lower }}.</div>
+          {% endif %}
+        </section>
+      {% endfor %}
+    {% else %}
     <div class="table-responsive">
-      <table class="table table-striped table-hover sortable">
+      <table class="table table-striped table-hover sortable mobile-card-table">
         <thead>
           <tr>
             <th>Serial</th>
@@ -79,6 +122,16 @@
                 {% endif %}">
                 {{ shed.get_status_display }}
               </span>
+              {% if shed.status == 'sold' %}
+                <div class="small text-muted">
+                  Sold Date:
+                  {% if shed.sold_status_changed_at %}
+                    {{ shed.sold_status_changed_at|date:"Y-m-d" }}
+                  {% else %}
+                    Not recorded
+                  {% endif %}
+                </div>
+              {% endif %}
             </td>
             <td>
               {% if shed.load %}
@@ -87,10 +140,10 @@
                 —
               {% endif %}
             </td>
-            <td>
-              <div class="btn-group btn-group-sm" role="group">
-                <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-primary">Edit</a>
-                <a href="{% url 'filled_form' shed.id %}" class="btn btn-outline-secondary">Buildsheet</a>
+            <td class="table-actions-cell">
+              <div class="table-actions">
+                <a href="{% url 'edit_shed' shed.id %}" class="btn btn-outline-primary btn-sm">Edit</a>
+                <a href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Buildsheet</a>
               </div>
             </td>
           </tr>
@@ -98,6 +151,7 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
 
     {% if count > 50 %}
       <div class="alert alert-info mt-3">

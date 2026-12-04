@@ -1,0 +1,8 @@
+{% load i18n %}
+
+{% if tree_nodes %}
+<nav class="wiki-tree" aria-label="{% trans 'Wiki pages' %}">
+  <div class="wiki-tree-heading">{% trans "Wiki pages" %}</div>
+  {% include "wiki/includes/article_tree_nodes.html" with nodes=tree_nodes only %}
+</nav>
+{% endif %}

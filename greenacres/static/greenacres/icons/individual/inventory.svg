@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-inventory">
+  <title id="title-inventory">Inventory</title>
+  <path d="M4 18.5h16M5.5 15.5h13v3h-13z"/>
+  <rect x="6.4" y="10.5" width="5.2" height="5"/>
+  <rect x="12.4" y="10.5" width="5.2" height="5"/>
+  <rect x="9.4" y="5.5" width="5.2" height="5"/>
+  <path d="M8.6 10.5v1.2m6 0v-1.2m-3-5v1.2"/>
+</svg>

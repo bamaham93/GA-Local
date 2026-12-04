@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title-delivery">
+  <title id="title-delivery">Delivery</title>
+  <path d="M3 7.5h10.5v8.7H3z"/>
+  <path d="M13.5 10h3l3 3v3.2h-6z"/>
+  <path d="M16.5 10v3h3"/>
+  <circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>
+  <circle cx="8.3" cy="10" r="1.2"/>
+  <path d="M5.8 14.3c.5-1.6 4.5-1.6 5 0"/>
+</svg>

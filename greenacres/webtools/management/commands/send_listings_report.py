@@ -33,8 +33,12 @@ def _build_listings_report_text(
     lines.append("Sheds Only on Website (not in inventory):")
     if web_only:
         for shed in web_only:
-            desc = shed.get("description", "") if isinstance(shed, dict) else ""
-            serial = shed.get("serial", str(shed)) if isinstance(shed, dict) else str(shed)
+            if isinstance(shed, dict):
+                desc = shed.get("description") or shed.get("title") or ""
+                serial = shed.get("serial", str(shed))
+            else:
+                desc = ""
+                serial = str(shed)
             lines.append(f"  - {serial}" + (f": {desc}" if desc else ""))
     else:
         lines.append("  None")
@@ -116,9 +120,14 @@ class Command(BaseCommand):
             except Exception:
                 alias_map = {}
 
+            website_list = [
+                *website_data.get("standard", []),
+                *website_data.get("clearance", []),
+            ]
+
             # Compare lists
             web_only, inventory_only, inventory_and_web = compare_shed_lists(
-                web_list=website_data.get("standard", []),
+                web_list=website_list,
                 inventory_list=inventory,
                 alias_map=alias_map,
             )
@@ -127,7 +136,7 @@ class Command(BaseCommand):
             gmail_url = build_listings_report_gmail_url(
                 web_only=web_only,
                 inventory_only=list(inventory_only),
-                website_count=len(website_data.get("standard", [])),
+                website_count=len(website_list),
                 inventory_count=inventory.count(),
                 timestamp=timestamp,
             )

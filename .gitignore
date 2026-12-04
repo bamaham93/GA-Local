@@ -63,6 +63,9 @@ db.sqlite3-journal
 staticfiles/
 backups/
 
+# Deployed commit stamp, written by deploy.sh for Sentry release tagging
+.release
+
 # Flask stuff:
 instance/
 .webassets-cache

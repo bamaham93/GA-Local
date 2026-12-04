@@ -72,9 +72,18 @@
             <div class="card-header fw-semibold">Add Element</div>
             <div class="card-body">
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">Name <span class="text-danger">*</span></label>
+                    <label class="form-label form-label-sm">Shed option(s)</label>
+                    <select id="new-elem-options" class="form-select form-select-sm" multiple size="6">
+                        {% for option in shed_options %}
+                            <option value="{{ option.id }}">{{ option.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Select every shed option that should mark this spot. Hold Ctrl to select more than one.</div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Label <span class="text-muted">(optional)</span></label>
                     <input type="text" id="new-elem-name" class="form-control form-control-sm"
-                           placeholder="e.g. My Label" maxlength="80">
+                           placeholder="Generated from the selected option(s)" maxlength="80">
                 </div>
                 <div class="mb-2">
                     <label class="form-label form-label-sm">Type</label>
@@ -88,6 +97,16 @@
                     <label class="form-label form-label-sm">Text content</label>
                     <input type="text" id="new-elem-text" class="form-control form-control-sm"
                            placeholder="Text to display" maxlength="200">
+                    <div class="input-group input-group-sm mt-1">
+                        <select id="new-elem-dynamic-field" class="form-select">
+                            <option value="">Insert dynamic field…</option>
+                            {% for field in dynamic_text_fields %}
+                                <option value="{{ field.token }}">{{ field.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="btn-insert-new-dynamic-field" class="btn btn-outline-secondary">Insert</button>
+                    </div>
+                    <div class="form-text">Dynamic fields use each shed’s saved values. Missing values leave this text blank.</div>
                 </div>
                 <div class="row g-2 mb-2">
                     <div class="col-6">
@@ -129,6 +148,25 @@
                 <div class="mb-2" id="props-text-row" style="display:none;">
                     <label class="form-label form-label-sm">Text content</label>
                     <input type="text" id="props-text" class="form-control form-control-sm" maxlength="200">
+                    <div class="input-group input-group-sm mt-1">
+                        <select id="props-dynamic-field" class="form-select">
+                            <option value="">Insert dynamic field…</option>
+                            {% for field in dynamic_text_fields %}
+                                <option value="{{ field.token }}">{{ field.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="btn-insert-props-dynamic-field" class="btn btn-outline-secondary">Insert</button>
+                    </div>
+                    <div class="form-text">Dynamic fields use each shed’s saved values. Missing values leave this text blank.</div>
+                </div>
+                <div class="mb-2" id="props-options-row">
+                    <label class="form-label form-label-sm">Shed option(s)</label>
+                    <select id="props-options" class="form-select form-select-sm" multiple size="6">
+                        {% for option in shed_options %}
+                            <option value="{{ option.id }}">{{ option.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">These options will mark this element on the buildsheet.</div>
                 </div>
                 <div class="row g-2 mb-2">
                     <div class="col-6">
@@ -258,6 +296,9 @@
     </div>
 </div>
 
+{{ elements|json_script:"layout-elements-data" }}
+{{ shed_options|json_script:"shed-options-data" }}
+
 <!-- Interact.js (drag + resize library) -->
 <script src="{% static 'inventory/interact.min.js' %}"></script>
 
@@ -282,7 +323,11 @@
     // -----------------------------------------------------------------------
     // State
     // -----------------------------------------------------------------------
-    const serverData = {{ elements_json|safe }};
+    const serverData = JSON.parse(document.getElementById("layout-elements-data").textContent);
+    const shedOptions = JSON.parse(document.getElementById("shed-options-data").textContent);
+    const shedOptionNames = Object.fromEntries(
+        shedOptions.map(option => [String(option.id), option.name])
+    );
     let currentData  = JSON.parse(JSON.stringify(serverData));
     let isDirty      = false;
     let selectedName = null;
@@ -422,6 +467,69 @@
         window.history.replaceState({}, "", url.toString());
     }
 
+    function selectedOptionIds(selectId) {
+        return Array.from(document.getElementById(selectId).selectedOptions)
+            .map(option => Number(option.value));
+    }
+
+    function setSelectedOptionIds(selectId, optionIds) {
+        const selectedIds = new Set((optionIds || []).map(String));
+        Array.from(document.getElementById(selectId).options).forEach(option => {
+            option.selected = selectedIds.has(option.value);
+        });
+    }
+
+    function insertDynamicField(inputId, selectId) {
+        const input = document.getElementById(inputId);
+        const select = document.getElementById(selectId);
+        const token = select.value;
+        if (!token) return;
+
+        const start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
+        const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+        input.setRangeText(token, start, end, "end");
+        input.focus();
+        select.selectedIndex = 0;
+    }
+
+    document.getElementById("btn-insert-new-dynamic-field").addEventListener("click", () => {
+        insertDynamicField("new-elem-text", "new-elem-dynamic-field");
+    });
+    document.getElementById("btn-insert-props-dynamic-field").addEventListener("click", () => {
+        insertDynamicField("props-text", "props-dynamic-field");
+    });
+
+    function elementLabel(name, elem) {
+        const optionNames = (elem.shed_option_ids || [])
+            .map(optionId => shedOptionNames[String(optionId)])
+            .filter(Boolean);
+        return optionNames.length ? optionNames.join(", ") : name;
+    }
+
+    function generatedElementName(optionIds) {
+        const base = optionIds.length === 1
+            ? `option_${optionIds[0]}`
+            : `options_${optionIds.join("_")}`;
+        let name = base;
+        let suffix = 2;
+        while (currentData[name]) {
+            name = `${base}_${suffix}`;
+            suffix += 1;
+        }
+        return name;
+    }
+
+    function assignOptionsToElement(name, optionIds) {
+        const selectedIds = new Set(optionIds.map(String));
+        Object.entries(currentData).forEach(([otherName, elem]) => {
+            if (otherName === name || !Array.isArray(elem.shed_option_ids)) return;
+            elem.shed_option_ids = elem.shed_option_ids.filter(
+                optionId => !selectedIds.has(String(optionId))
+            );
+        });
+        currentData[name].shed_option_ids = optionIds;
+    }
+
     // -----------------------------------------------------------------------
     // Selection
     // -----------------------------------------------------------------------
@@ -449,10 +557,12 @@
         const elem = currentData[name];
         if (!elem) return;
         document.getElementById("props-panel").style.display = "";
-        document.getElementById("props-name").textContent = name;
+        document.getElementById("props-name").textContent = elementLabel(name, elem);
         document.getElementById("props-type").value = elem.type || "circle";
         document.getElementById("props-text").value = elem.text || "";
         document.getElementById("props-text-row").style.display = elem.type === "text" ? "" : "none";
+        document.getElementById("props-options-row").style.display = elem.type === "text" ? "none" : "";
+        setSelectedOptionIds("props-options", elem.shed_option_ids || []);
         document.getElementById("props-x").value = Math.round(elem.x);
         document.getElementById("props-y").value = Math.round(elem.y);
         document.getElementById("props-w").value = Math.round(elem.w);
@@ -462,6 +572,8 @@
     document.getElementById("props-type").addEventListener("change", function () {
         document.getElementById("props-text-row").style.display =
             this.value === "text" ? "" : "none";
+        document.getElementById("props-options-row").style.display =
+            this.value === "text" ? "none" : "";
     });
 
     document.getElementById("btn-apply-props").addEventListener("click", () => {
@@ -474,6 +586,10 @@
         elem.y    = parseInt(document.getElementById("props-y").value, 10) || 0;
         elem.w    = parseInt(document.getElementById("props-w").value, 10) || 10;
         elem.h    = parseInt(document.getElementById("props-h").value, 10) || 10;
+        assignOptionsToElement(
+            selectedName,
+            elem.type === "text" ? [] : selectedOptionIds("props-options")
+        );
         refreshCanvas();
         setDirty();
         selectElement(selectedName);
@@ -481,12 +597,13 @@
 
     document.getElementById("btn-delete-element").addEventListener("click", () => {
         if (!selectedName) return;
-        if (!confirm(`Delete element "${selectedName}"? This cannot be undone until you reset or reload.`)) return;
+        const label = elementLabel(selectedName, currentData[selectedName]);
+        if (!confirm(`Delete element "${label}"? This cannot be undone until you reset or reload.`)) return;
         delete currentData[selectedName];
         deselectElement();
         refreshCanvas();
         setDirty();
-        showStatus(`Element "${selectedName}" removed.`, "warning");
+        showStatus(`Element "${label}" removed.`, "warning");
     });
 
     // -----------------------------------------------------------------------
@@ -495,26 +612,35 @@
     document.getElementById("new-elem-type").addEventListener("change", function () {
         document.getElementById("new-elem-text-row").style.display =
             this.value === "text" ? "" : "none";
+        document.getElementById("new-elem-options").closest(".mb-2").style.display =
+            this.value === "text" ? "none" : "";
     });
 
     document.getElementById("btn-add-element").addEventListener("click", () => {
-        const name = document.getElementById("new-elem-name").value.trim();
-        if (!name) { showStatus("Element name is required.", "danger"); return; }
+        const type = document.getElementById("new-elem-type").value;
+        const optionIds = type === "text" ? [] : selectedOptionIds("new-elem-options");
+        let name = document.getElementById("new-elem-name").value.trim();
+        if (!name && optionIds.length) name = generatedElementName(optionIds);
+        if (!name) {
+            showStatus("Choose at least one Shed option or enter a label.", "danger");
+            return;
+        }
         if (currentData[name]) {
             showStatus(`An element named "${name}" already exists.`, "danger"); return;
         }
-        const type = document.getElementById("new-elem-type").value;
         const text = document.getElementById("new-elem-text").value;
         const x    = parseInt(document.getElementById("new-elem-x").value, 10) || 200;
         const y    = parseInt(document.getElementById("new-elem-y").value, 10) || 1500;
         const w    = parseInt(document.getElementById("new-elem-w").value, 10) || 150;
         const h    = parseInt(document.getElementById("new-elem-h").value, 10) || 75;
-        currentData[name] = { type, anchor: "center", x, y, w, h, text };
+        currentData[name] = { type, anchor: "center", x, y, w, h, text, shed_option_ids: [] };
+        assignOptionsToElement(name, optionIds);
         document.getElementById("new-elem-name").value = "";
+        setSelectedOptionIds("new-elem-options", []);
         refreshCanvas();
         setDirty();
         selectElement(name);
-        showStatus(`Element "${name}" added.`, "success");
+        showStatus(`Element "${elementLabel(name, currentData[name])}" added.`, "success");
     });
 
     // -----------------------------------------------------------------------
@@ -534,11 +660,24 @@
             tbody.appendChild(tr);
         }
         const s = styleFor(elem.type || "circle");
-        tr.innerHTML = `
-            <td title="${name}" style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</td>
-            <td><span class="badge" style="background:${s.stroke}">${elem.type||"circle"}</span></td>
-            <td>${Math.round(elem.x)}</td>
-            <td>${Math.round(elem.y)}</td>`;
+        const label = elementLabel(name, elem);
+        const nameCell = document.createElement("td");
+        nameCell.title = label;
+        nameCell.textContent = label;
+        nameCell.style.cssText = "max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+
+        const typeCell = document.createElement("td");
+        const typeBadge = document.createElement("span");
+        typeBadge.className = "badge";
+        typeBadge.style.background = s.stroke;
+        typeBadge.textContent = elem.type || "circle";
+        typeCell.appendChild(typeBadge);
+
+        const xCell = document.createElement("td");
+        xCell.textContent = Math.round(elem.x);
+        const yCell = document.createElement("td");
+        yCell.textContent = Math.round(elem.y);
+        tr.replaceChildren(nameCell, typeCell, xCell, yCell);
     }
 
     function rebuildTable() {
@@ -578,7 +717,7 @@
 
         // Label
         const label = document.createElement("span");
-        label.textContent = elem.type === "text" ? (elem.text || name) : name;
+        label.textContent = elem.type === "text" ? (elem.text || name) : elementLabel(name, elem);
         label.style.cssText = `
             display:block;
             font-size:9px;

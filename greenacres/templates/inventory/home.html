@@ -1,12 +1,28 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load icons %}
 
 {% block section1 %}
-<h3 class="text-muted">Shed Count: {{ inventory_count }}</h3>
+<div class="m-4 mb-0">
+  {% include 'inventory/partials/review_task_hub.html' %}
+</div>
+
+<div class="workflow-count-strip">
+  {% include 'inventory/partials/flapper_count.html' with label='Inventory' count=inventory_count icon_name='inventory' tone='workflow' %}
+</div>
 
 <a href="{% url 'inventory_report_pdf' %}" target="_blank" class="btn btn-primary">
     Download Inventory Report (PDF)
 </a>
+<a href="{% url 'shed_signs_pdf' %}?scope=inventory"
+   target="_blank"
+   rel="noopener"
+   class="btn btn-outline-secondary">
+    Print All New Shed Tags
+</a>
+<button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#copyShedListModal">
+    📋 Copy Shed List
+</button>
 
 <div class="m-4">
   <div class="table-responsive mb-4">

@@ -1,7 +1,40 @@
 # @markdown Serial numbers with pictures and sold status
+import json
 import re
+
 import requests
 from bs4 import BeautifulSoup
+
+SERIAL_RE = re.compile(r"LS\d{6}")
+
+
+def _serial_from_product_data(product_card) -> str | None:
+    data_elem = product_card.select_one(".gtm4wp_productdata")
+    if not data_elem:
+        return None
+
+    raw_data = data_elem.get("data-gtm4wp_product_data")
+    if not raw_data:
+        return None
+
+    try:
+        product_data = json.loads(raw_data)
+    except json.JSONDecodeError:
+        return None
+
+    sku = (product_data.get("sku") or "").strip()
+    if SERIAL_RE.fullmatch(sku):
+        return sku
+    return None
+
+
+def _serial_from_image_url(image_url: str) -> str | None:
+    match = SERIAL_RE.search(image_url or "")
+    if match:
+        return match.group()
+    return None
+
+
 def run() -> list:
     """
     :return:
@@ -19,21 +52,34 @@ def run() -> list:
     html_doc = requests.get(
         "http://www.greenacresoutdoor.com/in-stock-sheds/", headers=headers
     )
+    html_doc.raise_for_status()
     soup = BeautifulSoup(html_doc.content, "html.parser")
 
-    sheds = soup.find_all("div", class_="container-image-and-badge")
+    # A badge is optional on WooCommerce product cards.  Scraping the badge
+    # container as the top-level item silently omits otherwise-valid listings
+    # whenever the website publishes a product without one.
+    product_cards = soup.select("li.product")
 
-    for shed in sheds:
-        shed_img_link = shed.find("img")["src"]
-        badge = shed.find("span").text
-        serial = re.search(r"LS\d{6}", shed_img_link)
-        description = shed.find("img")["alt"][0:-1]
-        url_elem = shed.find_parent("a", class_="woocommerce-LoopProduct-link")
-        shed_url = url_elem["href"] if url_elem else None
+    for product_card in product_cards:
+        image = product_card.select_one("img")
+        url_elem = product_card.select_one("a.woocommerce-LoopProduct-link")
+        if not image or not url_elem:
+            continue
+
+        shed_img_link = image.get("src") or image.get("data-src")
+        serial = _serial_from_product_data(product_card) or _serial_from_image_url(
+            shed_img_link
+        )
+        if not serial:
+            continue
+
+        badge = product_card.select_one(".container-image-and-badge span")
+        description = image.get("alt", "").rstrip(".")
+        shed_url = url_elem.get("href")
         this_shed = {
-            "serial": serial.group(),
+            "serial": serial,
             "description": description,
-            "status": badge,
+            "status": badge.get_text(strip=True) if badge else "",
             "img_link": shed_img_link,
             "url": shed_url,
         }
@@ -45,3 +91,4 @@ def run() -> list:
 
 if __name__ == "__main__":
     run()
+

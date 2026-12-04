@@ -175,3 +175,21 @@ class ShadeStructureCustomerCodeNormalizationTests(TestCase):
         )
 
         self.assertIsNone(structure.customer_code)
+
+
+class ExtraLoadItemCustomerCodeNormalizationTests(TestCase):
+    def test_customer_code_normalized_uppercase_on_save(self):
+        item = ExtraLoadItem.objects.create(
+            name="Customer Furniture",
+            customer_code="  abc789  ",
+        )
+
+        self.assertEqual(item.customer_code, "ABC789")
+
+    def test_blank_customer_code_normalized_to_blank_string(self):
+        item = ExtraLoadItem.objects.create(
+            name="Customer Furniture",
+            customer_code="   ",
+        )
+
+        self.assertEqual(item.customer_code, "")

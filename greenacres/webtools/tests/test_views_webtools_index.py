@@ -1,10 +1,17 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
-from inventory.models import Shed
+from inventory.models import (
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateItem,
+    ChecklistVariant,
+    Shed,
+)
 
 User = get_user_model()
 
@@ -15,6 +22,16 @@ class InvItem:
 
     def __str__(self) -> str:
         return self.serial
+
+
+class FakeQS(list):
+    """
+    A list subclass that mimics the parts of a Django QuerySet used by the
+    webtools view: iteration and a zero-argument count() method.
+    """
+
+    def count(self):
+        return len(self)
 
 
 LOC_MEM_CACHE = {
@@ -38,7 +55,7 @@ class WebtoolsIndexViewTest(TestCase):
         cache.clear()
 
         # Inventory list in DB (proper __str__ bound on the class)
-        inv = [InvItem("LS100001"), InvItem("LS100002")]
+        inv = FakeQS([InvItem("LS100001"), InvItem("LS100002")])
         mock_get_inv.return_value = inv
 
         # Website (standard + clearance)
@@ -69,9 +86,15 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         ctx = resp.context
-        self.assertEqual([w["serial"] for w in ctx["web_only"]], ["LS999999"])
-        self.assertEqual([i.serial for i in ctx["inventory_only"]], ["LS100002"])
-        self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
+        self.assertEqual(
+            [w["serial"] for w in ctx["web_only"]],
+            ["LS999999", "LS222222"],
+        )
+        self.assertEqual([i.serial for i in ctx["inventory_only"]], [])
+        self.assertEqual(
+            [b["serial"] for b in ctx["inventory_and_web"]],
+            ["LS100001", "LS100002"],
+        )
 
         self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100002"])
         self.assertEqual(
@@ -85,10 +108,127 @@ class WebtoolsIndexViewTest(TestCase):
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
+    def test_duplicate_standard_and_clearance_match_counts_once(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        mock_get_inv.return_value = FakeQS([InvItem("LS100001")])
+        mock_get_web.return_value = {
+            "standard": [
+                {"serial": "LS100001", "title": "8x12 Standard"},
+            ],
+            "clearance": [
+                {
+                    "serial": "LS100001",
+                    "title": "8x12 Clearance",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                },
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertEqual([i.serial for i in ctx["inventory_only"]], [])
+        self.assertEqual([b["serial"] for b in ctx["inventory_and_web"]], ["LS100001"])
+        self.assertEqual([c["serial"] for c in ctx["clearance_matches"]], ["LS100001"])
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_active_on_clearance_detected(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        sold_shed = Shed.objects.create(
+            serial="LS777777",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+        mock_get_inv.return_value = FakeQS([])
+        mock_get_web.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "LS777777",
+                    "title": "Sold Clearance Shed",
+                    "status": "Available",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                }
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertEqual([w["serial"] for w in ctx["web_only"]], [])
+        self.assertEqual(
+            [w["serial"] for w in ctx["sold_in_cc_active_on_web"]],
+            ["LS777777"],
+        )
+
+        sold_shed.delete()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    def test_sold_in_cc_and_sold_on_clearance_no_discrepancy(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        sold_shed = Shed.objects.create(
+            serial="LS777778",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_painted=True,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.SOLD,
+        )
+        mock_get_inv.return_value = FakeQS([])
+        mock_get_web.return_value = {
+            "standard": [],
+            "clearance": [
+                {
+                    "serial": "LS777778",
+                    "title": "Sold Clearance Shed",
+                    "status": "Sold",
+                    "url": "u1",
+                    "image": "i1",
+                    "is_clearance": True,
+                }
+            ],
+        }
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        ctx = resp.context
+        self.assertNotIn(
+            "LS777778", [w["serial"] for w in ctx["sold_in_cc_active_on_web"]]
+        )
+        self.assertNotIn("LS777778", [w["serial"] for w in ctx["web_only"]])
+
+        sold_shed.delete()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
     def test_uses_cached_website_data(self, mock_get_web, mock_get_inv):
         cache.clear()
 
-        mock_get_inv.return_value = [InvItem("LS100001")]
+        mock_get_inv.return_value = FakeQS([InvItem("LS100001")])
 
         cached_website_data = {
             "standard": [{"serial": "LSX"}],
@@ -110,10 +250,58 @@ class WebtoolsIndexViewTest(TestCase):
 
     @patch("webtools.views.get_inventory")
     @patch("webtools.views.get_website_listings")
+    def test_inventory_only_cards_show_photo_checklist_statuses(
+        self, mock_get_web, mock_get_inv
+    ):
+        cache.clear()
+        shed = Shed.objects.create(
+            serial="LS300001",
+            width=Shed.Width.W10,
+            length=Shed.Length.L16,
+            style=Shed.Style.MONTEREY,
+            siding_color=Shed.Color.WHITE,
+            trim_color=Shed.Color.BLACK,
+            roofing_color=Shed.RoofingColor.DUAL_BLACK,
+            status=Shed.Status.INVENTORY,
+            customer_code="GAGA",
+        )
+        template = ChecklistTemplate.objects.create(
+            name="Stock Shed",
+            target_type=ChecklistTemplate.TargetType.SHED,
+            category_key=Shed.Style.MONTEREY,
+            checklist_type=ChecklistVariant.STOCK_SHED,
+        )
+        take = ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Take", sort_order=1
+        )
+        ChecklistTemplateItem.objects.create(
+            template=template, label="Photos - Upload", sort_order=2
+        )
+        ChecklistItemState.objects.create(
+            template_item=take,
+            content_type=ContentType.objects.get_for_model(Shed),
+            object_id=shed.id,
+            is_completed=True,
+        )
+
+        mock_get_inv.return_value = FakeQS([shed])
+        mock_get_web.return_value = {"standard": [], "clearance": []}
+
+        resp = self.client.get(reverse("webtools_index"))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "1/2 done")
+        self.assertContains(resp, "Photos - Take")
+        self.assertContains(resp, "Photos - Upload")
+        self.assertContains(resp, "Done")
+        self.assertContains(resp, "Open")
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
     def test_sold_sheds_excluded_from_web_only(self, mock_get_web, mock_get_inv):
         cache.clear()
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 {"serial": "LS111111", "status": "Sold", "description": "8x12"},
@@ -153,7 +341,7 @@ class WebtoolsIndexViewTest(TestCase):
             status=Shed.Status.SOLD,
         )
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 # Sold in CC, but website shows it as active (not sold)
@@ -207,10 +395,10 @@ class WebtoolsIndexViewTest(TestCase):
         """
         cache.clear()
 
-        mock_get_inv.return_value = [
+        mock_get_inv.return_value = FakeQS([
             InvItem("LS100001"),  # matched, normal
             InvItem("LS200002"),  # matched, but website says sold
-        ]
+        ])
         mock_get_web.return_value = {
             "standard": [
                 {
@@ -270,7 +458,7 @@ class WebtoolsIndexViewTest(TestCase):
             status=Shed.Status.SOLD,
         )
 
-        mock_get_inv.return_value = []
+        mock_get_inv.return_value = FakeQS([])
         mock_get_web.return_value = {
             "standard": [
                 # Sold on both sides → no discrepancy
@@ -292,3 +480,99 @@ class WebtoolsIndexViewTest(TestCase):
         self.assertNotIn("LS999000", [w["serial"] for w in ctx["web_only"]])
 
         sold_shed.delete()
+
+
+class InventoryCountMismatchAlertTest(TestCase):
+    """
+    Unit tests for _check_inventory_count.
+
+    Call the helper directly so setup stays simple and the tests are not
+    coupled to the full view pipeline.
+    """
+
+    def _call(self, inventory_only, inventory_and_web, sold_on_web, cc_total):
+        from webtools.views import _check_inventory_count
+
+        _check_inventory_count(inventory_only, inventory_and_web, sold_on_web, cc_total)
+
+    def test_mismatch_creates_notification(self):
+        """
+        When the categorised count differs from cc_total, a warning notification
+        with category 'webtools_count_mismatch' is created.
+        """
+        from notifications.models import Notification
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # 2 items categorised, but cc_total claims 5 → mismatch
+        self._call(
+            inventory_only=[InvItem("LS100001")],
+            inventory_and_web=[{"serial": "LS100002"}],
+            sold_on_web=[],
+            cc_total=5,
+        )
+
+        notif = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).first()
+        self.assertIsNotNone(notif)
+        self.assertEqual(notif.severity, Notification.Severity.WARNING)
+        self.assertIn("5", notif.message)
+
+    def test_no_duplicate_notification_on_repeated_call(self):
+        """
+        Calling the check again while a mismatch notification already exists
+        must not create a second notification.
+        """
+        from notifications.models import Notification
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # First call — creates one notification
+        self._call([], [], [], cc_total=99)
+        count_after_first = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(count_after_first, 1)
+
+        # Second call — should not create a duplicate
+        self._call([], [], [], cc_total=99)
+        count_after_second = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(count_after_second, 1)
+
+    def test_matching_counts_dismiss_existing_notification(self):
+        """
+        When counts agree, any stale mismatch notification is dismissed.
+        """
+        from notifications.models import Notification
+        from notifications.services import NotificationService
+
+        Notification.objects.filter(category="webtools_count_mismatch").delete()
+
+        # Pre-create a stale mismatch notification
+        NotificationService.create(
+            message="stale mismatch",
+            severity=Notification.Severity.WARNING,
+            category="webtools_count_mismatch",
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                category="webtools_count_mismatch", dismissed=False
+            ).count(),
+            1,
+        )
+
+        # counts agree (2 == 2) → stale notification is dismissed
+        self._call(
+            inventory_only=[InvItem("LS100001")],
+            inventory_and_web=[{"serial": "LS100002"}],
+            sold_on_web=[],
+            cc_total=2,
+        )
+
+        remaining = Notification.objects.filter(
+            category="webtools_count_mismatch", dismissed=False
+        ).count()
+        self.assertEqual(remaining, 0)

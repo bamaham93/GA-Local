@@ -1,0 +1,12 @@
+[Unit]
+Description=Send an ntfy alert that %i has failed
+# No OnFailure= here. If the alerter itself fails it must not trigger another
+# alerter, which would loop.
+
+[Service]
+Type=oneshot
+# Optional (the leading "-"): a missing env file must not stop the alert going
+# out, it just means no auth token and possibly the default topic.
+EnvironmentFile=-__ENV_FILE__
+ExecStart=__APP_DIR__/deploy/notify-unit-failure.sh %i
+# Runs as root so it can read the failed unit's journal.

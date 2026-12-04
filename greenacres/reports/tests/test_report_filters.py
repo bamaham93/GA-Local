@@ -4,7 +4,8 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
-from inventory.models import Shed
+from django.utils import timezone
+from inventory.models import Shed, ShedStatusLog
 
 
 class SoldReportFilterTests(TestCase):
@@ -51,6 +52,14 @@ class SoldReportFilterTests(TestCase):
             status="sold",
             pickup_date=date(2024, 2, 20),
         )
+        Shed.objects.create(
+            serial="SOLD_GARAGE",
+            width=12,
+            length=20,
+            style=Shed.Style.A_FRAME_GARAGE,
+            status="sold",
+            pickup_date=date(2024, 3, 1),
+        )
 
         # Non-sold sheds (should never appear in sold-scope JSON results)
         Shed.objects.create(
@@ -59,6 +68,7 @@ class SoldReportFilterTests(TestCase):
             length=16,
             style="DBarn",
             status="inv",
+            website_url="https://www.greenacresoutdoor.com/sheds/inv1/",
             pickup_date=date(2024, 2, 20),
         )
         Shed.objects.create(
@@ -94,7 +104,7 @@ class SoldReportFilterTests(TestCase):
         sheds = self._get_json_sheds()
         serials = {s["serial"] for s in sheds}
 
-        for s in ("SOLD0", "SOLD1", "SOLD2", "SOLD3"):
+        for s in ("SOLD0", "SOLD1", "SOLD2", "SOLD3", "SOLD_GARAGE"):
             self.assertIn(s, serials)
 
         # Wishlist sheds must not appear
@@ -103,6 +113,24 @@ class SoldReportFilterTests(TestCase):
         # Inventory and ordered sheds are present (needed for those scopes)
         self.assertIn("INV1", serials)
         self.assertIn("ORD1", serials)
+
+    def test_sold_garage_data_exposes_garage_flag_for_client_filtering(self):
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+
+        self.assertTrue(sold["SOLD_GARAGE"]["is_garage"])
+        self.assertFalse(sold["SOLD3"]["is_garage"])
+
+    def test_inventory_sheds_include_website_url_when_available(self):
+        """JSON includes stored website URLs for client-side result links."""
+        sheds = self._get_json_sheds()
+        by_serial = {s["serial"]: s for s in sheds}
+
+        self.assertEqual(
+            by_serial["INV1"]["website_url"],
+            "https://www.greenacresoutdoor.com/sheds/inv1/",
+        )
+        self.assertEqual(by_serial["ORD1"]["website_url"], "")
 
     def test_sold_sheds_have_pickup_year_and_month_for_client_filtering(self):
         """Sold sheds expose pickup_year/pickup_month so the client can filter."""
@@ -120,6 +148,25 @@ class SoldReportFilterTests(TestCase):
         # SOLD1: 2023-06-15
         self.assertEqual(sold["SOLD1"]["pickup_year"], 2023)
         self.assertEqual(sold["SOLD1"]["pickup_month"], 6)
+
+    def test_sold_sheds_include_date_marked_sold(self):
+        """Sold sheds expose the local date of their latest SOLD transition."""
+        shed = Shed.objects.get(serial="SOLD2")
+        log = ShedStatusLog.objects.create(
+            shed=shed,
+            changed_by=self.user,
+            old_status=Shed.Status.INVENTORY,
+            new_status=Shed.Status.SOLD,
+        )
+
+        sheds = self._get_json_sheds()
+        sold = self._sold_sheds(sheds)
+
+        self.assertEqual(
+            sold["SOLD2"]["sold_date"],
+            timezone.localdate(log.timestamp).isoformat(),
+        )
+        self.assertIsNone(sold["SOLD0"]["sold_date"])
 
     def test_filter_by_year_data_present(self):
         """Sold sheds for a given year have the correct pickup_year value."""

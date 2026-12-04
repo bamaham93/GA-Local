@@ -250,10 +250,10 @@ class ContainedItemsLoadPlanningTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # Built shed should use only its own length (8 + 0.5 margin = 8.5)
+        # Built shed should use only its own exact length
         # Kit shed's length should NOT be added
         top_used = resp.context["top_used"]
-        self.assertEqual(top_used, Decimal("8.5"), "Only container shed length should count")
+        self.assertEqual(top_used, Decimal("8"), "Only container shed length should count")
 
     def test_multiple_items_contained_in_same_shed(self):
         """Multiple items can be contained in the same built shed."""
@@ -375,7 +375,7 @@ class ContainedItemsLoadPlanningTests(TestCase):
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context["top_used"], Decimal("9.5"))
+        self.assertEqual(resp.context["top_used"], Decimal("9"))
 
 
     def test_on_deck_extra_load_item_without_length_does_not_consume_capacity(self):

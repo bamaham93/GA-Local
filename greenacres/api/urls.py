@@ -5,9 +5,10 @@ from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
 
 from .discovery_views import health_view
-from .pwa_views import OfflineSyncView
+from .pwa_views import OfflineSnapshotView, OfflineSyncView
 from .views import (
     CalendarEventViewSet,
+    HistoricalInventoryItemViewSet,
     LeadTimeViewSet,
     SerialAliasViewSet,
     ShedFieldChoicesView,
@@ -20,6 +21,11 @@ from .views import (
 router = DefaultRouter()
 router.register(r"truckloads", TruckLoadViewSet, basename="truckload")
 router.register(r"sheds", ShedViewSet, basename="shed")
+router.register(
+    r"historical-inventory",
+    HistoricalInventoryItemViewSet,
+    basename="historicalinventory",
+)
 router.register(r"events", CalendarEventViewSet, basename="calendarevent")
 router.register(r"leadtimes", LeadTimeViewSet, basename="leadtime")
 router.register(r"serialaliases", SerialAliasViewSet, basename="serialalias")
@@ -51,4 +57,9 @@ urlpatterns = [
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
     path("health/", health_view, name="crosscut-health"),
     path("offline/sync/", OfflineSyncView.as_view(), name="offline-sync"),
+    path(
+        "offline/snapshot/",
+        OfflineSnapshotView.as_view(),
+        name="offline-snapshot",
+    ),
 ]

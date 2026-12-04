@@ -1,17 +1,417 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import path, reverse
+from django.utils.html import format_html
 
 # from .models.shed_option import ShedOption, ShedOptionAssignment
-from .models import (ChecklistItemState, ChecklistTemplate, ChecklistTemplateAssignment, ChecklistTemplateItem,
-                     BuildsheetLayout, BuildsheetLayoutAuditLog,
-                     FloorplanPlacement,
-                     ExtraLoadItem, ShadeStructure, Shed, ShedOption,
-                     ShedHeightProfile, ShedOptionAssignment, ShedShipmentPart, ShedStatusLog,
-                     TruckLoad)
+from maintenance.ca_certificate import CaCertificateError, load_public_ca_certificate
+from maintenance.forms import CaCertificateEmailForm, DatabaseBackupEmailForm
+from maintenance.services import send_ca_certificate_email, send_sqlite_backup_email
+from leadtime.models import Manufacturer
+from inventory.services.operational_notifications import (
+    resend_sold_shed_email_from_attempt,
+    send_sold_shed_ntfy_test,
+    shed_for_sold_email_attempt,
+)
+
+from .models import (
+    BuildsheetLayout,
+    BuildsheetLayoutAuditLog,
+    ChecklistItemState,
+    ChecklistTemplate,
+    ChecklistTemplateAssignment,
+    ChecklistTemplateItem,
+    ExtraLoadItem,
+    FloorplanPlacement,
+    HistoricalInventoryItem,
+    NotificationDelivery,
+    OperationalEmailAttempt,
+    PalletEstimate,
+    POLineItem,
+    POShippingShedLink,
+    ShadeStructure,
+    Shed,
+    ShedHeightProfile,
+    ShedOption,
+    ShedOptionAssignment,
+    ShedShipmentPart,
+    ShedStatusLog,
+    SoldShedEmailRecipient,
+    TruckLoad,
+)
+
+
+@admin.register(NotificationDelivery)
+class NotificationDeliveryAdmin(admin.ModelAdmin):
+    change_list_template = "admin/inventory/notificationdelivery/change_list.html"
+    list_display = (
+        "event_type",
+        "channel",
+        "status",
+        "priority",
+        "target",
+        "error",
+        "created_at",
+    )
+    list_filter = ("event_type", "channel", "status", "priority")
+    search_fields = ("event_key", "target", "error")
+    readonly_fields = (
+        "event_key",
+        "event_type",
+        "channel",
+        "status",
+        "target",
+        "priority",
+        "error",
+        "created_at",
+        "updated_at",
+    )
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "send-ntfy-test/",
+                self.admin_site.admin_view(self.send_ntfy_test_view),
+                name="inventory_notificationdelivery_send_ntfy_test",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        if self.has_send_ntfy_test_permission(request):
+            extra_context["send_ntfy_test_url"] = reverse(
+                "admin:inventory_notificationdelivery_send_ntfy_test"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def has_send_ntfy_test_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    def send_ntfy_test_view(self, request):
+        if not self.has_send_ntfy_test_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_notificationdelivery_changelist")
+        if request.method == "POST":
+            delivery = send_sold_shed_ntfy_test()
+            if delivery.status == NotificationDelivery.Status.SENT:
+                self.message_user(
+                    request,
+                    f"TEST ntfy notification sent to {delivery.target}.",
+                    level=messages.SUCCESS,
+                )
+                return redirect(changelist_url)
+            if delivery.status == NotificationDelivery.Status.SKIPPED:
+                self.message_user(
+                    request,
+                    (
+                        "TEST ntfy notification was skipped. Verify the ntfy "
+                        "feature flag and settings."
+                    ),
+                    level=messages.ERROR,
+                )
+                return redirect(changelist_url)
+            self.message_user(
+                request,
+                (
+                    f"TEST ntfy notification failed for {delivery.target}: "
+                    f"{delivery.error or 'unknown error'}"
+                ),
+                level=messages.ERROR,
+            )
+            return redirect(changelist_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Send TEST ntfy notification",
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/notificationdelivery/send_ntfy_test.html",
+            context,
+        )
+
+
+@admin.register(OperationalEmailAttempt)
+class OperationalEmailAttemptAdmin(admin.ModelAdmin):
+    change_list_template = "admin/inventory/operationalemailattempt/change_list.html"
+    list_display = (
+        "attempted_at",
+        "log_label",
+        "status",
+        "recipient",
+        "from_email",
+        "smtp_username",
+        "sent_count",
+        "error",
+        "resend_sold_shed_email",
+    )
+    list_filter = ("status", "log_label", "attempted_at")
+    search_fields = (
+        "log_label",
+        "subject",
+        "from_email",
+        "recipient",
+        "smtp_username",
+        "error",
+        "smtp_error",
+    )
+    readonly_fields = (
+        "attempted_at",
+        "log_label",
+        "status",
+        "subject",
+        "from_email",
+        "recipient",
+        "smtp_username",
+        "sent_count",
+        "error",
+        "error_type",
+        "smtp_code",
+        "smtp_error",
+        "details",
+    )
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "email-database-backup/",
+                self.admin_site.admin_view(self.email_database_backup_view),
+                name="inventory_operationalemailattempt_email_database_backup",
+            ),
+            path(
+                "email-ca-certificate/",
+                self.admin_site.admin_view(self.email_ca_certificate_view),
+                name="inventory_operationalemailattempt_email_ca_certificate",
+            ),
+            path(
+                "<int:attempt_id>/resend-sold-shed-email/",
+                self.admin_site.admin_view(self.resend_sold_shed_email_view),
+                name="inventory_operationalemailattempt_resend_sold_shed_email",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        if self.has_database_backup_permission(request):
+            extra_context["email_database_backup_url"] = reverse(
+                "admin:inventory_operationalemailattempt_email_database_backup"
+            )
+            extra_context["email_ca_certificate_url"] = reverse(
+                "admin:inventory_operationalemailattempt_email_ca_certificate"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def has_database_backup_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    def has_resend_sold_shed_email_permission(self, request):
+        return bool(
+            request.user and request.user.is_active and request.user.is_superuser
+        )
+
+    @admin.display(description="Sold-shed email")
+    def resend_sold_shed_email(self, obj):
+        shed = shed_for_sold_email_attempt(obj)
+        if not shed:
+            return "-"
+        url = reverse(
+            "admin:inventory_operationalemailattempt_resend_sold_shed_email",
+            args=[obj.pk],
+        )
+        return format_html('<a class="button" href="{}">Resend</a>', url)
+
+    def email_database_backup_view(self, request):
+        if not self.has_database_backup_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        if request.method == "POST":
+            form = DatabaseBackupEmailForm(request.POST)
+            if form.is_valid():
+                recipient = form.cleaned_data["recipient"]
+                try:
+                    (
+                        accepted,
+                        _sent_count,
+                        error_message,
+                        metadata,
+                    ) = send_sqlite_backup_email(
+                        actor=request.user,
+                        recipient=recipient,
+                    )
+                except Exception as exc:
+                    accepted = False
+                    error_message = str(exc)
+                    metadata = {}
+                if accepted:
+                    self.message_user(
+                        request,
+                        "SQLite database backup emailed to "
+                        f"{recipient}. Attachment: {metadata['size_bytes']} bytes.",
+                        level=messages.SUCCESS,
+                    )
+                    return redirect(changelist_url)
+                self.message_user(
+                    request,
+                    f"SQLite database backup email failed: {error_message}",
+                    level=messages.ERROR,
+                )
+        else:
+            form = DatabaseBackupEmailForm()
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Email SQLite database backup",
+            "form": form,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/email_database_backup.html",
+            context,
+        )
+
+    def email_ca_certificate_view(self, request):
+        """Email the PUBLIC root certificate so a phone can trust gaga.local."""
+        if not self.has_database_backup_permission(request):
+            raise PermissionDenied
+
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        try:
+            certificate = load_public_ca_certificate()
+            certificate_error = ""
+        except CaCertificateError as exc:
+            certificate = None
+            certificate_error = str(exc)
+
+        if request.method == "POST" and certificate is not None:
+            form = CaCertificateEmailForm(request.POST)
+            if form.is_valid():
+                recipient = form.cleaned_data["recipient"]
+                try:
+                    accepted, _sent_count, error_message, _details = (
+                        send_ca_certificate_email(
+                            actor=request.user, recipient=recipient
+                        )
+                    )
+                except Exception as exc:
+                    accepted = False
+                    error_message = str(exc)
+                if accepted:
+                    self.message_user(
+                        request,
+                        f"Root certificate emailed to {recipient}.",
+                        level=messages.SUCCESS,
+                    )
+                    return redirect(changelist_url)
+                self.message_user(
+                    request,
+                    f"Root certificate email failed: {error_message}",
+                    level=messages.ERROR,
+                )
+        else:
+            form = CaCertificateEmailForm()
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Email root certificate",
+            "form": form,
+            "certificate": certificate,
+            "certificate_error": certificate_error,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/email_ca_certificate.html",
+            context,
+        )
+
+    def resend_sold_shed_email_view(self, request, attempt_id):
+        if not self.has_resend_sold_shed_email_permission(request):
+            raise PermissionDenied
+
+        attempt = get_object_or_404(OperationalEmailAttempt, pk=attempt_id)
+        shed = shed_for_sold_email_attempt(attempt)
+        changelist_url = reverse("admin:inventory_operationalemailattempt_changelist")
+        if not shed:
+            self.message_user(
+                request,
+                "Could not find a CrossCut shed for this sold-shed email attempt.",
+                level=messages.ERROR,
+            )
+            return redirect(changelist_url)
+
+        if request.method == "POST":
+            result = resend_sold_shed_email_from_attempt(attempt, user=request.user)
+            if result.get("accepted"):
+                self.message_user(
+                    request,
+                    "Sold-shed email resent to "
+                    f"{result.get('target', '')}.",
+                    level=messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"Sold-shed email resend failed: {result.get('message', '')}",
+                    level=messages.ERROR,
+                )
+            return redirect(changelist_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Resend sold-shed email",
+            "attempt": attempt,
+            "shed": shed,
+            "opts": self.model._meta,
+            "changelist_url": changelist_url,
+        }
+        return render(
+            request,
+            "admin/inventory/operationalemailattempt/resend_sold_shed_email.html",
+            context,
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SoldShedEmailRecipient)
+class SoldShedEmailRecipientAdmin(admin.ModelAdmin):
+    list_display = ("email", "name", "updated_at")
+    search_fields = ("email", "name")
+    fields = ("email", "name", "created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "default_note", "is_locatable", "floorplan_width_ft", "floorplan_depth_ft")
+    list_display = (
+        "name",
+        "code",
+        "default_note",
+        "is_locatable",
+        "floorplan_width_ft",
+        "floorplan_depth_ft",
+    )
     list_filter = ("is_locatable",)
     search_fields = ("name", "code", "default_note")
     ordering = ("name",)
@@ -34,16 +434,49 @@ class ShedOptionAssignmentInline(admin.TabularInline):
     model = ShedOptionAssignment
     extra = 0
     autocomplete_fields = ("option",)
-    fields = ("option", "quantity", "note")
+    fields = ("option", "quantity", "color", "window_grid_color", "note")
     verbose_name_plural = "Applied Options"
 
 
+@admin.register(HistoricalInventoryItem)
+class HistoricalInventoryItemAdmin(admin.ModelAdmin):
+    list_display = [
+        "serial_number",
+        "vendor_code",
+        "customer_code",
+        "status",
+        "product_category",
+        "material",
+        "date_purchased_from_vendor",
+    ]
+    search_fields = [
+        "serial_number",
+        "customer_code",
+        "vendor_code",
+        "raw_description",
+    ]
+    list_filter = ["vendor_code", "status", "product_category", "material"]
+    readonly_fields = ["imported_at", "updated_at"]
+    ordering = ["serial_number"]
+
+
 # Register your models here.
+class ActiveManufacturerAdminForm(forms.ModelForm):
+    """Prevent assigning inactive vendors while leaving historical records editable."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "manufacturer" in self.fields:
+            self.fields["manufacturer"].queryset = Manufacturer.selectable(
+                getattr(self.instance, "manufacturer_id", None)
+            )
+
+
 @admin.register(Shed)
 class ShedAdmin(admin.ModelAdmin):
     """ """
 
-    list_display = ["serial", "width", "length", "style", "status", "checklist_type", "store"]
+    list_display = ["serial", "manufacturer", "width", "length", "style", "status", "checklist_type", "store"]
     exclude = ("reviewed_at_1", "reviewed_at_2")
     readonly_fields = (
         "reviewed_by_1",
@@ -52,9 +485,10 @@ class ShedAdmin(admin.ModelAdmin):
         "reviewed_at_2",
     )
     inlines = [ShedOptionAssignmentInline]
-    autocomplete_fields = ["contained_in_shed"]
+    form = ActiveManufacturerAdminForm
+    autocomplete_fields = ["contained_in_shed", "manufacturer"]
     search_fields = ["serial", "customer_code"]
-    list_filter = ["store", "status", "style"]
+    list_filter = ["store", "manufacturer", "status", "style"]
 
 
 @admin.register(ShedHeightProfile)
@@ -73,7 +507,9 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     """
 
     change_list_template = "admin/inventory/shadestructure_changelist.html"
-    
+    form = ActiveManufacturerAdminForm
+    autocomplete_fields = ["manufacturer"]
+
     list_display = [
         "serial",
         "customer_code",
@@ -85,9 +521,10 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "order_date",
         "load",
         "checklist_type",
+        "manufacturer",
         "store",
     ]
-    list_filter = ["store", "structure_style", "shape", "kit", "checklist_type", "load"]
+    list_filter = ["store", "manufacturer", "structure_style", "shape", "kit", "checklist_type", "load"]
     search_fields = [
         "serial",
         "customer_code",
@@ -103,7 +540,7 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         ),
         (
             "Structure Details",
-            {"fields": ("structure_style", "shape", "width", "length", "checklist_type")},
+            {"fields": ("structure_style", "shape", "width", "length", "checklist_type", "manufacturer")},
         ),
         (
             "Kit Information",
@@ -136,12 +573,17 @@ class AdminTruckLoad(admin.ModelAdmin):
         "__str__",
         "year",
         "load_number",
+        "ordered",
+        "order_date",
         "pickup_date",
         "received_date",
+        "current_lane",
+        "lane_updated_at",
         "shed_count",
         "shade_structure_count",
     ]
-    readonly_fields = []
+    readonly_fields = ["lane_updated_at"]
+    autocomplete_fields = ["current_lane"]
 
     # REQUIRED for autocomplete_fields on CalendarEventAdmin
     search_fields = (
@@ -161,12 +603,84 @@ class AdminTruckLoad(admin.ModelAdmin):
     shade_structure_count.short_description = "Shade Structure Count"
 
 
+class POLineItemInline(admin.TabularInline):
+    model = POLineItem
+    extra = 0
+    fields = ("sku", "quantity", "vendor", "description")
+    readonly_fields = ("sku", "quantity", "vendor", "description")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class PalletEstimateInline(admin.TabularInline):
+    model = PalletEstimate
+    extra = 0
+    max_num = 1
+    fields = (
+        "center_estimate",
+        "low_bound",
+        "high_bound",
+        "confidence",
+        "pallets_received",
+    )
+    readonly_fields = ("center_estimate", "low_bound", "high_bound", "confidence")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
-    list_display = ["name", "serial", "category", "checklist_type", "width", "length", "load", "on_deck", "store"]
-    list_filter = ["store", "load", "category", "checklist_type"]
-    search_fields = ["name", "serial", "notes"]
+    list_display = [
+        "name",
+        "serial",
+        "customer_code",
+        "category",
+        "checklist_type",
+        "estimate_summary",
+        "received_quantity",
+        "width",
+        "length",
+        "load",
+        "on_deck",
+        "manufacturer",
+        "store",
+    ]
+    list_filter = ["store", "manufacturer", "load", "category", "checklist_type"]
+    search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
+    autocomplete_fields = ["manufacturer"]
+    form = ActiveManufacturerAdminForm
+    inlines = [PalletEstimateInline, POLineItemInline]
+
+    def estimate_summary(self, obj):
+        estimate = getattr(obj, "pallet_estimate", None)
+        if estimate:
+            return (
+                f"{estimate.center_estimate} "
+                f"({estimate.low_bound}-{estimate.high_bound})"
+            )
+        return "-"
+
+    estimate_summary.short_description = "Pallets"
+
+
+@admin.register(POShippingShedLink)
+class POShippingShedLinkAdmin(admin.ModelAdmin):
+    list_display = [
+        "po_number",
+        "shed",
+        "shipping_date",
+        "received_quantity",
+        "created_by",
+        "created_at",
+        "updated_at",
+    ]
+    list_filter = ["shipping_date", "created_at"]
+    search_fields = ["po_number", "normalized_po_number", "shed__serial", "source_text"]
+    readonly_fields = ["created_at", "updated_at"]
 
 
 @admin.register(ShedShipmentPart)

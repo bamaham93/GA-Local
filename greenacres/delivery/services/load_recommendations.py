@@ -26,9 +26,11 @@ class CandidateEvaluation:
 
 def candidate_queryset():
     return Shed.objects.filter(
-        status=Shed.Status.ORDERED,
+        status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
         load__isnull=True,
         contained_in_shed__isnull=True,
+    ).exclude(
+        po_shipping_link__received_quantity__gt=0
     ).prefetch_related("options", "option_links__option")
 
 
@@ -161,10 +163,10 @@ def _positive_reason(load: TruckLoad, shed: Shed, deck: str) -> str:
     deck_length = _configured_deck_length(deck)
     used = _deck_used(load, deck)
     length = get_item_effective_length(shed)
-    margin = deck_length - used - length
+    remaining = deck_length - used - length
     return (
         f"Recommended: fits remaining {deck} deck space with "
-        f"{max(margin, Decimal('0'))} feet margin."
+        f"{max(remaining, Decimal('0'))} feet remaining."
     )
 
 

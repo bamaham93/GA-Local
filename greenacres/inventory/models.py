@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -64,7 +65,22 @@ def build_sold_email_context(shed) -> dict[str, object]:
 
 
 def build_sold_email_text(context: dict[str, object]) -> str:
-    lines = [f"We've sold shed {context['serial_number']}", ""]
+    lines = []
+    if context.get("is_test_notification"):
+        lines.extend(
+            [
+                "TEST NOTIFICATION - do not update the website, marketing workflow, or shed status.",
+                "",
+            ]
+        )
+    elif context.get("is_test_email"):
+        lines.extend(
+            [
+                "TEST EMAIL - do not update the website, marketing workflow, or shed status.",
+                "",
+            ]
+        )
+    lines.extend([f"We've sold shed {context['serial_number']}", ""])
     customer_code = context.get("customer_code")
     if customer_code and customer_code != "N/A":
         lines.append(f"Customer Code: {customer_code}")
@@ -78,6 +94,8 @@ def build_sold_email_text(context: dict[str, object]) -> str:
     website_url = context.get("website_url")
     if website_url:
         lines.append(f"Website Listing: {website_url}")
+    else:
+        lines.append("Website Listing: Not on website")
     website_image_url = context.get("website_image_url")
     if website_image_url:
         lines.append(f"Thumbnail: {website_image_url}")
@@ -102,9 +120,20 @@ class ChecklistVariant(models.TextChoices):
 class TruckLoad(LifecycleModelMixin, models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
+    ordered = models.BooleanField(default=False)
+    order_date = models.DateField(null=True, blank=True)
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    current_lane = models.ForeignKey(
+        "delivery.LogisticsLane",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="current_loads",
+        help_text="Last operator-confirmed logistics lane; this is illustrative, not GPS.",
+    )
+    lane_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.year} Load #{self.load_number}"
@@ -120,7 +149,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             ),
             models.CheckConstraint(
                 name="chk_received_after_pickup",
-                check=(
+                condition=(
                     models.Q(received_date__isnull=True)
                     | (
                         models.Q(pickup_date__isnull=False)
@@ -130,6 +159,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             ),
         ]
         indexes = [
+            models.Index(fields=["order_date"], name="inventory_t_order__20fa7b_idx"),
             models.Index(fields=["pickup_date"]),
             models.Index(fields=["received_date"]),
         ]
@@ -139,7 +169,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     # -------------------------------------------------------------------------
 
     @hook(BEFORE_UPDATE)
-    def _capture_pickup_date_before_update(self) -> None:
+    def _capture_dates_before_update(self) -> None:
         """
         Capture the current DB value of pickup_date before saving.
 
@@ -154,8 +184,20 @@ class TruckLoad(LifecycleModelMixin, models.Model):
                 .values_list("pickup_date", flat=True)
                 .get()
             )
+            self._pre_update_order_date = (
+                TruckLoad.objects.filter(pk=self.pk)
+                .values_list("order_date", flat=True)
+                .get()
+            )
+            self._pre_update_received_date = (
+                TruckLoad.objects.filter(pk=self.pk)
+                .values_list("received_date", flat=True)
+                .get()
+            )
         except TruckLoad.DoesNotExist:
             self._pre_update_pickup_date = None
+            self._pre_update_order_date = None
+            self._pre_update_received_date = None
 
     @hook(AFTER_UPDATE)
     def _propagate_pickup_date(self) -> None:
@@ -181,12 +223,115 @@ class TruckLoad(LifecycleModelMixin, models.Model):
                 pickup_date=None
             )
 
+    @hook(AFTER_UPDATE)
+    def _propagate_order_date(self) -> None:
+        """
+        When the load's order_date is set or changed, push it to structures:
+        - Set/changed: update structures whose order_date is NULL or matches the old date.
+        - Cleared: clear order_date only on structures that exactly matched the old date.
+
+        ExtraLoadItem records intentionally do not receive this date.
+        """
+        if not self.ordered:
+            return
+
+        new_date = self.order_date
+        old_date = getattr(self, "_pre_update_order_date", None)
+
+        if new_date == old_date:
+            return
+
+        shed_scope = Q(load=self) | Q(contained_in_shed__load=self)
+        shade_scope = Q(load=self) | Q(contained_in_shed__load=self)
+
+        if new_date and new_date != old_date:
+            (
+                Shed.objects.filter(shed_scope)
+                .filter(Q(order_date__isnull=True) | Q(order_date=old_date))
+                .update(order_date=new_date)
+            )
+            (
+                ShadeStructure.objects.filter(shade_scope)
+                .filter(Q(order_date__isnull=True) | Q(order_date=old_date))
+                .update(order_date=new_date)
+            )
+        elif new_date is None and old_date is not None:
+            Shed.objects.filter(shed_scope, order_date=old_date).update(
+                order_date=None
+            )
+            ShadeStructure.objects.filter(shade_scope, order_date=old_date).update(
+                order_date=None
+            )
+
+    @hook(AFTER_UPDATE)
+    def _notify_when_received(self) -> None:
+        """Publish once when a load transitions from unreceived to received."""
+        old_date = getattr(self, "_pre_update_received_date", None)
+        if old_date is not None or self.received_date is None:
+            return
+
+        from inventory.services.operational_notifications import notify_load_received
+
+        notify_load_received(self)
+
     @hook(AFTER_SAVE)
     def _sync_calendar_events(self) -> None:
         """Keep CalendarEvent records in sync after any TruckLoad save."""
         from schedule.services import sync_events_for_truckload
 
         sync_events_for_truckload(self)
+
+
+class HistoricalInventoryItem(models.Model):
+    """Historical inventory reference data imported from legacy EBMS exports."""
+
+    vendor_code = models.CharField(max_length=30, blank=True, db_index=True)
+    serial_number = models.CharField(max_length=30, db_index=True)
+    raw_description = models.TextField(blank=True)
+    date_purchased_from_vendor = models.DateField(null=True, blank=True, db_index=True)
+    customer_code = models.CharField(max_length=30, blank=True, db_index=True)
+    status = models.CharField(max_length=30, blank=True, db_index=True)
+    product_category = models.CharField(max_length=50, blank=True, db_index=True)
+    material = models.CharField(max_length=50, blank=True, db_index=True)
+    width = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
+    length = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
+    parsed_attributes = models.JSONField(default=dict, blank=True)
+    duplicate_key = models.CharField(max_length=64, blank=True, db_index=True)
+    source_row_number = models.PositiveIntegerField(null=True, blank=True)
+    source_name = models.CharField(max_length=120, blank=True, default="")
+    imported_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["serial_number"]
+        indexes = [
+            models.Index(fields=["vendor_code", "serial_number"]),
+            models.Index(fields=["customer_code", "status"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("serial_number"),
+                name="uniq_historical_inventory_serial_ci",
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.vendor_code:
+            self.vendor_code = self.vendor_code.strip().upper()
+        if self.serial_number:
+            self.serial_number = self.serial_number.strip().upper()
+        if self.customer_code:
+            self.customer_code = self.customer_code.strip().upper()
+        if self.status:
+            self.status = _proper_case(self.status)
+        if self.product_category:
+            self.product_category = _proper_case(self.product_category)
+        if self.material:
+            self.material = _proper_case(self.material)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return self.serial_number
 
 
 class Shed(LifecycleModelMixin, models.Model):
@@ -391,6 +536,14 @@ class Shed(LifecycleModelMixin, models.Model):
         blank=True,
         null=True,
     )
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sheds",
+        help_text="Vendor that built this shed. The logistics map can infer legacy LS and GR serials.",
+    )
     notes = models.TextField(null=True, blank=True)
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
@@ -463,6 +616,20 @@ class Shed(LifecycleModelMixin, models.Model):
         null=True,
         blank=True,
         help_text="The store this shed belongs to.",
+    )
+
+    current_lot_zone = models.ForeignKey(
+        "lot.LotZone",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sheds",
+        help_text="The lot zone where this shed is currently located.",
+    )
+    current_lot_position = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Optional free-text position within the lot zone (e.g. row/slot).",
     )
 
     class Meta:
@@ -590,6 +757,12 @@ class Shed(LifecycleModelMixin, models.Model):
             consider wrapping shed creation in a transaction with retry logic
             to handle potential IntegrityErrors from duplicate serials.
         """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                Shed.objects.filter(pk=self.pk).values_list("serial", flat=True).first()
+            )
+
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             self.serial = self.generate_next_serial()
@@ -602,6 +775,12 @@ class Shed(LifecycleModelMixin, models.Model):
             self.customer_code = normalized_customer_code or None
 
         super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.serial}"
@@ -674,12 +853,18 @@ class Shed(LifecycleModelMixin, models.Model):
         initial_value() is safe here: it is not reset until on_commit, so it
         still returns the pre-save status during the AFTER_UPDATE hook.
         """
-        ShedStatusLog.objects.create(
+        status_log = ShedStatusLog.objects.create(
             shed=self,
             changed_by=getattr(self, "_status_changed_by", None),
             old_status=self.initial_value("status"),
             new_status=self.status,
         )
+        if self.status == self.Status.SOLD:
+            from inventory.services.operational_notifications import sold_shed_event_key
+
+            self._sale_notification_event_key = sold_shed_event_key(
+                self, status_log.pk
+            )
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
     def _maybe_close_load(self) -> None:
@@ -693,16 +878,27 @@ class Shed(LifecycleModelMixin, models.Model):
         - If the load was already marked received (receive_load sets it first),
           the ``received_date__isnull=True`` guard makes the update a no-op.
         """
-        if not self.load_id:
+        load_id = self.load_id
+        if not load_id and self.contained_in_shed_id:
+            load_id = (
+                Shed.objects.filter(pk=self.contained_in_shed_id)
+                .values_list("load_id", flat=True)
+                .first()
+            )
+        if not load_id:
             return
         outstanding = Shed.objects.filter(
-            load_id=self.load_id,
+            Q(load_id=load_id) | Q(contained_in_shed__load_id=load_id),
             status=Shed.Status.ORDERED,
         ).exists()
         if not outstanding:
-            TruckLoad.objects.filter(
-                pk=self.load_id, received_date__isnull=True
-            ).update(received_date=timezone.now().date())
+            load = TruckLoad.objects.filter(
+                pk=load_id, received_date__isnull=True
+            ).first()
+            if load:
+                today = timezone.now().date()
+                load.received_date = max(today, load.pickup_date or today)
+                load.save(update_fields=["received_date"])
 
 
 class ShedHeightProfile(models.Model):
@@ -824,6 +1020,15 @@ class ShadeStructure(models.Model):
         related_name="shade_structures",
     )
 
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shade_structures",
+        help_text="Vendor that built this structure. Legacy records default to Country Lane on the logistics map.",
+    )
+
     store = models.ForeignKey(
         "stores.Store",
         on_delete=models.PROTECT,
@@ -901,6 +1106,14 @@ class ShadeStructure(models.Model):
             consider wrapping structure creation in a transaction with retry logic
             to handle potential IntegrityErrors from duplicate serials.
         """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                ShadeStructure.objects.filter(pk=self.pk)
+                .values_list("serial", flat=True)
+                .first()
+            )
+
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             # Use order_date year if available, otherwise current year
@@ -915,6 +1128,12 @@ class ShadeStructure(models.Model):
             self.customer_code = normalized_customer_code or None
 
         super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
 
     def __str__(self) -> str:
         kit_suffix = " (Kit)" if self.kit else ""
@@ -944,15 +1163,34 @@ class ExtraLoadItem(models.Model):
         help_text="Checklist workflow variant for this extra load item.",
     )
     serial = models.CharField(max_length=30, blank=True, db_index=True)
+    customer_code = models.CharField(max_length=30, blank=True, db_index=True)
     width = models.CharField(max_length=10, db_index=True, blank=True)
     length = models.CharField(max_length=10, db_index=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    received_quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Quantity reported as received on the PO. Received items are not "
+            "eligible for future load planning."
+        ),
+    )
     load = models.ForeignKey(
         "TruckLoad",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
         related_name="extra_load_items",
+    )
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="extra_load_items",
+        help_text="Primary vendor for this item. PO line vendors remain available for mixed-vendor loads.",
     )
     contained_in_sheds = models.ManyToManyField(
         "Shed",
@@ -970,10 +1208,75 @@ class ExtraLoadItem(models.Model):
 
     @property
     def on_deck(self) -> bool:
-        return self.contained_in_sheds.count() == 0
+        return not self.is_received and self.contained_in_sheds.count() == 0
+
+    @property
+    def is_received(self) -> bool:
+        return bool(
+            self.received_quantity is not None
+            and self.received_quantity > Decimal("0")
+        )
+
+    def save(self, *args, **kwargs):
+        if self.customer_code:
+            self.customer_code = self.customer_code.strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.serial or self.name
+
+
+class POLineItem(models.Model):
+    """Parsed line item from an extra load item's PO notes."""
+
+    extra_load_item = models.ForeignKey(
+        "ExtraLoadItem",
+        on_delete=models.CASCADE,
+        related_name="po_line_items",
+    )
+    sku = models.CharField(max_length=100, db_index=True)
+    quantity = models.PositiveIntegerField()
+    vendor = models.CharField(max_length=100, blank=True)
+    description = models.TextField(blank=True)
+    eta_date = models.DateField(null=True, blank=True)
+    order_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["extra_load_item_id", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.sku} x{self.quantity}"
+
+
+class PalletEstimate(models.Model):
+    """Probabilistic pallet count estimate for an extra load item."""
+
+    extra_load_item = models.OneToOneField(
+        "ExtraLoadItem",
+        on_delete=models.CASCADE,
+        related_name="pallet_estimate",
+    )
+    center_estimate = models.PositiveIntegerField()
+    low_bound = models.PositiveIntegerField()
+    high_bound = models.PositiveIntegerField()
+    outlier_min = models.PositiveIntegerField()
+    outlier_max = models.PositiveIntegerField()
+    simulation_data = models.JSONField(default=list)
+    pallets_received = models.PositiveIntegerField(null=True, blank=True)
+    confidence = models.PositiveSmallIntegerField(default=50)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def variance(self):
+        if self.pallets_received is None:
+            return None
+        return self.pallets_received - self.center_estimate
+
+    def __str__(self) -> str:
+        if self.pallets_received is not None:
+            return f"{self.center_estimate} (received {self.pallets_received})"
+        return f"{self.center_estimate} ({self.low_bound}-{self.high_bound})"
 
 
 class ShedShipmentPart(models.Model):
@@ -1135,6 +1438,145 @@ class ShedStatusLog(models.Model):
         )
 
 
+class NotificationDelivery(models.Model):
+    """Per-channel delivery state for an operational notification event."""
+
+    class EventType(models.TextChoices):
+        SHED_SOLD = "shed_sold", _("Shed sold")
+        LOAD_RECEIVED = "load_received", _("Load received")
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", _("Email")
+        NTFY = "ntfy", _("ntfy")
+
+    class Status(models.TextChoices):
+        PREPARED = "prepared", _("Prepared")
+        SENT = "sent", _("Sent")
+        FAILED = "failed", _("Failed")
+        SKIPPED = "skipped", _("Skipped")
+
+    event_key = models.CharField(max_length=160)
+    event_type = models.CharField(max_length=32, choices=EventType.choices)
+    channel = models.CharField(max_length=16, choices=Channel.choices)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    target = models.CharField(max_length=255, blank=True)
+    priority = models.CharField(max_length=16, blank=True)
+    error = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event_key", "channel"],
+                name="uniq_notification_delivery_event_channel",
+            )
+        ]
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.event_type} via {self.channel}: {self.status}"
+
+
+class OperationalEmailAttempt(models.Model):
+    """Persistent audit log for operational SMTP send attempts."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", _("Sent")
+        FAILED = "failed", _("Failed")
+
+    attempted_at = models.DateTimeField(auto_now_add=True)
+    log_label = models.CharField(max_length=120)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    subject = models.CharField(max_length=255)
+    from_email = models.EmailField(blank=True)
+    recipient = models.CharField(max_length=500, blank=True)
+    smtp_username = models.EmailField(blank=True)
+    sent_count = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=500, blank=True)
+    error_type = models.CharField(max_length=120, blank=True)
+    smtp_code = models.CharField(max_length=20, blank=True)
+    smtp_error = models.CharField(max_length=500, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-attempted_at"]
+        indexes = [
+            models.Index(fields=["status", "attempted_at"]),
+            models.Index(fields=["log_label", "attempted_at"]),
+            models.Index(fields=["recipient", "attempted_at"]),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.log_label} to {self.recipient}: {self.status}"
+
+
+class SoldShedEmailRecipient(models.Model):
+    """Admin-managed recipient for sold-shed notification emails."""
+
+    email = models.EmailField(unique=True)
+    name = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["email"]
+        verbose_name = "Sold Shed Email Recipient"
+        verbose_name_plural = "Sold Shed Email Recipients"
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        if self.name:
+            return f"{self.name} <{self.email}>"
+        return self.email
+
+
+class POShippingShedLink(models.Model):
+    """Reviewed link from a PO shipping PDF row to a CrossCut shed."""
+
+    shed = models.OneToOneField(
+        Shed,
+        on_delete=models.CASCADE,
+        related_name="po_shipping_link",
+    )
+    po_number = models.CharField(max_length=30)
+    normalized_po_number = models.CharField(max_length=30, db_index=True)
+    shipping_date = models.DateField(null=True, blank=True)
+    received_quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Quantity reported as received on the PO. A linked shed with a "
+            "received quantity is not eligible for future load planning."
+        ),
+    )
+    source_text = models.TextField(blank=True)
+    parsed_lines = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["normalized_po_number"],
+                name="uniq_po_shipping_shed_link_po",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.po_number:
+            self.po_number = self.po_number.strip().upper()
+        if self.normalized_po_number:
+            self.normalized_po_number = self.normalized_po_number.strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.po_number} -> {self.shed}"
+
+
 class ShedOption(models.Model):
     """
     Global catalog of shed options. Reused across many sheds.
@@ -1144,17 +1586,31 @@ class ShedOption(models.Model):
         max_length=120, help_text="Display name (e.g., 'Ridge Vent')."
     )
     code = models.CharField(
+        "EBMS product code",
         max_length=64,
         blank=True,
         null=True,
         db_index=True,
-        help_text="(Optional) EBMS or internal code. Stub for now.",
+        help_text=(
+            "Optional EBMS product code for this option. Keep this matched to "
+            "the product code used in EBMS."
+        ),
     )
     default_note = models.CharField(
         max_length=200,
         blank=True,
         default="",
         help_text="Optional default note that pre-fills when this option is selected on a shed.",
+    )
+    buildsheet_element_key = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "Optional buildsheet layout element to mark when this option is "
+            "selected. Use the element name from the buildsheet layout editor."
+        ),
     )
     # --- Floorplan fields ---
     is_locatable = models.BooleanField(
@@ -1203,6 +1659,11 @@ class ShedOptionAssignment(models.Model):
     One (shed, option) pair is unique.
     """
 
+    class WindowGridColor(models.TextChoices):
+        WHITE = "Whi", _("White")
+        BROWN = "Brown", _("Brown")
+        BLACK = "Black", _("Black")
+
     shed = models.ForeignKey(
         "inventory.Shed", on_delete=models.CASCADE, related_name="option_links"
     )
@@ -1210,6 +1671,20 @@ class ShedOptionAssignment(models.Model):
         ShedOption, on_delete=models.PROTECT, related_name="assignments"
     )
     quantity = models.PositiveIntegerField(default=1)
+    color = models.CharField(
+        max_length=10,
+        choices=Shed.Color.choices,
+        blank=True,
+        default="",
+        help_text="Color for color-specific options such as Window Box.",
+    )
+    window_grid_color = models.CharField(
+        max_length=10,
+        choices=WindowGridColor.choices,
+        blank=True,
+        default="",
+        verbose_name="Grid color",
+    )
     note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:

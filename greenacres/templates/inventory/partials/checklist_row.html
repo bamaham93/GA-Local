@@ -82,6 +82,7 @@
               hx-post="{% url 'checklist_set_item' row.target_type row.object.id item.template_item_id %}"
               hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
               hx-swap="outerHTML"
+              hx-include="this"
               name="is_completed"
               value="true"
             >

@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -12,7 +13,7 @@ from delivery.services.load_recommendations import (
     generate_load_recommendations,
     simulate_load_with_shed,
 )
-from inventory.models import Shed, TruckLoad
+from inventory.models import Shed, ShedHeightProfile, TruckLoad
 
 
 class LoadRecommendationTests(TestCase):
@@ -54,9 +55,11 @@ class LoadRecommendationTests(TestCase):
         self.assertEqual(profile.name, "Balanced Default")
         self.assertTrue(profile.is_default)
 
-    def test_only_ordered_unassigned_non_contained_sheds_are_considered(self):
+    def test_only_load_ready_unassigned_non_contained_sheds_are_considered(self):
         valid = self._shed("VALID001")
+        to_order = self._shed("TOORD001", status=Shed.Status.TO_ORDER)
         self._shed("INVENT001", status=Shed.Status.INVENTORY)
+        self._shed("WISH001", status=Shed.Status.WISH_LIST)
         self._shed("ASSIGNED001", load=self.load, deck="lower")
         container = self._shed("CONTAINER001")
         self._shed("CONTAINED001", contained_in_shed=container)
@@ -65,8 +68,9 @@ class LoadRecommendationTests(TestCase):
         sheds = {item.shed for item in batch.items.all()}
 
         self.assertIn(valid, sheds)
+        self.assertIn(to_order, sheds)
         self.assertNotIn(container.contained_items.get(), sheds)
-        self.assertEqual(len(sheds), 2)
+        self.assertEqual(len(sheds), 3)
 
     def test_simulation_does_not_mutate_candidate_assignment(self):
         candidate = self._shed("SIM001")
@@ -101,7 +105,7 @@ class LoadRecommendationTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("review_load", args=[self.load.id]))
 
-        self.assertContains(response, "Not Recommended")
+        self.assertNotContains(response, "Not Recommended")
         self.assertContains(response, "BLOCKED002")
 
     def test_scoring_weights_change_recommendation_order(self):
@@ -144,6 +148,24 @@ class LoadRecommendationTests(TestCase):
 
         self.assertTrue(item.recommended)
 
+    def test_overheight_candidate_is_not_recommended(self):
+        ShedHeightProfile.objects.update_or_create(
+            style=Shed.Style.CLASSIC,
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        candidate = self._shed("TALL001", length="8")
+
+        batch = generate_load_recommendations(self.load, user=self.user)
+        item = batch.items.get(shed=candidate)
+        snapshot_codes = {entry["code"] for entry in item.validation_snapshot}
+
+        self.assertFalse(item.recommended)
+        self.assertEqual(item.severity, "hard_fail")
+        self.assertEqual(item.suggested_deck, "")
+        self.assertIn("height_constraint", snapshot_codes)
+        self.assertTrue(any("14.0 feet" in message for message in item.messages))
+
     def test_batch_records_scoring_snapshot(self):
         self._shed("SNAP001")
 
@@ -159,6 +181,9 @@ class LoadRecommendationTests(TestCase):
 
         response = self.client.get(reverse("review_load", args=[self.load.id]))
 
-        self.assertContains(response, "Recommended Sheds")
+        self.assertContains(response, "Unassigned Sheds")
+        self.assertContains(response, "Recommended ·")
         self.assertContains(response, "RENDER001")
-        self.assertIn("recommended_sheds", response.context)
+        self.assertNotContains(response, "Recommended Sheds")
+        self.assertNotContains(response, "Score ")
+        self.assertIn("unassigned_shed_rows", response.context)

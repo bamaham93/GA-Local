@@ -8,7 +8,14 @@ from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from inventory.models import Shed, TruckLoad
+from django.utils import timezone
+from inventory.models import (
+    ExtraLoadItem,
+    ShadeStructure,
+    Shed,
+    ShedHeightProfile,
+    TruckLoad,
+)
 
 
 class ShedReviewViewTest(TestCase):
@@ -351,6 +358,32 @@ class ReviewLoadViewTests(TestCase):
         self.assertIsNotNone(s2.planner_assigned_deck)
         self.assertIsNotNone(s3.planner_assigned_deck)
 
+    def test_review_load_treats_to_order_sheds_as_unassigned_ready_to_load(self):
+        to_order_shed = self._create_shed(
+            "TOORD-001",
+            status=Shed.Status.TO_ORDER,
+            load=None,
+        )
+        ordered_shed = self._create_shed(
+            "ORD-001",
+            status=Shed.Status.ORDERED,
+            load=None,
+        )
+        wishlist_shed = self._create_shed(
+            "WISH-001",
+            status=Shed.Status.WISH_LIST,
+            load=None,
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        unassigned_sheds = set(resp.context["unassigned_sheds"])
+        self.assertIn(to_order_shed, unassigned_sheds)
+        self.assertIn(ordered_shed, unassigned_sheds)
+        self.assertNotIn(wishlist_shed, unassigned_sheds)
+        self.assertContains(resp, "To Order")
+
     def test_review_load_respects_manual_assignments(self):
         """Sheds with manual deck assignments should not be changed."""
         s1 = self._create_shed("TEST-004", length="8", load=self.load, deck="lower")
@@ -365,6 +398,42 @@ class ReviewLoadViewTests(TestCase):
         # Manual assignments should be preserved
         self.assertEqual(s1.planner_assigned_deck, "lower")
         self.assertEqual(s2.planner_assigned_deck, "top")
+
+    def test_review_load_extra_items_can_move_to_planned_load(self):
+        extra_item = ExtraLoadItem.objects.create(
+            name="Patio Chairs", serial="CHAIRS-1", load=self.load
+        )
+        other_planned_load = TruckLoad.objects.create(
+            year=2025, load_number=101, pickup_date=date(2025, 9, 2)
+        )
+        received_load = TruckLoad.objects.create(
+            year=2025,
+            load_number=102,
+            pickup_date=date(2025, 9, 3),
+            received_date=date(2025, 9, 5),
+        )
+
+        response = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertContains(response, 'id="extra-load-item-plan-modal"')
+        self.assertContains(response, "Move to planned load")
+        self.assertContains(response, f'data-item-id="{extra_item.id}"')
+        self.assertContains(response, f'data-load-id="{self.load.id}"')
+        self.assertContains(response, f'data-load-id="{other_planned_load.id}"')
+        self.assertNotContains(response, f'data-load-id="{received_load.id}"')
+
+    def test_review_load_refreshes_panels_after_extra_item_moves(self):
+        TruckLoad.objects.create(
+            year=2025, load_number=101, pickup_date=date(2025, 9, 2)
+        )
+
+        response = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertContains(response, 'id="extra-load-item-plan-modal"')
+        self.assertContains(
+            response,
+            "document.addEventListener('extra-load-item:assigned', refreshDeckPanels)",
+        )
 
     def test_review_load_uses_minimal_queries(self):
         """Test that review_load doesn't cause N+1 queries with bulk_update."""
@@ -401,7 +470,10 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="assignment-alert"')
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, 'id="lower-deck-progress"')
-        self.assertContains(resp, 'style="width: 85.00%"')
+        self.assertContains(resp, 'style="width: 80.00%"')
+        self.assertContains(resp, "Remaining: 45 ft")
+        self.assertContains(resp, "Remaining: 2 ft")
+        self.assertContains(resp, "Remaining: 43 ft")
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, "Customer: CUST900")
 
@@ -430,6 +502,36 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "TEST-910 — Customer: CUST910 — SPNEDAF1012")
         self.assertContains(resp, "TEST-911 — Customer: CUST911 — SPM108")
 
+    def test_review_load_shows_contained_kit_with_checklist_panel(self):
+        container = self._create_shed(
+            "TEST-920",
+            length="12",
+            width="10",
+            load=self.load,
+            deck="lower",
+            customer_code="CUST920",
+        )
+        contained_kit = self._create_shed(
+            "TEST-921",
+            length="8",
+            width="8",
+            load=None,
+            kit_length="8",
+            contained_in_shed=container,
+            customer_code="KIT921",
+        )
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertContains(resp, contained_kit.serial)
+        self.assertContains(resp, "Contained Kit")
+        self.assertContains(
+            resp,
+            reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
+        )
+        self.assertEqual(resp.context["total_used"], Decimal("12"))
+
     def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
         self._create_shed("TEST-901", length="11", load=self.load, deck="top")
@@ -444,13 +546,13 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_critical_over_16ft(self):
         """A shed over 16 ft effective on the top deck should show bg-danger."""
-        self._create_shed("TEST-902", length="16", load=self.load, deck="top")
+        self._create_shed("TEST-902", length="17", load=self.load, deck="top")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
         self.assertContains(resp, 'id="top-deck-progress"')
-        # 16.5 ft > 16 ft → critical (red)
+        # 17 ft > 16 ft -> critical (red)
         self.assertContains(resp, "bg-danger")
 
     def test_review_load_top_deck_normal_is_blue(self):
@@ -460,7 +562,7 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 8.5 ft ≤ 10 ft → normal blue on the top-deck progress bar specifically
+        # 8 ft <= 10 ft -> normal blue on the top-deck progress bar specifically
         self.assertRegex(
             resp.content.decode(),
             r'id="top-deck-progress"[^>]*class="[^"]*\bbg-primary\b"',
@@ -468,19 +570,22 @@ class ReviewLoadViewTests(TestCase):
 
     def test_review_load_top_deck_overflow_applied_to_lower(self):
         """Top deck overhang should increase effective_lower_used in context."""
-        # 12 ft shed → effective = 12.5 ft → overflow = 2.5 ft beyond 10 ft
+        # 12 ft shed -> overflow = 2 ft beyond 10 ft
         self._create_shed("TOP-001", length="12", load=self.load, deck="top")
-        # 10 ft shed on lower deck → effective = 10.5 ft
+        # 10 ft shed on lower deck
         self._create_shed("LOW-001", length="10", load=self.load, deck="lower")
 
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # top_used = 12.5, lower_used = 10.5, top_overflow = 2.5
-        # effective_lower_used = 10.5 + 2.5 = 13.0
-        self.assertEqual(resp.context["top_used"], Decimal("12.5"))
-        self.assertEqual(resp.context["lower_used"], Decimal("10.5"))
-        self.assertEqual(resp.context["effective_lower_used"], Decimal("13.0"))
+        # top_used = 12, lower_used = 10, top_overflow = 2
+        # effective_lower_used = 10 + 2 = 12
+        self.assertEqual(resp.context["top_used"], Decimal("12"))
+        self.assertEqual(resp.context["lower_used"], Decimal("10"))
+        self.assertEqual(resp.context["effective_lower_used"], Decimal("12"))
+        self.assertEqual(resp.context["top_remaining"], Decimal("-2"))
+        self.assertEqual(resp.context["lower_remaining"], Decimal("31"))
+        self.assertEqual(resp.context["total_remaining"], Decimal("31"))
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""
@@ -514,6 +619,21 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "View Load Alerts")
         self.assertContains(resp, "validation-alerts-modal")
 
+    def test_review_load_shows_modal_trigger_when_shed_exceeds_height(self):
+        ShedHeightProfile.objects.update_or_create(
+            style="M",
+            width=None,
+            defaults={"base_height_ft": Decimal("14.10")},
+        )
+        self._create_shed("HEIGHT-ALERT", length="8", load=self.load, deck="lower")
+
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "View Load Alerts")
+        self.assertContains(resp, "HEIGHT-ALERT")
+        self.assertContains(resp, "14.0 feet")
+
     def test_review_load_no_modal_trigger_when_no_warnings(self):
         """When there are no validation warnings, no modal trigger button should appear."""
         self._create_shed("FINE-001", length="8", load=self.load, deck="top")
@@ -535,6 +655,122 @@ class ReviewLoadViewTests(TestCase):
         self.assertNotIn("location.reload()", content)
         self.assertIn("htmx.ajax", content)
 
+    def test_review_load_shows_mark_ordered_action(self):
+        resp = self.client.get(reverse("review_load", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, reverse("mark_load_ordered", args=[self.load.id]))
+        self.assertContains(resp, "Mark Load Ordered")
+
+
+class MarkLoadOrderedViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="ordering", password="pw")
+        self.client.force_login(self.user)
+        self.load = TruckLoad.objects.create(year=2025, load_number=300)
+
+    def _create_shed(self, serial, **kwargs):
+        defaults = dict(
+            serial=serial,
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+        )
+        defaults.update(kwargs)
+        return Shed.objects.create(**defaults)
+
+    def test_post_marks_load_and_structures_ordered_without_touching_extra_items(self):
+        ordered_date = timezone.localdate()
+        shed = self._create_shed("TO-ORDER-1", load=self.load)
+        already_ordered = self._create_shed(
+            "ORDERED-1", load=self.load, status=Shed.Status.ORDERED
+        )
+        container = self._create_shed("CONTAINER", load=self.load)
+        contained_shed = self._create_shed("CONTAINED", contained_in_shed=container)
+        shade_structure = ShadeStructure.objects.create(
+            serial="CL25001",
+            customer_code="CUST",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+        )
+        contained_shade = ShadeStructure.objects.create(
+            serial="CL25002",
+            width="10",
+            length="10",
+            structure_style=ShadeStructure.StructureStyle.PERGOLA,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            contained_in_shed=container,
+        )
+        extra_item = ExtraLoadItem.objects.create(
+            name="Patio Set",
+            category=ExtraLoadItem.Category.FURNITURE,
+            serial="FURN-1",
+            customer_code="abc123",
+            load=self.load,
+        )
+
+        resp = self.client.post(reverse("mark_load_ordered", args=[self.load.id]))
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        already_ordered.refresh_from_db()
+        container.refresh_from_db()
+        contained_shed.refresh_from_db()
+        shade_structure.refresh_from_db()
+        contained_shade.refresh_from_db()
+        extra_item.refresh_from_db()
+
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, ordered_date)
+        for item in (shed, already_ordered, container, contained_shed):
+            self.assertEqual(item.status, Shed.Status.ORDERED)
+            self.assertEqual(item.order_date, ordered_date)
+        self.assertEqual(shade_structure.order_date, ordered_date)
+        self.assertEqual(contained_shade.order_date, ordered_date)
+        self.assertEqual(extra_item.category, ExtraLoadItem.Category.FURNITURE)
+        self.assertEqual(extra_item.name, "Patio Set")
+        self.assertEqual(extra_item.customer_code, "ABC123")
+
+    def test_get_not_allowed(self):
+        resp = self.client.get(reverse("mark_load_ordered", args=[self.load.id]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_post_dates_structures_added_after_load_was_already_ordered(self):
+        ordered_date = date(2025, 7, 1)
+        self.load.order_date = ordered_date
+        self.load.save()
+        shed = self._create_shed(
+            "LATE-SHED",
+            load=self.load,
+            status=Shed.Status.ORDERED,
+            order_date=None,
+        )
+        shade_structure = ShadeStructure.objects.create(
+            serial="CL25003",
+            width="12",
+            length="16",
+            structure_style=ShadeStructure.StructureStyle.PAVILION,
+            shape=ShadeStructure.Shape.RECTANGLE,
+            load=self.load,
+            order_date=None,
+        )
+
+        resp = self.client.post(reverse("mark_load_ordered", args=[self.load.id]))
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        shed.refresh_from_db()
+        shade_structure.refresh_from_db()
+        self.assertEqual(shed.order_date, timezone.localdate())
+        self.assertEqual(shade_structure.order_date, timezone.localdate())
+
 
 class UpdateLoadDatesViewTests(TestCase):
     def setUp(self):
@@ -551,7 +787,7 @@ class UpdateLoadDatesViewTests(TestCase):
     def test_update_pickup_date(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
-            {"pickup_date": "2025-07-15", "received_date": ""},
+            {"order_date": "", "pickup_date": "2025-07-15", "received_date": ""},
         )
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
@@ -560,7 +796,11 @@ class UpdateLoadDatesViewTests(TestCase):
     def test_update_dates_accepts_us_format(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
-            {"pickup_date": "07-20-2025", "received_date": "07-22-2025"},
+            {
+                "order_date": "",
+                "pickup_date": "07-20-2025",
+                "received_date": "07-22-2025",
+            },
         )
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
@@ -570,7 +810,11 @@ class UpdateLoadDatesViewTests(TestCase):
     def test_update_dates_accepts_us_slash_format(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
-            {"pickup_date": "07/20/2025", "received_date": "07/22/2025"},
+            {
+                "order_date": "",
+                "pickup_date": "07/20/2025",
+                "received_date": "07/22/2025",
+            },
         )
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
@@ -580,7 +824,11 @@ class UpdateLoadDatesViewTests(TestCase):
     def test_update_both_dates(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
-            {"pickup_date": "2025-08-01", "received_date": "2025-08-05"},
+            {
+                "order_date": "",
+                "pickup_date": "2025-08-01",
+                "received_date": "2025-08-05",
+            },
         )
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
@@ -592,7 +840,11 @@ class UpdateLoadDatesViewTests(TestCase):
         original_pickup = self.load.pickup_date
         resp = self.client.post(
             reverse("update_load_dates", args=[self.load.id]),
-            {"pickup_date": "2025-08-05", "received_date": "2025-08-01"},
+            {
+                "order_date": "",
+                "pickup_date": "2025-08-05",
+                "received_date": "2025-08-01",
+            },
         )
         self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
         self.load.refresh_from_db()
@@ -601,9 +853,104 @@ class UpdateLoadDatesViewTests(TestCase):
     def test_404_for_nonexistent_load(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[99999]),
-            {"pickup_date": "2025-08-01"},
+            {"order_date": "", "pickup_date": "2025-08-01"},
         )
         self.assertEqual(resp.status_code, 404)
+
+    def test_setting_ordered_with_order_date_marks_to_order_sheds_ordered(self):
+        shed = Shed.objects.create(
+            serial="FORM-ORDER-1",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+            load=self.load,
+        )
+
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "ordered": "on",
+                "order_date": "2025-07-01",
+                "pickup_date": "2025-07-15",
+                "received_date": "",
+            },
+        )
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, date(2025, 7, 1))
+        self.assertEqual(shed.order_date, date(2025, 7, 1))
+        self.assertEqual(shed.status, Shed.Status.ORDERED)
+
+    def test_setting_ordered_without_order_date_autofills_today(self):
+        shed = Shed.objects.create(
+            serial="FORM-ORDER-2",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+            load=self.load,
+        )
+
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "ordered": "on",
+                "order_date": "",
+                "pickup_date": "",
+                "received_date": "",
+            },
+        )
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, timezone.localdate())
+        self.assertEqual(shed.order_date, timezone.localdate())
+        self.assertEqual(shed.status, Shed.Status.ORDERED)
+
+    def test_order_date_without_ordered_flag_does_not_mark_structures_ordered(self):
+        shed = Shed.objects.create(
+            serial="FORM-ORDER-3",
+            width="10",
+            length="16",
+            style="M",
+            siding_painted=True,
+            siding_color="Black",
+            trim_color="Black",
+            roofing_color="DBla",
+            status=Shed.Status.TO_ORDER,
+            load=self.load,
+        )
+
+        resp = self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            {
+                "order_date": "2025-07-01",
+                "pickup_date": "2025-07-15",
+                "received_date": "",
+            },
+        )
+
+        self.assertRedirects(resp, reverse("review_load", args=[self.load.id]))
+        self.load.refresh_from_db()
+        shed.refresh_from_db()
+        self.assertFalse(self.load.ordered)
+        self.assertEqual(self.load.order_date, date(2025, 7, 1))
+        self.assertIsNone(shed.order_date)
+        self.assertEqual(shed.status, Shed.Status.TO_ORDER)
 
 
 class MakeLoadViewTests(TestCase):
@@ -670,6 +1017,7 @@ class MakeLoadViewTests(TestCase):
         )
         load = TruckLoad.objects.get(year=year, load_number=1)
         from datetime import date
+
         self.assertEqual(load.pickup_date, date(2026, 6, 1))
         self.assertEqual(load.received_date, date(2026, 6, 3))
 

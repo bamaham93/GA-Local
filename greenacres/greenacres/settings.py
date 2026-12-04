@@ -13,11 +13,14 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
 try:
     from . import compat  # noqa: F401
 except Exception:
     pass
+from . import wiki_permissions
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -26,11 +29,51 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Defaults to True so local development and the test suite keep working with no
+# extra setup.  Production sets DJANGO_DEBUG=false in /etc/ga-local/env, and
+# deploy.sh refuses to deploy without it -- see require_production_settings().
+#
+# Leaving DEBUG on in production leaks tracebacks and settings to any visitor,
+# and it also breaks error reporting: Django's technical 500 page re-resolves
+# the URLconf, so an exception raised while importing the URLconf raises again
+# while rendering the error page.  The double fault escapes Django entirely and
+# the client gets gunicorn's bare "Internal Server Error" with no traceback.
+DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
+
+# SECURITY WARNING: keep the secret key used in production secret!
+#
+# Production supplies DJANGO_SECRET_KEY from /etc/ga-local/env and deploy.sh
+# refuses to deploy without it.  Local development and the test suite fall back
+# to the throwaway key below so they need no setup.  That fallback is committed
+# to a public repository: anyone holding it can forge session cookies and
+# password-reset tokens, so a host serving real sessions must never use it.
+# Refusing to start is the only safe failure -- silently falling back would
+# leave production signing with a published key and nothing would look wrong.
+INSECURE_DEVELOPMENT_SECRET_KEY = (
+    "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
+)
+
+
+def _resolve_secret_key(debug: bool) -> str:
+    secret_key = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+    if secret_key:
+        return secret_key
+    if not debug:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set when DEBUG is off. Generate one "
+            "on the host with: python -c 'from django.core.management.utils "
+            "import get_random_secret_key; print(get_random_secret_key())'"
+        )
+    return INSECURE_DEVELOPMENT_SECRET_KEY
+
+
+SECRET_KEY = _resolve_secret_key(DEBUG)
 
 ALLOWED_HOSTS = [
     "localhost",
@@ -39,10 +82,16 @@ ALLOWED_HOSTS = [
     # "10.1.10.236",
     # "100.100.106.52",
     "0.0.0.0",
+    "100.100.106.62",
     "100.100.106.69",
+    "100.100.80.15",
     # mDNS / .local hostname access (convenience option; IP-based fallback remains primary)
     "crosscut",
     "crosscut.local",
+    "gaga",
+    # The production Pi's hostname is "gaga", so Avahi advertises gaga.local
+    # (crosscut.local is only advertised if the Pi is renamed).
+    "gaga.local",
     "greenacres.local",
     "raspberrypi.local",
 ]
@@ -57,6 +106,13 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
+    # The Pi's own mDNS name, over HTTP (current) and HTTPS (PWA rollout).
+    "http://gaga.local",
+    "https://gaga.local",
+    # IP-based access through nginx on both :80 and :8000.
+    "http://100.100.106.69",
+    "http://100.100.106.69:8000",
+    "https://100.100.106.69",
 ]
 
 
@@ -76,21 +132,40 @@ INSTALLED_APPS = [
     "conditions",
     "webtools",
     "api",
+    "integrations",
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
     "pos",
+    "lot",  # Lot move requests
+    "maplayers",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "django.contrib.sites",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
     "inventory.apps.InventoryConfig",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
     "django_filters",
     "django_celery_beat",
+    "mptt",
+    "sekizai",
+    "django_nyt",
+    "sorl.thumbnail",
+    "wiki.apps.WikiConfig",
+    "wiki.plugins.attachments.apps.AttachmentsConfig",
+    "wiki.plugins.images.apps.ImagesConfig",
+    "wiki.plugins.links.apps.LinksConfig",
+    "wiki.plugins.macros.apps.MacrosConfig",
+    "wiki.plugins.notifications.apps.NotificationsConfig",
 ]
 
 MIDDLEWARE = [
@@ -99,6 +174,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "greenacres.middleware.LoginRequiredByDefaultMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -120,10 +196,18 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "sekizai.context_processors.sekizai",
                 "greenacres.context_processors.build_info",
+                "greenacres.context_processors.environment_banner",
+                "greenacres.context_processors.sentry_feedback",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
+                "greenacres.context_processors.operational_process",
             ],
+            "libraries": {
+                "icons": "greenacres.templatetags.icons",
+                "wiki_tree": "greenacres.templatetags.wiki_tree",
+            },
         },
     },
 ]
@@ -193,10 +277,81 @@ CACHES = {
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SITE_ID = 1
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+ACCOUNT_LOGIN_METHODS = {"username", "email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
+ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_UNIQUE_EMAIL = True
+
+SOCIALACCOUNT_ADAPTER = "accounts.adapters.CrossCutGoogleWorkspaceSocialAccountAdapter"
+SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
+
+GOOGLE_WORKSPACE_ALLOWED_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.environ.get(
+        "GOOGLE_WORKSPACE_ALLOWED_DOMAINS",
+        "greenacres.info",
+    ).split(",")
+    if domain.strip()
+]
+
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
+
+_GOOGLE_PROVIDER_SETTINGS = {
+    "SCOPE": ["openid", "email", "profile"],
+    "AUTH_PARAMS": {
+        "access_type": "online",
+        "hd": (
+            GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
+            if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
+            else ""
+        ),
+    },
+    "OAUTH_PKCE_ENABLED": True,
+}
+
+if GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET:
+    _GOOGLE_PROVIDER_SETTINGS["APP"] = {
+        "client_id": GOOGLE_OAUTH_CLIENT_ID,
+        "secret": GOOGLE_OAUTH_CLIENT_SECRET,
+        "key": "",
+    }
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": _GOOGLE_PROVIDER_SETTINGS,
+}
+
+# ---------------------------------------------------------------------------
+# Internal wiki experiment
+# ---------------------------------------------------------------------------
+
+WIKI_ACCOUNT_HANDLING = False
+WIKI_ACCOUNT_SIGNUP_ALLOWED = False
+WIKI_ANONYMOUS = False
+WIKI_ANONYMOUS_WRITE = False
+WIKI_ANONYMOUS_CREATE = False
+WIKI_ANONYMOUS_UPLOAD = False
+WIKI_MARKDOWN_SANITIZE_HTML = True
+WIKI_CAN_READ = wiki_permissions.can_read
+WIKI_CAN_WRITE = wiki_permissions.can_write
+WIKI_CAN_DELETE = wiki_permissions.can_delete
+WIKI_CAN_MODERATE = wiki_permissions.can_moderate
+WIKI_CAN_CHANGE_PERMISSIONS = wiki_permissions.can_change_permissions
+WIKI_CAN_ADMIN = wiki_permissions.can_admin
 
 BUILD_NUMBER = os.environ.get("BUILD_NUMBER", "000000")
 
@@ -207,6 +362,28 @@ def _env_bool(name: str, default: bool = False) -> bool:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
+
+def _https_security_settings(enabled: bool) -> dict:
+    """
+    Settings that are only correct once nginx terminates TLS for CrossCut.
+
+    They are opt-in (``CROSSCUT_HTTPS=1`` in ``/etc/ga-local/env``) because
+    Secure cookies are not sent over plain HTTP: turning them on early would
+    break login on the HTTP fallback.  Gunicorn listens only on 127.0.0.1 and
+    nginx overwrites ``X-Forwarded-Proto``, so trusting that header is safe.
+    HSTS is deliberately not enabled; see ``docs/https.md``.
+    """
+    if not enabled:
+        return {}
+    return {
+        "SECURE_PROXY_SSL_HEADER": ("HTTP_X_FORWARDED_PROTO", "https"),
+        "SESSION_COOKIE_SECURE": True,
+        "CSRF_COOKIE_SECURE": True,
+    }
+
+
+CROSSCUT_HTTPS = _env_bool("CROSSCUT_HTTPS")
+globals().update(_https_security_settings(CROSSCUT_HTTPS))
 
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
@@ -225,12 +402,71 @@ CROSSCUT_DISCOVERY_HEALTH_PATH = os.environ.get(
     "CROSSCUT_DISCOVERY_HEALTH_PATH", "/api/health/"
 )
 
-TEST_RUNNER = "greenacres.runner.DiscoverOnlyInstalledAppsTestRunner"
-
 # Shed sale / listing notification recipient
 SHED_NOTIFICATION_EMAIL = os.environ.get(
     "SHED_NOTIFICATION_EMAIL",
     "marietta-stock-sheds@greenacres.info",
+)
+
+# SMTP email configuration. Shared credentials are supplied through the runtime
+# environment; per-user app passwords are stored encrypted with
+# CROSSCUT_CREDENTIAL_ENCRYPTION_KEY.
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_TIMEOUT = float(os.environ.get("EMAIL_TIMEOUT", "10"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "webmaster@localhost"
+)
+CROSSCUT_CREDENTIAL_ENCRYPTION_KEY = os.environ.get(
+    "CROSSCUT_CREDENTIAL_ENCRYPTION_KEY", ""
+)
+CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
+    "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
+)
+
+# Application-owned feature flags. Keep flags here so their state is visible in
+# code review and production deploys do not depend on optional env toggles.
+FEATURE_FLAGS = {
+    "ntfy_shed_sold_notifications": True,
+    "ntfy_load_received_notifications": False,
+}
+
+# Operational ntfy notifications. Keep authentication material in environment.
+NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
+NTFY_TOPIC = "crosscut_shed_notify"
+# TEST-prefixed notifications (the send_ntfy_test command, the admin "Send TEST
+# ntfy" button, and sold-shed workflow test sends) publish here and never to
+# NTFY_TOPIC, so a subscriber can verify delivery without noise in the real
+# feed.  Pinned explicitly rather than derived from NTFY_TOPIC: deriving it
+# means renaming the production topic silently renames the test topic too, and
+# ntfy topic names are case-sensitive, so a near-miss delivers to a channel
+# nobody is subscribed to instead of failing loudly.
+NTFY_TEST_TOPIC = os.environ.get("NTFY_TEST_TOPIC", "crosscut_shed_notify_test")
+
+# Deploy alerts use a third topic, "crosscut_shed_notify_deploy", published by
+# deploy.sh rather than Django -- see docs/deployment.md.  Keeping deploys off
+# NTFY_TOPIC means a failed deploy cannot be mistaken for a sold shed.
+NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
+NTFY_TIMEOUT_SECONDS = float(os.environ.get("NTFY_TIMEOUT_SECONDS", "5"))
+
+# Twenty CRM sync. Queueing stays enabled by default so local changes are not
+# missed while the laptop-hosted Twenty container is unavailable. Delivery only
+# starts once TWENTY_SYNC_WEBHOOK_URL is configured and sync_twenty is running.
+TWENTY_SYNC_ENABLED = _env_bool("TWENTY_SYNC_ENABLED", default=True)
+TWENTY_SYNC_WEBHOOK_URL = os.environ.get("TWENTY_SYNC_WEBHOOK_URL", "")
+TWENTY_SYNC_WEBHOOK_SECRET = os.environ.get("TWENTY_SYNC_WEBHOOK_SECRET", "")
+TWENTY_SYNC_TIMEOUT_SECONDS = float(os.environ.get("TWENTY_SYNC_TIMEOUT_SECONDS", "5"))
+TWENTY_SYNC_RETRY_BASE_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_RETRY_BASE_SECONDS", "60")
+)
+TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS = int(
+    os.environ.get("TWENTY_SYNC_MAX_RETRY_DELAY_SECONDS", "3600")
 )
 
 # Django REST Framework configuration
@@ -239,9 +475,9 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
@@ -284,6 +520,54 @@ except Exception:  # pragma: no cover - fallback
 
 
 # ---------------------------------------------------------------------------
+# Error monitoring (Sentry)
+# ---------------------------------------------------------------------------
+
+# Reporting is opt-in: nothing is sent unless SENTRY_DSN is set, so local
+# development and the test suite never talk to Sentry.  Production sets it in
+# /etc/ga-local/env; the dev instance can set it too and is told apart by
+# SENTRY_ENVIRONMENT rather than by a separate code path.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+
+
+def _sentry_release():
+    """Identify the running commit so issues group by deploy.
+
+    deploy.sh writes <repo root>/.release after resetting the tree.
+    CROSSCUT_RELEASE overrides it for hosts started some other way.  An
+    unknown release is not worth failing startup over, so this degrades to
+    an empty string and Sentry simply reports issues untagged.
+    """
+    release = os.environ.get("CROSSCUT_RELEASE", "").strip()
+    if release:
+        return release
+    try:
+        return (BASE_DIR.parent / ".release").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=os.environ.get("SENTRY_ENVIRONMENT", "production"),
+        release=_sentry_release() or None,
+        # This app handles customer names, addresses and invoice data.  Both of
+        # these default to sending more than we want: send_default_pii attaches
+        # request bodies, headers and user identity, and include_local_variables
+        # ships every local in the failing frame -- which here would be customer
+        # records.  Keep both off; the stack trace is what makes an issue
+        # actionable.
+        send_default_pii=False,
+        include_local_variables=False,
+        # Errors only.  Tracing on a Raspberry Pi running two gunicorn workers
+        # costs more than the spans are worth, and spans bill separately.
+        traces_sample_rate=0.0,
+    )
+
+# ---------------------------------------------------------------------------
 # Celery configuration
 # ---------------------------------------------------------------------------
 
@@ -313,3 +597,27 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # Directory where SQLite backup files are written.
 # The process user only needs write access to this single directory.
 BACKUP_DIR = os.environ.get("BACKUP_DIR", str(BASE_DIR / "backups"))
+
+# Recipient for the scheduled weekly database backup.  The admin-triggered
+# send asks for an address; the unattended run has nobody to ask, so it uses
+# this.  Unset means the scheduled backup refuses to run rather than guessing.
+BACKUP_EMAIL_RECIPIENT = os.environ.get("BACKUP_EMAIL_RECIPIENT", "").strip()
+
+# Refuse to send an attachment larger than this.  The database grows, and a
+# backup that silently stops being delivered once it crosses the mail
+# provider's limit is worse than no backup at all -- it looks like it is still
+# working.  Gmail rejects at 25 MB; stop well short and alert instead.
+BACKUP_MAX_ATTACHMENT_BYTES = int(
+    os.environ.get("BACKUP_MAX_ATTACHMENT_BYTES", str(20 * 1024 * 1024))
+)
+
+# How many artifacts to keep on disk.  Nothing pruned them before, and the
+# production host is a Pi on an SD card.
+BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "8"))
+
+# Path to the PUBLIC root certificate of CrossCut's private CA (rootCA.pem,
+# usually copied to /etc/ssl/crosscut/rootCA.crt).  Phones install it once to
+# trust https://gaga.local; the admin can email it and nginx can serve it.
+# Never point this at the CA's private key: the loader refuses any file that
+# contains one.  Unset disables the feature.  See docs/https.md.
+CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()

@@ -20,8 +20,9 @@
           </button>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'pos:dashboard' %}">POS Dashboard</a></li>
-            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calculator</a></li>
-            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery &amp; Shed Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'inventory_count_explainer' %}">Inventory Count Explainer</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:lead_time_calculator' %}">Lead Time Calculator</a></li>
           </ul>
         </li>
 
@@ -29,13 +30,24 @@
           <a class="nav-link" href="{% url 'wishlist' %}">Wishlist</a>
         </li>
 
-        <li class="nav-item">
+        <li class="nav-item dropdown d-flex align-items-center">
           <a class="nav-link" href="{% url 'loads' %}">Loads</a>
+          <button class="btn btn-link nav-link dropdown-toggle dropdown-toggle-split px-1 py-0 border-0"
+                  data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="visually-hidden">Toggle Loads menu</span>
+          </button>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{% url 'loads' %}">Load Schedule</a></li>
+            <li><a class="dropdown-item" href="{% url 'load_planning_dashboard' %}">Load Planning</a></li>
+            <li><a class="dropdown-item" href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a></li>
+          </ul>
         </li>
 
+        {% if user.is_authenticated %}
         <li class="nav-item">
-          <a class="nav-link" href="{% url 'load_planning_dashboard' %}">Load Planning</a>
+          <a class="nav-link" href="/wiki/">Wiki</a>
         </li>
+        {% endif %}
 
         <li class="nav-item dropdown d-flex align-items-center">
           <a class="nav-link" href="{% url 'home' %}">Inventory</a>
@@ -60,7 +72,11 @@
           </a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'inventory_report' %}">Inventory Report (PDF)</a></li>
+            <li><a class="dropdown-item" href="{% url 'inventory_report_pdf' %}">PDF Inventory Report</a></li>
+            <li><a class="dropdown-item" href="{% url 'webtools_index' %}">Shed List Tool</a></li>
+            <li><a class="dropdown-item" href="{% url 'shed_signs_pdf' %}">Shed Signs PDF</a></li>
             <li><a class="dropdown-item" href="{% url 'executive_report' %}">Executive Report</a></li>
+            <li><a class="dropdown-item" href="{% url 'logistics_graph_dashboard' %}">Logistics Graph</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}?scope=sold">Sold Sheds</a></li>
           </ul>
@@ -71,8 +87,11 @@
             Web Tools
           </a>
           <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="{% url 'webtools_index' %}">Shed List Tool</a></li>
-            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calc</a></li>
+            {% if user.is_staff %}
+              <li><a class="dropdown-item" href="{% url 'webtools_email_test' %}">SMTP Email Test</a></li>
+              <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
+            {% endif %}
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery &amp; Shed Calculator</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'index' %}">Conditions</a></li>
             <li><a class="dropdown-item" href="{% url 'leadtime_index' %}">Lead Time</a></li>
@@ -80,13 +99,16 @@
             <li><a class="dropdown-item" href="{% url 'checklists' %}">Checklist</a></li>
             <li><a class="dropdown-item" href="{% url 'todo:todo_index' %}">ToDos</a></li>
             <li><a class="dropdown-item" href="{% url 'todo:cash_audit' %}">Cash Drawer Audit</a></li>
+            <li><a class="dropdown-item" href="{% url 'lot:move_request_list' %}">Lot Move Requests</a></li>
+            {% if user.is_authenticated %}
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="{% url 'reference:index' %}">Reference</a></li>
+            <li><a class="dropdown-item" href="/wiki/">Wiki</a></li>
             <li><a class="dropdown-item" href="{% url 'reference:vendor_links' %}">Vendor Links</a></li>
+            {% endif %}
           </ul>
         </li>
 
-        {% if is_management %}
+        {% if is_management or is_admin %}
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
             Management
@@ -107,7 +129,12 @@
           </a>
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
+              <li><a class="dropdown-item" href="{% url 'account_profile' %}">Account Profile</a></li>
+              {% if sentry_feedback_public_key %}
+                <li><button id="sentry-feedback-button" type="button" class="dropdown-item">Send feedback</button></li>
+              {% endif %}
               {% if user.is_staff %}
+                <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
                 {% if ENABLE_CONFIG_VALIDATION_LAB %}
                   <li><a class="dropdown-item" href="{% url 'config_validation_lab' %}">Config Validation Lab</a></li>
@@ -157,3 +184,4 @@
 </nav>
 
 {% endblock %}
+

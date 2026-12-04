@@ -13,13 +13,52 @@ Instructions for AI coding agents working in this repository.
 1. Make focused, minimal changes.
 2. Add/update tests when behavior changes.
 3. Run tests before finishing.
-4. Keep security hygiene: no secrets, no destructive DB actions.
+4. Deploy CrossCut changes to the local dev instance before treating them as
+   ready for production promotion. The standard target is
+   `C:\Users\Jacob\Documents\GA-Local-dev`; use the repo's dev deployment
+   workflow or `deploy-dev.ps1`, then verify the changed UI or endpoint there.
+5. Keep security hygiene: no secrets, no destructive DB actions.
 
 ## Testing Commands
 
-- Primary: `python -m pytest -q`
-- Alternative: `python manage.py test`
+- Primary: `python -m pytest -q`. This is the whole suite and is what CI runs
+  (as two steps, `-m "not e2e"` then `-m e2e`).
+- Excluding browser tests: `python -m pytest -q -m "not e2e"`
+- Browser tests only: `python -m pytest -q -m e2e` (needs `playwright install`)
 - Targeted app tests: `python -m pytest greenacres/<app>/tests/`
+- `python manage.py test` still works, but pytest is canonical: it collects the
+  pytest-style tests and the e2e suite that the Django runner cannot see. Use
+  the root wrapper, which chdirs into `greenacres/`; running
+  `python greenacres/manage.py test` from the repo root discovers almost
+  nothing, because unittest will not recurse into `greenacres/` (no
+  `__init__.py`).
+
+## Local Hooks
+
+Install once per clone:
+
+```
+pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+- Commit runs black, isort and flake8 on the changed files. These come from
+  pre-commit's own cached environments, so they work whether or not `.venv` is
+  activated.
+- Push blocks pushes to `main`/`master`. It no longer runs the test suite,
+  because CI runs it on every PR push. To run the suite through pre-commit on
+  demand, activate `.venv` and run
+  `pre-commit run run-tests --hook-stage manual`.
+
+## CI
+
+- CI tests on Python 3.14 (the prod version). A weekly scheduled run also
+  tests 3.12, and it never triggers a deploy.
+- Each passing run records the git tree hash it tested. If a later run sees a
+  tree that has already passed (for example the push to `main` right after
+  merging an up-to-date PR), it skips the tests and still reports success, so
+  deploys go ahead without testing identical code twice.
+- Changes that only touch `docs/**` or `*.md` do not trigger CI, so they do
+  not deploy either.
 
 ## Guardrails
 

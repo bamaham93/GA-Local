@@ -1,0 +1,5 @@
+{% if conflicts %}
+  <span class="badge text-bg-warning ms-1" title="{% for conflict in conflicts %}{{ conflict }}{% if not forloop.last %}; {% endif %}{% endfor %}">
+    Duplicate serial
+  </span>
+{% endif %}

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sold Shed {{ serial_number }}</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: #eef2ef;
+      color: #1f2a24;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .preheader {
+      display: none;
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      color: transparent;
+    }
+    .wrap {
+      width: 100%;
+      padding: 24px 12px;
+      background: #eef2ef;
+    }
+    .shell {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #d8e0da;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .brand {
+      background: #233823;
+      color: #f2f7f2;
+      padding: 18px 24px;
+    }
+    .brand-name {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .brand-sub {
+      margin: 4px 0 0;
+      color: #cfe0d0;
+      font-size: 13px;
+    }
+    .content {
+      padding: 24px;
+    }
+    h1 {
+      color: #1f2a24;
+      font-size: 26px;
+      line-height: 1.25;
+      margin: 0 0 10px;
+    }
+    .notice {
+      background: #f8faf8;
+      border: 1px solid #dde5df;
+      border-left: 4px solid #5cb85c;
+      border-radius: 6px;
+      color: #2c352f;
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 18px;
+      padding: 14px 16px;
+    }
+    .notice-test {
+      background: #fff8e5;
+      border-color: #f0d27a;
+      border-left-color: #d89b00;
+      font-weight: 700;
+    }
+    .details {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .details th,
+    .details td {
+      border-bottom: 1px solid #e3e8e4;
+      padding: 10px 0;
+      text-align: left;
+      vertical-align: top;
+      font-size: 14px;
+    }
+    .details th {
+      width: 34%;
+      color: #617469;
+      font-weight: 700;
+      padding-right: 12px;
+    }
+    .details td {
+      color: #1f2a24;
+      overflow-wrap: anywhere;
+    }
+    .details-grid th,
+    .details-grid td {
+      padding-right: 14px;
+      width: 33.333%;
+    }
+    .details-grid th:last-child,
+    .details-grid td:last-child {
+      padding-right: 0;
+    }
+    .section-title {
+      color: #1f2a24;
+      font-size: 15px;
+      font-weight: 700;
+      margin: 22px 0 8px;
+    }
+    .button {
+      display: inline-block;
+      background: #233823;
+      border-radius: 6px;
+      color: #ffffff !important;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 12px;
+      padding: 10px 14px;
+      text-decoration: none;
+    }
+    .image {
+      border: 1px solid #d8e0da;
+      border-radius: 6px;
+      display: block;
+      height: auto;
+      margin-top: 14px;
+      max-width: 100%;
+    }
+    .footer {
+      background: #f6f8f6;
+      border-top: 1px solid #e3e8e4;
+      color: #6c786f;
+      font-size: 12px;
+      padding: 16px 24px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="preheader">We've sold shed {{ serial_number }}.</div>
+  <div class="wrap">
+    <div class="shell">
+      <div class="brand">
+        <p class="brand-name">CrossCut</p>
+        <p class="brand-sub">Green Acres Outdoor Living</p>
+      </div>
+      <div class="content">
+        <h1>We've sold shed {{ serial_number }}</h1>
+        {% if is_test_email %}
+        <div class="notice notice-test">TEST EMAIL - do not update the website, marketing workflow, or shed status.</div>
+        {% endif %}
+        <div class="notice">Thanks, and keep up the good work!</div>
+
+        <p class="section-title">Shed Details</p>
+        <table class="details details-grid" role="presentation">
+          <thead>
+            <tr>
+              <th>Serial</th>
+              {% if customer_code and customer_code != "N/A" %}<th>Customer Code</th>{% endif %}
+              {% if size_style %}<th>Size / Style</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ serial_number }}</td>
+              {% if customer_code and customer_code != "N/A" %}<td>{{ customer_code }}</td>{% endif %}
+              {% if size_style %}<td>{{ size_style }}</td>{% endif %}
+            </tr>
+          </tbody>
+        </table>
+
+        {% if color_rows %}
+        <p class="section-title">Colors</p>
+        <table class="details details-grid" role="presentation">
+          <thead>
+            <tr>
+              {% for label, value in color_rows %}
+              <th>{{ label }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              {% for label, value in color_rows %}
+              <td>{{ value }}</td>
+              {% endfor %}
+            </tr>
+          </tbody>
+        </table>
+        {% endif %}
+
+        {% if website_url %}
+          <a href="{{ website_url }}" class="button">Open Listing</a>
+        {% endif %}
+        {% if website_image_url %}
+          <img src="{{ website_image_url }}" alt="{{ serial_number }} thumbnail" class="image">
+        {% endif %}
+      </div>
+      <div class="footer">
+        &copy; {{ year }} Green Acres Outdoor Living. All rights reserved.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

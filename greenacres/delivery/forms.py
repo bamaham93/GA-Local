@@ -62,6 +62,19 @@ class TruckLoadCreateForm(forms.ModelForm):
 
 
 class TruckLoadDatesForm(forms.ModelForm):
+    ordered = forms.BooleanField(
+        required=False,
+        label="Ordered",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    order_date = forms.DateField(
+        required=False,
+        input_formats=US_DATE_INPUT_FORMATS,
+        widget=forms.DateInput(
+            format="%Y-%m-%d",
+            attrs={"class": "form-control", "type": "date"},
+        ),
+    )
     pickup_date = forms.DateField(
         required=False,
         input_formats=US_DATE_INPUT_FORMATS,
@@ -81,7 +94,7 @@ class TruckLoadDatesForm(forms.ModelForm):
 
     class Meta:
         model = TruckLoad
-        fields = ["pickup_date", "received_date"]
+        fields = ["ordered", "order_date", "pickup_date", "received_date"]
 
     def clean(self):
         cleaned_data = super().clean()

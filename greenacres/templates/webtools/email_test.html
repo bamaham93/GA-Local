@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">Preview</div>
+      <form method="post">
+        <div class="card-body">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label for="smtp-test-recipient" class="form-label">To</label>
+            <input
+              type="email"
+              class="form-control"
+              id="smtp-test-recipient"
+              name="recipient"
+              value="{{ email.recipient }}"
+              required>
+          </div>
+          <dl class="row mb-3">
+            <dt class="col-sm-3">Subject</dt>
+            <dd class="col-sm-9">{{ email.subject }}</dd>
+            <dt class="col-sm-3">From</dt>
+            <dd class="col-sm-9">{{ email.from_email|default:"No SMTP credential resolved" }}</dd>
+          </dl>
+          <div class="mb-0">
+            <label for="smtp-test-body" class="form-label">Message</label>
+            <textarea
+              class="form-control font-monospace"
+              id="smtp-test-body"
+              name="body"
+              rows="10"
+              required>{{ email.body }}</textarea>
+          </div>
+          <div class="mt-3">
+            <div class="form-label">HTML Preview</div>
+            <div
+              id="smtp-test-html-preview"
+              title="SMTP email HTML preview"
+              class="w-100 border rounded"
+              style="height: 520px; background: #eef2ef; overflow: auto;"></div>
+          </div>
+          <div class="mt-3">
+            <label for="smtp-test-html-source" class="form-label">HTML Source</label>
+            <textarea
+              class="form-control font-monospace"
+              id="smtp-test-html-source"
+              rows="12"
+              readonly>{{ email.html_body }}</textarea>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button type="submit" class="btn btn-primary" {% if not backend_status.sender_configured %}disabled{% endif %}>Send Test Email</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">SMTP Backend</div>
+      <div class="card-body">
+        {% if error_message %}
+          <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+        {% endif %}
+        {% if not backend_status.sender_configured %}
+          <div class="alert alert-warning" role="alert">
+            <div class="fw-semibold">SMTP credential missing</div>
+            <div>{{ backend_status.credential_error }}</div>
+            <div class="mt-2">Use SMTP Credentials to save a user credential. The global fallback user is selected in Django Admin under Email Credential Settings.</div>
+            <a href="{% url 'webtools_email_credentials' %}" class="btn btn-sm btn-outline-secondary mt-2">Open SMTP Credentials</a>
+            <a href="/admin/accounts/useremailcredentialsettings/" class="btn btn-sm btn-outline-secondary mt-2">Open Global Settings</a>
+          </div>
+        {% endif %}
+        <dl class="row mb-0">
+          <dt class="col-sm-5">Backend</dt>
+          <dd class="col-sm-7">{{ backend_status.backend }}</dd>
+          <dt class="col-sm-5">Host</dt>
+          <dd class="col-sm-7">{{ backend_status.host }}</dd>
+          <dt class="col-sm-5">Port</dt>
+          <dd class="col-sm-7">{{ backend_status.port }}</dd>
+          <dt class="col-sm-5">TLS</dt>
+          <dd class="col-sm-7">{{ backend_status.use_tls|yesno:"Yes,No" }}</dd>
+          <dt class="col-sm-5">Sender</dt>
+          <dd class="col-sm-7">{{ backend_status.sender_email|default:"Missing" }}</dd>
+          <dt class="col-sm-5">Credential</dt>
+          <dd class="col-sm-7">{{ backend_status.sender_configured|yesno:"Configured,Missing" }}</dd>
+          <dt class="col-sm-5">Source</dt>
+          <dd class="col-sm-7">
+            {% if backend_status.sender_source == "user" %}
+              Current user
+            {% elif backend_status.sender_source == "global" and backend_status.sender_configured %}
+              Global fallback user
+            {% else %}
+              Missing
+            {% endif %}
+          </dd>
+          {% if backend_status.credential_user %}
+            <dt class="col-sm-5">Credential user</dt>
+            <dd class="col-sm-7">{{ backend_status.credential_user }}</dd>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    const messageInput = document.getElementById('smtp-test-body');
+    const previewContainer = document.getElementById('smtp-test-html-preview');
+    const htmlSource = document.getElementById('smtp-test-html-source');
+
+    if (!messageInput || !previewContainer || !htmlSource) {
+      return;
+    }
+
+    const baseHtml = htmlSource.value;
+    const previewRoot = previewContainer.attachShadow
+      ? previewContainer.attachShadow({ mode: 'open' })
+      : previewContainer;
+
+    function renderHtmlWithMessage(message) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(baseHtml, 'text/html');
+      const messageNode = doc.querySelector('.message');
+      if (messageNode) {
+        messageNode.textContent = message;
+      }
+      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    }
+
+    function updateHtmlPreview() {
+      const updatedHtml = renderHtmlWithMessage(messageInput.value);
+      const previewDoc = new DOMParser().parseFromString(updatedHtml, 'text/html');
+      const styles = Array.from(previewDoc.querySelectorAll('style'))
+        .map((style) => style.outerHTML)
+        .join('');
+      htmlSource.value = updatedHtml;
+      previewRoot.innerHTML = styles + previewDoc.body.innerHTML;
+    }
+
+    messageInput.addEventListener('input', updateHtmlPreview);
+    updateHtmlPreview();
+  })();
+</script>
+{% endblock %}

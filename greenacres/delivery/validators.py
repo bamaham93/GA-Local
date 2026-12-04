@@ -10,7 +10,17 @@ from typing import Optional
 
 from django.db import DatabaseError, OperationalError, ProgrammingError
 
-from greenacres.validation import ValidationResult, ValidationRule as BaseValidationRule, ValidatorEngine
+from greenacres.validation import (
+    ValidationResult,
+    ValidationRule as BaseValidationRule,
+    ValidatorEngine,
+)
+
+DEFAULT_MAX_SHED_HEIGHT = Decimal("14.0")
+DECK_LABELS = {
+    "top": "top deck",
+    "lower": "lower deck",
+}
 
 
 @dataclass
@@ -39,8 +49,6 @@ class MaxLoadLengthRule(ValidationRule):
 
     def validate(self, context: LoadValidationContext) -> Optional[ValidationResult]:
         """Check if total load length exceeds maximum."""
-        from delivery.services.load_planner import NED_MARGIN, STANDARD_MARGIN
-
         total_length = Decimal("0")
 
         for item in context.items:
@@ -53,11 +61,7 @@ class MaxLoadLengthRule(ValidationRule):
                     continue
                 length = Decimal(item.length)
 
-            margin = STANDARD_MARGIN
-            if hasattr(item, "NED") and item.NED:
-                margin += NED_MARGIN
-
-            total_length += length + margin
+            total_length += length
 
         if total_length > self.max_feet:
             message = (
@@ -82,8 +86,6 @@ def item_key(item) -> str:
 
 def get_item_effective_length(item) -> Decimal:
     """Calculate the planning length used by validation and recommendations."""
-    from delivery.services.load_planner import NED_MARGIN, STANDARD_MARGIN
-
     if hasattr(item, "is_kit") and item.is_kit and item.kit_length:
         length = Decimal(item.kit_length)
     elif hasattr(item, "kit") and item.kit and item.kit_length:
@@ -93,10 +95,7 @@ def get_item_effective_length(item) -> Decimal:
             return Decimal("0")
         length = Decimal(item.length)
 
-    margin = STANDARD_MARGIN
-    if hasattr(item, "NED") and item.NED:
-        margin += NED_MARGIN
-    return length + margin
+    return length
 
 
 def get_shed_planning_height(shed) -> Decimal:
@@ -179,9 +178,13 @@ class ConfiguredLoadRule(ValidationRule):
             code=code,
         )
 
-    def _validate_max_load_length(self, context: LoadValidationContext) -> Optional[ValidationResult]:
-        max_feet = Decimal(str(self.load_rule.config.get("max_feet", "52")))
-        total_length = sum((get_item_effective_length(item) for item in context.items), Decimal("0"))
+    def _validate_max_load_length(
+        self, context: LoadValidationContext
+    ) -> Optional[ValidationResult]:
+        max_feet = self._max_load_length_limit(context)
+        total_length = sum(
+            (get_item_effective_length(item) for item in context.items), Decimal("0")
+        )
         if total_length <= max_feet:
             return None
         return self._result(
@@ -192,7 +195,23 @@ class ConfiguredLoadRule(ValidationRule):
             "max_load_length",
         )
 
-    def _validate_deck_capacity(self, context: LoadValidationContext) -> Optional[ValidationResult]:
+    def _max_load_length_limit(self, context: LoadValidationContext) -> Decimal:
+        max_feet_by_shed_count = self.load_rule.config.get("max_feet_by_shed_count", {})
+        if isinstance(max_feet_by_shed_count, dict):
+            shed_count = self._shed_count(context)
+            max_feet = max_feet_by_shed_count.get(str(shed_count))
+            if max_feet not in (None, ""):
+                return Decimal(str(max_feet))
+        return Decimal(str(self.load_rule.config.get("max_feet", "52")))
+
+    def _shed_count(self, context: LoadValidationContext) -> int:
+        from inventory.models import Shed
+
+        return sum(1 for item in context.items if isinstance(item, Shed))
+
+    def _validate_deck_capacity(
+        self, context: LoadValidationContext
+    ) -> Optional[ValidationResult]:
         deck = self.load_rule.config.get("deck")
         usable_length = Decimal(str(self.load_rule.config.get("usable_length", "0")))
         hard_limit = Decimal(str(self.load_rule.config.get("hard_limit", usable_length)))
@@ -232,23 +251,47 @@ class ConfiguredLoadRule(ValidationRule):
             return deck_overrides[key]
         return getattr(item, "planner_assigned_deck", None)
 
-    def _validate_height_constraint(self, context: LoadValidationContext) -> Optional[ValidationResult]:
-        max_height = Decimal(str(self.load_rule.config.get("max_height", "14.0")))
+    def _validate_height_constraint(
+        self, context: LoadValidationContext
+    ) -> Optional[ValidationResult]:
         from inventory.models import Shed
 
+        config = self.load_rule.config or {}
+        offenders = []
         for item in context.items:
             if not isinstance(item, Shed):
                 continue
+            max_height, deck = self._height_limit_for_item(item, context)
+            configured_deck = config.get("deck")
+            if configured_deck and deck != configured_deck:
+                continue
             height = get_shed_planning_height(item)
             if height > max_height:
-                return self._result(
-                    (
-                        f"Shed {item.serial} estimated height is {height:.2f} feet, "
-                        f"which exceeds the maximum of {max_height} feet."
-                    ),
-                    "height_constraint",
+                deck_label = DECK_LABELS.get(deck)
+                location = f" on the {deck_label}" if deck_label else ""
+                offenders.append(
+                    f"Shed {item.serial} estimated height is {height:.2f} feet"
+                    f"{location}, which exceeds the maximum of {max_height} feet"
                 )
-        return None
+        if not offenders:
+            return None
+        if len(offenders) == 1:
+            message = f"{offenders[0]}."
+        else:
+            message = f"Shed height limit exceeded: {'; '.join(offenders)}."
+        return self._result(message, "height_constraint")
+
+    def _height_limit_for_item(
+        self, item, context: LoadValidationContext
+    ) -> tuple[Decimal, str | None]:
+        config = self.load_rule.config or {}
+        deck = self._deck_for_item(item, context.deck_overrides or {})
+        max_height_by_deck = config.get("max_height_by_deck", {})
+        if isinstance(max_height_by_deck, dict) and deck:
+            deck_max_height = max_height_by_deck.get(deck)
+            if deck_max_height not in (None, ""):
+                return Decimal(str(deck_max_height)), deck
+        return Decimal(str(config.get("max_height", DEFAULT_MAX_SHED_HEIGHT))), deck
 
 
 class LoadValidator:
@@ -304,12 +347,16 @@ class LoadValidator:
         return items
 
     def has_failures(self, load) -> bool:
-        return self.engine.has_failures(LoadValidationContext(load=load, items=self._get_load_items(load)))
+        return self.engine.has_failures(
+            LoadValidationContext(load=load, items=self._get_load_items(load))
+        )
 
     def has_hard_failures(
         self, load, extra_items: Optional[list] = None, deck_overrides: Optional[dict] = None
     ) -> bool:
         return any(
             result.severity == "hard_fail"
-            for result in self.validate_load(load, extra_items=extra_items, deck_overrides=deck_overrides)
+            for result in self.validate_load(
+                load, extra_items=extra_items, deck_overrides=deck_overrides
+            )
         )

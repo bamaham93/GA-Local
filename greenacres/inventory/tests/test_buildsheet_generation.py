@@ -309,6 +309,159 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
         # Class defaults should also still be present
         self.assertIn("NED", bs._effective_elements)
 
+    def test_option_buildsheet_element_key_marks_custom_layout_element(self):
+        """Admins can wire a new option to a custom buildsheet element without code."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Admin Option Layout",
+            layout_data={
+                "Admin Only Bubble": {
+                    "type": "circle",
+                    "x": 500,
+                    "y": 600,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                },
+            },
+        )
+        option = ShedOption.objects.create(
+            name="Admin Only Option",
+            code="SOADMIN",
+            buildsheet_element_key="Admin Only Bubble",
+        )
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertIn("Admin Only Bubble", marked_elements)
+
+    def test_option_buildsheet_element_key_overrides_legacy_code_mapping(self):
+        """Admin-selected buildsheet elements take precedence over legacy code mappings."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Override Layout",
+            layout_data={
+                "Admin Ridge Bubble": {
+                    "type": "circle",
+                    "x": 550,
+                    "y": 650,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                },
+            },
+        )
+        option = ShedOption.objects.create(
+            name="Ridge Vent",
+            code="SORV",
+            buildsheet_element_key="Admin Ridge Bubble",
+        )
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertIn("Admin Ridge Bubble", marked_elements)
+        self.assertNotIn("Ridge Vent", marked_elements)
+
+    def test_direct_option_selection_marks_the_selected_layout_element(self):
+        """The layout stores actual Shed Option IDs instead of an intermediate key."""
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        option = ShedOption.objects.create(name="Direct Option", code="SORV")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+        layout = BuildsheetLayout.objects.create(
+            name="Direct Option Layout",
+            layout_data={
+                "option_direct": {
+                    "type": "circle",
+                    "x": 500,
+                    "y": 600,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                    "shed_option_ids": [option.pk],
+                },
+            },
+        )
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertIn("option_direct", marked_elements)
+        self.assertNotIn("Ridge Vent", marked_elements)
+
+    def test_direct_selection_can_link_multiple_options_to_one_element(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        first = ShedOption.objects.create(name="First Direct Option")
+        second = ShedOption.objects.create(name="Second Direct Option")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=first)
+        ShedOptionAssignment.objects.create(shed=self.shed, option=second)
+        layout = BuildsheetLayout.objects.create(
+            name="Shared Direct Option Layout",
+            layout_data={
+                "shared_option_mark": {
+                    "type": "circle",
+                    "x": 500,
+                    "y": 600,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                    "shed_option_ids": [first.pk, second.pk],
+                },
+            },
+        )
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertEqual(marked_elements.count("shared_option_mark"), 1)
+
+    def test_empty_direct_selection_disables_a_legacy_mapping(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
+        ShedOptionAssignment.objects.create(shed=self.shed, option=option)
+        layout = BuildsheetLayout.objects.create(
+            name="Cleared Direct Option Layout",
+            layout_data={
+                "Ridge Vent": {
+                    "type": "circle",
+                    "x": 500,
+                    "y": 600,
+                    "w": 120,
+                    "h": 60,
+                    "text": "",
+                    "shed_option_ids": [],
+                },
+            },
+        )
+
+        with patch.object(Buildsheet, "circle_option", autospec=True) as mock_circle:
+            Buildsheet(self.shed, layout=layout).generate()
+
+        marked_elements = [call.args[2] for call in mock_circle.call_args_list]
+        self.assertNotIn("Ridge Vent", marked_elements)
+
     def test_layout_includes_shed_attribute_anchor_defaults(self):
         from inventory.models import BuildsheetLayout
 
@@ -616,6 +769,154 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             bs.generate()
 
         self.assertIn("CUSTOM LABEL", drawn_strings)
+
+    def test_dynamic_text_elements_resolve_shed_values(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        layout = BuildsheetLayout.objects.create(
+            name="Dynamic Text",
+            layout_data={
+                "DynamicLabel": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{serial}} - {{siding_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("LS000200 - White", drawn_strings)
+
+    def test_window_box_color_text_stays_blank_without_window_box(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        self.shed.window_trim_color = "Black"
+        self.shed.save(update_fields=["window_trim_color"])
+        layout = BuildsheetLayout.objects.create(
+            name="Window Box Color Without Window Box",
+            layout_data={
+                "WindowBoxColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_box_color}}",
+                },
+                "WindowGridColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1050,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_grid_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertEqual(drawn_strings, [])
+
+    def test_window_box_color_text_uses_window_box_assignment_color(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        self.shed.window_trim_color = "Black"
+        self.shed.save(update_fields=["window_trim_color"])
+        window_box = ShedOption.objects.create(name="Window Box", code="SOWB")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed, option=window_box, color="Whi"
+        )
+        layout = BuildsheetLayout.objects.create(
+            name="Window Box Color With Window Box",
+            layout_data={
+                "WindowBoxColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_box_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("White", drawn_strings)
+
+    def test_window_grid_color_text_uses_window_box_assignment_value(self):
+        from unittest.mock import patch
+
+        from inventory.models import BuildsheetLayout
+
+        window_box = ShedOption.objects.create(name="Window Box", code="SOWB")
+        ShedOptionAssignment.objects.create(
+            shed=self.shed, option=window_box, window_grid_color="Brown"
+        )
+        layout = BuildsheetLayout.objects.create(
+            name="Window Grid Color",
+            layout_data={
+                "WindowGridColor": {
+                    "type": "text",
+                    "x": 500,
+                    "y": 1000,
+                    "w": 200,
+                    "h": 40,
+                    "text": "{{window_grid_color}}",
+                },
+            },
+        )
+        drawn_strings = []
+
+        def _record(self_canvas, x, y, text):
+            drawn_strings.append(text)
+
+        with patch(
+            "reportlab.pdfgen.canvas.Canvas.drawCentredString",
+            autospec=True,
+            side_effect=_record,
+        ):
+            Buildsheet(self.shed, layout=layout).generate()
+
+        self.assertIn("Brown", drawn_strings)
 
     def test_circle_elements_not_drawn_as_static(self):
         """draw_static_layout_elements must only draw box/text, not circle."""
