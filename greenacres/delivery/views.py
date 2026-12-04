@@ -3,6 +3,7 @@ import json
 from calendar import monthrange
 from decimal import Decimal
 
+from delivery.constraints import CLAMP_LENGTH_INCHES, MARGIN_BETWEEN_SHEDS_INCHES, NED_EAVES_INCHES
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
 from delivery.models import LogisticsLane
 from delivery.services.logistics_graph import (
@@ -229,13 +230,27 @@ def get_item_height_ft(item):
     return 6.0  # default
 
 
-def build_trailer_data(top_deck_items, lower_deck_items):
+def build_trailer_data(top_deck_items, lower_deck_items, load=None):
     """Build JSON data structure for 3D trailer visualization."""
     items = []
 
+    # Get item configs from load if available
+    item_configs = {}
+    if load:
+        item_configs = load.item_configs or {}
+
+    def should_clamp_be_shown(item):
+        """Check if this item is marked as requiring clamps in the load config."""
+        config_key = f"shed_{item.id}"
+        return item_configs.get(config_key, {}).get("clamps_required", False)
+
+    def has_ned_eaves(item):
+        """Check if item has NED flag (eaves on each end)."""
+        return getattr(item, "NED", False)
+
     # Process top deck items
     for item in top_deck_items:
-        items.append({
+        item_data = {
             "id": str(item.id),
             "serial": get_item_serial(item),
             "styleAndSize": get_item_style_and_size(item),
@@ -243,11 +258,14 @@ def build_trailer_data(top_deck_items, lower_deck_items):
             "height": get_item_height_ft(item),
             "type": get_item_type(item),
             "deck": "top",
-        })
+            "clamps_required": should_clamp_be_shown(item),
+            "has_ned_eaves": has_ned_eaves(item),
+        }
+        items.append(item_data)
 
     # Process lower deck items
     for item in lower_deck_items:
-        items.append({
+        item_data = {
             "id": str(item.id),
             "serial": get_item_serial(item),
             "styleAndSize": get_item_style_and_size(item),
@@ -255,7 +273,10 @@ def build_trailer_data(top_deck_items, lower_deck_items):
             "height": get_item_height_ft(item),
             "type": get_item_type(item),
             "deck": "lower",
-        })
+            "clamps_required": should_clamp_be_shown(item),
+            "has_ned_eaves": has_ned_eaves(item),
+        }
+        items.append(item_data)
 
     return json.dumps({
         "items": items,
@@ -269,6 +290,11 @@ def build_trailer_data(top_deck_items, lower_deck_items):
             "trailerWidth": 8.5,
             "maxHeightLowerDeck": 8.5,  # feet (conservative clearance)
             "maxHeightTopDeck": 8.5,    # feet (conservative clearance)
+        },
+        "constraints": {
+            "nedEavesInches": NED_EAVES_INCHES,
+            "clampLengthInches": CLAMP_LENGTH_INCHES,
+            "marginBetweenShedsInches": MARGIN_BETWEEN_SHEDS_INCHES,
         },
     })
 
@@ -449,7 +475,7 @@ def review_load(request, load_id):
     load_visualization = build_load_visualization(top_deck, lower_deck, undecided)
 
     # Build 3D trailer visualization data
-    trailer_data = build_trailer_data(top_deck, lower_deck)
+    trailer_data = build_trailer_data(top_deck, lower_deck, load)
 
     return render(
         request,
@@ -552,6 +578,31 @@ def reassign_shed(request, shed_id, deck):
             return HttpResponseBadRequest("Could not determine load")
 
     return HttpResponse("OK")
+
+
+@require_POST
+def toggle_item_clamps(request, load_id, shed_id):
+    """Toggle the clamps_required flag for a shed in a load."""
+    load = get_object_or_404(TruckLoad, id=load_id)
+
+    # Get or initialize item configs
+    item_configs = load.item_configs or {}
+
+    config_key = f"shed_{shed_id}"
+    if config_key not in item_configs:
+        item_configs[config_key] = {}
+
+    # Toggle clamps_required
+    current_value = item_configs[config_key].get("clamps_required", False)
+    item_configs[config_key]["clamps_required"] = not current_value
+
+    load.item_configs = item_configs
+    load.save()
+
+    return JsonResponse({
+        "success": True,
+        "clamps_required": item_configs[config_key]["clamps_required"],
+    })
 
 
 @require_POST
