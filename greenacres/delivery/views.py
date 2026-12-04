@@ -3,9 +3,19 @@ import json
 from calendar import monthrange
 from decimal import Decimal
 
-from delivery.constraints import CLAMP_LENGTH_INCHES, MARGIN_BETWEEN_SHEDS_INCHES, NED_EAVES_INCHES
+from delivery.constraints import (
+    CLAMP_LENGTH_INCHES,
+    MARGIN_BETWEEN_SHEDS_INCHES,
+    NED_EAVES_INCHES,
+)
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
 from delivery.models import LogisticsLane
+from delivery.services.load_lifecycle import validate_assignment
+from delivery.services.load_ordering import (
+    mark_load_ordered as mark_load_ordered_service,
+)
+from delivery.services.load_recommendations import generate_load_recommendations
+from delivery.services.load_visualization import build_load_visualization
 from delivery.services.logistics_graph import (
     available_logistics_stores,
     build_logistics_graph,
@@ -14,10 +24,6 @@ from delivery.services.logistics_lanes import (
     advance_load_lane,
     valid_next_lanes_for_load,
 )
-from delivery.services.load_lifecycle import validate_assignment
-from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
-from delivery.services.load_recommendations import generate_load_recommendations
-from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -36,9 +42,9 @@ from inventory.calendar_utils import (
 from inventory.models import (
     ExtraLoadItem,
     POShippingShedLink,
+    ShadeStructure,
     Shed,
     ShedShipmentPart,
-    ShadeStructure,
     TruckLoad,
 )
 from inventory.views import _get_checklist_payload
@@ -47,7 +53,9 @@ from stores.helpers import is_management
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
-TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (with overhang)
+TOP_DECK_OVERHANG_MAX = Decimal(
+    16
+)  # Max total length allowed on top deck (with overhang)
 LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 LOAD_PALETTE_COUNT = 8
@@ -113,9 +121,13 @@ def make_load(request):
             return redirect("review_load", load_id=load.id)
     else:
         current_year = timezone.now().year
-        result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
+        result = TruckLoad.objects.filter(year=current_year).aggregate(
+            Max("load_number")
+        )
         next_number = (result["load_number__max"] or 0) + 1
-        form = TruckLoadCreateForm(initial={"year": current_year, "load_number": next_number})
+        form = TruckLoadCreateForm(
+            initial={"year": current_year, "load_number": next_number}
+        )
 
     return render(
         request,
@@ -195,15 +207,19 @@ def get_item_type(item):
 def get_item_style_and_size(item):
     """Get style and size info for an item."""
     if isinstance(item, Shed):
-        style = item.get_style_display() if hasattr(item, 'get_style_display') else item.style
+        style = (
+            item.get_style_display()
+            if hasattr(item, "get_style_display")
+            else item.style
+        )
         return f"{item.width}x{item.length} {style}"
     elif isinstance(item, ShadeStructure):
         # Shade structures typically don't have style, just dimensions
         return f"{getattr(item, 'width', 'N/A')}x{getattr(item, 'length', 'N/A')}"
     elif isinstance(item, ExtraLoadItem):
-        return getattr(item, 'name', 'Extra Item')
+        return getattr(item, "name", "Extra Item")
     elif isinstance(item, ShedShipmentPart):
-        if hasattr(item, 'shed') and item.shed:
+        if hasattr(item, "shed") and item.shed:
             return f"Part of {item.shed.serial}"
         return "Shed Part"
     return "N/A"
@@ -212,15 +228,12 @@ def get_item_style_and_size(item):
 def get_item_height_ft(item):
     """Get the estimated height of an item in feet."""
     if isinstance(item, Shed):
-        # Try to get from ShedHeightProfile
-        from inventory.models import ShedHeightProfile
+        # Use the planning height function which handles all height logic
+        from delivery.validators import get_shed_planning_height
+
         try:
-            profile = ShedHeightProfile.objects.filter(
-                style=item.style,
-                width__in=[item.width, None]
-            ).order_by('-width').first()  # Prefer width-specific, then default
-            if profile:
-                return float(profile.base_height_ft)
+            height = get_shed_planning_height(item)
+            return float(height)
         except Exception:
             pass
         # Fallback: estimate based on common heights
@@ -278,25 +291,27 @@ def build_trailer_data(top_deck_items, lower_deck_items, load=None):
         }
         items.append(item_data)
 
-    return json.dumps({
-        "items": items,
-        "trailer": {
-            "lowerDeckLength": 43,
-            "topDeckLength": 10,
-            "totalLength": 53,
-            "lowerDeckHeight": 34,  # inches
-            "topDeckHeight": 54,    # inches
-            "stepLocation": 10,     # feet from front
-            "trailerWidth": 8.5,
-            "maxHeightLowerDeck": 8.5,  # feet (conservative clearance)
-            "maxHeightTopDeck": 8.5,    # feet (conservative clearance)
-        },
-        "constraints": {
-            "nedEavesInches": NED_EAVES_INCHES,
-            "clampLengthInches": CLAMP_LENGTH_INCHES,
-            "marginBetweenShedsInches": MARGIN_BETWEEN_SHEDS_INCHES,
-        },
-    })
+    return json.dumps(
+        {
+            "items": items,
+            "trailer": {
+                "lowerDeckLength": 43,
+                "topDeckLength": 10,
+                "totalLength": 53,
+                "lowerDeckHeight": 34,  # inches
+                "topDeckHeight": 54,  # inches
+                "stepLocation": 10,  # feet from front
+                "trailerWidth": 8.5,
+                "maxHeightLowerDeck": 8.5,  # feet (conservative clearance)
+                "maxHeightTopDeck": 8.5,  # feet (conservative clearance)
+            },
+            "constraints": {
+                "nedEavesInches": NED_EAVES_INCHES,
+                "clampLengthInches": CLAMP_LENGTH_INCHES,
+                "marginBetweenShedsInches": MARGIN_BETWEEN_SHEDS_INCHES,
+            },
+        }
+    )
 
 
 def review_load(request, load_id):
@@ -324,20 +339,22 @@ def review_load(request, load_id):
         "contained_in_sheds", "shed"
     )
 
-    unassigned_sheds = Shed.objects.filter(
-        status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
-        load__isnull=True,
-        contained_in_shed__isnull=True,
-    ).exclude(
-        po_shipping_link__received_quantity__gt=0
-    ).prefetch_related("options", "option_links__option")
+    unassigned_sheds = (
+        Shed.objects.filter(
+            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+            load__isnull=True,
+            contained_in_shed__isnull=True,
+        )
+        .exclude(po_shipping_link__received_quantity__gt=0)
+        .prefetch_related("options", "option_links__option")
+    )
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
     unassigned_shade_structures = ShadeStructure.objects.filter(
         load__isnull=True, contained_in_shed__isnull=True
     )
-    unassigned_extra_items = ExtraLoadItem.objects.filter(
-        load__isnull=True
-    ).exclude(received_quantity__gt=0)
+    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True).exclude(
+        received_quantity__gt=0
+    )
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
     planned_loads = TruckLoad.objects.filter(
         pickup_date__isnull=False,
@@ -441,7 +458,9 @@ def review_load(request, load_id):
     # Any top-deck overhang physically encroaches on the lower deck space
     top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
     effective_lower_used = lower_used + top_overflow
-    lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
+    lower_capacity_percent = min(
+        (effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100)
+    )
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
     lower_remaining = LOWER_DECK_LENGTH - effective_lower_used
 
@@ -449,7 +468,8 @@ def review_load(request, load_id):
     recommendation_items = recommendation_batch.items.select_related("shed")
     recommended_sheds = recommendation_items.filter(recommended=True)
     recommendations_by_shed_id = {
-        recommendation.shed_id: recommendation for recommendation in recommendation_items
+        recommendation.shed_id: recommendation
+        for recommendation in recommendation_items
     }
     unassigned_shed_rows = [
         {
@@ -476,6 +496,9 @@ def review_load(request, load_id):
 
     # Build 3D trailer visualization data
     trailer_data = build_trailer_data(top_deck, lower_deck, load)
+
+    # Serialize item configs as JSON for template
+    item_configs_json = json.dumps(load.item_configs or {})
 
     return render(
         request,
@@ -516,6 +539,7 @@ def review_load(request, load_id):
             "validation_warnings": validation_warnings,
             "trailer_data": trailer_data,
             "next_logistics_lanes": next_logistics_lanes,
+            "item_configs_json": item_configs_json,
         },
     )
 
@@ -599,10 +623,12 @@ def toggle_item_clamps(request, load_id, shed_id):
     load.item_configs = item_configs
     load.save()
 
-    return JsonResponse({
-        "success": True,
-        "clamps_required": item_configs[config_key]["clamps_required"],
-    })
+    return JsonResponse(
+        {
+            "success": True,
+            "clamps_required": item_configs[config_key]["clamps_required"],
+        }
+    )
 
 
 @require_POST
@@ -833,13 +859,15 @@ def load_contents(request):
                         f"{contained_shed.display_abbreviation()}~KIT~JMM"
                     )
                     try:
-                        contained_shed.elk_calendar_url = build_google_calendar_event_link(
-                            title=contained_elk_title,
-                            start=cal_date,
-                            end=cal_date,
-                            details=contained_shed_details,
-                            location="",
-                            all_day=True,
+                        contained_shed.elk_calendar_url = (
+                            build_google_calendar_event_link(
+                                title=contained_elk_title,
+                                start=cal_date,
+                                end=cal_date,
+                                details=contained_shed_details,
+                                location="",
+                                all_day=True,
+                            )
                         )
                         contained_shed.marietta_calendar_url = (
                             build_google_calendar_event_link(
@@ -1048,9 +1076,7 @@ def load_contents(request):
             load.google_calendar_url = None
 
     context = {
-        "ready_to_load": Shed.objects.filter(
-            status__in=["toord", "ordd"]
-        )
+        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"])
         .exclude(po_shipping_link__received_quantity__gt=0)
         .prefetch_related("options"),
         "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
@@ -1067,9 +1093,6 @@ def load_contents(request):
         "scope": scope,
     }
     return render(request, "delivery/load_contents.html", context=context)
-
-
-
 
 
 @login_required
@@ -1089,13 +1112,15 @@ def load_planning_dashboard(request):
     """
     scope = normalize_load_planning_scope(request.GET.get("scope"))
 
-    qs = TruckLoad.objects.filter(load_planning_window_filter()).order_by(
-        "-year", "-load_number"
-    ).prefetch_related(
-        "shed_set",
-        "shade_structures",
-        "extra_load_items",
-        "shed_shipment_parts",
+    qs = (
+        TruckLoad.objects.filter(load_planning_window_filter())
+        .order_by("-year", "-load_number")
+        .prefetch_related(
+            "shed_set",
+            "shade_structures",
+            "extra_load_items",
+            "shed_shipment_parts",
+        )
     )
 
     qs = qs.filter(load_planning_scope_filter(scope))
@@ -1113,9 +1138,7 @@ def load_planning_dashboard(request):
         warnings = []
 
         if not load.pickup_date:
-            warnings.append(
-                {"level": "danger", "message": "Missing pickup date"}
-            )
+            warnings.append({"level": "danger", "message": "Missing pickup date"})
             total_no_date += 1
         elif not load.received_date:
             total_scheduled += 1
@@ -1144,9 +1167,8 @@ def load_planning_dashboard(request):
         # Move them to historical_warnings so the dashboard hides them inline,
         # and they can be surfaced behind a modal on the detail/history view.
         is_received = bool(load.received_date)
-        estimated_delivery_date = (
-            load.received_date
-            or calendar_dates_by_load_id.get(load.id)
+        estimated_delivery_date = load.received_date or calendar_dates_by_load_id.get(
+            load.id
         )
         if is_received:
             historical_warnings = warnings
@@ -1389,7 +1411,9 @@ def load_planning_calendar_events(request):
                 event_date = delivery_date_for_load(shed.load)
             if not event_date:
                 event_date = shed.pickup_date or (
-                    shed.load.pickup_date if shed.load and shed.load.pickup_date else None
+                    shed.load.pickup_date
+                    if shed.load and shed.load.pickup_date
+                    else None
                 )
             if not event_date:
                 continue

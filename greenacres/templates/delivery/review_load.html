@@ -736,9 +736,6 @@
     });
   }
 
-  // Initialize on load and after drag-drop updates
-  initClampToggles();
-
   // Pass item configs to global scope for visualization
   window.loadItemConfigs = {
     {% for item in top_deck %}
@@ -748,6 +745,10 @@
       "shed_{{ item.id }}": { "clamps_required": false },
     {% endfor %}
   };
-  Object.assign(window.loadItemConfigs, {{ load.item_configs|safe }});
+  // Merge with saved configurations from the database (using JSON serialization)
+  window.loadItemConfigs = Object.assign(window.loadItemConfigs, {{ item_configs_json|safe }});
+
+  // Initialize on load and after drag-drop updates
+  initClampToggles();
 </script>
 {% endblock %}

@@ -23,6 +23,11 @@ class TrailerVisualization {
       trailerWidth: 8.5, // standard 53ft trailer width
     };
 
+    // Merge trailer specifications from data if provided
+    if (data.trailer) {
+      Object.assign(this.trailerSpecs, data.trailer);
+    }
+
     // Items to render
     this.items = data.items || [];
     this.constraints = data.constraints || {};
