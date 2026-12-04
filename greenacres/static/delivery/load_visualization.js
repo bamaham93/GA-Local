@@ -15,8 +15,9 @@ function initLoadVisualization() {
     item: ['#64748b', '#475569', '#a5b4c4']
   };
   const deckWidth = 14; // Diagram width only. No trailer-width validation is implied.
-  const gap = 9;
-  const height = 3; // Uniform diagram blocks, not actual shed height.
+  const lowerHeight = 1.8;
+  const upperHeight = 6;
+  const blockHeight = 3.6; // Uniform diagram blocks, not actual shed height.
   let angle = -0.7;
   let elevation = 0.65;
   let zoom = 1;
@@ -49,42 +50,78 @@ function initLoadVisualization() {
     element.textContent = value;
     parent.appendChild(element);
   }
+  function line(from, to, parent, attrs = {}) {
+    const a = project(...from), b = project(...to);
+    parent.appendChild(node('line', {
+      x1: a[0], y1: a[1], x2: b[0], y2: b[1],
+      stroke: '#334155', 'stroke-width': 0.22, ...attrs
+    }));
+  }
+  function wheel(x, y, parent) {
+    const ring = [];
+    const hub = [];
+    for (let i = 0; i < 24; i++) {
+      const theta = i * Math.PI / 12;
+      ring.push([x + 1.4 * Math.cos(theta), y, 1.4 + 1.4 * Math.sin(theta)]);
+      hub.push([x + 0.55 * Math.cos(theta), y, 1.4 + 0.55 * Math.sin(theta)]);
+    }
+    polygon(ring, '#263240', parent, {'stroke-width': 0.2});
+    polygon(hub, '#b8c3cb', parent, {'stroke-width': 0.13});
+  }
   function draw() {
     canvas.replaceChildren();
     const layer = node('g');
     canvas.appendChild(layer);
     const all = [];
-    const deckPositions = {lower: 0, top: deckWidth + gap};
+    const upper = data.decks.find(deck => deck.name === 'top');
+    const lower = data.decks.find(deck => deck.name === 'lower');
+    const upperLength = upper.length, rear = upperLength + lower.length;
+
+    // The two decks share the same centerline. The short front deck is raised
+    // above the long lower deck, like the stepped trailer used by the planner.
+    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
+      [rear,deckWidth,lowerHeight],[upperLength,deckWidth,lowerHeight]],
+      '#d9e3e9', layer, {'stroke-width': 0.32});
+    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
+      [upperLength,deckWidth,upperHeight],[0,deckWidth,upperHeight]],
+      '#c7dceb', layer, {'stroke-width': 0.32});
+    // Visible deck edges, side rails, and the step between deck heights.
+    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
+      [upperLength,0,upperHeight-0.55],[0,0,upperHeight-0.55]],
+      '#53748b', layer);
+    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
+      [rear,0,lowerHeight-0.5],[upperLength,0,lowerHeight-0.5]],
+      '#526776', layer);
+    polygon([[upperLength,0,lowerHeight],[upperLength,0,upperHeight],
+      [upperLength,deckWidth,upperHeight],[upperLength,deckWidth,lowerHeight]],
+      '#6f8596', layer);
+    line([upperLength,0,lowerHeight-0.5],[rear,0,lowerHeight-0.5],layer,
+      {stroke:'#374957','stroke-width':0.42});
+    // The front coupling makes the raised nose legible even when the load is empty.
+    line([0,0,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
+      {'stroke-width':0.36});
+    line([0,deckWidth,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
+      {'stroke-width':0.36});
+    line([-2.5,deckWidth/2,upperHeight-1.4],
+      [-2.5,deckWidth/2,upperHeight-3],layer,{'stroke-width':0.36});
     data.decks.forEach(deck => {
-      const y = deckPositions[deck.name];
-      const end = Math.max(deck.length, deck.used);
-      const floor = [[0,y,0], [end,y,0], [end,y+deckWidth,0], [0,y+deckWidth,0]];
-      polygon(floor, deck.name === 'top' ? '#dcebf7' : '#e3e9ed', layer, {
-        'stroke-width': 0.27
-      });
-      if (deck.used > deck.length) {
-        // A dashed boundary shows the rated deck length even when cargo extends past it.
-        const a = project(deck.length, y, 0), b = project(deck.length, y+deckWidth, 0);
-        layer.appendChild(node('line', {x1:a[0],y1:a[1],x2:b[0],y2:b[1],
-          stroke:'#c02b2b','stroke-width':0.32,'stroke-dasharray':'0.8 0.6'}));
-      }
-      textAt(`${deck.name === 'top' ? 'Top' : 'Lower'} deck · ${deck.length} ft`,
-        deck.length/2, y+deckWidth/2, 0.2, layer, 2);
+      const offset = deck.name === 'top' ? 0 : upperLength;
+      const deckZ = deck.name === 'top' ? upperHeight : lowerHeight;
       deck.boxes.forEach((box, index) => {
-        const w = Math.min(box.width || 8, deckWidth);
-        const x = box.x, cy = y + (deckWidth - w)/2;
-        all.push({box, index, x, y:cy, w,
-          depth: project(x+box.length/2, cy+w/2, height/2)[1]});
+        const w = box.width || 8;
+        const x = offset+box.x, cy = (deckWidth-w)/2;
+        all.push({box, index, x, y:cy, w, deckZ,
+          depth: project(x+box.length/2, cy+w/2, deckZ+blockHeight/2)[1]});
       });
     });
-    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w}) => {
-      const x2 = x+box.length, y2 = y+w, z = height;
+    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ}) => {
+      const x2 = x+box.length, y2 = y+w, z = deckZ+blockHeight;
       const group = node('g', {tabindex:'0', role:'button',
         'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long`});
       layer.appendChild(group);
       const shades = colors[box.kind] || colors.item;
-      polygon([[x,y,0],[x2,y,0],[x2,y,z],[x,y,z]], shades[1], group);
-      polygon([[x2,y,0],[x2,y2,0],[x2,y2,z],[x2,y,z]], shades[0], group);
+      polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
+      polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
       polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
       const title = node('title');
       title.textContent = `${box.label} — ${box.kind}; ${box.length} ft long${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
@@ -101,12 +138,29 @@ function initLoadVisualization() {
         }
       });
     });
-    const bounds = [];
     data.decks.forEach(deck => {
-      const y = deckPositions[deck.name], end = Math.max(deck.length,deck.used);
-      for (const x of [0,end]) for (const dy of [0,deckWidth])
-        for (const z of [0,height]) bounds.push(project(x,y+dy,z));
+      if (deck.used <= deck.length) return;
+      // Keep the deck-end marker above cargo so overhang remains visible.
+      const x = deck.name === 'top' ? deck.length : upperLength+deck.length;
+      const z = (deck.name === 'top' ? upperHeight : lowerHeight)+blockHeight+0.15;
+      line([x,0,z],[x,deckWidth,z],layer,
+        {stroke:'#c02b2b','stroke-width':0.4,'stroke-dasharray':'0.9 0.7'});
     });
+    // Foreground tandem tires and labels stay visible beside assigned cargo.
+    [rear-13, rear-8].forEach(x => wheel(x, deckWidth+0.3, layer));
+    textAt('FRONT / HITCH', -3, -4, upperHeight+1.2, layer, 1.5);
+    textAt(`TOP DECK · ${upperLength} ft`, upperLength/2,
+      deckWidth+9, -1, layer, 1.6);
+    textAt(`LOWER DECK · ${lower.length} ft`, upperLength+lower.length/2,
+      deckWidth+9, -1, layer, 1.6);
+    const farthest = Math.max(rear, upperLength+lower.used, upper.used);
+    const widest = Math.max(deckWidth, ...all.map(item=>item.w));
+    const bounds = [];
+    const leftEdge = Math.min(-5, (deckWidth-widest)/2-3);
+    const rightEdge = Math.max(deckWidth+11, (deckWidth+widest)/2+11);
+    for (const x of [-4,farthest]) for (const y of [leftEdge,rightEdge])
+      for (const z of [-2,upperHeight+blockHeight+2])
+        bounds.push(project(x,y,z));
     const xs = bounds.map(p=>p[0]), ys = bounds.map(p=>p[1]);
     const minX = Math.min(...xs)-5, maxX = Math.max(...xs)+5;
     const minY = Math.min(...ys)-5, maxY = Math.max(...ys)+5;
