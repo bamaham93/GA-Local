@@ -218,13 +218,26 @@
             rule.field, value => {
                 rule.field = value;
                 rule.value = fields.find(field => field.name === value)?.choices[0]?.value || "";
+                rule.values = rule.value ? [rule.value] : [];
                 changed();
                 renderProperties();
             });
         if (rule.field) {
             const field = fields.find(item => item.name === rule.field);
-            dropdown(parent, "Field value", (field?.choices || []).map(choice => [choice.value, choice.label]),
-                rule.value, value => { rule.value = value; changed(); });
+            const fieldValues = node("select", "form-select form-select-sm");
+            fieldValues.multiple = true;
+            fieldValues.size = 5;
+            const selectedValues = rule.values || [rule.value];
+            for (const choice of field?.choices || []) {
+                fieldValues.append(new Option(choice.label, choice.value, false, selectedValues.includes(choice.value)));
+            }
+            fieldValues.addEventListener("change", () => {
+                rule.values = Array.from(fieldValues.selectedOptions, item => item.value);
+                rule.value = rule.values[0] || "";
+                changed();
+            });
+            labeled(parent, "Mark when field matches any selected value", fieldValues);
+            parent.append(node("p", "form-text", "Use Ctrl or Command to select multiple values."));
         }
 
         const check = node("input", "form-check-input");

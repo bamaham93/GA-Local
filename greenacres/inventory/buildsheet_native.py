@@ -101,8 +101,11 @@ def validate_native(data):
             raise ValueError("Select valid shed options.")
         referenced_options.update(option_ids)
         field = _string(raw.get("field", ""), 40)
-        value = _string(raw.get("value", ""), 40) if field else ""
-        if field and value not in choices.get(field, ()):
+        values = raw.get("values", [raw.get("value", "")]) if field else []
+        if not isinstance(values, list) or (field and not values) or len(values) > 100:
+            raise ValueError("Select at least one valid value for the shed field.")
+        values = [_string(value, 40) for value in values]
+        if field and any(value not in choices.get(field, ()) for value in values):
             raise ValueError("Select a valid value for the shed field.")
         default = raw.get("default", False)
         if type(default) is not bool:
@@ -118,7 +121,8 @@ def validate_native(data):
             "mark": _choice(raw.get("mark", default_mark), MARKS),
             "option_ids": list(dict.fromkeys(option_ids)),
             "field": field,
-            "value": value,
+            "value": values[0] if values else "",
+            "values": list(dict.fromkeys(values)),
             "default": default,
             "group": group,
         }
@@ -206,7 +210,7 @@ def selected_marks(elements, shed):
             and (not option_ids or bool(options.intersection(option_ids)))
             and (
                 not field
-                or (shed is not None and str(getattr(shed, field, "")) == rule["value"])
+                or (shed is not None and str(getattr(shed, field, "")) in rule.get("values", [rule["value"]]))
             )
         )
         if not group:
