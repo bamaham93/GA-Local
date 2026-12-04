@@ -81,6 +81,7 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
             "reviewed_at_1",
             "reviewed_at_2",
             "options",  # through M2M
+            "sale_type",  # captured by the order and sale workflows
         ]
         widgets = {
             "customer_code": forms.TextInput(attrs={"class": "form-control"}),

@@ -209,8 +209,10 @@
     <div class="col-md-6 col-xl-3">
       <div class="card exec-kpi-card h-100">
         <div class="card-body">
-          <div class="text-muted small text-uppercase">Sold Last 30 Days</div>
+          <div class="text-muted small text-uppercase">Moved to Sold: Last 30 Days</div>
           <div class="exec-kpi-value fw-bold text-danger mt-2">{{ sold_last_month_count }}</div>
+          <div class="small mt-2">Stock sales: {{ stock_sale_count }} &middot; Customer orders: {{ customer_order_count }} &middot; Unknown: {{ unknown_sale_count }}</div>
+          <div class="text-muted small mt-2">Counted by date moved to Sold. Customer orders can move to Sold on arrival; their sale may have occurred earlier.</div>
         </div>
       </div>
     </div>
@@ -281,8 +283,8 @@
     <div class="col-lg-6">
       <div class="card exec-chart-card">
         <div class="card-body">
-          <h5 class="card-title mb-1">Sold Last 30 Days by Width</h5>
-          <p class="exec-chart-subtitle mb-4">Recent sales movement to show which widths are actively turning.</p>
+          <h5 class="card-title mb-1">Moved to Sold in the Last 30 Days by Width</h5>
+          <p class="exec-chart-subtitle mb-4">Includes customer orders moved to Sold on arrival.</p>
 
           {% if sales_chart_rows %}
             <div class="exec-bar-list mb-4">
@@ -336,7 +338,7 @@
       <div class="card exec-chart-card">
         <div class="card-body">
           <h5 class="card-title mb-1">Approx. Months of Supply</h5>
-          <p class="exec-chart-subtitle mb-4">Directional coverage based on current inventory plus pipeline divided by sales in the last 30 days.</p>
+          <p class="exec-chart-subtitle mb-4">Current inventory plus pipeline divided by sheds moved to Sold in the last 30 days. Includes customer order arrivals, so this is not a stock-sales rate.</p>
 
           {% if months_of_supply_rows %}
             <table class="table table-bordered table-striped table-hover mb-0 mobile-card-table">
