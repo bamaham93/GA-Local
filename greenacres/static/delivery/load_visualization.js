@@ -1,5 +1,5 @@
 // A read-only projection of the planner's deck lists. No packing decisions are made here.
-(() => {
+function initLoadVisualization() {
   const canvas = document.getElementById('load-visualization');
   const payload = document.getElementById('load-visualization-data');
   if (!canvas || !payload) return;
@@ -144,4 +144,10 @@
     angle = -0.7; elevation = 0.65; zoom = 1; draw();
   });
   draw();
-})();
+}
+initLoadVisualization();
+document.body.addEventListener('htmx:afterSettle', event => {
+  if (event.detail.target && event.detail.target.id === 'deck-panels') {
+    initLoadVisualization();
+  }
+});
