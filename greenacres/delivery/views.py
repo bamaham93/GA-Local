@@ -24,6 +24,10 @@ from delivery.services.logistics_lanes import (
     advance_load_lane,
     valid_next_lanes_for_load,
 )
+from delivery.services.load_lifecycle import validate_assignment
+from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
+from delivery.services.load_recommendations import generate_load_recommendations
+from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
