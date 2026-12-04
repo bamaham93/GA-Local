@@ -23,8 +23,14 @@ class TrailerVisualization {
       trailerWidth: 8.5, // standard 53ft trailer width
     };
 
+    // Merge trailer specifications from data if provided
+    if (data.trailer) {
+      Object.assign(this.trailerSpecs, data.trailer);
+    }
+
     // Items to render
     this.items = data.items || [];
+    this.constraints = data.constraints || {};
     this.itemColors = {
       shed: 0x0066cc,
       shade_structure: 0x00aa00,
@@ -287,23 +293,35 @@ class TrailerVisualization {
       deckType === "lower"
         ? specs.lowerDeckLength
         : specs.topDeckLength;
+    const maxHeight = deckType === "lower"
+      ? specs.maxHeightLowerDeck
+      : specs.maxHeightTopDeck;
 
     let currentX = deckStart;
 
     deckItems.forEach((item) => {
       const length = item.length || 1;
       const width = specs.trailerWidth * 0.9; // Slightly narrower than trailer
-      const height = 6 / 12; // 6 feet default height
+      const height = (item.height || 6) / 12; // Convert feet to scene units
+
+      // Check if item height exceeds allowed height
+      const exceedsHeight = (item.height || 0) > maxHeight;
 
       // Create item box
       const geometry = new THREE.BoxGeometry(length, height, width);
-      const color = this.itemColors[item.type] || 0x0066cc;
+      let color = this.itemColors[item.type] || 0x0066cc;
+
+      // Use red/orange for items exceeding height limits
+      if (exceedsHeight) {
+        color = 0xff6600; // Orange warning color
+      }
+
       const material = new THREE.MeshStandardMaterial({
         color,
         metalness: 0.1,
         roughness: 0.7,
         transparent: true,
-        opacity: 0.85,
+        opacity: exceedsHeight ? 0.6 : 0.85, // More transparent if problem
       });
       const mesh = new THREE.Mesh(geometry, material);
 
@@ -319,33 +337,142 @@ class TrailerVisualization {
         itemId: item.id,
         itemType: item.type,
         serial: item.serial,
+        styleAndSize: item.styleAndSize,
+        height: item.height,
+        exceedsHeight: exceedsHeight,
       };
 
-      // Add label (using sprite text or simple indicator)
-      this.addItemLabel(mesh, item.serial);
+      // Add enhanced label with serial, style, and size
+      this.addItemLabel(
+        mesh,
+        item.serial,
+        item.styleAndSize,
+        item.height,
+        exceedsHeight,
+        needsClamps,
+        hasNEDEaves
+      );
+
+      // Render clamp indicator if needed
+      if (needsClamps) {
+        this.renderClampIndicator(currentX, baseHeight, width);
+      }
+
+      // Render NED eaves if present
+      if (hasNEDEaves) {
+        const nedEavesPerSide = (nedEavesInches) / 12;
+        this.renderNEDEaves(currentX + length / 2, baseHeight, height, nedEavesPerSide);
+      }
 
       this.itemsGroup.add(mesh);
-      currentX += length + 0.1; // 0.1 ft gap between items
+
+      // Calculate spacing for next item
+      let nextSpacing = length + marginFt;
+      if (needsClamps) {
+        nextSpacing += clampLengthFt;
+      }
+      if (hasNEDEaves) {
+        nextSpacing += (nedEavesInches * 2) / 12;
+      }
+
+      currentX += nextSpacing;
     });
   }
 
-  addItemLabel(mesh, text) {
-    // Create a simple text label above the item
+  renderClampIndicator(x, baseHeight, width) {
+    // Render a small visual indicator for clamps
+    const clampHeight = 0.3; // feet
+    const clampLength = (this.constraints.clampLengthInches || 6) / 12; // Convert to feet
+
+    const geometry = new THREE.BoxGeometry(clampLength, clampHeight, width * 0.5);
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xff9900, // Orange
+      metalness: 0.6,
+      roughness: 0.3,
+    });
+    const clamp = new THREE.Mesh(geometry, material);
+    clamp.position.set(x + clampLength / 2, baseHeight + clampHeight / 2, 0);
+    clamp.userData = { isConstraint: true, type: 'clamp' };
+    this.itemsGroup.add(clamp);
+  }
+
+  renderNEDEaves(itemX, baseHeight, itemHeight, eavesPerSide) {
+    // Render NED eaves extending on each side
+    const eavesHeight = itemHeight * 0.3; // Visual representation
+    const eavesDepth = 0.2; // Thin visual strip
+
+    // Left eave
+    const leftGeometry = new THREE.BoxGeometry(eavesPerSide, eavesHeight, eavesDepth);
+    const eaveMaterial = new THREE.MeshStandardMaterial({
+      color: 0x996633, // Brown
+      metalness: 0.2,
+      roughness: 0.6,
+    });
+
+    const leftEave = new THREE.Mesh(leftGeometry, eaveMaterial);
+    leftEave.position.set(
+      itemX - eavesPerSide / 2,
+      baseHeight + itemHeight / 2,
+      0
+    );
+    leftEave.userData = { isConstraint: true, type: 'ned_eaves' };
+    this.itemsGroup.add(leftEave);
+
+    // Right eave
+    const rightEave = new THREE.Mesh(leftGeometry, eaveMaterial);
+    rightEave.position.set(
+      itemX + eavesPerSide / 2,
+      baseHeight + itemHeight / 2,
+      0
+    );
+    rightEave.userData = { isConstraint: true, type: 'ned_eaves' };
+    this.itemsGroup.add(rightEave);
+  }
+
+  addItemLabel(mesh, serial, styleAndSize = "", height = 0, exceedsHeight = false, needsClamps = false, hasNEDEaves = false) {
+    // Create a canvas texture with multi-line label
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 64;
+    canvas.width = 512;
+    canvas.height = 160;
     const ctx = canvas.getContext("2d");
+
+    // Background
+    ctx.fillStyle = exceedsHeight ? "rgba(255, 102, 0, 0.8)" : "rgba(0, 0, 0, 0.6)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Text
     ctx.fillStyle = "white";
-    ctx.font = "Bold 24px Arial";
+    ctx.font = "Bold 28px Arial";
     ctx.textAlign = "center";
-    ctx.fillText(text, 128, 40);
+    ctx.fillText(serial, 256, 40);
+
+    // Style and size (smaller font)
+    ctx.font = "16px Arial";
+    if (styleAndSize) {
+      ctx.fillText(styleAndSize, 256, 65);
+    }
+
+    // Height info (smallest font)
+    ctx.font = "14px Arial";
+    if (height > 0) {
+      const heightText = `H: ${height.toFixed(1)} ft`;
+      ctx.fillStyle = exceedsHeight ? "#ffff00" : "lightblue";
+      ctx.fillText(heightText, 256, 90);
+
+      // Add warning if exceeds height
+      if (exceedsHeight) {
+        ctx.fillStyle = "#ffff00";
+        ctx.font = "Bold 14px Arial";
+        ctx.fillText("⚠ HEIGHT", 256, 112);
+      }
+    }
 
     const texture = new THREE.CanvasTexture(canvas);
     const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
     const sprite = new THREE.Sprite(spriteMaterial);
-    sprite.scale.set(2, 0.5, 1);
+    sprite.scale.set(3, 1, 1);
     sprite.position.copy(mesh.position);
-    sprite.position.y += 4; // Above the item
+    sprite.position.y += 5; // Above the item
 
     this.itemsGroup.add(sprite);
   }

@@ -46,4 +46,9 @@ urlpatterns = [
         name="advance_load_logistics_lane",
     ),
     path("assign/<int:shed_id>/<str:deck>/", views.reassign_shed, name="reassign_shed"),
+    path(
+        "loads/<int:load_id>/items/<int:shed_id>/toggle-clamps/",
+        views.toggle_item_clamps,
+        name="toggle_item_clamps",
+    ),
 ]
