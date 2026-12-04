@@ -1,0 +1,141 @@
+/* Trailer 3D Visualization Styles */
+
+.trailer-viewer-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 1rem;
+}
+
+.trailer-viewer-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.75rem;
+  background-color: #f8f9fa;
+  border-radius: 0.375rem;
+  border: 1px solid #dee2e6;
+}
+
+.trailer-viewer-controls button {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  border: 1px solid #dee2e6;
+  border-radius: 0.25rem;
+  background-color: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.trailer-viewer-controls button:hover {
+  background-color: #e9ecef;
+  border-color: #adb5bd;
+}
+
+.trailer-viewer-controls button:active {
+  background-color: #dee2e6;
+}
+
+#trailer-3d-viewer {
+  flex: 1;
+  min-height: 400px;
+  position: relative;
+  border: 1px solid #dee2e6;
+  border-radius: 0.375rem;
+  background-color: #f0f0f0;
+}
+
+#trailer-3d-viewer canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.trailer-view-info {
+  padding: 0.75rem;
+  background-color: #e7f3ff;
+  border-left: 4px solid #0066cc;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: #004399;
+}
+
+/* Responsive design */
+@media (max-width: 1024px) {
+  .trailer-viewer-container {
+    min-height: 500px;
+  }
+
+  #trailer-3d-viewer {
+    min-height: 350px;
+  }
+}
+
+@media (max-width: 768px) {
+  .trailer-viewer-controls {
+    flex-direction: column;
+  }
+
+  .trailer-viewer-controls button {
+    width: 100%;
+  }
+
+  .trailer-viewer-container {
+    min-height: 400px;
+  }
+
+  #trailer-3d-viewer {
+    min-height: 300px;
+  }
+}
+
+/* Loading state */
+.trailer-viewer-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  color: #6c757d;
+  font-size: 1rem;
+}
+
+/* Item legend */
+.item-legend {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding: 0.75rem;
+  background-color: #f8f9fa;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legend-color {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 2px;
+  border: 1px solid #dee2e6;
+}
+
+.legend-color.shed {
+  background-color: #0066cc;
+}
+
+.legend-color.shade-structure {
+  background-color: #00aa00;
+}
+
+.legend-color.extra-item {
+  background-color: #ffcc00;
+}
+
+.legend-color.shed-part {
+  background-color: #888888;
+}

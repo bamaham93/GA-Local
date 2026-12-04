@@ -125,6 +125,11 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    item_configs = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Per-item load configuration (e.g., clamps_required). Format: {'shed_<id>': {'clamps_required': true}, ...}",
+    )
     current_lane = models.ForeignKey(
         "delivery.LogisticsLane",
         on_delete=models.SET_NULL,
