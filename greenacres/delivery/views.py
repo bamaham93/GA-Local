@@ -191,6 +191,44 @@ def get_item_type(item):
     return "unknown"
 
 
+def get_item_style_and_size(item):
+    """Get style and size info for an item."""
+    if isinstance(item, Shed):
+        style = item.get_style_display() if hasattr(item, 'get_style_display') else item.style
+        return f"{item.width}x{item.length} {style}"
+    elif isinstance(item, ShadeStructure):
+        # Shade structures typically don't have style, just dimensions
+        return f"{getattr(item, 'width', 'N/A')}x{getattr(item, 'length', 'N/A')}"
+    elif isinstance(item, ExtraLoadItem):
+        return getattr(item, 'name', 'Extra Item')
+    elif isinstance(item, ShedShipmentPart):
+        if hasattr(item, 'shed') and item.shed:
+            return f"Part of {item.shed.serial}"
+        return "Shed Part"
+    return "N/A"
+
+
+def get_item_height_ft(item):
+    """Get the estimated height of an item in feet."""
+    if isinstance(item, Shed):
+        # Try to get from ShedHeightProfile
+        from inventory.models import ShedHeightProfile
+        try:
+            profile = ShedHeightProfile.objects.filter(
+                style=item.style,
+                width__in=[item.width, None]
+            ).order_by('-width').first()  # Prefer width-specific, then default
+            if profile:
+                return float(profile.base_height_ft)
+        except Exception:
+            pass
+        # Fallback: estimate based on common heights
+        return 7.5  # typical shed height
+    elif isinstance(item, ShadeStructure):
+        return 7.0  # typical shade structure height
+    return 6.0  # default
+
+
 def build_trailer_data(top_deck_items, lower_deck_items):
     """Build JSON data structure for 3D trailer visualization."""
     items = []
@@ -200,7 +238,9 @@ def build_trailer_data(top_deck_items, lower_deck_items):
         items.append({
             "id": str(item.id),
             "serial": get_item_serial(item),
+            "styleAndSize": get_item_style_and_size(item),
             "length": float(get_item_effective_length(item)),
+            "height": get_item_height_ft(item),
             "type": get_item_type(item),
             "deck": "top",
         })
@@ -210,7 +250,9 @@ def build_trailer_data(top_deck_items, lower_deck_items):
         items.append({
             "id": str(item.id),
             "serial": get_item_serial(item),
+            "styleAndSize": get_item_style_and_size(item),
             "length": float(get_item_effective_length(item)),
+            "height": get_item_height_ft(item),
             "type": get_item_type(item),
             "deck": "lower",
         })
@@ -225,6 +267,8 @@ def build_trailer_data(top_deck_items, lower_deck_items):
             "topDeckHeight": 54,    # inches
             "stepLocation": 10,     # feet from front
             "trailerWidth": 8.5,
+            "maxHeightLowerDeck": 8.5,  # feet (conservative clearance)
+            "maxHeightTopDeck": 8.5,    # feet (conservative clearance)
         },
     })
 
