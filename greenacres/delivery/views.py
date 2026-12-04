@@ -1,4 +1,5 @@
 # file: delivery/views.py
+import json
 from calendar import monthrange
 from decimal import Decimal
 
@@ -177,6 +178,57 @@ def get_item_serial(item):
     return getattr(item, "serial", None) or getattr(item, "name", "N/A")
 
 
+def get_item_type(item):
+    """Determine the type of item for visualization."""
+    if isinstance(item, Shed):
+        return "shed"
+    elif isinstance(item, ShadeStructure):
+        return "shade_structure"
+    elif isinstance(item, ExtraLoadItem):
+        return "extra_item"
+    elif isinstance(item, ShedShipmentPart):
+        return "shed_part"
+    return "unknown"
+
+
+def build_trailer_data(top_deck_items, lower_deck_items):
+    """Build JSON data structure for 3D trailer visualization."""
+    items = []
+
+    # Process top deck items
+    for item in top_deck_items:
+        items.append({
+            "id": str(item.id),
+            "serial": get_item_serial(item),
+            "length": float(get_item_effective_length(item)),
+            "type": get_item_type(item),
+            "deck": "top",
+        })
+
+    # Process lower deck items
+    for item in lower_deck_items:
+        items.append({
+            "id": str(item.id),
+            "serial": get_item_serial(item),
+            "length": float(get_item_effective_length(item)),
+            "type": get_item_type(item),
+            "deck": "lower",
+        })
+
+    return json.dumps({
+        "items": items,
+        "trailer": {
+            "lowerDeckLength": 43,
+            "topDeckLength": 10,
+            "totalLength": 53,
+            "lowerDeckHeight": 34,  # inches
+            "topDeckHeight": 54,    # inches
+            "stepLocation": 10,     # feet from front
+            "trailerWidth": 8.5,
+        },
+    })
+
+
 def review_load(request, load_id):
     load = get_object_or_404(
         TruckLoad.objects.select_related("current_lane"), id=load_id
@@ -352,6 +404,9 @@ def review_load(request, load_id):
 
     load_visualization = build_load_visualization(top_deck, lower_deck, undecided)
 
+    # Build 3D trailer visualization data
+    trailer_data = build_trailer_data(top_deck, lower_deck)
+
     return render(
         request,
         "delivery/review_load.html",
@@ -389,6 +444,7 @@ def review_load(request, load_id):
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
+            "trailer_data": trailer_data,
             "next_logistics_lanes": next_logistics_lanes,
         },
     )

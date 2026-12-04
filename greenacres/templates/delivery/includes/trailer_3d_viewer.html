@@ -1,0 +1,53 @@
+{% load static %}
+
+<div class="trailer-viewer-container">
+  <div class="trailer-viewer-controls">
+    <button id="toggle-transparency-btn" class="btn btn-sm btn-outline-secondary" title="Toggle item transparency">
+      👁 Toggle Transparency
+    </button>
+    <button id="reset-camera-btn" class="btn btn-sm btn-outline-secondary" title="Reset camera to default view">
+      🏠 Reset View
+    </button>
+  </div>
+
+  <div class="item-legend">
+    <div class="legend-item">
+      <div class="legend-color shed"></div>
+      <span>Sheds</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color shade-structure"></div>
+      <span>Shade Structures</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color extra-item"></div>
+      <span>Extra Load Items</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color shed-part"></div>
+      <span>Shed Parts</span>
+    </div>
+  </div>
+
+  <div id="trailer-3d-viewer"></div>
+
+  <!-- Data payload for the visualization -->
+  <script type="application/json" id="trailer-data">
+    {{ trailer_data|safe }}
+  </script>
+
+  <div class="trailer-view-info">
+    <strong>💡 Tip:</strong> Rotate with mouse drag • Zoom with scroll wheel • Pan with right-click drag
+  </div>
+</div>
+
+<!-- Three.js library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<!-- OrbitControls -->
+<script src="https://cdn.jsdelivr.net/npm/three@r128/examples/js/controls/OrbitControls.js"></script>
+
+<!-- Trailer visualization script -->
+<script src="{% static 'js/trailer-visualization.js' %}"></script>
+
+<link rel="stylesheet" href="{% static 'css/trailer-viewer.css' %}">
