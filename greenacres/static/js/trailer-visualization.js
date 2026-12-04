@@ -25,6 +25,7 @@ class TrailerVisualization {
 
     // Items to render
     this.items = data.items || [];
+    this.constraints = data.constraints || {};
     this.itemColors = {
       shed: 0x0066cc,
       shade_structure: 0x00aa00,
@@ -342,19 +343,92 @@ class TrailerVisualization {
         item.serial,
         item.styleAndSize,
         item.height,
-        exceedsHeight
+        exceedsHeight,
+        needsClamps,
+        hasNEDEaves
       );
 
+      // Render clamp indicator if needed
+      if (needsClamps) {
+        this.renderClampIndicator(currentX, baseHeight, width);
+      }
+
+      // Render NED eaves if present
+      if (hasNEDEaves) {
+        const nedEavesPerSide = (nedEavesInches) / 12;
+        this.renderNEDEaves(currentX + length / 2, baseHeight, height, nedEavesPerSide);
+      }
+
       this.itemsGroup.add(mesh);
-      currentX += length + 0.1; // 0.1 ft gap between items
+
+      // Calculate spacing for next item
+      let nextSpacing = length + marginFt;
+      if (needsClamps) {
+        nextSpacing += clampLengthFt;
+      }
+      if (hasNEDEaves) {
+        nextSpacing += (nedEavesInches * 2) / 12;
+      }
+
+      currentX += nextSpacing;
     });
   }
 
-  addItemLabel(mesh, serial, styleAndSize = "", height = 0, exceedsHeight = false) {
+  renderClampIndicator(x, baseHeight, width) {
+    // Render a small visual indicator for clamps
+    const clampHeight = 0.3; // feet
+    const clampLength = (this.constraints.clampLengthInches || 6) / 12; // Convert to feet
+
+    const geometry = new THREE.BoxGeometry(clampLength, clampHeight, width * 0.5);
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xff9900, // Orange
+      metalness: 0.6,
+      roughness: 0.3,
+    });
+    const clamp = new THREE.Mesh(geometry, material);
+    clamp.position.set(x + clampLength / 2, baseHeight + clampHeight / 2, 0);
+    clamp.userData = { isConstraint: true, type: 'clamp' };
+    this.itemsGroup.add(clamp);
+  }
+
+  renderNEDEaves(itemX, baseHeight, itemHeight, eavesPerSide) {
+    // Render NED eaves extending on each side
+    const eavesHeight = itemHeight * 0.3; // Visual representation
+    const eavesDepth = 0.2; // Thin visual strip
+
+    // Left eave
+    const leftGeometry = new THREE.BoxGeometry(eavesPerSide, eavesHeight, eavesDepth);
+    const eaveMaterial = new THREE.MeshStandardMaterial({
+      color: 0x996633, // Brown
+      metalness: 0.2,
+      roughness: 0.6,
+    });
+
+    const leftEave = new THREE.Mesh(leftGeometry, eaveMaterial);
+    leftEave.position.set(
+      itemX - eavesPerSide / 2,
+      baseHeight + itemHeight / 2,
+      0
+    );
+    leftEave.userData = { isConstraint: true, type: 'ned_eaves' };
+    this.itemsGroup.add(leftEave);
+
+    // Right eave
+    const rightEave = new THREE.Mesh(leftGeometry, eaveMaterial);
+    rightEave.position.set(
+      itemX + eavesPerSide / 2,
+      baseHeight + itemHeight / 2,
+      0
+    );
+    rightEave.userData = { isConstraint: true, type: 'ned_eaves' };
+    this.itemsGroup.add(rightEave);
+  }
+
+  addItemLabel(mesh, serial, styleAndSize = "", height = 0, exceedsHeight = false, needsClamps = false, hasNEDEaves = false) {
     // Create a canvas texture with multi-line label
     const canvas = document.createElement("canvas");
     canvas.width = 512;
-    canvas.height = 128;
+    canvas.height = 160;
     const ctx = canvas.getContext("2d");
 
     // Background
