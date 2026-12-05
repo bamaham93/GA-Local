@@ -5,7 +5,7 @@ class Migration(migrations.Migration):
     dependencies = [
         (
             "inventory",
-            "0085_merge_0084_shed_sale_type_0084_truckload_item_configs",
+            "0084_truckload_item_configs",
         )
     ]
 
