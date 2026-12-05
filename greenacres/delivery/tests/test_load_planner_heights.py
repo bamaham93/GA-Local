@@ -1,7 +1,9 @@
 from decimal import Decimal
 
 from django.test import TestCase
+from delivery.services.shed_heights import DEFAULT_HEIGHT_SETTINGS, get_height_alert
 from delivery.services.load_planner import get_suggestions
+from delivery.validators import get_shed_planning_height
 from inventory.models import Shed, ShedHeightProfile, ShedOption
 
 
@@ -107,3 +109,59 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         )
 
         self.assertIn(shed, suggestions)
+
+    def test_planning_height_combines_configured_options_and_metal_roof(self):
+        shed = self._create_shed("HEIGHT-006")
+        shed.roofing_color = "Metal"
+        shed.save(update_fields=["roofing_color"])
+        ridge_vent = ShedOption.objects.create(name="Ridge Vent", code="VENT")
+        cupola = ShedOption.objects.create(name="Cupola", code="CUP")
+        wall_raise = ShedOption.objects.create(name="Wall Raise", code="WALL")
+        shed.option_links.create(option=ridge_vent, quantity=1)
+        shed.option_links.create(option=cupola, quantity=1)
+        shed.option_links.create(
+            option=wall_raise, quantity=1, note='18" wall raise'
+        )
+
+        settings = {
+            **DEFAULT_HEIGHT_SETTINGS,
+            "ridge_vent_add_inches": 4,
+            "cupola_add_inches": 7,
+            "metal_roof_add_inches": 2,
+        }
+        height = get_shed_planning_height(
+            shed,
+            height_settings=settings,
+            base_heights={("M", "10"): Decimal("10.00")},
+        )
+
+        self.assertEqual(height, Decimal("10") + Decimal(31) / Decimal(12))
+
+    def test_shed_specific_height_override_replaces_calculated_height(self):
+        shed = self._create_shed("HEIGHT-007")
+        shed.overall_height_override_inches = 151
+        shed.save(update_fields=["overall_height_override_inches"])
+
+        height = get_shed_planning_height(
+            shed,
+            height_settings=DEFAULT_HEIGHT_SETTINGS,
+            base_heights={("M", "10"): Decimal("10.00")},
+        )
+
+        self.assertEqual(height, Decimal(151) / Decimal(12))
+
+    def test_height_alert_uses_highest_reached_threshold_and_message(self):
+        settings = {
+            **DEFAULT_HEIGHT_SETTINGS,
+            "caution_message": "Check clearance.",
+            "warning_message": "Verify route.",
+            "danger_message": "Stop and escalate.",
+        }
+
+        alert = get_height_alert(168, settings)
+
+        self.assertEqual(alert["key"], "danger")
+        self.assertEqual(alert["label"], "Danger")
+        self.assertEqual(alert["message"], "Stop and escalate.")
+        self.assertIsNone(get_height_alert(143, settings))
+
