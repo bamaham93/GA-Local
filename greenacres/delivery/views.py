@@ -431,6 +431,8 @@ def review_load(request, load_id):
             ("cupola_add_inches", "Cupola adjustment"),
             ("wall_raise_default_inches", "Unspecified wall raise"),
             ("metal_roof_add_inches", "Metal roof adjustment"),
+            ("top_deck_height_inches", "Top deck height from ground"),
+            ("lower_deck_height_inches", "Lower deck height from ground"),
         )
     ]
     height_message_fields = [
@@ -574,6 +576,8 @@ def update_height_alert_settings(request):
         "cupola_add_inches",
         "wall_raise_default_inches",
         "metal_roof_add_inches",
+        "top_deck_height_inches",
+        "lower_deck_height_inches",
     )
     for name in integer_fields:
         try:

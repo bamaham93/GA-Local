@@ -163,6 +163,23 @@ def get_shed_planning_height(shed, *, height_settings=None, base_heights=None) -
     return height
 
 
+def get_shed_ground_height(
+    shed, deck, *, height_settings=None, base_heights=None
+) -> Decimal | None:
+    """Return shed height plus the height of its assigned trailer deck from ground."""
+    from delivery.services.shed_heights import get_height_settings
+
+    height_settings = height_settings or get_height_settings()
+    deck_key = deck if deck in {"top", "lower"} else None
+    if deck_key is None:
+        return None
+    deck_inches = Decimal(str(height_settings[f"{deck_key}_deck_height_inches"]))
+    shed_height = get_shed_planning_height(
+        shed, height_settings=height_settings, base_heights=base_heights
+    )
+    return shed_height + deck_inches / Decimal(12)
+
+
 class ConfiguredLoadRule(ValidationRule):
     def __init__(self, load_rule):
         super().__init__(load_rule.severity)
