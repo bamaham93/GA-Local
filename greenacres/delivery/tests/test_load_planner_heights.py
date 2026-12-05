@@ -23,6 +23,28 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
             status="ordd",
         )
 
+    def test_visualization_shows_shed_serial_style_and_size(self):
+        shed = self._create_shed("HEIGHT-VIZ-001", width="10")
+
+        result = build_load_visualization([shed], [], [])
+
+        box = result["decks"][0]["boxes"][0]
+        self.assertEqual(box["label"], "HEIGHT-VIZ-001")
+        self.assertEqual(box["shed_style"], "Monterey")
+        self.assertEqual(box["shed_size"], "10 x 8 ft")
+
+    def test_visualization_uses_kit_dimensions_for_shed_label(self):
+        shed = self._create_shed("HEIGHT-VIZ-002", width="12")
+        shed.is_kit = True
+        shed.kit_width = "8"
+        shed.kit_length = "10"
+        shed.save(update_fields=["is_kit", "kit_width", "kit_length"])
+
+        result = build_load_visualization([shed], [], [])
+
+        box = result["decks"][0]["boxes"][0]
+        self.assertEqual(box["shed_size"], "8 x 10 ft")
+
     def test_suggestions_account_for_wall_raise_assignment_note(self):
         ShedHeightProfile.objects.update_or_create(
             style="M",
