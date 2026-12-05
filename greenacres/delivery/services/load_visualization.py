@@ -73,10 +73,15 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
     unplaced = []
     height_alerts = []
     tallest_shed = None
+    top_deck_overhang_inches = 0.0
+    lower_front_clearance_inches = 0.0
     for deck_name, items in (("top", top_deck), ("lower", lower_deck)):
-        position = 0.0
+        leading_clearance_inches = (
+            lower_front_clearance_inches if deck_name == "lower" else 0.0
+        )
+        position = leading_clearance_inches / 12
         raw_used = 0.0
-        allowance_total_inches = 0.0
+        allowance_total_inches = leading_clearance_inches
         boxes = []
         measurable_items = [(item, *_dimensions(item)) for item in items]
         measurable_ids = {id(entry[0]) for entry in measurable_items if entry[1] is not None}
@@ -89,11 +94,27 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 continue
             item_key = f"shed_{getattr(item, 'pk', '')}"
             item_config = item_configs.get(item_key, {})
-            eaves_inches = 2 * eaves_per_side_inches if bool(getattr(item, "NED", False)) else 0
+            front_eaves_inches = (
+                eaves_per_side_inches if bool(getattr(item, "NED", False)) else 0
+            )
+            rear_eaves_inches = front_eaves_inches
+            eaves_inches = front_eaves_inches + rear_eaves_inches
             item_clamp_inches = clamp_inches if item_config.get("clamps_required") else 0
             has_following_item = any(id(candidate) in measurable_ids for candidate in items[item_index + 1 :])
             margin_after_inches = margin_inches if has_following_item else 0
             loaded_length = length + (eaves_inches + item_clamp_inches + margin_after_inches) / 12
+            is_first_lower_item = deck_name == "lower" and not boxes
+            top_overhang_before_inches = (
+                top_deck_overhang_inches if is_first_lower_item else 0
+            )
+            clearance_before_inches = (
+                max(margin_inches, MARGIN_BETWEEN_SHEDS_INCHES)
+                if is_first_lower_item
+                else 0
+            )
+            allocated_length = loaded_length + (
+                top_overhang_before_inches + clearance_before_inches
+            ) / 12
             allowance_inches = eaves_inches + item_clamp_inches + margin_after_inches
             box_data = {
                     "label": label,
@@ -101,12 +122,17 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                     "id": getattr(item, "pk", None),
                     "length": length,
                     "eaves_inches": eaves_inches,
+                    "front_eaves_inches": front_eaves_inches,
+                    "rear_eaves_inches": rear_eaves_inches,
+                    "top_deck_overhang_inches": top_overhang_before_inches,
+                    "front_clearance_inches": clearance_before_inches,
+                    "allocated_length": allocated_length,
                     "clamp_inches": item_clamp_inches,
                     "margin_inches": margin_after_inches,
                     "allowance_inches": allowance_inches,
                     "loaded_length": loaded_length,
                     "width": width,
-                    "x": position,
+                    "x": position + front_eaves_inches / 12,
                     "beyond_deck": position + loaded_length > float(DECK_LENGTHS[deck_name]),
                     "clamps_required": bool(item_config.get("clamps_required")),
                 }
@@ -157,6 +183,8 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
         decks.append(
             {
                 "name": deck_name,
+                "leading_clearance_inches": leading_clearance_inches,
+                "top_deck_overhang_inches": top_deck_overhang_inches if deck_name == "lower" else 0,
                 "length": float(DECK_LENGTHS[deck_name]),
                 "used": position,
                 "raw_used": raw_used,
@@ -164,6 +192,16 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 "boxes": boxes,
             }
         )
+        if deck_name == "top":
+            top_deck_overhang_inches = max(
+                0.0, (position - float(DECK_LENGTHS["top"])) * 12
+            )
+            has_lower_items = any(_dimensions(item)[0] is not None for item in lower_deck)
+            lower_front_clearance_inches = (
+                top_deck_overhang_inches + max(margin_inches, MARGIN_BETWEEN_SHEDS_INCHES)
+                if has_lower_items
+                else 0.0
+            )
     for item in undecided:
         label = str(
             getattr(item, "serial", None)
