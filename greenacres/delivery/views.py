@@ -1,4 +1,3 @@
-# file: delivery/views.py
 import json
 from calendar import monthrange
 from decimal import Decimal
@@ -195,129 +194,6 @@ def get_item_serial(item):
     return getattr(item, "serial", None) or getattr(item, "name", "N/A")
 
 
-def get_item_type(item):
-    """Determine the type of item for visualization."""
-    if isinstance(item, Shed):
-        return "shed"
-    elif isinstance(item, ShadeStructure):
-        return "shade_structure"
-    elif isinstance(item, ExtraLoadItem):
-        return "extra_item"
-    elif isinstance(item, ShedShipmentPart):
-        return "shed_part"
-    return "unknown"
-
-
-def get_item_style_and_size(item):
-    """Get style and size info for an item."""
-    if isinstance(item, Shed):
-        style = (
-            item.get_style_display()
-            if hasattr(item, "get_style_display")
-            else item.style
-        )
-        return f"{item.width}x{item.length} {style}"
-    elif isinstance(item, ShadeStructure):
-        # Shade structures typically don't have style, just dimensions
-        return f"{getattr(item, 'width', 'N/A')}x{getattr(item, 'length', 'N/A')}"
-    elif isinstance(item, ExtraLoadItem):
-        return getattr(item, "name", "Extra Item")
-    elif isinstance(item, ShedShipmentPart):
-        if hasattr(item, "shed") and item.shed:
-            return f"Part of {item.shed.serial}"
-        return "Shed Part"
-    return "N/A"
-
-
-def get_item_height_ft(item):
-    """Get the estimated height of an item in feet."""
-    if isinstance(item, Shed):
-        # Use the planning height function which handles all height logic
-        from delivery.validators import get_shed_planning_height
-
-        try:
-            height = get_shed_planning_height(item)
-            return float(height)
-        except Exception:
-            pass
-        # Fallback: estimate based on common heights
-        return 7.5  # typical shed height
-    elif isinstance(item, ShadeStructure):
-        return 7.0  # typical shade structure height
-    return 6.0  # default
-
-
-def build_trailer_data(top_deck_items, lower_deck_items, load=None):
-    """Build JSON data structure for 3D trailer visualization."""
-    items = []
-
-    # Get item configs from load if available
-    item_configs = {}
-    if load:
-        item_configs = load.item_configs or {}
-
-    def should_clamp_be_shown(item):
-        """Check if this item is marked as requiring clamps in the load config."""
-        config_key = f"shed_{item.id}"
-        return item_configs.get(config_key, {}).get("clamps_required", False)
-
-    def has_ned_eaves(item):
-        """Check if item has NED flag (eaves on each end)."""
-        return getattr(item, "NED", False)
-
-    # Process top deck items
-    for item in top_deck_items:
-        item_data = {
-            "id": str(item.id),
-            "serial": get_item_serial(item),
-            "styleAndSize": get_item_style_and_size(item),
-            "length": float(get_item_effective_length(item)),
-            "height": get_item_height_ft(item),
-            "type": get_item_type(item),
-            "deck": "top",
-            "clamps_required": should_clamp_be_shown(item),
-            "has_ned_eaves": has_ned_eaves(item),
-        }
-        items.append(item_data)
-
-    # Process lower deck items
-    for item in lower_deck_items:
-        item_data = {
-            "id": str(item.id),
-            "serial": get_item_serial(item),
-            "styleAndSize": get_item_style_and_size(item),
-            "length": float(get_item_effective_length(item)),
-            "height": get_item_height_ft(item),
-            "type": get_item_type(item),
-            "deck": "lower",
-            "clamps_required": should_clamp_be_shown(item),
-            "has_ned_eaves": has_ned_eaves(item),
-        }
-        items.append(item_data)
-
-    return json.dumps(
-        {
-            "items": items,
-            "trailer": {
-                "lowerDeckLength": 43,
-                "topDeckLength": 10,
-                "totalLength": 53,
-                "lowerDeckHeight": 34,  # inches
-                "topDeckHeight": 54,  # inches
-                "stepLocation": 10,  # feet from front
-                "trailerWidth": 8.5,
-                "maxHeightLowerDeck": 8.5,  # feet (conservative clearance)
-                "maxHeightTopDeck": 8.5,  # feet (conservative clearance)
-            },
-            "constraints": {
-                "nedEavesInches": NED_EAVES_INCHES,
-                "clampLengthInches": CLAMP_LENGTH_INCHES,
-                "marginBetweenShedsInches": MARGIN_BETWEEN_SHEDS_INCHES,
-            },
-        }
-    )
-
-
 def review_load(request, load_id):
     load = get_object_or_404(
         TruckLoad.objects.select_related("current_lane"), id=load_id
@@ -498,9 +374,6 @@ def review_load(request, load_id):
 
     load_visualization = build_load_visualization(top_deck, lower_deck, undecided)
 
-    # Build 3D trailer visualization data
-    trailer_data = build_trailer_data(top_deck, lower_deck, load)
-
     # Serialize item configs as JSON for template
     item_configs_json = json.dumps(load.item_configs or {})
 
@@ -541,7 +414,6 @@ def review_load(request, load_id):
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
-            "trailer_data": trailer_data,
             "next_logistics_lanes": next_logistics_lanes,
             "item_configs_json": item_configs_json,
         },
