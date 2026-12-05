@@ -162,6 +162,12 @@
               data-bs-toggle="modal" data-bs-target="#load-visualization-defaults-modal">
         Edit length defaults
       </button>
+      {% if is_management %}
+      <button type="button" class="btn btn-sm btn-outline-primary"
+              data-bs-toggle="modal" data-bs-target="#height-settings-modal">
+        Shed heights &amp; alerts
+      </button>
+      {% endif %}
       <div class="btn-group btn-group-sm" role="group" aria-label="Visualization controls">
         <button type="button" id="load-view-left" class="btn btn-outline-secondary">Rotate left</button>
         <button type="button" id="load-view-right" class="btn btn-outline-secondary">Rotate right</button>
@@ -169,12 +175,23 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Schematic view of the current deck assignments. The solid item body shows base length; the amber extension shows applicable eaves, clamp space, and the gap after the item. Exact positions, heights, and loading clearance are not recorded. This is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length; the amber extension shows applicable eaves, clamp space, and the gap after the item. Shed height labels use the configured style and width height plus recorded options, or a shed-specific overall height override. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      {% for alert in load_visualization.height_alerts %}
+        <div class="alert alert-{{ alert.level }} py-2 mb-2" role="status">
+          <strong>{{ alert.label }} - {{ alert.item_label }}:</strong>
+          {{ alert.message }} (overall height {{ alert.height_feet }}' {{ alert.height_remainder_inches }}").
+          {% if is_management %}<button type="button" class="btn btn-sm btn-outline-dark ms-2 js-edit-shed-height"
+            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.height_inches }}"
+            data-height-note="{{ alert.height_override_note }}">Edit height</button>{% endif %}
+        </div>
+      {% endfor %}
       <div class="row g-3">
         <div class="col-lg-9">
           <svg id="load-visualization" class="w-100 border rounded bg-light"
                style="height: min(60vw, 520px); min-height: 290px; touch-action: none;"
-               role="img" aria-label="Schematic 3D view of the top and lower decks"></svg>
+               role="img" aria-label="Schematic 3D view of the top and lower decks"
+               data-height-edit-url="{% if is_management %}{% url 'update_shed_height_override' 0 %}{% endif %}"
+               data-clamp-url="{% if is_management %}{% url 'toggle_item_clamps' load.id 0 %}{% endif %}"></svg>
         </div>
         <div class="col-lg-3">
           <div id="load-visualization-detail" class="small mb-3" aria-live="polite">Select a block for details.</div>
@@ -192,6 +209,7 @@
           <thead class="table-light">
             <tr>
               <th rowspan="2" scope="col">Deck / item</th>
+              <th rowspan="2" scope="col" class="text-end">Overall height</th>
               <th rowspan="2" scope="col" class="text-end">Length without allowances (ft)</th>
               <th colspan="3" scope="colgroup" class="text-center">Added allowances (in)</th>
               <th rowspan="2" scope="col" class="text-end">Length with allowances (ft)</th>
@@ -202,6 +220,7 @@
             <tbody>
               <tr class="table-secondary">
                 <th scope="row">{{ deck.name|title }} deck total</th>
+                <td></td>
                 <td class="text-end fw-semibold">{{ deck.raw_used|floatformat:2 }}</td>
                 <td colspan="3" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
                 <td class="text-end fw-semibold">{{ deck.used|floatformat:2 }}</td>
@@ -209,6 +228,7 @@
               {% for item in deck.boxes %}
                 <tr>
                   <th scope="row">{{ item.label }}</th>
+                  <td class="text-end">{% if item.overall_height_inches %}{{ item.overall_height_feet }}' {{ item.overall_height_remainder_inches }}"{% else %}—{% endif %}</td>
                   <td class="text-end">{{ item.length|floatformat:2 }}</td>
                   <td class="text-end">{{ item.eaves_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.clamp_inches|floatformat:0 }}</td>
@@ -216,7 +236,7 @@
                   <td class="text-end">{{ item.loaded_length|floatformat:2 }}</td>
                 </tr>
               {% empty %}
-                <tr><td colspan="6" class="text-muted">No items assigned to this deck.</td></tr>
+                <tr><td colspan="7" class="text-muted">No items assigned to this deck.</td></tr>
               {% endfor %}
             </tbody>
           {% endfor %}
@@ -671,6 +691,79 @@
       </ul>
     </div>
   </div>
+{% if is_management %}
+  <div class="modal fade" id="height-settings-modal" tabindex="-1" aria-labelledby="height-settings-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="height-settings-title">Shed heights and height alerts</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <h6>Configured style and width defaults</h6>
+          <p class="small text-muted">These are overall base heights. Recorded wall raises, vents, cupolas, and metal roof adjustments are added; a shed-specific overall height override replaces the estimate for that shed.</p>
+          <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Style</th><th>Width</th><th>Overall height</th></tr></thead>
+              <tbody>
+                {% for profile in height_profiles %}
+                <tr><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
+                {% empty %}<tr><td colspan="3" class="text-muted">No style height profiles are configured.</td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <form method="post" action="{% url 'update_shed_height_profile' %}" class="border rounded p-3 mb-4">
+            {% csrf_token %}
+            <h6>Set or update a default height</h6>
+            <div class="row g-2 align-items-end">
+              <div class="col-md-5"><label class="form-label" for="height-profile-style">Style</label><select class="form-select" id="height-profile-style" name="style" required><option value="">Select</option>{% for value,label in shed_style_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-md-3"><label class="form-label" for="height-profile-width">Width</label><select class="form-select" id="height-profile-width" name="width"><option value="">All widths</option>{% for value,label in shed_width_choices %}<option value="{{ value }}">{{ label }} ft</option>{% endfor %}</select></div>
+              <div class="col-md-2"><label class="form-label" for="height-profile-feet">Feet</label><input class="form-control" id="height-profile-feet" name="height_feet" type="number" min="0" max="30" required></div>
+              <div class="col-md-2"><label class="form-label" for="height-profile-inches">Inches</label><input class="form-control" id="height-profile-inches" name="height_inches" type="number" min="0" max="11" value="0" required></div>
+            </div>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Save default height</button>
+          </form>
+
+          <form method="post" action="{% url 'update_height_alert_settings' %}" class="border rounded p-3">
+            {% csrf_token %}
+            <h6>Height thresholds and option adjustments</h6>
+            <p class="small text-muted">Alert thresholds are in inches. The highest threshold reached is shown. Adjustments are also in inches; a metal roof defaults to no added height until you set the measured difference.</p>
+            <div class="row g-2">
+              {% for field in height_threshold_fields %}
+              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
+              {% endfor %}
+            </div>
+            <div class="row g-2 mt-1">
+              {% for field in height_modifier_fields %}
+              <div class="col-md-3"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
+              {% endfor %}
+            </div>
+            <div class="row g-2 mt-1">
+              {% for field in height_message_fields %}
+              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} message</label><textarea class="form-control" id="{{ field.key }}" name="{{ field.key }}" rows="2" maxlength="240" required>{{ field.value }}</textarea></div>
+              {% endfor %}
+            </div>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Save height thresholds</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal fade" id="shed-height-override-modal" tabindex="-1" aria-labelledby="shed-height-override-title" aria-hidden="true">
+    <div class="modal-dialog">
+      <form id="shed-height-override-form" method="post" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific overall height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <p class="small text-muted">Enter the final overall height including any raised walls, top vents, metal roofing, or combinations. Leave both height fields blank to remove the override and return to the configured estimate.</p>
+          <div class="row g-2"><div class="col"><label class="form-label" for="shed-height-feet">Feet</label><input class="form-control" id="shed-height-feet" name="height_feet" type="number" min="0" max="30"></div><div class="col"><label class="form-label" for="shed-height-inches">Inches</label><input class="form-control" id="shed-height-inches" name="height_inches" type="number" min="0" max="11"></div></div>
+          <label class="form-label mt-3" for="shed-height-note">Options / measurement note</label><input class="form-control" id="shed-height-note" name="height_override_note" maxlength="240" placeholder="e.g., 12 in wall raise, ridge vent, metal roof">
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save shed height</button></div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
 </div>{# end #deck-panels #}
 </div>{# end container #}
 <script defer src="{% static 'delivery/load_visualization.js' %}"></script>

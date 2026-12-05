@@ -25,6 +25,16 @@ function initLoadVisualization() {
   let zoom = 1;
   let drag = null;
 
+  function openHeightOverride(shedId, heightInches, note = '') {
+    const form = document.getElementById('shed-height-override-form');
+    const totalInches = Number(heightInches || 0);
+    form.action = canvas.dataset.heightEditUrl.replace('/0/', `/${shedId}/`);
+    form.querySelector('[name="height_feet"]').value = totalInches ? Math.floor(totalInches / 12) : '';
+    form.querySelector('[name="height_inches"]').value = totalInches ? totalInches % 12 : '';
+    form.querySelector('[name="height_override_note"]').value = note;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('shed-height-override-modal')).show();
+  }
+
   function node(tag, attrs = {}) {
     const element = document.createElementNS(NS, tag);
     Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
@@ -160,12 +170,58 @@ function initLoadVisualization() {
           {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'});
       }
       const title = node('title');
-      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
+      const heightText = box.overall_height_inches
+        ? `; overall height ${Math.floor(box.overall_height_inches / 12)} ft ${box.overall_height_inches % 12} in`
+        : '';
+      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${heightText}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.length >= 6) textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       const select = () => {
-        detail.textContent = title.textContent +
+        const description = document.createElement('p');
+        description.textContent = title.textContent +
           '. Block height and placement are illustrative.';
+        detail.replaceChildren(description);
+        if (box.height_alert) {
+          const alert = document.createElement('div');
+          alert.className = `alert alert-${box.height_alert.level} py-2`;
+          alert.textContent = `${box.height_alert.label}: ${box.height_alert.message}`;
+          detail.appendChild(alert);
+        }
+        if (box.shed_id && canvas.dataset.heightEditUrl) {
+          const clampLabel = document.createElement('label');
+          clampLabel.className = 'form-check form-check-inline d-block mt-2';
+          const clampToggle = document.createElement('input');
+          clampToggle.className = 'form-check-input me-2';
+          clampToggle.type = 'checkbox';
+          clampToggle.checked = Boolean(box.clamps_required);
+          clampToggle.addEventListener('change', async () => {
+            const csrf = document.querySelector('[name="csrfmiddlewaretoken"]')?.value;
+            const url = canvas.dataset.clampUrl.replace('/0/', `/${box.shed_id}/`);
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'}
+            });
+            if (!response.ok) {
+              clampToggle.checked = !clampToggle.checked;
+              return;
+            }
+            window.location.reload();
+          });
+          clampLabel.append(clampToggle, 'Clamps required');
+          detail.appendChild(clampLabel);
+
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-sm btn-outline-primary';
+          button.textContent = box.has_height_override ? 'Edit shed height' : 'Set shed height';
+          button.dataset.shedId = box.shed_id;
+          button.dataset.heightInches = box.overall_height_inches || '';
+          button.dataset.heightNote = box.height_override_note || '';
+          button.addEventListener('click', () => openHeightOverride(
+            box.shed_id, button.dataset.heightInches, button.dataset.heightNote
+          ));
+          detail.appendChild(button);
+        }
       };
       group.addEventListener('click',select);
       group.addEventListener('keydown',event => {
@@ -243,6 +299,11 @@ function initLoadVisualization() {
   document.getElementById('load-view-right').addEventListener('click', () => {angle += 0.25;draw();});
   document.getElementById('load-view-reset').addEventListener('click', () => {
     angle = -0.7; elevation = 0.65; zoom = 1; draw();
+  });
+  document.querySelectorAll('.js-edit-shed-height').forEach(button => {
+    button.addEventListener('click', () => openHeightOverride(
+      button.dataset.shedId, button.dataset.heightInches, button.dataset.heightNote
+    ));
   });
   draw();
 }
