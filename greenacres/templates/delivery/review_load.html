@@ -175,13 +175,18 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length; the amber extension shows applicable eaves, clamp space, and the gap after the item. Shed height labels use the configured style and width height plus recorded options, or a shed-specific overall height override. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length; the amber extension shows applicable eaves, clamp space, and the gap after the item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      {% if load_visualization.ground_height_inches %}
+        <p class="mb-3"><strong>Highest point on load:</strong> {{ load_visualization.ground_height_feet }}' {{ load_visualization.ground_height_remainder_inches }}" from ground ({{ load_visualization.ground_height_shed.item_label }} on {{ load_visualization.ground_height_shed.deck_name|title }} deck)</p>
+      {% else %}
+        <p class="mb-3 text-muted">Assign sheds to a deck to calculate the load’s ground-to-top height.</p>
+      {% endif %}
       {% for alert in load_visualization.height_alerts %}
         <div class="alert alert-{{ alert.level }} py-2 mb-2" role="status">
-          <strong>{{ alert.label }} - {{ alert.item_label }}:</strong>
-          {{ alert.message }} (overall height {{ alert.height_feet }}' {{ alert.height_remainder_inches }}").
+          <strong>{{ alert.label }} - Highest point of load ({{ alert.item_label }} on {{ alert.deck_name|title }} deck):</strong>
+          {{ alert.message }} (ground-to-top height {{ alert.height_feet }}' {{ alert.height_remainder_inches }}").
           {% if is_management %}<button type="button" class="btn btn-sm btn-outline-dark ms-2 js-edit-shed-height"
-            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.height_inches }}"
+            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.shed_height_inches }}"
             data-height-note="{{ alert.height_override_note }}">Edit height</button>{% endif %}
         </div>
       {% endfor %}
@@ -209,7 +214,6 @@
           <thead class="table-light">
             <tr>
               <th rowspan="2" scope="col">Deck / item</th>
-              <th rowspan="2" scope="col" class="text-end">Overall height</th>
               <th rowspan="2" scope="col" class="text-end">Length without allowances (ft)</th>
               <th colspan="3" scope="colgroup" class="text-center">Added allowances (in)</th>
               <th rowspan="2" scope="col" class="text-end">Length with allowances (ft)</th>
@@ -220,7 +224,6 @@
             <tbody>
               <tr class="table-secondary">
                 <th scope="row">{{ deck.name|title }} deck total</th>
-                <td></td>
                 <td class="text-end fw-semibold">{{ deck.raw_used|floatformat:2 }}</td>
                 <td colspan="3" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
                 <td class="text-end fw-semibold">{{ deck.used|floatformat:2 }}</td>
@@ -228,7 +231,6 @@
               {% for item in deck.boxes %}
                 <tr>
                   <th scope="row">{{ item.label }}</th>
-                  <td class="text-end">{% if item.overall_height_inches %}{{ item.overall_height_feet }}' {{ item.overall_height_remainder_inches }}"{% else %}—{% endif %}</td>
                   <td class="text-end">{{ item.length|floatformat:2 }}</td>
                   <td class="text-end">{{ item.eaves_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.clamp_inches|floatformat:0 }}</td>
@@ -236,7 +238,7 @@
                   <td class="text-end">{{ item.loaded_length|floatformat:2 }}</td>
                 </tr>
               {% empty %}
-                <tr><td colspan="7" class="text-muted">No items assigned to this deck.</td></tr>
+                <tr><td colspan="6" class="text-muted">No items assigned to this deck.</td></tr>
               {% endfor %}
             </tbody>
           {% endfor %}
@@ -701,10 +703,10 @@
         </div>
         <div class="modal-body">
           <h6>Configured style and width defaults</h6>
-          <p class="small text-muted">These are overall base heights. Recorded wall raises, vents, cupolas, and metal roof adjustments are added; a shed-specific overall height override replaces the estimate for that shed.</p>
+          <p class="small text-muted">Style and width defaults and shed-specific overrides describe the shed height from its base to roof peak, including recorded options. The assigned trailer deck height is added only when calculating ground-to-top load height.</p>
           <div class="table-responsive mb-3">
             <table class="table table-sm table-bordered">
-              <thead><tr><th>Style</th><th>Width</th><th>Overall height</th></tr></thead>
+              <thead><tr><th>Style</th><th>Width</th><th>Shed height</th></tr></thead>
               <tbody>
                 {% for profile in height_profiles %}
                 <tr><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
@@ -727,7 +729,7 @@
           <form method="post" action="{% url 'update_height_alert_settings' %}" class="border rounded p-3">
             {% csrf_token %}
             <h6>Height thresholds and option adjustments</h6>
-            <p class="small text-muted">Alert thresholds are in inches. The highest threshold reached is shown. Adjustments are also in inches; a metal roof defaults to no added height until you set the measured difference.</p>
+            <p class="small text-muted">Alert thresholds and adjustments are in inches. Ground-to-top load height includes the configured trailer deck height; the load displays only its tallest assigned shed position. A metal roof defaults to no added height until you set the measured difference.</p>
             <div class="row g-2">
               {% for field in height_threshold_fields %}
               <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
@@ -753,9 +755,9 @@
     <div class="modal-dialog">
       <form id="shed-height-override-form" method="post" class="modal-content">
         {% csrf_token %}
-        <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific overall height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
-          <p class="small text-muted">Enter the final overall height including any raised walls, top vents, metal roofing, or combinations. Leave both height fields blank to remove the override and return to the configured estimate.</p>
+          <p class="small text-muted">Enter the shed height from its base to roof peak, including any raised walls, top vents, metal roofing, or combinations. The deck height is added when calculating the load’s ground-to-top height. Leave both height fields blank to remove the override and return to the configured estimate.</p>
           <div class="row g-2"><div class="col"><label class="form-label" for="shed-height-feet">Feet</label><input class="form-control" id="shed-height-feet" name="height_feet" type="number" min="0" max="30"></div><div class="col"><label class="form-label" for="shed-height-inches">Inches</label><input class="form-control" id="shed-height-inches" name="height_inches" type="number" min="0" max="11"></div></div>
           <label class="form-label mt-3" for="shed-height-note">Options / measurement note</label><input class="form-control" id="shed-height-note" name="height_override_note" maxlength="240" placeholder="e.g., 12 in wall raise, ridge vent, metal roof">
         </div>

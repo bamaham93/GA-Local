@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.test import TestCase
 from delivery.services.shed_heights import DEFAULT_HEIGHT_SETTINGS, get_height_alert
 from delivery.services.load_planner import get_suggestions
-from delivery.validators import get_shed_planning_height
+from delivery.validators import get_shed_ground_height, get_shed_planning_height
 from inventory.models import Shed, ShedHeightProfile, ShedOption
 
 
@@ -149,6 +149,29 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         )
 
         self.assertEqual(height, Decimal(151) / Decimal(12))
+
+    def test_ground_height_includes_actual_assigned_deck_clearance(self):
+        shed = self._create_shed("HEIGHT-008")
+        settings = {
+            **DEFAULT_HEIGHT_SETTINGS,
+            "top_deck_height_inches": 54,
+            "lower_deck_height_inches": 34,
+        }
+        base_heights = {("M", "10"): Decimal("10.00")}
+
+        top_height = get_shed_ground_height(
+            shed, "top", height_settings=settings, base_heights=base_heights
+        )
+        lower_height = get_shed_ground_height(
+            shed, "lower", height_settings=settings, base_heights=base_heights
+        )
+        unassigned_height = get_shed_ground_height(
+            shed, None, height_settings=settings, base_heights=base_heights
+        )
+
+        self.assertEqual(top_height, Decimal("14.5"))
+        self.assertEqual(lower_height, Decimal("10") + Decimal(34) / Decimal(12))
+        self.assertIsNone(unassigned_height)
 
     def test_height_alert_uses_highest_reached_threshold_and_message(self):
         settings = {

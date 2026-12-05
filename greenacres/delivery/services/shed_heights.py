@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django.db import DatabaseError, OperationalError, ProgrammingError
 
+from delivery.constraints import LOWER_DECK_HEIGHT_INCHES, TOP_DECK_HEIGHT_INCHES
+
 
 DEFAULT_HEIGHT_SETTINGS = {
     "caution_threshold_inches": 144,
@@ -14,6 +16,8 @@ DEFAULT_HEIGHT_SETTINGS = {
     "cupola_add_inches": 6,
     "wall_raise_default_inches": 12,
     "metal_roof_add_inches": 0,
+    "top_deck_height_inches": TOP_DECK_HEIGHT_INCHES,
+    "lower_deck_height_inches": LOWER_DECK_HEIGHT_INCHES,
 }
 
 

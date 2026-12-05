@@ -72,6 +72,7 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
     decks = []
     unplaced = []
     height_alerts = []
+    tallest_shed = None
     for deck_name, items in (("top", top_deck), ("lower", lower_deck)):
         position = 0.0
         raw_used = 0.0
@@ -110,9 +111,9 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                     "clamps_required": bool(item_config.get("clamps_required")),
                 }
             if isinstance(item, Shed):
-                from delivery.validators import get_shed_planning_height
+                from delivery.validators import get_shed_ground_height, get_shed_planning_height
 
-                overall_height_inches = int(
+                shed_height_inches = int(
                     (
                         get_shed_planning_height(
                             item, height_settings=height_settings, base_heights=base_heights
@@ -120,30 +121,35 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                         * Decimal(12)
                     ).quantize(Decimal("1"))
                 )
+                overall_height_inches = int(
+                    (get_shed_ground_height(
+                        item, deck_name, height_settings=height_settings, base_heights=base_heights
+                    ) * Decimal(12)).quantize(Decimal("1"))
+                )
+                deck_height_inches = overall_height_inches - shed_height_inches
+                if tallest_shed is None or overall_height_inches > tallest_shed["height_inches"]:
+                    tallest_shed = {
+                        "item_label": label,
+                        "height_inches": overall_height_inches,
+                        "shed_height_inches": shed_height_inches,
+                        "deck_height_inches": deck_height_inches,
+                        "deck_name": deck_name,
+                        "shed_id": item.pk,
+                        "has_height_override": item.overall_height_override_inches is not None,
+                        "height_override_note": item.height_override_note,
+                    }
                 box_data.update(
                     {
                         "shed_id": item.pk,
-                        "overall_height_inches": overall_height_inches,
-                        "overall_height_feet": overall_height_inches // 12,
-                        "overall_height_remainder_inches": overall_height_inches % 12,
+                        "shed_height_inches": shed_height_inches,
+                        "deck_height_inches": deck_height_inches,
+                        "ground_height_inches": overall_height_inches,
                         "height_override_note": item.height_override_note,
                         "has_height_override": item.overall_height_override_inches is not None,
-                        "height_alert": get_height_alert(overall_height_inches, height_settings),
+                        "height_alert": None,
                     }
                 )
-                if box_data["height_alert"]:
-                    height_alerts.append(
-                        {
-                            "item_label": label,
-                            "height_inches": overall_height_inches,
-                            "height_feet": overall_height_inches // 12,
-                            "height_remainder_inches": overall_height_inches % 12,
-                            "shed_id": item.pk,
-                            "has_height_override": item.overall_height_override_inches is not None,
-                            "height_override_note": item.height_override_note,
-                            **box_data["height_alert"],
-                        }
-                    )
+
             boxes.append(box_data)
             raw_used += length
             allowance_total_inches += allowance_inches
@@ -158,40 +164,27 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 "boxes": boxes,
             }
         )
-    for item in undecided:
-        label = str(
-            getattr(item, "serial", None)
-            or getattr(item, "name", None)
-            or getattr(item, "part_name", None)
-            or f"Item {item.pk}"
-        )
-        unplaced.append(label)
-        if isinstance(item, Shed):
-            from delivery.validators import get_shed_planning_height
-
-            inches_total = int(
-                (
-                    get_shed_planning_height(
-                        item, height_settings=height_settings, base_heights=base_heights
-                    )
-                    * Decimal(12)
-                ).quantize(Decimal("1"))
+    if tallest_shed:
+        inches_total = tallest_shed["height_inches"]
+        alert = get_height_alert(inches_total, height_settings)
+        if alert:
+            height_alerts.append(
+                {
+                    **tallest_shed,
+                    "height_feet": inches_total // 12,
+                    "height_remainder_inches": inches_total % 12,
+                    **alert,
+                }
             )
-            alert = get_height_alert(inches_total, height_settings)
-            if alert:
-                height_alerts.append(
-                    {
-                        "item_label": label,
-                        "height_inches": inches_total,
-                        "height_feet": inches_total // 12,
-                        "height_remainder_inches": inches_total % 12,
-                        "shed_id": item.pk,
-                        "has_height_override": item.overall_height_override_inches is not None,
-                        "height_override_note": item.height_override_note,
-                        **alert,
-                    }
-                )
-    return {"decks": decks, "unplaced": unplaced, "height_alerts": height_alerts}
+    return {
+        "decks": decks,
+        "unplaced": unplaced,
+        "height_alerts": height_alerts,
+        "ground_height_inches": tallest_shed["height_inches"] if tallest_shed else None,
+        "ground_height_feet": tallest_shed["height_inches"] // 12 if tallest_shed else None,
+        "ground_height_remainder_inches": tallest_shed["height_inches"] % 12 if tallest_shed else None,
+        "ground_height_shed": tallest_shed,
+    }
 
 
 def _nonnegative_dimension(value):
