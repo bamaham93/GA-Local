@@ -17,7 +17,7 @@ function initLoadVisualization() {
   const deckWidth = 14; // Diagram width only. No trailer-width validation is implied.
   const lowerHeight = 1.8;
   const upperHeight = 6;
-  const blockHeight = 3.6; // Uniform diagram blocks, not actual shed height.
+  const deckThickness = 0.5; // Six inches, so the trailer is visible from above and below.
   let angle = -0.7;
   let elevation = 0.65;
   let zoom = 1;
@@ -86,34 +86,30 @@ function initLoadVisualization() {
     const upper = data.decks.find(deck => deck.name === 'top');
     const lower = data.decks.find(deck => deck.name === 'lower');
     const upperLength = upper.length, rear = upperLength + lower.length;
+    const lowerHeight = 1.8, upperHeight = 6;
+    const lowerBottom = lowerHeight - deckThickness, upperBottom = upperHeight - deckThickness;
 
-    // The two decks share the same centerline. The short front deck is raised
-    // above the long lower deck, like the stepped trailer used by the planner.
-    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
-      [rear,deckWidth,lowerHeight],[upperLength,deckWidth,lowerHeight]],
-      '#d9e3e9', layer, {'stroke-width': 0.32});
-    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
-      [upperLength,deckWidth,upperHeight],[0,deckWidth,upperHeight]],
-      '#c7dceb', layer, {'stroke-width': 0.32});
-    // Visible deck edges, side rails, and the step between deck heights.
-    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
-      [upperLength,0,upperHeight-0.55],[0,0,upperHeight-0.55]],
-      '#53748b', layer);
-    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
-      [rear,0,lowerHeight-0.5],[upperLength,0,lowerHeight-0.5]],
-      '#526776', layer);
-    polygon([[upperLength,0,lowerHeight],[upperLength,0,upperHeight],
-      [upperLength,deckWidth,upperHeight],[upperLength,deckWidth,lowerHeight]],
-      '#6f8596', layer);
-    line([upperLength,0,lowerHeight-0.5],[rear,0,lowerHeight-0.5],layer,
-      {stroke:'#374957','stroke-width':0.42});
+    // Draw both decks as closed six-inch slabs so the trailer reads from every angle.
+    function deckSlab(x1, x2, bottom, top, topColor, sideColor) {
+      polygon([[x1,0,top],[x2,0,top],[x2,deckWidth,top],[x1,deckWidth,top]], topColor, layer, {'stroke-width':0.32});
+      polygon([[x1,0,bottom],[x2,0,bottom],[x2,deckWidth,bottom],[x1,deckWidth,bottom]], '#aab8c2', layer);
+      polygon([[x1,0,bottom],[x2,0,bottom],[x2,0,top],[x1,0,top]], sideColor, layer);
+      polygon([[x1,deckWidth,bottom],[x2,deckWidth,bottom],[x2,deckWidth,top],[x1,deckWidth,top]], sideColor, layer);
+      polygon([[x1,0,bottom],[x1,deckWidth,bottom],[x1,deckWidth,top],[x1,0,top]], sideColor, layer);
+      polygon([[x2,0,bottom],[x2,deckWidth,bottom],[x2,deckWidth,top],[x2,0,top]], sideColor, layer);
+    }
+    deckSlab(upperLength, rear, lowerBottom, lowerHeight, '#d9e3e9', '#526776');
+    deckSlab(0, upperLength, upperBottom, upperHeight, '#c7dceb', '#53748b');
+    // Close the raised step between the two deck slabs.
+    polygon([[upperLength,0,lowerHeight],[upperLength,deckWidth,lowerHeight],
+      [upperLength,deckWidth,upperBottom],[upperLength,0,upperBottom]], '#6f8596', layer);
     // The front coupling makes the raised nose legible even when the load is empty.
-    line([0,0,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
+    line([0,0,upperBottom],[-2.5,deckWidth/2,upperBottom-0.85],layer,
       {'stroke-width':0.36});
-    line([0,deckWidth,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
+    line([0,deckWidth,upperBottom],[-2.5,deckWidth/2,upperBottom-0.85],layer,
       {'stroke-width':0.36});
-    line([-2.5,deckWidth/2,upperHeight-1.4],
-      [-2.5,deckWidth/2,upperHeight-3],layer,{'stroke-width':0.36});
+    line([-2.5,deckWidth/2,upperBottom-0.85],
+      [-2.5,deckWidth/2,upperBottom-2.45],layer,{'stroke-width':0.36});
     const clearanceStart = upperLength + (lower.top_deck_overhang_inches || 0) / 12;
     const clearanceEnd = upperLength + (lower.leading_clearance_inches || 0) / 12;
     if (clearanceEnd > clearanceStart) {
@@ -132,29 +128,38 @@ function initLoadVisualization() {
       deck.boxes.forEach((box, index) => {
         const w = box.width || 8;
         const x = offset+box.x, cy = (deckWidth-w)/2;
-        all.push({box, index, x, y:cy, w, deckZ,
-          depth: project(x+box.length/2, cy+w/2, deckZ+blockHeight/2)[1]});
+        const height = box.shed_height_inches ? box.shed_height_inches / 12 : 3.6;
+        all.push({box, index, x, y:cy, w, deckZ, height,
+          depth: project(x+box.length/2, cy+w/2, deckZ+height/2)[1]});
       });
     });
-    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ}) => {
-      const x2 = x+box.length, y2 = y+w, z = deckZ+blockHeight;
+    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ,height}) => {
+      const x2 = x+box.length, y2 = y+w, z = deckZ+height;
       const group = node('g', {tabindex:'0', role:'button',
         'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long`});
       layer.appendChild(group);
       const shades = colors[box.kind] || colors.item;
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
       polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
+      polygon([[x,y2,deckZ],[x2,y2,deckZ],[x2,y2,z],[x,y2,z]], shades[1], group);
+      polygon([[x,y,deckZ],[x,y2,deckZ],[x,y2,z],[x,y,z]], shades[1], group);
+      polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y2,deckZ],[x,y2,deckZ]], '#b6c4ce', group);
       polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
       const frontEaves = (box.front_eaves_inches || 0) / 12;
-      const rearAllowance = ((box.rear_eaves_inches || 0) + box.clamp_inches + box.margin_inches) / 12;
+      const rearEaves = (box.rear_eaves_inches || 0) / 12;
+      const rearAllowance = (box.clamp_inches + box.margin_inches) / 12;
       const allowanceAttrs = {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'};
       if (frontEaves > 0) {
-        polygon([[x-frontEaves,y,deckZ+0.08],[x,y,deckZ+0.08],
-          [x,y2,deckZ+0.08],[x-frontEaves,y2,deckZ+0.08]], '#f4b740', group, allowanceAttrs);
+        polygon([[x-frontEaves,y,deckZ+height],[x,y,deckZ+height],
+          [x,y2,deckZ+height],[x-frontEaves,y2,deckZ+height]], shades[2], group);
+      }
+      if (rearEaves > 0) {
+        polygon([[x2,y,deckZ+height],[x2+rearEaves,y,deckZ+height],
+          [x2+rearEaves,y2,deckZ+height],[x2,y2,deckZ+height]], shades[2], group);
       }
       if (rearAllowance > 0) {
-        polygon([[x2,y,deckZ+0.08],[x2+rearAllowance,y,deckZ+0.08],
-          [x2+rearAllowance,y2,deckZ+0.08],[x2,y2,deckZ+0.08]], '#f4b740', group, allowanceAttrs);
+        polygon([[x2+rearEaves,y,deckZ+height],[x2+rearEaves+rearAllowance,y,deckZ+height],
+          [x2+rearEaves+rearAllowance,y2,deckZ+height],[x2+rearEaves,y2,deckZ+height]], '#f4b740', group, allowanceAttrs);
       }
       const title = node('title');
       title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED front eaves ${box.front_eaves_inches} in; NED rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
@@ -163,7 +168,7 @@ function initLoadVisualization() {
       const select = () => {
         const description = document.createElement('p');
         description.textContent = title.textContent +
-          '. Block height and placement are illustrative.';
+          '. The rendered shed height uses its calculated overall height; length and placement remain schematic.';
         detail.replaceChildren(description);
         if (box.height_alert) {
           const alert = document.createElement('div');
@@ -218,7 +223,7 @@ function initLoadVisualization() {
       if (deck.used <= deck.length) return;
       // Keep the deck-end marker above cargo so overhang remains visible.
       const x = deck.name === 'top' ? deck.length : upperLength+deck.length;
-      const z = (deck.name === 'top' ? upperHeight : lowerHeight)+blockHeight+0.15;
+      const z = (deck.name === 'top' ? upperHeight : lowerHeight)+Math.max(0.5,...deck.boxes.map(box=>box.shed_height_inches ? box.shed_height_inches/12 : 3.6))+0.15;
       line([x,0,z],[x,deckWidth,z],layer,
         {stroke:'#c02b2b','stroke-width':0.4,'stroke-dasharray':'0.9 0.7'});
     });
@@ -235,7 +240,7 @@ function initLoadVisualization() {
     const leftEdge = Math.min(-5, (deckWidth-widest)/2-3);
     const rightEdge = Math.max(deckWidth+11, (deckWidth+widest)/2+11);
     for (const x of [-4,farthest]) for (const y of [leftEdge,rightEdge])
-      for (const z of [-2,upperHeight+blockHeight+2])
+      for (const z of [-2,upperHeight+Math.max(0.5,...all.map(item=>item.height))+2])
         bounds.push(project(x,y,z));
     const xs = bounds.map(p=>p[0]), ys = bounds.map(p=>p[1]);
     const minX = Math.min(...xs)-5, maxX = Math.max(...xs)+5;
@@ -253,7 +258,7 @@ function initLoadVisualization() {
   const allowanceRow = document.createElement('div');
   const allowanceMarker = document.createElement('span');
   allowanceMarker.style.cssText = 'display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;background:#f4b740;border:1px dashed #9a6700';
-  allowanceRow.append(allowanceMarker, 'eaves, clamp allowance, and gap');
+  allowanceRow.append(allowanceMarker, 'clamps, gaps, and deck clearance');
   legend.appendChild(allowanceRow);
   canvas.addEventListener('pointerdown', event => {
     drag = {x:event.clientX, y:event.clientY};
@@ -262,7 +267,7 @@ function initLoadVisualization() {
   canvas.addEventListener('pointermove', event => {
     if (!drag) return;
     angle += (event.clientX-drag.x)*0.008;
-    elevation = Math.max(0.15,Math.min(1.35,elevation+(event.clientY-drag.y)*0.005));
+    elevation = Math.max(-1.45,Math.min(1.45,elevation+(event.clientY-drag.y)*0.005));
     drag = {x:event.clientX,y:event.clientY};
     draw();
   });
@@ -275,6 +280,8 @@ function initLoadVisualization() {
   }, {passive:false});
   document.getElementById('load-view-left').addEventListener('click', () => {angle -= 0.25;draw();});
   document.getElementById('load-view-right').addEventListener('click', () => {angle += 0.25;draw();});
+  document.getElementById('load-view-top').addEventListener('click', () => { elevation = 1.45; draw(); });
+  document.getElementById('load-view-bottom').addEventListener('click', () => { elevation = -1.45; draw(); });
   document.getElementById('load-view-reset').addEventListener('click', () => {
     angle = -0.7; elevation = 0.65; zoom = 1; draw();
   });
