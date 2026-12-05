@@ -1,0 +1,887 @@
+import { ICONS, hydrateIcons } from './icons.js';
+import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
+import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
+import { STYLES } from './data.js';
+import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, resetCatalog, catalogSource, availableColors, colorNameOf, clean } from './colors.js';
+import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
+  DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM } from './openings.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- State ---------- */
+const DEFAULT = {
+  category: 'all', style: DEFAULT_STYLE, width: 10, length: 16,
+  siding: 'panel', trimLevel: 'signature', porch: false, wallRaise: 0, roof: 'shingles', buildOnSite: false,
+  garageDoor: { style: 'standard', panel: 'sp', windows: 'none', color: 'white' },
+  vents: { gable: 'none', ridge: false, cupola: 'none', copper: false },
+  shutters: true,
+  walls: defaultWalls(16, 10, false),
+  colors: { siding: '#737985', trim: '#c6cad0', roof: '#34373d', door: 'match', shutter: '#1d2025' },
+  interior: [], flooring: 'standard', notes: '',
+};
+const allStyles = CATEGORIES.flatMap((c) => c.styles.map((s) => ({ ...s, category: c.id })));
+const styleOf = (id) => allStyles.find((s) => s.id === id) || allStyles.find((s) => s.id === DEFAULT_STYLE);
+
+// Styles from earlier versions of the designer, mapped to the current line-up
+const OLD_STYLES = {
+  'a-frame': 'a-frame', dutch: 'dutch-barn', 'mini-barn': 'mini-barn', cape: 'cape-cod', quaker: 'quaker', 'lean-to': 'studio',
+  'a-frame-garage': 'a-frame-garage', 'dutch-garage': 'dutch-barn-garage', 'cape-garage': 'cape-cod-garage',
+};
+function currentStyleId(id) {
+  if (allStyles.some((s) => s.id === id)) return id;
+  return OLD_STYLES[String(id).replace(/^(painted|vinyl)-/, '')] || DEFAULT_STYLE;
+}
+
+/** Fill in anything missing from older saved designs or links (they had no per-wall openings). */
+function normalize(s) {
+  const out = { ...structuredClone(DEFAULT), ...s };
+  out.style = currentStyleId(out.style);
+  out.category = 'all';
+  if (!out.walls) out.walls = defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
+  // Older designs: generic 'window' becomes the 24x36; drop any opening type no longer offered
+  out.walls = Object.fromEntries(Object.entries(out.walls).map(([w, list]) => [w,
+    (list || []).map((o) => ({ ...o, type: migrateType(o.type) })).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
+  if (s.trim === 'ne' && !s.trimLevel) out.trimLevel = 'newengland'; // older designs had a corner-board choice
+  if (!TRIM_LEVELS.some((t) => t.id === out.trimLevel)) out.trimLevel = 'signature';
+  if (!WALL_RAISES.some((r) => r.id === out.wallRaise)) out.wallRaise = 0;
+  // Garage door choices, and options that are no longer offered
+  const gd = { ...DEFAULT.garageDoor, ...(s.garageDoor || {}) };
+  if (!GARAGE_STYLES.some((o) => o.id === gd.style)) gd.style = 'standard';
+  if (!GARAGE_PANELS.some((o) => o.id === gd.panel)) gd.panel = 'sp';
+  if (!GARAGE_WINDOWS.some((o) => o.id === gd.windows && o.panels.includes(gd.panel))) gd.windows = 'none';
+  if (!GARAGE_COLORS.some((o) => o.id === gd.color)) gd.color = 'white';
+  out.garageDoor = gd;
+  const v = { ...DEFAULT.vents, ...(s.vents || {}) };
+  if (!GABLE_VENTS.some((o) => o.id === v.gable)) v.gable = 'none';
+  if (!CUPOLAS.some((o) => o.id === v.cupola)) v.cupola = 'none';
+  v.ridge = !!v.ridge; v.copper = !!v.copper && v.cupola !== 'none';
+  out.vents = v;
+  out.interior = (out.interior || []).filter((i) => INTERIOR.some((o) => o.id === i));
+  if (!FLOORING.some((o) => o.id === out.flooring)) out.flooring = 'standard';
+  delete out.frame;
+  delete out.door; delete out.windows; delete out.trim; delete out.wallH; // replaced by settings + wall raise
+  return out;
+}
+
+let state = loadFromHash() || structuredClone(DEFAULT);
+const undoStack = [];
+const open = new Set(['style']);
+let zip = localStorage.getItem('shed.zip') || '';
+let selectedWall = 'front';
+
+/** Front/back wall heights for the design: style height (settings) + wall raise, raised for a garage door. */
+function currentWalls(s = state) {
+  const base = wallHeights(s.style, hasGarage(s.walls));
+  const r = (s.wallRaise || 0) / 12;
+  return { front: base.front + r, back: base.back + r };
+}
+
+/** Siding types and colours offered at the chosen trim level. */
+const sidingChoices = (s = state) => SIDING.filter((o) => !o.nedOnly || s.trimLevel === 'newengland');
+
+/** Keep the design within what's offered: lap siding only on NED, colours from the catalogue. */
+function fixChoices(s) {
+  if (styleOf(s.style).nedOnly && s.trimLevel !== 'newengland') s.trimLevel = 'newengland';
+  if (!ROOFS.some((r) => r.id === s.roof)) s.roof = ROOFS[0].id; // removed roof types fall back to shingles
+  [s.width, s.length] = closestSize(styleOf(s.style), s.width, s.length); // only sizes offered for the style
+  if (!sidingChoices(s).some((o) => o.id === s.siding)) s.siding = sidingChoices(s)[0].id;
+  for (const [part] of PARTS) {
+    if (part === 'door' && s.colors.door === 'match') continue;
+    const list = availableColors(part, s.trimLevel);
+    if (!list.length) continue;
+    if (!list.some(([, hex]) => hex === s.colors[part])) {
+      s.colors = { ...s.colors, [part]: part === 'door' ? 'match' : list[0][1] };
+    }
+  }
+  return fitPrehungDoors(s);
+}
+
+/* Pre-hung doors have fixed heights (76" or 80"), so the wall has to be tall enough: on the standard
+   6'4" wall that means at least a 6" wall raise. Raise the walls to the smallest raise that fits, or
+   switch the door back to a slab if even the biggest raise isn't enough. Returns a note for the visitor. */
+function fitPrehungDoors(s) {
+  const level = s.trimLevel === 'newengland' ? 'newengland' : 'signature';
+  const noRaise = currentWalls({ ...s, wallRaise: 0 });
+  let needIn = 0;
+  const tooTall = [];
+  for (const [wall, list] of Object.entries(s.walls || {})) {
+    const wallH = wall === 'front' ? noRaise.front : wall === 'back' ? noRaise.back : Math.min(noRaise.front, noRaise.back);
+    const head = (wall === 'front' || wall === 'back') ? DOOR_HEAD_ROOM[level] : DOOR_HEAD_ROOM.signature;
+    list.forEach((o, i) => {
+      if (!isPrehung(o)) return;
+      const need = Math.max(0, (doorHeight(o) + head - wallH) * 12); // inches of raise needed
+      if (need > WALL_RAISES[WALL_RAISES.length - 1].id + 1e-6) tooTall.push([wall, i]);
+      else needIn = Math.max(needIn, need);
+    });
+  }
+  let note = '';
+  if (tooTall.length) {
+    s.walls = structuredClone(s.walls);
+    for (const [wall, i] of tooTall) s.walls[wall][i].hung = 'slab';
+    note = 'That pre-hung door is too tall for these walls, so it was changed to a slab door';
+  }
+  const raise = WALL_RAISES.find((r) => r.id + 1e-6 >= needIn);
+  if (raise && raise.id > (s.wallRaise || 0)) {
+    s.wallRaise = raise.id;
+    note = note || `Pre-hung doors need taller walls: wall raise set to ${raise.name.replace(' Wall Raise', '')}`;
+  }
+  return note;
+}
+
+function change(patch, quiet = false) {
+  undoStack.push(structuredClone(state));
+  if (undoStack.length > 50) undoStack.shift();
+  Object.assign(state, patch);
+  const note = fixChoices(state);
+  if (note && !quiet) toast(note);
+  if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch) {
+    const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
+    state.walls = walls;
+    if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
+  }
+  render();
+}
+
+/* ---------- Model config derived from state ---------- */
+function modelConfig() {
+  const st = styleOf(state.style);
+  const sidingColor = state.colors.siding;
+  return {
+    style: st.flat ? 'low' : st.profile,
+    width: state.width, length: state.length,
+    ...(() => { const h = currentWalls(); return { wallFront: h.front, wallBack: h.back }; })(),
+    siding: state.siding, trimLevel: state.trimLevel, porch: state.porch, roof: state.roof,
+    walls: state.walls, shutters: state.shutters, vents: state.vents,
+    garageDoor: { ...state.garageDoor, hex: (GARAGE_COLORS.find((c) => c.id === state.garageDoor.color) || GARAGE_COLORS[0]).hex },
+    highlight: open.has('doors') ? selectedWall : null,
+    colors: {
+      siding: sidingColor, trim: state.colors.trim, roof: state.colors.roof,
+      door: state.colors.door !== 'match' ? state.colors.door
+        : state.trimLevel === 'newengland' ? state.colors.trim : sidingColor,
+      shutter: state.colors.shutter,
+      // fiberglass doors: white unless a door colour is picked
+      fiberglass: state.colors.door === 'match' ? '#f4f4f2' : state.colors.door,
+    },
+  };
+}
+
+/* ---------- Style thumbnails (drawn) ---------- */
+function styleIcon(st) {
+  const vinyl = st.family === 'vinyl';
+  const wall = vinyl ? '#d8cfbb' : '#7a808b';
+  const line = vinyl ? '#bfb59e' : '#646a74';
+  const roof = '#33363c';
+  const wide = st.wide;
+  const x0 = wide ? 14 : 22, x1 = wide ? 98 : 90, base = 80, eave = st.profile === 'barn' ? 52 : 46;
+  const mid = (x0 + x1) / 2;
+  let roofPts;
+  switch (st.flat ? 'low' : st.profile) {
+    case 'gambrel': roofPts = [[x0 - 4, eave], [x0 + 10, 28], [mid, 20], [x1 - 10, 28], [x1 + 4, eave]]; break;
+    case 'barn': roofPts = [[x0 - 4, eave], [x0 + 12, 34], [mid, 28], [x1 - 12, 34], [x1 + 4, eave]]; break;
+    case 'cape': roofPts = [[x0 - 4, eave], [mid, 14], [x1 + 4, eave]]; break;
+    case 'classic': roofPts = [[x0 - 4, eave], [mid, 18], [x1 + 4, eave]]; break;
+    case 'monterey': roofPts = [[x0 - 4, eave - 6], [mid - 6, 22], [x1 + 4, eave + 2]]; break;
+    case 'hip': roofPts = [[x0 - 4, eave], [x0 + 20, 22], [x1 - 20, 22], [x1 + 4, eave]]; break;
+    case 'quaker': roofPts = [[x0 - 3, eave + 4], [mid - 10, 16], [x1 + 12, eave - 2]]; break;
+    case 'lean': roofPts = [[x0 - 4, 32], [x1 + 4, eave]]; break;
+    case 'low': roofPts = [[x0 - 4, eave], [mid, st.flat ? 34 : 30], [x1 + 4, eave]]; break;
+    default: roofPts = [[x0 - 4, eave], [mid, 22], [x1 + 4, eave]];
+  }
+  const hip = st.profile === 'hip';
+  // A hip roof has no gable triangle: the front wall stops at the eave and the roof is a solid trapezoid
+  const wallPts = hip ? [[x0, base], [x0, eave], [x1, eave], [x1, base]]
+    : [[x0, base], ...roofPts.map(([x, y]) => [Math.min(Math.max(x, x0), x1), y + 3]), [x1, base]];
+  const pts = (a) => a.map((p) => p.join(',')).join(' ');
+  const lines = [];
+  if (vinyl) for (let y = eave + 6; y < base; y += 5) lines.push(`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${line}" stroke-width=".7"/>`);
+  else for (let x = x0 + 5; x < x1; x += 5) lines.push(`<line x1="${x}" y1="${eave}" x2="${x}" y2="${base}" stroke="${line}" stroke-width=".7"/>`);
+  const doorW = st.garage ? 34 : 18, doorH = st.garage ? 26 : 24;
+  const door = `<rect x="${mid - doorW / 2}" y="${base - doorH}" width="${doorW}" height="${doorH}" fill="${st.garage ? '#eeeeee' : wall}" stroke="#f4f4f4" stroke-width="2"/>` +
+    (st.garage ? [1, 2, 3].map((k) => `<line x1="${mid - doorW / 2}" y1="${base - doorH + k * 6.5}" x2="${mid + doorW / 2}" y2="${base - doorH + k * 6.5}" stroke="#c9c9c9" stroke-width="1"/>`).join('')
+      : `<line x1="${mid}" y1="${base - doorH}" x2="${mid}" y2="${base}" stroke="#f4f4f4" stroke-width="1.4"/><path d="M${mid - 9} ${base - 11}L${mid} ${base}M${mid} ${base - 11}L${mid - 9} ${base}M${mid} ${base - 11}L${mid + 9} ${base}M${mid + 9} ${base - 11}L${mid} ${base}" stroke="#f4f4f4" stroke-width="1.2"/>`);
+  const win = (x) => `<rect x="${x - 3}" y="${base - 23}" width="3" height="11" fill="#1d2025"/><rect x="${x}" y="${base - 23}" width="8" height="11" fill="#2b3038" stroke="#f4f4f4" stroke-width="1.2"/><rect x="${x + 8}" y="${base - 23}" width="3" height="11" fill="#1d2025"/>`;
+  return `<svg viewBox="0 0 112 96" aria-hidden="true">
+    <ellipse cx="${mid}" cy="${base + 3}" rx="${(x1 - x0) / 2 + 8}" ry="4" fill="#00000014"/>
+    ${st.greenhouse ? `<polygon points="${pts(wallPts)}" fill="#dfeef0" stroke="#9fb6bc"/>` : `<polygon points="${pts(wallPts)}" fill="${wall}"/>${lines.join('')}`}
+    ${st.garage ? '' : win(x0 + 7)}${st.garage || wide ? '' : ''}
+    ${door}
+    ${wide && !st.garage ? win(x1 - 18) : ''}
+    ${hip ? `<polygon points="${pts(roofPts)}" fill="#4a4e55" stroke="${roof}" stroke-width="3" stroke-linejoin="round"/>` : `<polyline points="${pts(roofPts)}" fill="none" stroke="${roof}" stroke-width="6" stroke-linejoin="round"/>`}
+    <rect x="${x0}" y="${base}" width="${x1 - x0}" height="3" fill="#41454c"/>
+  </svg>`;
+}
+
+const iconCache = new Map();
+function iconURL(st) {
+  if (!iconCache.has(st.id)) iconCache.set(st.id, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(styleIcon(st).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')));
+  return iconCache.get(st.id);
+}
+
+/* ---------- Panel rendering ---------- */
+const radio = (on) => (on ? ICONS.radioOn : ICONS.radioOff);
+const check = (on) => (on ? ICONS.checkOn : ICONS.checkOff);
+const label = (text, value) => `<p class="g-label">${text}${value != null ? ` <span>${esc(value)}</span>` : ''}</p>`;
+const radios = (key, list, cur, attr = 'set') =>
+  `<div class="opts">${list.map((o) => `<button class="opt${o.id === cur ? ' sel' : ''}" data-${attr}="${key}" data-val='${JSON.stringify(o.id)}' role="radio" aria-checked="${o.id === cur}">${radio(o.id === cur)}<span>${esc(o.name)}</span></button>`).join('')}</div>`;
+const swatches = (key, list, cur) =>
+  `<div class="swatches">${list.map((o) => `<button class="swatch${o.id === cur ? ' sel' : ''}" data-set="${key}" data-val='${JSON.stringify(o.id)}' aria-pressed="${o.id === cur}"><span class="sw-img" style="background:${o.swatch}"></span><span class="sw-name">${esc(o.name)}</span></button>`).join('')}</div>`;
+const colors = (key, list, cur) =>
+  `<div class="colors">${list.map(([n, c]) => `<button class="color${c === cur ? ' sel' : ''}" data-color="${key}" data-val="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c === 'match' ? 'linear-gradient(135deg,' + state.colors.siding + ' 50%,#fff 50%)' : c}"></button>`).join('')}</div>`;
+const nameOf = (list, id) => (list.find((o) => o.id === id) || {}).name;
+const colorName = (key, c) => (key === 'door' && c === 'match' ? 'Standard' : colorNameOf(c));
+
+function section(id, title, body) {
+  const isOpen = open.has(id);
+  return `<section class="acc${isOpen ? ' open' : ''}" data-acc="${id}">
+    <button class="acc-head" data-toggle="${id}" aria-expanded="${isOpen}"><span>${title}</span><i>${isOpen ? ICONS.minus : ICONS.plus}</i></button>
+    <div class="acc-body">${body}</div>
+  </section>`;
+}
+
+function renderSections() {
+  const st = styleOf(state.style);
+  const cat = CATEGORIES.find((c) => c.id === state.category) || CATEGORIES[0];
+  const style = `
+    <p class="desc">Select your preferred shed style below. Let us know if you have a custom style in mind, and we’ll be happy to work with you on it.</p>
+    <div class="group">
+      ${label('Styles:', st.name)}
+      <div class="tiles">${cat.styles.map((s) => `<button class="tile${s.id === state.style ? ' sel' : ''}" data-style="${s.id}" aria-pressed="${s.id === state.style}"><span class="tile-img"><img src="${iconURL(s)}" alt="" width="112" height="96"></span><span class="tile-name">${esc(s.name)}${s.nedOnly ? '<small class="tile-tag">New England Deluxe only</small>' : ''}</span></button>`).join('')}</div>
+    </div>
+    <div class="group">${label('Siding:', nameOf(SIDING, state.siding))}${swatches('siding', sidingChoices(), state.siding)}${state.trimLevel === 'newengland' ? '' : '<p class="desc note">Lap siding is available with New England Deluxe trim.</p>'}</div>
+    <div class="group">${label('Trim Level:', nameOf(TRIM_LEVELS, state.trimLevel))}
+      <div class="switch" role="radiogroup" aria-label="Trim level">${TRIM_LEVELS.map((t) => `<button class="switch-opt${t.id === state.trimLevel ? ' sel' : ''}${st.nedOnly && t.id !== 'newengland' ? ' locked' : ''}"${st.nedOnly && t.id !== 'newengland' ? ' aria-disabled="true"' : ''} data-set="trimLevel" data-val='${JSON.stringify(t.id)}' role="radio" aria-checked="${t.id === state.trimLevel}">${esc(t.name)}</button>`).join('')}</div></div>
+    <div class="group">${label('Porch:', nameOf(PORCH, state.porch))}${radios('porch', PORCH, state.porch)}</div>
+    <div class="group">${label('Wall Raise:', nameOf(WALL_RAISES, state.wallRaise))}${radios('wallRaise', WALL_RAISES, state.wallRaise)}
+      <p class="desc note">Wall height: ${esc(wallText(currentWalls()))}. <button class="link-btn" data-wall-settings>Wall height settings</button></p></div>
+    <div class="group">${label('Roofing:', nameOf(ROOFS, state.roof))}${swatches('roof', ROOFS, state.roof)}</div>
+    ${ventingOptions(st)}
+    <div class="group">${label('Additional Options')}<div class="opts"><button class="opt${state.buildOnSite ? ' sel' : ''}" data-flag="buildOnSite" role="checkbox" aria-checked="${state.buildOnSite}">${check(state.buildOnSite)}<span>Build on Site</span></button></div></div>`;
+
+  // Sizes offered for this style, grouped by width
+  const sizeList = sizesFor(st);
+  const widths = [...new Set(sizeList.map(([w]) => w))];
+  const size = `<div class="group">${label('Size:', `${state.width}×${state.length}`)}
+    ${widths.map((wd) => `<p class="desc size-head">${wd}' wide</p><div class="sizes">${sizeList.filter(([w]) => w === wd).map(([w, l]) =>
+      `<button class="size${w === state.width && l === state.length ? ' sel' : ''}" data-size="${w}x${l}">${w}×${l}</button>`).join('')}</div>`).join('')}</div>`;
+
+  const wallName = (id) => WALLS.find((w) => w.id === id).name;
+  const onWall = state.walls[selectedWall] || [];
+  const countText = (n) => (n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty');
+  const doors = `<p class="desc">Click a wall on the 3D model, or pick one below, then add, move or remove its doors and windows.</p>
+    <div class="group">
+      ${label('Wall:', wallName(selectedWall))}
+      <div class="wall-tabs" role="tablist">${WALLS.map((w) => `<button class="wall-tab${w.id === selectedWall ? ' sel' : ''}" data-wall="${w.id}" role="tab" aria-selected="${w.id === selectedWall}">${w.name}<small>${countText((state.walls[w.id] || []).length)}</small></button>`).join('')}</div>
+      ${label('On this wall')}
+      ${onWall.length ? `<div class="op-list">${onWall.map((o, i) => `<div class="op-row">
+        <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small>${isDoor(o.type) ? doorOptions(o, i) : ''}</span>
+        <button class="op-btn" data-move="-1" data-idx="${i}" aria-label="Move left" title="Move left">‹</button>
+        <button class="op-btn" data-move="1" data-idx="${i}" aria-label="Move right" title="Move right">›</button>
+        <button class="op-btn del" data-remove="${i}" aria-label="Remove" title="Remove">×</button>
+      </div>`).join('')}</div>` : '<p class="desc">No doors or windows on this wall yet.</p>'}
+      ${label('Add to this wall')}
+      <div class="add-grid">${Object.entries(OPENING_TYPES).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>
+    </div>
+    <div class="group"><div class="opts"><button class="opt${state.shutters ? ' sel' : ''}" data-flag="shutters" role="checkbox" aria-checked="${state.shutters}">${check(state.shutters)}<span>Window Shutters</span></button></div></div>${garageOptions()}`;
+
+  const colorTitles = { siding: 'Siding Color', trim: 'Trim Color', roof: 'Roof Color', door: 'Door Color', shutter: 'Shutter Color' };
+  const colorBody = PARTS.map(([k]) => {
+    const list = availableColors(k, state.trimLevel);
+    const offered = k === 'door' ? [['Standard', 'match'], ...list] : list;
+    if (!offered.length) return '';
+    return `<div class="group">${label(`${colorTitles[k]}:`, colorName(k, state.colors[k]))}${colors(k, offered, state.colors[k])}</div>`;
+  }).join('') + `<div class="group"><button class="link-btn" data-manage-colors>Manage available colors</button></div>`;
+
+  const interior = `<div class="group">${label('Interior Options')}<div class="opts">${INTERIOR.map((o) => {
+    const on = state.interior.includes(o.id);
+    return `<button class="opt${on ? ' sel' : ''}" data-interior="${o.id}" role="checkbox" aria-checked="${on}">${check(on)}<span>${esc(o.name)}</span></button>`;
+  }).join('')}</div></div>`;
+
+  const flooring = `<div class="group">${label('Flooring:', nameOf(FLOORING, state.flooring))}${radios('flooring', FLOORING, state.flooring)}</div>`;
+
+  const details = `<div class="group">${specList()}</div>
+    <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>`;
+
+  $('#sections').innerHTML =
+    section('style', 'Style', style) + section('size', 'Size', size) + section('doors', 'Doors &amp; Windows', doors) +
+    section('colors', 'Colors', colorBody) + section('interior', 'Interior', interior) + section('flooring', 'Flooring', flooring) +
+    section('details', 'Details', details);
+}
+
+function specRows() {
+  const st = styleOf(state.style);
+  return [
+    ['Style', st.name], ['Size', `${state.width}' × ${state.length}'`], ['Siding', nameOf(SIDING, state.siding)],
+    ['Siding Color', colorName('siding', state.colors.siding)], ['Trim Level', nameOf(TRIM_LEVELS, state.trimLevel)], ['Porch', nameOf(PORCH, state.porch)],
+    ['Wall Raise', nameOf(WALL_RAISES, state.wallRaise)], ['Wall Height', wallText(currentWalls())], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
+    ...WALLS.map((w) => [w.name, wallSummary(state.walls[w.id] || [])]),
+    ...(hasGarage(state.walls) ? [['Garage Door', garageSummary()]] : []),
+    ['Venting', ventSummary()],
+    ['Wall Framing', '2x4'],
+    ['Flooring', nameOf(FLOORING, state.flooring)], ['Interior', state.interior.map((i) => nameOf(INTERIOR, i)).join(', ') || 'None'],
+    ['Build on Site', state.buildOnSite ? 'Yes' : 'No'], ['Delivery ZIP', zip || 'Not entered'],
+  ];
+}
+/* Venting: gable vents (not on hip roofs), ridge vent and cupola (need a ridge: not on lean-to roofs) */
+function ventingOptions(st) {
+  const v = state.vents;
+  const hip = st.profile === 'hip', lean = st.profile === 'lean';
+  const pick = (key, list, cur) => `<div class="opts">${list.map((o) => `<button class="opt${o.id === cur ? ' sel' : ''}" data-vent="${key}" data-val="${o.id}" role="radio" aria-checked="${o.id === cur}">${radio(o.id === cur)}<span>${esc(o.name)}</span></button>`).join('')}</div>`;
+  const toggle = (key, text) => `<div class="opts"><button class="opt${v[key] ? ' sel' : ''}" data-vent="${key}" data-val="toggle" role="checkbox" aria-checked="${v[key]}">${check(v[key])}<span>${text}</span></button></div>`;
+  return `<div class="group">${label('Venting')}
+    ${hip ? '<p class="desc">Hip roofs have no gables, so gable vents aren’t available.</p>' : `${label('Gable Vents:', nameOf(GABLE_VENTS, v.gable))}${pick('gable', GABLE_VENTS, v.gable)}`}
+    ${lean ? '<p class="desc note">Ridge vents and cupolas need a roof ridge, so they aren’t available on this style.</p>' : `
+      <div class="vent-gap">${toggle('ridge', 'Ridge Vent')}</div>
+      ${label('Cupola:', nameOf(CUPOLAS, v.cupola))}${pick('cupola', CUPOLAS, v.cupola)}
+      ${v.cupola !== 'none' ? `<div class="vent-gap">${toggle('copper', 'Copper Cupola Roof')}</div>` : ''}`}
+  </div>`;
+}
+function ventSummary() {
+  const v = state.vents, st = styleOf(state.style);
+  const parts = [];
+  if (v.gable !== 'none' && st.profile !== 'hip') parts.push(nameOf(GABLE_VENTS, v.gable));
+  if (st.profile !== 'lean') {
+    if (v.ridge) parts.push('Ridge Vent');
+    if (v.cupola !== 'none') parts.push(nameOf(CUPOLAS, v.cupola) + (v.copper ? ', copper roof' : ''));
+  }
+  return parts.join('; ') || 'None';
+}
+
+/* Garage door choices, shown once the design has a garage door */
+const garageWindowsFor = (panel) => GARAGE_WINDOWS.filter((w) => w.panels.includes(panel));
+function garageSummary() {
+  const gd = state.garageDoor;
+  const parts = [nameOf(GARAGE_STYLES, gd.style), nameOf(GARAGE_PANELS, gd.panel)];
+  if (gd.style === 'homestead' && gd.windows !== 'none') parts.push(`${nameOf(GARAGE_WINDOWS, gd.windows)} windows`);
+  parts.push(nameOf(GARAGE_COLORS, gd.color));
+  return parts.join(', ');
+}
+function garageOptions() {
+  if (!hasGarage(state.walls)) return '';
+  const gd = state.garageDoor;
+  const pick = (key, list, cur) => `<div class="opts">${list.map((o) => `<button class="opt${o.id === cur ? ' sel' : ''}" data-garage="${key}" data-val="${o.id}" role="radio" aria-checked="${o.id === cur}">${radio(o.id === cur)}<span>${esc(o.name)}</span></button>`).join('')}</div>`;
+  const color = GARAGE_COLORS.find((c) => c.id === gd.color) || GARAGE_COLORS[0];
+  const colorRow = (tier) => `<p class="desc">${tier} colors</p><div class="colors">${GARAGE_COLORS.filter((c) => c.tier === tier).map((c) =>
+    `<button class="color${c.id === gd.color ? ' sel' : ''}" data-garage="color" data-val="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}" style="background:${c.hex}"></button>`).join('')}</div>`;
+  return `<div class="group">${label('Garage Door:', nameOf(GARAGE_STYLES, gd.style))}${pick('style', GARAGE_STYLES, gd.style)}
+      ${label('Panels:', nameOf(GARAGE_PANELS, gd.panel))}${pick('panel', GARAGE_PANELS, gd.panel)}
+      ${gd.style === 'homestead' ? `${label('Windows:', nameOf(GARAGE_WINDOWS, gd.windows))}<div class="chips">${garageWindowsFor(gd.panel).map((w) =>
+        `<button class="chip${w.id === gd.windows ? ' sel' : ''}" data-garage="windows" data-val="${w.id}" aria-pressed="${w.id === gd.windows}">${esc(w.name)}</button>`).join('')}</div>` : ''}
+      ${label('Garage Door Color:', `${color.name} (${color.tier})`)}${colorRow('Standard')}${colorRow('Premium')}
+      <p class="desc note">Garage doors are 9' × 7' for now; more sizes are coming.</p></div>`;
+}
+
+function wallSummary(list) {
+  if (!list.length) return 'Plain';
+  const counts = {};
+  for (const o of list) {
+    const d = doorDetails(o);
+    const label = OPENING_TYPES[o.type].name + (d ? ` (${d})` : '');
+    counts[label] = (counts[label] || 0) + 1;
+  }
+  return Object.entries(counts).map(([t, n]) => `${n > 1 ? `${n} × ` : ''}${t}`).join(', ');
+}
+const specList = () => `<dl class="spec">${specRows().map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+
+let lastShapeKey = '';
+function render() {
+  const st = styleOf(state.style);
+  $('#title').innerHTML = `<b>${esc(st.name)}</b> (${state.width}x${state.length})`;
+  const panel = $('#panel'), top = panel.scrollTop;
+  renderSections();
+  panel.scrollTop = top;
+  $('#zipLink').textContent = zip || 'Enter zip code';
+  $('#favBtn').classList.toggle('on', isFavorite());
+  if (viewer) {
+    const key = `${state.style}|${state.width}|${state.length}|${state.porch}`;
+    viewer.setDesign(modelConfig());
+    if (key !== lastShapeKey) viewer.resetView();
+    lastShapeKey = key;
+  }
+  saveHash();
+}
+
+/* ---------- Panel events ---------- */
+$('#sections').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('manageColors' in d) { openColorManager(); return; }
+  if ('wallSettings' in d) { openWallSettings(); return; }
+  if (d.toggle) { open.has(d.toggle) ? open.delete(d.toggle) : open.add(d.toggle); refreshUI(); return; }
+  if (d.wall) { selectedWall = d.wall; refreshUI(); return; }
+  if (d.add) { addOpening(d.add); return; }
+  if (d.move) { moveOpening(+d.idx, +d.move); return; }
+  if (d.remove) {
+    const list = state.walls[selectedWall].filter((_, i) => i !== +d.remove);
+    change({ walls: { ...state.walls, [selectedWall]: list } });
+    return;
+  }
+  if (d.cat) {
+    const cat = CATEGORIES.find((c) => c.id === JSON.parse(d.val));
+    change({ category: cat.id, ...styleDefaults(cat.styles[0]) });
+    return;
+  }
+  if (d.style) { change(styleDefaults(styleOf(d.style))); return; }
+  if (d.set === 'trimLevel') {
+    // New England Deluxe comes without shutters, Signature with them (either can be changed after)
+    const level = JSON.parse(d.val);
+    if (level !== 'newengland' && styleOf(state.style).nedOnly) {
+      toast(`The ${styleOf(state.style).name} is only available with New England Deluxe trim`);
+      return;
+    }
+    if (level !== state.trimLevel) change({ trimLevel: level, shutters: level === 'signature' });
+    return;
+  }
+  if (d.set) { change({ [d.set]: JSON.parse(d.val) }); return; }
+  if (d.flag) { change({ [d.flag]: !state[d.flag] }); return; }
+  if (d.color) { change({ colors: { ...state.colors, [d.color]: d.val } }); return; }
+  if (d.size) { const [w, l] = d.size.split('x').map(Number); change({ width: w, length: l }); return; }
+  if (d.vent) {
+    const v = { ...state.vents };
+    if (d.val === 'toggle') v[d.vent] = !v[d.vent];
+    else v[d.vent] = d.val;
+    if (v.cupola === 'none') v.copper = false;
+    change({ vents: v });
+    return;
+  }
+  if (d.garage) {
+    const gd = { ...state.garageDoor, [d.garage]: d.val };
+    if (!garageWindowsFor(gd.panel).some((w) => w.id === gd.windows)) gd.windows = 'none';
+    change({ garageDoor: gd });
+    return;
+  }
+  if (d.interior) {
+    const has = state.interior.includes(d.interior);
+    change({ interior: has ? state.interior.filter((i) => i !== d.interior) : [...state.interior, d.interior] });
+  }
+});
+$('#sections').addEventListener('input', (e) => { if (e.target.id === 'notes') { state.notes = e.target.value; saveHash(); } });
+
+/* Per-door choices: wood or fiberglass, glass design, slab or pre-hung */
+function doorOptions(o, i) {
+  const sel = (opt, list, cur, aria) => `<select class="door-sel" data-door-opt="${opt}" data-idx="${i}" aria-label="${aria}">${list.map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
+  const fg = o.finish === 'fiberglass';
+  return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type), o.lite, 'Glass design') + sel('hung', hangOptions(o.type), o.hung, 'Slab or pre-hung') : ''}</span>`;
+}
+$('#sections').addEventListener('change', (e) => {
+  const s = e.target.closest('[data-door-opt]');
+  if (!s) return;
+  const list = state.walls[selectedWall].map((o, k) => (k === +s.dataset.idx ? normalizeDoor({ ...o, [s.dataset.doorOpt]: s.value }) : o));
+  change({ walls: { ...state.walls, [selectedWall]: list } });
+});
+/* ---------- Doors & windows on the selected wall ---------- */
+const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
+
+function addOpening(type) {
+  const list = state.walls[selectedWall] || [];
+  const len = wallLength(selectedWall, state.length, state.width);
+  const x = findSpot(list, type, len, state.shutters);
+  if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
+  const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x })] } };
+  if (type === 'garage' && !hasGarage(state.walls)) {
+    const before = currentWalls();
+    const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });
+    if (after.front > before.front + 1e-6 || after.back > before.back + 1e-6) toast(`Walls raised to ${feetText(Math.min(after.front, after.back))} to fit the garage door`);
+  }
+  change(patch);
+}
+
+function moveOpening(i, dir) {
+  const list = state.walls[selectedWall];
+  const len = wallLength(selectedWall, state.length, state.width);
+  const o = list[i];
+  // Step 1 ft; hop over a neighbour if the next free spot is past it
+  for (let step = 1; step <= len; step += 0.5) {
+    const x = Math.round((o.x + dir * step) * 2) / 2;
+    if (Math.abs(x) > len / 2) break;
+    if (fits(list, { ...o, x }, len, state.shutters, i)) {
+      const next = list.map((p, k) => (k === i ? { ...p, x } : p));
+      change({ walls: { ...state.walls, [selectedWall]: next } });
+      return;
+    }
+  }
+  toast(`It can't move any further ${dir < 0 ? 'left' : 'right'}`);
+}
+
+/** Re-draw the panel and the model without recording an undo step (selection and open sections only). */
+function refreshUI() {
+  const panel = $('#panel'), top = panel.scrollTop;
+  renderSections();
+  panel.scrollTop = top;
+  if (viewer) viewer.setDesign(modelConfig());
+}
+
+function selectWallFromModel(wall) {
+  selectedWall = wall;
+  open.add('doors');
+  refreshUI();
+  const sec = $('[data-acc="doors"]');
+  if (sec) $('#panel').scrollTo({ top: sec.offsetTop - $('#panel').offsetTop, behavior: 'smooth' });
+  toast(`${WALLS.find((w) => w.id === wall).name} selected`);
+}
+
+function styleDefaults(st) {
+  const patch = { style: st.id };
+  if (st.nedOnly && state.trimLevel !== 'newengland') {
+    Object.assign(patch, { trimLevel: 'newengland', shutters: false });
+    toast(`The ${st.name} comes with New England Deluxe trim`);
+  }
+  if (st.garage && !hasGarage(state.walls)) {
+    const len = wallLength('left', state.length, state.width);
+    const left = (state.walls.left || []).filter((o) => isWindow(o.type));
+    const x = findSpot(left, 'garage', len, state.shutters);
+    patch.walls = { ...state.walls, left: x === null ? [{ type: 'garage', x: 0 }] : [...left, { type: 'garage', x }] };
+  }
+  const vinylNow = styleOf(state.style).family === 'vinyl';
+  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: '#cdbf9f', trim: '#f4f4f2' } });
+  if (st.family === 'painted' && vinylNow) Object.assign(patch, { siding: 'panel', colors: { ...state.colors, siding: DEFAULT.colors.siding, trim: DEFAULT.colors.trim } });
+  if (st.roof) patch.roof = st.roof;
+  const [w, l] = closestSize(st, state.width, state.length);
+  if (w !== state.width || l !== state.length) { patch.width = w; patch.length = l; }
+  return patch;
+}
+
+/** The offered size nearest to w x l for a style (same size when it's offered). */
+function closestSize(st, w, l) {
+  const list = sizesFor(st);
+  if (list.some(([a, b]) => a === w && b === l)) return [w, l];
+  let best = list[0], bestD = Infinity;
+  for (const [a, b] of list) {
+    const d = Math.abs(a - w) * 3 + Math.abs(b - l); // keep the width if possible
+    if (d < bestD) { bestD = d; best = [a, b]; }
+  }
+  return best;
+}
+
+/* ---------- Saved designs, favorites, sharing ---------- */
+const saved = () => JSON.parse(localStorage.getItem('shed.saved') || '[]');
+const putSaved = (list) => localStorage.setItem('shed.saved', JSON.stringify(list));
+const designKey = () => JSON.stringify({ ...state, notes: '' });
+const isFavorite = () => saved().some((s) => s.fav && s.key === designKey());
+
+function saveDesign(fav = false) {
+  const list = saved();
+  const key = designKey();
+  const existing = list.find((s) => s.key === key);
+  if (existing) { if (fav) existing.fav = !existing.fav; else existing.time = Date.now(); }
+  else list.unshift({ key, state: structuredClone(state), name: `${styleOf(state.style).name} (${state.width}×${state.length})`, time: Date.now(), fav });
+  putSaved(list);
+  $('#favBtn').classList.toggle('on', isFavorite());
+  toast(fav ? (isFavorite() ? 'Added to your favorites' : 'Removed from favorites') : 'Design saved on this device');
+}
+
+function saveHash() {
+  try { window.history.replaceState(null, '', '#d=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))))); } catch { /* ignore */ }
+}
+function loadFromHash() {
+  const m = location.hash.match(/#d=(.+)$/);
+  if (!m) return null;
+  try { return normalize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); } catch { return null; }
+}
+
+/* ---------- Dialogs ---------- */
+/* ---------- Manage Colors window ---------- */
+function openColorManager() {
+  let rows = getCatalog();
+  const rowHtml = (c, i) => `<div class="cm-row">
+    <input type="color" class="cm-hex" value="${c.hex}" aria-label="Color for ${esc(c.name)}">
+    <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" maxlength="60">
+    ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}">${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+    <button class="op-btn del" data-cm-del="${i}" aria-label="Remove ${esc(c.name)}" title="Remove">×</button>
+  </div>`;
+  const draw = (body) => { $('.cm-list', body).innerHTML = rows.map(rowHtml).join(''); };
+  const read = (body) => {
+    rows = [...body.querySelectorAll('.cm-row')].map((r) => ({
+      name: $('.cm-name', r).value,
+      hex: $('.cm-hex', r).value,
+      use: Object.fromEntries([...r.querySelectorAll('select')].map((s) => [s.dataset.part, s.value])),
+    }));
+  };
+  const downloadList = (list) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }));
+    a.download = 'colors.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  dialog('Manage Colors', `
+    <p class="desc">For each color, choose where it's offered: <b>All</b> trim levels, <b>NED only</b> (New England Deluxe), or <b>—</b> (not offered). Now using the list from ${esc(catalogSource())}.</p>
+    <div class="cm-head" aria-hidden="true"><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span></span></div>
+    <div class="cm-list"></div>
+    <div class="cm-actions">
+      <button class="mini" data-cm-add>+ Add color</button>
+      <button class="mini" data-cm-export>Download list</button>
+      <label class="mini cm-import">Load list…<input type="file" accept=".json,application/json" hidden></label>
+      <button class="mini" data-cm-reset>Reset</button>
+    </div>
+    <button class="btn-start" data-cm-save>Save colors</button>
+    <p class="desc cm-foot">Saved colors apply in this browser. To give everyone the same list, press “Download list” and put the <b>colors.json</b> file next to the designer's other files.</p>`, (body) => {
+    draw(body);
+    body.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-cm-add]')) {
+        read(body);
+        rows.push({ name: 'New color', hex: '#888888', use: { siding: 'all', trim: 'off', roof: 'off', door: 'off', shutter: 'off' } });
+        draw(body);
+        const last = body.querySelector('.cm-row:last-child .cm-name');
+        last.focus(); last.select();
+        return;
+      }
+      const del = e.target.closest('[data-cm-del]');
+      if (del) { read(body); rows.splice(+del.dataset.cmDel, 1); draw(body); return; }
+      if (e.target.closest('[data-cm-export]')) { read(body); downloadList(clean(rows)); return; }
+      if (e.target.closest('[data-cm-reset]')) {
+        if (!confirm('Discard the colors saved in this browser and go back to the shared list?')) return;
+        await resetCatalog();
+        rows = getCatalog(); draw(body); afterCatalogChange();
+        toast('Colors reset');
+        return;
+      }
+      if (e.target.closest('[data-cm-save]')) {
+        read(body);
+        const list = clean(rows);
+        if (!list.length) { toast('Add at least one color'); return; }
+        saveCatalog(list);
+        closeDialog(); afterCatalogChange();
+        toast('Colors saved');
+      }
+    });
+    $('.cm-import input', body).addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const list = clean(JSON.parse(await file.text()));
+        if (!list.length) throw new Error('empty');
+        rows = list; draw(body);
+        toast('List loaded. Press “Save colors” to use it');
+      } catch { toast('That file isn’t a color list'); }
+    });
+  }, true);
+}
+
+function afterCatalogChange() { fixChoices(state); render(); }
+
+/* ---------- Wall Height Settings window ---------- */
+// Heights are typed as feet + inches. A blank style row uses the standard height.
+function openWallSettings() {
+  const s = getSettings();
+  const split = (v) => (v == null ? ['', ''] : [Math.floor(v + 1e-6), Math.round((v - Math.floor(v + 1e-6)) * 12)]);
+  const ftIn = (name, v, placeholder) => {
+    const [f, i] = split(v);
+    const [pf, pi] = placeholder == null ? ['', ''] : split(placeholder);
+    return `<span class="ws-ftin" data-h="${name}">
+      <input class="field ws-ft" type="number" min="3" max="14" step="1" value="${f}" placeholder="${pf}" aria-label="${name} feet"><small>ft</small>
+      <input class="field ws-in" type="number" min="0" max="11" step="1" value="${i}" placeholder="${pi}" aria-label="${name} inches"><small>in</small>
+    </span>`;
+  };
+  const readFtIn = (el) => {
+    const f = el.querySelector('.ws-ft').value.trim(), i = el.querySelector('.ws-in').value.trim();
+    if (f === '' && i === '') return undefined;
+    return (Number(f) || 0) + (Number(i) || 0) / 12;
+  };
+  const rowsHtml = () => STYLES.map((st) => {
+    const w = s.styleWalls[st.id] || {};
+    return `<div class="ws-row" data-style="${st.id}">
+      <span class="ws-name">${esc(st.name)}</span>
+      <label class="ws-cell"><span>Front</span>${ftIn('Front', w.front, s.wallDefault)}</label>
+      <label class="ws-cell"><span>Back</span>${ftIn('Back', w.back, s.wallDefault)}</label>
+      <button class="mini ws-clear" data-ws-clear="${st.id}" title="Use the standard height">Standard</button>
+    </div>`;
+  }).join('');
+  dialog('Wall Height Settings', `
+    <p class="desc">Every style uses the standard wall height unless you enter its own front and back heights below (leave them blank to use the standard). The customer's wall raise is added on top. Now using the settings from ${esc(settingsSource())}.</p>
+    <div class="ws-top">
+      <label class="ws-cell"><span>Standard wall height</span>${ftIn('Standard', s.wallDefault)}</label>
+      <label class="ws-cell"><span>Minimum when a garage door is added</span>${ftIn('Garage minimum', s.garageMinWall)}</label>
+    </div>
+    <div class="ws-list">${rowsHtml()}</div>
+    <div class="cm-actions">
+      <button class="mini" data-ws-export>Download settings</button>
+      <label class="mini cm-import">Load settings…<input type="file" accept=".json,application/json" hidden></label>
+      <button class="mini" data-ws-reset>Reset</button>
+    </div>
+    <button class="btn-start" data-ws-save>Save settings</button>
+    <p class="desc cm-foot">Saved settings apply in this browser. To give everyone the same settings, press “Download settings” and put the <b>settings.json</b> file next to the designer's other files.</p>`, (body) => {
+    const collect = () => {
+      const top = body.querySelectorAll('.ws-top .ws-ftin');
+      const out = { wallDefault: readFtIn(top[0]), garageMinWall: readFtIn(top[1]), styleWalls: {} };
+      body.querySelectorAll('.ws-row').forEach((r) => {
+        const [fEl, bEl] = r.querySelectorAll('.ws-ftin');
+        const front = readFtIn(fEl), back = readFtIn(bEl);
+        if (front !== undefined || back !== undefined) out.styleWalls[r.dataset.style] = { front, back };
+      });
+      return out;
+    };
+    body.addEventListener('click', async (e) => {
+      const clr = e.target.closest('[data-ws-clear]');
+      if (clr) { e.preventDefault(); clr.closest('.ws-row').querySelectorAll('input').forEach((i) => { i.value = ''; }); return; }
+      if (e.target.closest('[data-ws-export]')) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(cleanSettings(collect()), null, 2)], { type: 'application/json' }));
+        a.download = 'settings.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        return;
+      }
+      if (e.target.closest('[data-ws-reset]')) {
+        if (!confirm('Discard the wall heights saved in this browser and go back to the shared settings?')) return;
+        await resetSettings(); closeDialog(); render(); toast('Wall height settings reset');
+        return;
+      }
+      if (e.target.closest('[data-ws-save]')) {
+        saveSettings(collect()); closeDialog(); render(); toast('Wall height settings saved');
+      }
+    });
+    $('.cm-import input', body).addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try { saveSettings(JSON.parse(await file.text())); closeDialog(); render(); toast('Settings loaded and saved'); }
+      catch { toast('That file isn’t a settings file'); }
+    });
+  }, true);
+}
+
+function dialog(title, html, onReady, wide = false) {
+  $('#dialog .dlg').classList.toggle('wide', wide);
+  $('#dlgTitle').textContent = title;
+  $('#dlgBody').innerHTML = html;
+  $('#dialog').hidden = false;
+  hydrateIcons($('#dialog'));
+  onReady?.($('#dlgBody'));
+}
+function closeDialog() { $('#dialog').hidden = true; }
+$('#dialog').addEventListener('click', (e) => { if (e.target.id === 'dialog' || e.target.closest('[data-close]')) closeDialog(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDialog(); $('#drawer').hidden = true; } });
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+const ACTIONS = {
+  help: () => dialog('How can we help?', `<p>Rotate the building by dragging it, and zoom with the scroll wheel or the buttons under the picture.</p><p>Click any wall of the building to select it, then add, move or remove its doors and windows under “Doors &amp; Windows”.</p><p>Choose a style, size, colors and options on the right. Your design updates as you go.</p><p>Questions? Call <a href="tel:6108103380">(610) 810-3380</a> or email <a href="mailto:sheds@greenacres.info">sheds@greenacres.info</a>.</p>`),
+  details: () => dialog('Design Details', specList()),
+  saved: () => {
+    const list = saved();
+    dialog('Saved Designs', list.length ? list.map((s, i) => `<div class="saved-row"><div class="grow">${s.fav ? '♥ ' : ''}${esc(s.name)}<small>${new Date(s.time).toLocaleString()}</small></div><button class="mini" data-load="${i}">Open</button><button class="mini" data-del="${i}">Remove</button></div>`).join('') : '<p>You have no saved designs yet. Press “Save Design” to keep this one.</p>', (body) => {
+      body.addEventListener('click', (e) => {
+        const l = e.target.closest('[data-load]'), d = e.target.closest('[data-del]');
+        if (l) { undoStack.push(structuredClone(state)); state = normalize(saved()[+l.dataset.load].state); render(); closeDialog(); viewer?.resetView(); }
+        if (d) { const arr = saved(); arr.splice(+d.dataset.del, 1); putSaved(arr); ACTIONS.saved(); render(); }
+      });
+    });
+  },
+  install: () => dialog('Installation Requirements', `<p>Your site should be level within 6 inches across the footprint, with 2 feet of clear space on every side.</p><p>Our delivery truck needs a path at least 12 feet wide and 14 feet high to reach the spot. If you’re unsure, choose “Build on Site” and we’ll assemble it in place.</p>`),
+  ar: () => toast('Viewing in your space works on phones with augmented reality.'),
+  camera: () => downloadImage(),
+  planner: () => { viewer?.setMode('top'); setViewToggle('top'); },
+  share: async () => {
+    try { await navigator.clipboard.writeText(location.href); toast('Link to this design copied'); } catch { toast('Copy the address bar to share this design'); }
+  },
+  quote: () => dialog('Submit For Quote', '<p>Online quote requests are not available yet. Please contact the store for a quote.</p>'),
+  zip: () => dialog('Delivery ZIP Code', `<input class="field" id="zipInput" placeholder="Delivery ZIP Code" inputmode="numeric" value="${esc(zip)}" aria-label="Delivery ZIP Code"><button class="btn-start" id="zipSave">Save</button>`, (body) => {
+    $('#zipSave', body).addEventListener('click', () => { setZip($('#zipInput', body).value); closeDialog(); });
+  }),
+};
+
+function setZip(v) {
+  zip = (v || '').trim();
+  localStorage.setItem('shed.zip', zip);
+  $('#zipLink').textContent = zip || 'Enter zip code';
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-action]');
+  if (a && ACTIONS[a.dataset.action]) { $('#drawer').hidden = true; ACTIONS[a.dataset.action](); }
+});
+$('#saveBtn').addEventListener('click', () => saveDesign(false));
+$('#favBtn').addEventListener('click', () => saveDesign(true));
+$('#quoteBtn').addEventListener('click', ACTIONS.quote);
+$('#zipLink').addEventListener('click', ACTIONS.zip);
+$('#burger').addEventListener('click', () => { $('#drawer').hidden = false; });
+$('#drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer' || e.target.closest('[data-close]')) $('#drawer').hidden = true; });
+$('#logo').addEventListener('click', (e) => { e.preventDefault(); viewer?.resetView(); });
+
+/* ---------- Welcome form ---------- */
+$('#welcomeForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const z = f.zip.value.trim();
+  const email = f['lead-email'].value.trim();
+  f.zip.classList.toggle('bad', !!z && !/^\d{5}(-\d{4})?$/.test(z));
+  f['lead-email'].classList.toggle('bad', !!email && !/^\S+@\S+\.\S+$/.test(email));
+  if (f.querySelector('.bad')) { toast('Please check the highlighted fields'); return; }
+  if (z) setZip(z);
+  if (email || f['lead-name'].value.trim()) localStorage.setItem('shed.lead', JSON.stringify({ email, name: f['lead-name'].value.trim() }));
+  $('#welcome').hidden = true;
+});
+
+/* ---------- Viewer & toolbar ---------- */
+let viewer = null;
+function setViewToggle(mode) {
+  document.querySelectorAll('.vt-btn').forEach((b) => { const on = b.dataset.view === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+}
+document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', () => { setViewToggle(b.dataset.view); viewer?.setMode(b.dataset.view); }));
+
+function downloadImage() {
+  if (!viewer) return;
+  const a = document.createElement('a');
+  a.href = viewer.snapshot();
+  a.download = 'my-shed-design.png';
+  a.click();
+}
+
+let showDims = false;
+$('.toolbar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tool]');
+  if (!b || !viewer) return;
+  switch (b.dataset.tool) {
+    case 'reset': viewer.resetView(); break;
+    case 'image': downloadImage(); break;
+    case 'left': viewer.rotate(-45); break;
+    case 'right': viewer.rotate(45); break;
+    case 'zin': viewer.zoom(0.8); break;
+    case 'zout': viewer.zoom(1.25); break;
+    case 'undo':
+      if (undoStack.length) { state = undoStack.pop(); render(); } else toast('Nothing to undo');
+      break;
+    case 'spin': viewer.spin = !viewer.spin; b.classList.toggle('on', viewer.spin); break;
+    case 'dims': showDims = !showDims; b.classList.toggle('on', showDims); $('#dims').hidden = !showDims; break;
+  }
+});
+
+async function startViewer() {
+  try {
+    const { ShedViewer } = await import('./shed.js');
+    const THREE = await import('./vendor/three.module.min.js');
+    viewer = new ShedViewer($('#stage'));
+    viewer.setDesign(modelConfig(), true);
+    viewer.onPick = selectWallFromModel;
+    lastShapeKey = `${state.style}|${state.width}|${state.length}|${state.porch}`;
+    const dims = $('#dims');
+    viewer.onFrame = () => {
+      if (!showDims || !viewer.shed) return;
+      const { L, W } = viewer.shed.userData;
+      const pts = [
+        [new THREE.Vector3(0, 0.1, W / 2 + 1.2), `${state.length}'`],
+        [new THREE.Vector3(-L / 2 - 1.2, 0.1, 0), `${state.width}'`],
+      ];
+      dims.innerHTML = pts.map(([v, t]) => { const p = viewer.project(v); return `<span class="dim-label" style="left:${p.x}px;top:${p.y}px">${t}</span>`; }).join('');
+    };
+  } catch (err) {
+    console.warn('3D view unavailable', err);
+    $('#stage').innerHTML = `<div class="fallback">${styleIcon(styleOf(state.style))}</div>`;
+  }
+}
+
+/* ---------- Boot ---------- */
+$('#logo').innerHTML = `<img src="${new URL('./logo.png', import.meta.url).href}" alt="Green Acres Outdoor Living" width="174" height="59">`;
+hydrateIcons();
+render();
+startViewer();
+loadCatalog().then(afterCatalogChange);
+loadSettings().then(render);
+
