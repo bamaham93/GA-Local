@@ -368,7 +368,16 @@ def review_load(request, load_id):
     total_over_capacity = total_used > TRAILER_LENGTH
     total_remaining = TRAILER_LENGTH - total_used
 
-    load_visualization = build_load_visualization(top_deck, lower_deck, undecided)
+    load_item_configs = load.item_configs or {}
+    visualization_defaults = {
+        "margin_between_sheds_inches": MARGIN_BETWEEN_SHEDS_INCHES,
+        "ned_eaves_per_side_inches": NED_EAVES_INCHES,
+        "clamp_length_inches": CLAMP_LENGTH_INCHES,
+    }
+    visualization_defaults.update(load_item_configs.get("_defaults", {}))
+    load_visualization = build_load_visualization(
+        top_deck, lower_deck, undecided, item_configs=load_item_configs
+    )
 
     # Serialize item configs as JSON for template
     item_configs_json = json.dumps(load.item_configs or {})
@@ -395,6 +404,7 @@ def review_load(request, load_id):
             "total_used": total_used,
             "total_remaining": total_remaining,
             "load_visualization": load_visualization,
+            "visualization_defaults": visualization_defaults,
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
@@ -501,6 +511,40 @@ def toggle_item_clamps(request, load_id, shed_id):
             "clamps_required": item_configs[config_key]["clamps_required"],
         }
     )
+
+
+@require_POST
+def update_load_visualization_defaults(request, load_id):
+    """Save per-load length allowances while preserving per-item options."""
+    load = get_object_or_404(TruckLoad, id=load_id)
+    field_names = {
+        "margin_between_sheds_inches": "Gap between consecutive items",
+        "ned_eaves_per_side_inches": "NED eaves per side",
+        "clamp_length_inches": "Clamp allowance",
+    }
+    defaults = {}
+    errors = []
+    for key, label in field_names.items():
+        try:
+            value = int(request.POST.get(key, ""))
+        except (TypeError, ValueError):
+            errors.append(f"{label} must be a whole number from 0 to 120 inches.")
+            continue
+        if not 0 <= value <= 120:
+            errors.append(f"{label} must be from 0 to 120 inches.")
+        else:
+            defaults[key] = value
+    if errors:
+        for error in errors:
+            messages.error(request, error)
+        return redirect("review_load", load_id=load_id)
+
+    item_configs = dict(load.item_configs or {})
+    item_configs["_defaults"] = defaults
+    load.item_configs = item_configs
+    load.save(update_fields=["item_configs"])
+    messages.success(request, "Load visualization defaults updated.")
+    return redirect("review_load", load_id=load_id)
 
 
 @require_POST
