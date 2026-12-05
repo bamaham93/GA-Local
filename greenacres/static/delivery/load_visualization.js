@@ -164,7 +164,21 @@ function initLoadVisualization() {
       const title = node('title');
       title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED front eaves ${box.front_eaves_inches} in; NED rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
-      if (box.length >= 6) textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
+      if (box.kind === 'shed') {
+        const [labelX, labelY] = project(x+box.length/2, y+w/2, z+0.1);
+        const label = node('text', {x:labelX, y:labelY, fill:'#10283b',
+          'text-anchor':'middle', 'font-weight':'700', 'font-size':2.2,
+          'paint-order':'stroke', stroke:'#dceaf5', 'stroke-width':0.16});
+        const serial = node('tspan', {x:labelX, dy:0});
+        serial.textContent = box.label || 'Shed';
+        const specs = node('tspan', {x:labelX, dy:1.5, 'font-size':0.95,
+          'font-weight':'600'});
+        specs.textContent = [box.shed_style, box.shed_size].filter(Boolean).join(' - ');
+        label.append(serial, specs);
+        group.appendChild(label);
+      } else if (box.length >= 6) {
+        textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
+      }
       const select = () => {
         const description = document.createElement('p');
         description.textContent = title.textContent +
