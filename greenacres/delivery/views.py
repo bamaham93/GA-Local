@@ -8,13 +8,14 @@ from delivery.constraints import (
     NED_EAVES_INCHES,
 )
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
-from delivery.models import LogisticsLane
+from delivery.models import LoadRule, LogisticsLane
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
 )
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.services.load_visualization import build_load_visualization
+from delivery.services.shed_heights import get_height_settings
 from delivery.services.logistics_graph import (
     available_logistics_stores,
     build_logistics_graph,
@@ -36,6 +37,7 @@ from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from inventory.calendar_utils import (
     assign_load_calendar_dates,
@@ -47,6 +49,7 @@ from inventory.models import (
     POShippingShedLink,
     ShadeStructure,
     Shed,
+    ShedHeightProfile,
     ShedShipmentPart,
     TruckLoad,
 )
@@ -82,6 +85,17 @@ def _subtract_months(d, months):
     month = month_index % 12 + 1
     day = min(d.day, monthrange(year, month)[1])
     return d.replace(year=year, month=month, day=day)
+
+
+def _safe_return_url(request):
+    referer = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(
+        referer,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return referer
+    return reverse("load_index")
 
 
 def load_planning_history_start():
@@ -383,6 +397,52 @@ def review_load(request, load_id):
         top_deck, lower_deck, undecided, item_configs=load_item_configs
     )
 
+    height_settings = get_height_settings()
+    from delivery.services.load_planner import _decimal_inches_height_to_feet
+
+    height_profile_rows = []
+    for profile in ShedHeightProfile.objects.all():
+        inches_total = int(
+            (_decimal_inches_height_to_feet(profile.base_height_ft) * Decimal(12)).quantize(
+                Decimal("1")
+            )
+        )
+        height_profile_rows.append(
+            {
+                "style": profile.get_style_display(),
+                "style_value": profile.style,
+                "width": profile.width,
+                "height_feet": inches_total // 12,
+                "height_inches": inches_total % 12,
+            }
+        )
+    height_threshold_fields = [
+        {"key": key, "label": label, "value": height_settings[key]}
+        for key, label in (
+            ("caution_threshold_inches", "Caution threshold"),
+            ("warning_threshold_inches", "Warning threshold"),
+            ("danger_threshold_inches", "Danger threshold"),
+        )
+    ]
+    height_modifier_fields = [
+        {"key": key, "label": label, "value": height_settings[key]}
+        for key, label in (
+            ("ridge_vent_add_inches", "Ridge vent adjustment"),
+            ("cupola_add_inches", "Cupola adjustment"),
+            ("wall_raise_default_inches", "Unspecified wall raise"),
+            ("metal_roof_add_inches", "Metal roof adjustment"),
+        )
+    ]
+    height_message_fields = [
+        {"key": key, "label": label, "value": height_settings[key]}
+        for key, label in (
+            ("caution_message", "Caution"),
+            ("warning_message", "Warning"),
+            ("danger_message", "Danger"),
+        )
+    ]
+
+
     # Serialize item configs as JSON for template
     item_configs_json = json.dumps(load.item_configs or {})
 
@@ -409,6 +469,14 @@ def review_load(request, load_id):
             "total_remaining": total_remaining,
             "load_visualization": load_visualization,
             "visualization_defaults": visualization_defaults,
+            "height_settings": height_settings,
+            "height_profiles": height_profile_rows,
+            "height_threshold_fields": height_threshold_fields,
+            "height_modifier_fields": height_modifier_fields,
+            "height_message_fields": height_message_fields,
+            "shed_style_choices": Shed.Style.choices,
+            "shed_width_choices": Shed.Width.choices,
+            "is_management": is_management(request.user),
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
@@ -428,6 +496,124 @@ def review_load(request, load_id):
             "item_configs_json": item_configs_json,
         },
     )
+
+
+@management_required
+@require_POST
+def update_shed_height_override(request, shed_id):
+    shed = get_object_or_404(Shed, id=shed_id)
+    feet = (request.POST.get("height_feet") or "").strip()
+    inches = (request.POST.get("height_inches") or "").strip()
+    if not feet and not inches:
+        shed.overall_height_override_inches = None
+        shed.height_override_note = ""
+    else:
+        try:
+            feet_value = int(feet)
+            inches_value = int(inches or "0")
+        except (TypeError, ValueError):
+            messages.error(request, "Enter a valid height in feet and inches.")
+            return redirect(_safe_return_url(request))
+        total_inches = feet_value * 12 + inches_value
+        if (
+            feet_value < 0
+            or not 0 <= inches_value < 12
+            or not 1 <= total_inches <= 360
+        ):
+            messages.error(request, "Overall height must be between 1 inch and 30 feet.")
+            return redirect(_safe_return_url(request))
+        shed.overall_height_override_inches = total_inches
+        shed.height_override_note = (
+            request.POST.get("height_override_note") or ""
+        ).strip()[:240]
+    shed.save(update_fields=["overall_height_override_inches", "height_override_note"])
+    messages.success(request, f"Overall height updated for shed {shed.serial}.")
+    return redirect(_safe_return_url(request))
+
+
+@management_required
+@require_POST
+def update_shed_height_profile(request):
+    return_to = _safe_return_url(request)
+    style = request.POST.get("style", "")
+    width = request.POST.get("width", "") or None
+    try:
+        feet = int(request.POST.get("height_feet", ""))
+        inches = int(request.POST.get("height_inches", ""))
+    except (TypeError, ValueError):
+        messages.error(request, "Enter a valid default height in feet and inches.")
+        return redirect(return_to)
+    if style not in dict(Shed.Style.choices) or (
+        width and width not in dict(Shed.Width.choices)
+    ):
+        messages.error(request, "Choose a valid shed style and width.")
+        return redirect(return_to)
+    if feet < 0 or not 0 <= inches < 12 or not 1 <= feet * 12 + inches <= 360:
+        messages.error(request, "Default height must be between 1 inch and 30 feet.")
+        return redirect(return_to)
+    encoded_height = Decimal(f"{feet}.{inches:02d}")
+    ShedHeightProfile.objects.update_or_create(
+        style=style,
+        width=width,
+        defaults={"base_height_ft": encoded_height},
+    )
+    messages.success(request, "Shed height default saved.")
+    return redirect(return_to)
+
+
+@management_required
+@require_POST
+def update_height_alert_settings(request):
+    return_to = _safe_return_url(request)
+    settings = get_height_settings()
+    integer_fields = (
+        "caution_threshold_inches",
+        "warning_threshold_inches",
+        "danger_threshold_inches",
+        "ridge_vent_add_inches",
+        "cupola_add_inches",
+        "wall_raise_default_inches",
+        "metal_roof_add_inches",
+    )
+    for name in integer_fields:
+        try:
+            value = int(request.POST.get(name, ""))
+        except (TypeError, ValueError):
+            messages.error(request, "Height thresholds and adjustments must be whole inches.")
+            return redirect(return_to)
+        if not 0 <= value <= 360:
+            messages.error(request, "Height thresholds and adjustments must be 0-360 inches.")
+            return redirect(return_to)
+        settings[name] = value
+    if not (
+        settings["caution_threshold_inches"]
+        < settings["warning_threshold_inches"]
+        < settings["danger_threshold_inches"]
+    ):
+        messages.error(
+            request,
+            "Set thresholds in increasing order: Caution, Warning, Danger.",
+        )
+        return redirect(return_to)
+    for name in ("caution_message", "warning_message", "danger_message"):
+        message = (request.POST.get(name) or "").strip()
+        if not message:
+            messages.error(request, "Each height alert needs a message.")
+            return redirect(return_to)
+        settings[name] = message[:240]
+    rule, _ = LoadRule.objects.get_or_create(
+        slug="shed-height-limit",
+        defaults={
+            "name": "Shed height limit",
+            "rule_type": LoadRule.RuleType.HEIGHT_CONSTRAINT,
+            "severity": LoadRule.Severity.HARD_FAIL,
+            "config": {"max_height": "14.0"},
+        },
+    )
+    rule.config = {**(rule.config or {}), **settings}
+    rule.save(update_fields=["config", "updated_at"])
+    messages.success(request, "Height alert thresholds and adjustments saved.")
+    return redirect(return_to)
 
 
 @require_POST

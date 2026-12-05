@@ -98,11 +98,14 @@ def get_item_effective_length(item) -> Decimal:
     return length
 
 
-def get_shed_planning_height(shed) -> Decimal:
+def get_shed_planning_height(shed, *, height_settings=None, base_heights=None) -> Decimal:
+    from delivery.services.shed_heights import get_height_settings
+
+    if shed.overall_height_override_inches is not None:
+        return Decimal(shed.overall_height_override_inches) / Decimal(12)
+
     from delivery.services.load_planner import (
-        CUPOLA_HEIGHT_ADD,
         DEFAULT_BASE_HEIGHT,
-        RIDGE_VENT_HEIGHT_ADD,
         _build_base_height_map,
         _contains_token,
         _decimal_inches_height_to_feet,
@@ -110,17 +113,20 @@ def get_shed_planning_height(shed) -> Decimal:
         _get_wall_raise_inches_from_assignments,
     )
 
-    base_heights = _build_base_height_map()
+    height_settings = height_settings or get_height_settings()
+    base_heights = base_heights or _build_base_height_map()
     base_height = base_heights.get((shed.style, shed.width))
     if base_height is None:
         base_height = base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT)
     height = _decimal_inches_height_to_feet(base_height)
+    ridge_vent_add = Decimal(str(height_settings["ridge_vent_add_inches"])) / Decimal(12)
+    cupola_add = Decimal(str(height_settings["cupola_add_inches"])) / Decimal(12)
 
     assignments = list(_get_option_assignments(shed))
     if _contains_token("ridge vent", shed.notes):
-        height += RIDGE_VENT_HEIGHT_ADD
+        height += ridge_vent_add
     if _contains_token("cupola", shed.notes):
-        height += CUPOLA_HEIGHT_ADD
+        height += cupola_add
 
     has_ridge_vent_option = False
     has_cupola_option = False
@@ -141,13 +147,19 @@ def get_shed_planning_height(shed) -> Decimal:
         ):
             has_cupola_option = True
     if has_ridge_vent_option:
-        height += RIDGE_VENT_HEIGHT_ADD
+        height += ridge_vent_add
     if has_cupola_option:
-        height += CUPOLA_HEIGHT_ADD
+        height += cupola_add
 
-    wall_raise_inches = _get_wall_raise_inches_from_assignments(shed, assignments)
+    wall_raise_inches = _get_wall_raise_inches_from_assignments(
+        shed, assignments, int(height_settings["wall_raise_default_inches"])
+    )
+    if not wall_raise_inches and _contains_token("wall raise", shed.notes):
+        wall_raise_inches = int(height_settings["wall_raise_default_inches"])
     if wall_raise_inches:
         height += Decimal(wall_raise_inches) / Decimal(12)
+    if (shed.roofing_color or "").lower().startswith("m"):
+        height += Decimal(str(height_settings["metal_roof_add_inches"])) / Decimal(12)
     return height
 
 
@@ -258,6 +270,11 @@ class ConfiguredLoadRule(ValidationRule):
 
         config = self.load_rule.config or {}
         offenders = []
+        from delivery.services.load_planner import _build_base_height_map
+        from delivery.services.shed_heights import get_height_settings
+
+        height_settings = get_height_settings()
+        base_heights = _build_base_height_map()
         for item in context.items:
             if not isinstance(item, Shed):
                 continue
@@ -265,7 +282,9 @@ class ConfiguredLoadRule(ValidationRule):
             configured_deck = config.get("deck")
             if configured_deck and deck != configured_deck:
                 continue
-            height = get_shed_planning_height(item)
+            height = get_shed_planning_height(
+                item, height_settings=height_settings, base_heights=base_heights
+            )
             if height > max_height:
                 deck_label = DECK_LABELS.get(deck)
                 location = f" on the {deck_label}" if deck_label else ""
@@ -360,3 +379,4 @@ class LoadValidator:
                 load, extra_items=extra_items, deck_overrides=deck_overrides
             )
         )
+

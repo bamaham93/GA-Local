@@ -38,6 +38,21 @@ urlpatterns = [
         name="update_load_visualization_defaults",
     ),
     path(
+        "sheds/<int:shed_id>/height/",
+        views.update_shed_height_override,
+        name="update_shed_height_override",
+    ),
+    path(
+        "shed-height-profiles/update/",
+        views.update_shed_height_profile,
+        name="update_shed_height_profile",
+    ),
+    path(
+        "shed-height-alert-settings/update/",
+        views.update_height_alert_settings,
+        name="update_height_alert_settings",
+    ),
+    path(
         "loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"
     ),
     path(
