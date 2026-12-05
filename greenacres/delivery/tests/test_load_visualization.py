@@ -15,6 +15,48 @@ class LoadVisualizationTests(SimpleTestCase):
         self.assertTrue(boxes[1]["beyond_deck"])
         self.assertEqual(result["decks"][0]["used"], 12.0)
 
+    def test_lower_deck_has_six_inch_front_clearance_without_top_overhang(self):
+        lower = SimpleNamespace(serial="LOWER", length="12", width="10")
+
+        result = build_load_visualization([], [lower], [])
+        deck = result["decks"][1]
+        box = deck["boxes"][0]
+
+        self.assertEqual(box["x"], 0.5)
+        self.assertEqual(box["front_clearance_inches"], 6)
+        self.assertEqual(deck["leading_clearance_inches"], 6)
+        self.assertEqual(deck["used"], 12.5)
+
+    def test_lower_deck_sheds_shift_past_top_overhang_with_clearance(self):
+        top = SimpleNamespace(serial="TOP", length="12", width="10")
+        lower = SimpleNamespace(serial="LOWER", length="12", width="10")
+
+        result = build_load_visualization([top], [lower], [])
+        lower_deck = result["decks"][1]
+        box = lower_deck["boxes"][0]
+
+        self.assertEqual(box["x"], 2.5)
+        self.assertEqual(box["front_clearance_inches"], 6)
+        self.assertEqual(box["top_deck_overhang_inches"], 24)
+        self.assertEqual(lower_deck["leading_clearance_inches"], 30)
+        self.assertEqual(lower_deck["top_deck_overhang_inches"], 24)
+        self.assertEqual(lower_deck["used"], 14.5)
+
+    def test_ned_eaves_are_split_between_shed_front_and_rear(self):
+        shed = SimpleNamespace(
+            pk=1, serial="NED", length="8", width="10", NED=True
+        )
+
+        result = build_load_visualization(
+            [shed], [], [], {"_defaults": {"ned_eaves_per_side_inches": 7}}
+        )
+        box = result["decks"][0]["boxes"][0]
+
+        self.assertEqual(box["front_eaves_inches"], 7)
+        self.assertEqual(box["rear_eaves_inches"], 7)
+        self.assertEqual(box["x"], 7 / 12)
+        self.assertAlmostEqual(box["loaded_length"], 8 + 14 / 12)
+
     def test_kit_dimensions_and_unplaced_items(self):
         kit = SimpleNamespace(
             serial="KIT", length="12", width="10",

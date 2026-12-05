@@ -1,9 +1,11 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 from delivery.services.shed_heights import DEFAULT_HEIGHT_SETTINGS, get_height_alert
 from delivery.services.load_planner import get_suggestions
-from delivery.validators import get_shed_planning_height
+from delivery.services.load_visualization import build_load_visualization
+from delivery.validators import get_shed_ground_height, get_shed_planning_height
 from inventory.models import Shed, ShedHeightProfile, ShedOption
 
 
@@ -149,6 +151,58 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         )
 
         self.assertEqual(height, Decimal(151) / Decimal(12))
+
+    def test_ground_height_includes_actual_assigned_deck_clearance(self):
+        shed = self._create_shed("HEIGHT-008")
+        settings = {
+            **DEFAULT_HEIGHT_SETTINGS,
+            "top_deck_height_inches": 54,
+            "lower_deck_height_inches": 34,
+        }
+        base_heights = {("M", "10"): Decimal("10.00")}
+
+        top_height = get_shed_ground_height(
+            shed, "top", height_settings=settings, base_heights=base_heights
+        )
+        lower_height = get_shed_ground_height(
+            shed, "lower", height_settings=settings, base_heights=base_heights
+        )
+        unassigned_height = get_shed_ground_height(
+            shed, None, height_settings=settings, base_heights=base_heights
+        )
+
+        self.assertEqual(top_height, Decimal("14.5"))
+        self.assertEqual(lower_height, Decimal("10") + Decimal(34) / Decimal(12))
+        self.assertIsNone(unassigned_height)
+
+    def test_visualization_reports_only_tallest_assigned_shed_from_ground(self):
+        top_shed = self._create_shed("HEIGHT-009", width="10")
+        lower_shed = self._create_shed("HEIGHT-010", width="12")
+        unassigned_shed = self._create_shed("HEIGHT-011", width="8")
+        settings = {
+            **DEFAULT_HEIGHT_SETTINGS,
+            "top_deck_height_inches": 54,
+            "lower_deck_height_inches": 34,
+        }
+        base_heights = {
+            ("M", "10"): Decimal("10.00"),
+            ("M", "12"): Decimal("11.00"),
+            ("M", "8"): Decimal("18.00"),
+        }
+
+        with (
+            patch("delivery.services.load_visualization.get_height_settings", return_value=settings),
+            patch("delivery.services.load_planner._build_base_height_map", return_value=base_heights),
+        ):
+            result = build_load_visualization(
+                [top_shed], [lower_shed], [unassigned_shed]
+            )
+
+        self.assertEqual(result["ground_height_inches"], 174)
+        self.assertEqual(result["ground_height_shed"]["item_label"], top_shed.serial)
+        self.assertEqual(len(result["height_alerts"]), 1)
+        self.assertEqual(result["height_alerts"][0]["height_inches"], 174)
+        self.assertNotIn(unassigned_shed.serial, result["ground_height_shed"]["item_label"])
 
     def test_height_alert_uses_highest_reached_threshold_and_message(self):
         settings = {

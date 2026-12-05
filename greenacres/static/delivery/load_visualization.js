@@ -114,6 +114,18 @@ function initLoadVisualization() {
       {'stroke-width':0.36});
     line([-2.5,deckWidth/2,upperHeight-1.4],
       [-2.5,deckWidth/2,upperHeight-3],layer,{'stroke-width':0.36});
+    const clearanceStart = upperLength + (lower.top_deck_overhang_inches || 0) / 12;
+    const clearanceEnd = upperLength + (lower.leading_clearance_inches || 0) / 12;
+    if (clearanceEnd > clearanceStart) {
+      const clearance = polygon(
+        [[clearanceStart,0,lowerHeight+0.08],[clearanceEnd,0,lowerHeight+0.08],
+          [clearanceEnd,deckWidth,lowerHeight+0.08],[clearanceStart,deckWidth,lowerHeight+0.08]],
+        '#f4b740', layer, {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'}
+      );
+      const title = node('title');
+      title.textContent = 'Clearance between top deck load and first lower deck shed';
+      clearance.appendChild(title);
+    }
     data.decks.forEach(deck => {
       const offset = deck.name === 'top' ? 0 : upperLength;
       const deckZ = deck.name === 'top' ? upperHeight : lowerHeight;
@@ -133,18 +145,19 @@ function initLoadVisualization() {
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
       polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
       polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
-      const allowanceLength = Math.max(0, box.loaded_length-box.length);
-      if (allowanceLength > 0) {
-        const allowanceEnd = x2+allowanceLength;
-        polygon([[x2,y,deckZ+0.08],[allowanceEnd,y,deckZ+0.08],
-          [allowanceEnd,y2,deckZ+0.08],[x2,y2,deckZ+0.08]], '#f4b740', group,
-          {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'});
+      const frontEaves = (box.front_eaves_inches || 0) / 12;
+      const rearAllowance = ((box.rear_eaves_inches || 0) + box.clamp_inches + box.margin_inches) / 12;
+      const allowanceAttrs = {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'};
+      if (frontEaves > 0) {
+        polygon([[x-frontEaves,y,deckZ+0.08],[x,y,deckZ+0.08],
+          [x,y2,deckZ+0.08],[x-frontEaves,y2,deckZ+0.08]], '#f4b740', group, allowanceAttrs);
+      }
+      if (rearAllowance > 0) {
+        polygon([[x2,y,deckZ+0.08],[x2+rearAllowance,y,deckZ+0.08],
+          [x2+rearAllowance,y2,deckZ+0.08],[x2,y2,deckZ+0.08]], '#f4b740', group, allowanceAttrs);
       }
       const title = node('title');
-      const heightText = box.overall_height_inches
-        ? `; overall height ${Math.floor(box.overall_height_inches / 12)} ft ${box.overall_height_inches % 12} in`
-        : '';
-      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${heightText}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
+      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED front eaves ${box.front_eaves_inches} in; NED rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.length >= 6) textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       const select = () => {
@@ -186,7 +199,7 @@ function initLoadVisualization() {
           button.className = 'btn btn-sm btn-outline-primary';
           button.textContent = box.has_height_override ? 'Edit shed height' : 'Set shed height';
           button.dataset.shedId = box.shed_id;
-          button.dataset.heightInches = box.overall_height_inches || '';
+          button.dataset.heightInches = box.shed_height_inches || '';
           button.dataset.heightNote = box.height_override_note || '';
           button.addEventListener('click', () => openHeightOverride(
             box.shed_id, button.dataset.heightInches, button.dataset.heightNote
