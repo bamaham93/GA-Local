@@ -171,11 +171,13 @@
       <div class="btn-group btn-group-sm" role="group" aria-label="Visualization controls">
         <button type="button" id="load-view-left" class="btn btn-outline-secondary">Rotate left</button>
         <button type="button" id="load-view-right" class="btn btn-outline-secondary">Rotate right</button>
+        <button type="button" id="load-view-top" class="btn btn-outline-secondary">Top view</button>
+        <button type="button" id="load-view-bottom" class="btn btn-outline-secondary">Bottom view</button>
         <button type="button" id="load-view-reset" class="btn btn-outline-secondary">Reset view</button>
       </div>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length. Amber marks front and rear eaves, clamp space, the gap after each shed, and clearance before the first lower-deck item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length. Eaves match each shed’s roof color. Amber marks clamp space, gaps between sheds, and clearance before the first lower-deck item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
       {% if load_visualization.ground_height_inches %}
         <p class="mb-3"><strong>Highest point on load:</strong> {{ load_visualization.ground_height_feet }}' {{ load_visualization.ground_height_remainder_inches }}" from ground ({{ load_visualization.ground_height_shed.item_label }} on {{ load_visualization.ground_height_shed.deck_name|title }} deck)</p>
       {% else %}
