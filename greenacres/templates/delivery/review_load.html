@@ -175,7 +175,7 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length; the amber extension shows applicable eaves, clamp space, and the gap after the item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
+      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length. Amber marks front and rear eaves, clamp space, the gap after each shed, and clearance before the first lower-deck item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
       {% if load_visualization.ground_height_inches %}
         <p class="mb-3"><strong>Highest point on load:</strong> {{ load_visualization.ground_height_feet }}' {{ load_visualization.ground_height_remainder_inches }}" from ground ({{ load_visualization.ground_height_shed.item_label }} on {{ load_visualization.ground_height_shed.deck_name|title }} deck)</p>
       {% else %}
@@ -215,30 +215,37 @@
             <tr>
               <th rowspan="2" scope="col">Deck / item</th>
               <th rowspan="2" scope="col" class="text-end">Length without allowances (ft)</th>
-              <th colspan="3" scope="colgroup" class="text-center">Added allowances (in)</th>
+              <th colspan="6" scope="colgroup" class="text-center">Added allowances (in)</th>
               <th rowspan="2" scope="col" class="text-end">Length with allowances (ft)</th>
             </tr>
-            <tr><th class="text-end">NED eaves</th><th class="text-end">Clamps</th><th class="text-end">Gap after</th></tr>
+            <tr>
+              <th class="text-end">Front eaves</th><th class="text-end">Rear eaves</th>
+              <th class="text-end">Clamps</th><th class="text-end">Gap after</th>
+              <th class="text-end">Top deck overhang</th><th class="text-end">Clearance before</th>
+            </tr>
           </thead>
           {% for deck in load_visualization.decks %}
             <tbody>
               <tr class="table-secondary">
                 <th scope="row">{{ deck.name|title }} deck total</th>
                 <td class="text-end fw-semibold">{{ deck.raw_used|floatformat:2 }}</td>
-                <td colspan="3" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
+                <td colspan="6" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
                 <td class="text-end fw-semibold">{{ deck.used|floatformat:2 }}</td>
               </tr>
               {% for item in deck.boxes %}
                 <tr>
                   <th scope="row">{{ item.label }}</th>
                   <td class="text-end">{{ item.length|floatformat:2 }}</td>
-                  <td class="text-end">{{ item.eaves_inches|floatformat:0 }}</td>
+                  <td class="text-end">{{ item.front_eaves_inches|floatformat:0 }}</td>
+                  <td class="text-end">{{ item.rear_eaves_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.clamp_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.margin_inches|floatformat:0 }}</td>
-                  <td class="text-end">{{ item.loaded_length|floatformat:2 }}</td>
+                  <td class="text-end">{{ item.top_deck_overhang_inches|floatformat:0 }}</td>
+                  <td class="text-end">{{ item.front_clearance_inches|floatformat:0 }}</td>
+                  <td class="text-end">{{ item.allocated_length|floatformat:2 }}</td>
                 </tr>
               {% empty %}
-                <tr><td colspan="7" class="text-muted">No items assigned to this deck.</td></tr>
+                <tr><td colspan="9" class="text-muted">No items assigned to this deck.</td></tr>
               {% endfor %}
             </tbody>
           {% endfor %}
