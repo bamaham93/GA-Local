@@ -164,6 +164,14 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 "boxes": boxes,
             }
         )
+    for item in undecided:
+        label = str(
+            getattr(item, "serial", None)
+            or getattr(item, "name", None)
+            or getattr(item, "part_name", None)
+            or f"Item {item.pk}"
+        )
+        unplaced.append(label)
     if tallest_shed:
         inches_total = tallest_shed["height_inches"]
         alert = get_height_alert(inches_total, height_settings)
