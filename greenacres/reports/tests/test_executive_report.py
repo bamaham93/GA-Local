@@ -6,6 +6,7 @@ import datetime
 import io
 import tempfile
 from typing import List, Optional
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -66,6 +67,47 @@ def _make_shed(**kwargs):
     )
     defaults.update(kwargs)
     return Shed.objects.create(**defaults)
+
+
+class ExecutiveSaleOriginTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("sale_origin_user", password="pass")
+        self.client.force_login(self.user)
+
+    @patch("inventory.services.operational_notifications.send_sold_shed_native_email")
+    @patch("inventory.services.operational_notifications.track_sold_email")
+    def test_workflows_and_unknown_reconcile(self, track_email, send_email):
+        send_email.return_value = {"accepted": False, "attempted": False}
+        stock = _make_shed(serial="STOCK1")
+        response = self.client.post(
+            reverse("sell_shed", args=[stock.pk]), {"customer_code": "CUST1"}
+        )
+        self.assertIn(response.status_code, (200, 204, 302))
+        stock.refresh_from_db()
+        self.assertEqual(stock.sale_type, Shed.SaleType.STOCK)
+
+        response = self.client.post(
+            reverse("copy_shed_to_order", args=[stock.pk]), {"customer_code": "CUST2"}
+        )
+        self.assertEqual(response.status_code, 302)
+        order = Shed.objects.get(customer_code="CUST2")
+        self.assertEqual(order.sale_type, Shed.SaleType.CUSTOMER_ORDER)
+        self.client.get(reverse("ordered_shed", args=[order.pk]))
+        self.client.post(reverse("receive_shed", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Shed.Status.SOLD)
+        self.assertEqual(order.sale_type, Shed.SaleType.CUSTOMER_ORDER)
+
+        legacy = _make_shed(serial="LEGACY", status=Shed.Status.SOLD)
+        ShedStatusLog.objects.create(
+            shed=legacy, old_status=Shed.Status.ORDERED, new_status=Shed.Status.SOLD
+        )
+        response = self.client.get(reverse("executive_report"))
+        self.assertEqual(response.context["sold_last_month_count"], 3)
+        self.assertEqual(response.context["stock_sale_count"], 1)
+        self.assertEqual(response.context["customer_order_count"], 1)
+        self.assertEqual(response.context["unknown_sale_count"], 1)
+        self.assertContains(response, "Customer orders can move to Sold on arrival")
 
 
 class ExecutiveReportViewTests(TestCase):

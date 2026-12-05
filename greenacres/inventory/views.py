@@ -236,6 +236,17 @@ def _po_shed_link_error(message, status=400):
     return JsonResponse({"ok": False, "errors": {"__all__": [message]}}, status=status)
 
 
+def _classify_customer_order(shed):
+    """Capture a customer assignment while the order workflow is active."""
+    code = (shed.customer_code or "").strip().upper()
+    if (
+        shed.sale_type == Shed.SaleType.UNKNOWN
+        and shed.status in (Shed.Status.WISH_LIST, Shed.Status.TO_ORDER, Shed.Status.ORDERED)
+        and code and code != "GAGA"
+    ):
+        shed.sale_type = Shed.SaleType.CUSTOMER_ORDER
+
+
 def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
     copied_field_names = [
         field.name
@@ -245,6 +256,7 @@ def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
             "id",
             "serial",
             "customer_code",
+            "sale_type",
             "status",
             "load",
             "order_date",
@@ -266,6 +278,7 @@ def _copy_shed_to_order(source_shed, customer_code: str) -> Shed:
         {
             "serial": "",
             "customer_code": customer_code,
+            "sale_type": Shed.SaleType.CUSTOMER_ORDER,
             "status": Shed.Status.TO_ORDER,
             "order_date": timezone.localdate(),
         }
@@ -646,7 +659,10 @@ def wishlist(request):
         form = ShedForm(request.POST)
         formset = ShedOptionFormSet(request.POST, instance=Shed(), parent_form=form)
         if form.is_valid() and formset.is_valid():
-            shed = form.save()
+            shed = form.save(commit=False)
+            _classify_customer_order(shed)
+            shed.save()
+            form.save_m2m()
             formset.instance = shed
             formset.save()
             messages.success(request, "You have successfully created a shed!")
@@ -785,7 +801,11 @@ def edit_shed(request, shed_id):
         form = ShedForm(request.POST, instance=shed)
         formset = ShedOptionFormSet(request.POST, instance=shed, parent_form=form)
         if form.is_valid() and formset.is_valid():
-            form.save()
+            shed = form.save(commit=False)
+            if "customer_code" in form.changed_data:
+                _classify_customer_order(shed)
+            shed.save()
+            form.save_m2m()
             formset.save()
             messages.success(request, "Saved shed and applied options.")
             return redirect("edit_shed", shed_id=shed_id)
@@ -846,6 +866,7 @@ def to_order(request, shed_id):
     """
     shed = get_object_or_404(Shed, pk=shed_id)
     shed.status = "toord"
+    _classify_customer_order(shed)
     shed._status_changed_by = request.user
     shed.save()
     logger.info(f"{shed.serial} has been marked 'to order' by {request.user}.")
@@ -859,6 +880,7 @@ def ordered_shed(request, shed_id):
     """
     shed = get_object_or_404(Shed, pk=shed_id)
     shed.status = "ordd"
+    _classify_customer_order(shed)
     shed._status_changed_by = request.user
     shed.save()
     logger.info(f"Ordered {shed.serial} by {request.user}.")
@@ -934,6 +956,9 @@ def sell_shed(request, shed_id):
     if form.is_valid():
         # Customer code is required
         shed.customer_code = form.cleaned_data["customer_code"]
+
+        if shed.status == Shed.Status.INVENTORY and shed.sale_type == Shed.SaleType.UNKNOWN:
+            shed.sale_type = Shed.SaleType.STOCK
 
         # Mark as sold
         shed.status = Shed.Status.SOLD
