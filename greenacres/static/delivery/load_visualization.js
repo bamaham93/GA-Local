@@ -152,8 +152,15 @@ function initLoadVisualization() {
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
       polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
       polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
+      const allowanceLength = Math.max(0, box.loaded_length-box.length);
+      if (allowanceLength > 0) {
+        const allowanceEnd = x2+allowanceLength;
+        polygon([[x2,y,deckZ+0.08],[allowanceEnd,y,deckZ+0.08],
+          [allowanceEnd,y2,deckZ+0.08],[x2,y2,deckZ+0.08]], '#f4b740', group,
+          {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'});
+      }
       const title = node('title');
-      title.textContent = `${box.label} — ${box.kind}; ${box.length} ft long${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
+      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.length >= 6) textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       const select = () => {
@@ -209,6 +216,11 @@ function initLoadVisualization() {
     row.append(marker, key);
     legend.appendChild(row);
   });
+  const allowanceRow = document.createElement('div');
+  const allowanceMarker = document.createElement('span');
+  allowanceMarker.style.cssText = 'display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;background:#f4b740;border:1px dashed #9a6700';
+  allowanceRow.append(allowanceMarker, 'eaves, clamp allowance, and gap');
+  legend.appendChild(allowanceRow);
   canvas.addEventListener('pointerdown', event => {
     drag = {x:event.clientX, y:event.clientY};
     canvas.setPointerCapture(event.pointerId);
