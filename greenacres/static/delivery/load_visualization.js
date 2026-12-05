@@ -15,8 +15,6 @@ function initLoadVisualization() {
     item: ['#64748b', '#475569', '#a5b4c4']
   };
   const deckWidth = 14; // Diagram width only. No trailer-width validation is implied.
-  const gap = 9;
-  const height = 3; // Uniform diagram blocks, not actual shed height.
   const lowerHeight = 1.8;
   const upperHeight = 6;
   const deckThickness = 0.5; // Six inches, so the trailer is visible from above and below.
@@ -85,31 +83,6 @@ function initLoadVisualization() {
     const layer = node('g');
     canvas.appendChild(layer);
     const all = [];
-    const deckPositions = {lower: 0, top: deckWidth + gap};
-    data.decks.forEach(deck => {
-      const y = deckPositions[deck.name];
-      const end = Math.max(deck.length, deck.used);
-      const floor = [[0,y,0], [end,y,0], [end,y+deckWidth,0], [0,y+deckWidth,0]];
-      polygon(floor, deck.name === 'top' ? '#dcebf7' : '#e3e9ed', layer, {
-        'stroke-width': 0.27
-      });
-      if (deck.used > deck.length) {
-        // A dashed boundary shows the rated deck length even when cargo extends past it.
-        const a = project(deck.length, y, 0), b = project(deck.length, y+deckWidth, 0);
-        layer.appendChild(node('line', {x1:a[0],y1:a[1],x2:b[0],y2:b[1],
-          stroke:'#c02b2b','stroke-width':0.32,'stroke-dasharray':'0.8 0.6'}));
-      }
-      textAt(`${deck.name === 'top' ? 'Top' : 'Lower'} deck · ${deck.length} ft`,
-        deck.length/2, y+deckWidth/2, 0.2, layer, 2);
-      deck.boxes.forEach((box, index) => {
-        const w = Math.min(box.width || 8, deckWidth);
-        const x = box.x, cy = y + (deckWidth - w)/2;
-        all.push({box, index, x, y:cy, w,
-          depth: project(x+box.length/2, cy+w/2, height/2)[1]});
-      });
-    });
-    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w}) => {
-      const x2 = x+box.length, y2 = y+w, z = height;
     const upper = data.decks.find(deck => deck.name === 'top');
     const lower = data.decks.find(deck => deck.name === 'lower');
     const upperLength = upper.length, rear = upperLength + lower.length;
@@ -166,8 +139,6 @@ function initLoadVisualization() {
         'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long`});
       layer.appendChild(group);
       const shades = colors[box.kind] || colors.item;
-      polygon([[x,y,0],[x2,y,0],[x2,y,z],[x,y,z]], shades[1], group);
-      polygon([[x2,y,0],[x2,y2,0],[x2,y2,z],[x2,y,z]], shades[0], group);
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
       polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
       polygon([[x,y2,deckZ],[x2,y2,deckZ],[x2,y2,z],[x,y2,z]], shades[1], group);
@@ -247,12 +218,6 @@ function initLoadVisualization() {
           event.preventDefault(); select();
         }
       });
-    });
-    const bounds = [];
-    data.decks.forEach(deck => {
-      const y = deckPositions[deck.name], end = Math.max(deck.length,deck.used);
-      for (const x of [0,end]) for (const dy of [0,deckWidth])
-        for (const z of [0,height]) bounds.push(project(x,y+dy,z));
     });
     data.decks.forEach(deck => {
       if (deck.used <= deck.length) return;
