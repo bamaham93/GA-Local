@@ -558,6 +558,12 @@ class Shed(LifecycleModelMixin, models.Model):
         help_text="Vendor that built this shed. The logistics map can infer legacy LS and GR serials.",
     )
     notes = models.TextField(null=True, blank=True)
+    overall_height_override_inches = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Exact overall height for this shed, including all selected options.",
+    )
+    height_override_note = models.CharField(max_length=240, blank=True, default="")
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
 

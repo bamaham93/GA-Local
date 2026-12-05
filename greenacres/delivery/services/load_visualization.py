@@ -7,6 +7,7 @@ from delivery.constraints import (
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
 )
+from delivery.services.shed_heights import get_height_alert, get_height_settings
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure
 
 DECK_LENGTHS = {"top": Decimal("10"), "lower": Decimal("43")}
@@ -59,8 +60,18 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
     clamp_inches = _nonnegative_dimension(
         defaults.get("clamp_length_inches", default_clamps)
     )
+    has_sheds = any(
+        isinstance(item, Shed)
+        for items in (top_deck, lower_deck, undecided)
+        for item in items
+    )
+    height_settings = get_height_settings() if has_sheds else {}
+    from delivery.services.load_planner import _build_base_height_map
+
+    base_heights = _build_base_height_map() if has_sheds else {}
     decks = []
     unplaced = []
+    height_alerts = []
     for deck_name, items in (("top", top_deck), ("lower", lower_deck)):
         position = 0.0
         raw_used = 0.0
@@ -83,10 +94,10 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
             margin_after_inches = margin_inches if has_following_item else 0
             loaded_length = length + (eaves_inches + item_clamp_inches + margin_after_inches) / 12
             allowance_inches = eaves_inches + item_clamp_inches + margin_after_inches
-            boxes.append(
-                {
+            box_data = {
                     "label": label,
                     "kind": _kind(item),
+                    "id": getattr(item, "pk", None),
                     "length": length,
                     "eaves_inches": eaves_inches,
                     "clamp_inches": item_clamp_inches,
@@ -96,8 +107,44 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                     "width": width,
                     "x": position,
                     "beyond_deck": position + loaded_length > float(DECK_LENGTHS[deck_name]),
+                    "clamps_required": bool(item_config.get("clamps_required")),
                 }
-            )
+            if isinstance(item, Shed):
+                from delivery.validators import get_shed_planning_height
+
+                overall_height_inches = int(
+                    (
+                        get_shed_planning_height(
+                            item, height_settings=height_settings, base_heights=base_heights
+                        )
+                        * Decimal(12)
+                    ).quantize(Decimal("1"))
+                )
+                box_data.update(
+                    {
+                        "shed_id": item.pk,
+                        "overall_height_inches": overall_height_inches,
+                        "overall_height_feet": overall_height_inches // 12,
+                        "overall_height_remainder_inches": overall_height_inches % 12,
+                        "height_override_note": item.height_override_note,
+                        "has_height_override": item.overall_height_override_inches is not None,
+                        "height_alert": get_height_alert(overall_height_inches, height_settings),
+                    }
+                )
+                if box_data["height_alert"]:
+                    height_alerts.append(
+                        {
+                            "item_label": label,
+                            "height_inches": overall_height_inches,
+                            "height_feet": overall_height_inches // 12,
+                            "height_remainder_inches": overall_height_inches % 12,
+                            "shed_id": item.pk,
+                            "has_height_override": item.overall_height_override_inches is not None,
+                            "height_override_note": item.height_override_note,
+                            **box_data["height_alert"],
+                        }
+                    )
+            boxes.append(box_data)
             raw_used += length
             allowance_total_inches += allowance_inches
             position += loaded_length
@@ -112,11 +159,39 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
             }
         )
     for item in undecided:
-        unplaced.append(
-            str(getattr(item, "serial", None) or getattr(item, "name", None) or
-                getattr(item, "part_name", None) or f"Item {item.pk}")
+        label = str(
+            getattr(item, "serial", None)
+            or getattr(item, "name", None)
+            or getattr(item, "part_name", None)
+            or f"Item {item.pk}"
         )
-    return {"decks": decks, "unplaced": unplaced}
+        unplaced.append(label)
+        if isinstance(item, Shed):
+            from delivery.validators import get_shed_planning_height
+
+            inches_total = int(
+                (
+                    get_shed_planning_height(
+                        item, height_settings=height_settings, base_heights=base_heights
+                    )
+                    * Decimal(12)
+                ).quantize(Decimal("1"))
+            )
+            alert = get_height_alert(inches_total, height_settings)
+            if alert:
+                height_alerts.append(
+                    {
+                        "item_label": label,
+                        "height_inches": inches_total,
+                        "height_feet": inches_total // 12,
+                        "height_remainder_inches": inches_total % 12,
+                        "shed_id": item.pk,
+                        "has_height_override": item.overall_height_override_inches is not None,
+                        "height_override_note": item.height_override_note,
+                        **alert,
+                    }
+                )
+    return {"decks": decks, "unplaced": unplaced, "height_alerts": height_alerts}
 
 
 def _nonnegative_dimension(value):
