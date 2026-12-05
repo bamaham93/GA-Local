@@ -35,10 +35,11 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
 
     def test_visualization_uses_kit_dimensions_for_shed_label(self):
         shed = self._create_shed("HEIGHT-VIZ-002", width="12")
-        shed.is_kit = True
         shed.kit_width = "8"
         shed.kit_length = "10"
-        shed.save(update_fields=["is_kit", "kit_width", "kit_length"])
+        shed.save(update_fields=["kit_width", "kit_length"])
+        kit_option = ShedOption.objects.create(name="Kit", code="SOBOS")
+        shed.options.add(kit_option)
 
         result = build_load_visualization([shed], [], [])
 
