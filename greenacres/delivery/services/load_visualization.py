@@ -60,10 +60,15 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
     clamp_inches = _nonnegative_dimension(
         defaults.get("clamp_length_inches", default_clamps)
     )
-    height_settings = get_height_settings()
+    has_sheds = any(
+        isinstance(item, Shed)
+        for items in (top_deck, lower_deck, undecided)
+        for item in items
+    )
+    height_settings = get_height_settings() if has_sheds else {}
     from delivery.services.load_planner import _build_base_height_map
 
-    base_heights = _build_base_height_map()
+    base_heights = _build_base_height_map() if has_sheds else {}
     decks = []
     unplaced = []
     height_alerts = []
