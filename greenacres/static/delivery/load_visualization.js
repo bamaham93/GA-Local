@@ -141,8 +141,7 @@ function initLoadVisualization() {
           {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'});
       }
       const title = node('title');
-      const heightText = '';
-      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${heightText}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
+      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.length >= 6) textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       const select = () => {
