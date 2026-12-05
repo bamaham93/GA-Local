@@ -1,6 +1,6 @@
 # Shed designer integration plan
 
-Status: planning draft. No designer code, login changes, quote processing, or data migration is included yet.
+Status: initial integration implemented. The existing source is now in `greenacres/static/shed_designer/` and `greenacres/templates/shed_designer/designer.html`, served at `/designer/`. Edit those files in CrossCut for subsequent changes; generated files from the standalone project must not overwrite the Django authentication integration. Login uses Django; quote submission remains unavailable. No database migration is required. Dev deployment verification is pending.
 
 ## Source reviewed
 
