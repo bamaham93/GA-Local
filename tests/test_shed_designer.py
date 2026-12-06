@@ -1,10 +1,10 @@
-import base64
 import json
 
 import pytest
 from django.core import mail
 from django.core.cache import cache
-from django.core.files.uploadedfile import SimpleUploadedFile\nfrom django.test import Client, override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, override_settings
 from django.urls import reverse
 
 
@@ -40,7 +40,7 @@ def test_save_design_emails_sales_only_with_image_and_details(client):
     message = mail.outbox[0]
     assert message.to == ["marietta-sales@greenacres.info"]
     assert message.reply_to == ["customer@example.com"]
-    assert message.attachments == [("shed-design.png", PNG, "image/png")]
+    assert message.attachments == [SimpleUploadedFile("shed-design.png", PNG, content_type="image/png")]
     assert "Style: A-Frame" in message.body
     assert "Please call after 3." in message.body
     assert message.alternatives[0][1] == "text/html"
@@ -62,7 +62,7 @@ def test_quote_request_emails_customer_and_sales(client):
             "email": "customer@example.com",
             "details": json.dumps(VALID_DETAILS),
             "notes": "",
-            "image": ("shed-design.png", PNG, "image/png"),
+            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
         },
     )
 
@@ -72,7 +72,7 @@ def test_quote_request_emails_customer_and_sales(client):
         "customer@example.com",
         "marietta-sales@greenacres.info",
     }
-    assert mail.outbox[0].attachments[0] == ("shed-design.png", PNG, "image/png")
+    assert mail.outbox[0].attachments[0] == SimpleUploadedFile("shed-design.png", PNG, content_type="image/png")
 
 
 @pytest.mark.django_db
@@ -88,7 +88,7 @@ def test_invalid_email_is_rejected_without_sending(client):
             "action": "quote",
             "email": "not-an-email",
             "details": json.dumps(VALID_DETAILS),
-            "image": ("shed-design.png", PNG, "image/png"),
+            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
         },
     )
 
