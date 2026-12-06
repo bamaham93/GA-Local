@@ -4,11 +4,11 @@ import json
 import pytest
 from django.core import mail
 from django.core.cache import cache
-from django.test import Client, override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile\nfrom django.test import Client, override_settings
 from django.urls import reverse
 
 
-PNG = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-data"
+PNG = b"\x89PNG\r\n\x1a\n" + b"test-image-data"
 VALID_DETAILS = [
     ["Style", "A-Frame"],
     ["Size", "10' × 16'"],
@@ -31,7 +31,7 @@ def test_save_design_emails_sales_only_with_image_and_details(client):
             "email": "customer@example.com",
             "details": json.dumps(VALID_DETAILS),
             "notes": "Please call after 3.",
-            "image": ("shed-design.png", PNG, "image/png"),
+            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
         },
     )
 
