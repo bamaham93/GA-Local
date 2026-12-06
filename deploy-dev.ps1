@@ -90,9 +90,28 @@ $Service = Get-Service -Name $ServiceName -ErrorAction Stop
 $Service.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
 
 Write-Host "Checking health endpoint $HealthUrl"
-$Response = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 15
-if ($Response.StatusCode -lt 200 -or $Response.StatusCode -ge 400) {
-    throw "Health check failed with HTTP $($Response.StatusCode): $HealthUrl"
+$HealthCheckPassed = $false
+$LastHealthError = "No response received"
+for ($Attempt = 1; $Attempt -le 12; $Attempt++) {
+    try {
+        $Response = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 5
+        if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 400) {
+            $HealthCheckPassed = $true
+            break
+        }
+        $LastHealthError = "HTTP $($Response.StatusCode)"
+    } catch {
+        $LastHealthError = $_.Exception.Message
+    }
+
+    if ($Attempt -lt 12) {
+        Write-Host "Health check attempt $Attempt/12 failed ($LastHealthError); retrying in 5 seconds."
+        Start-Sleep -Seconds 5
+    }
+}
+
+if (-not $HealthCheckPassed) {
+    throw "Health check did not pass after 12 attempts: $HealthUrl. Last error: $LastHealthError"
 }
 
 Write-Host "=== Dev deploy complete: $(Get-Date -Format o) ==="
