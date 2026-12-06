@@ -16,6 +16,15 @@ VALID_DETAILS = [
 ]
 
 
+def _uploaded_image():
+    return SimpleUploadedFile(
+        "shed-design.png",
+        PNG,
+        content_type="image/png",
+    )
+
+
+
 @pytest.mark.django_db
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -31,7 +40,7 @@ def test_save_design_emails_sales_only_with_image_and_details(client):
             "email": "customer@example.com",
             "details": json.dumps(VALID_DETAILS),
             "notes": "Please call after 3.",
-            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
+            "image": _uploaded_image(),
         },
     )
 
@@ -40,7 +49,7 @@ def test_save_design_emails_sales_only_with_image_and_details(client):
     message = mail.outbox[0]
     assert message.to == ["marietta-sales@greenacres.info"]
     assert message.reply_to == ["customer@example.com"]
-    assert message.attachments == [SimpleUploadedFile("shed-design.png", PNG, content_type="image/png")]
+    assert message.attachments == [("shed-design.png", PNG, "image/png")]
     assert "Style: A-Frame" in message.body
     assert "Please call after 3." in message.body
     assert message.alternatives[0][1] == "text/html"
@@ -62,7 +71,7 @@ def test_quote_request_emails_customer_and_sales(client):
             "email": "customer@example.com",
             "details": json.dumps(VALID_DETAILS),
             "notes": "",
-            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
+            "image": _uploaded_image(),
         },
     )
 
@@ -72,7 +81,7 @@ def test_quote_request_emails_customer_and_sales(client):
         "customer@example.com",
         "marietta-sales@greenacres.info",
     }
-    assert mail.outbox[0].attachments[0] == SimpleUploadedFile("shed-design.png", PNG, content_type="image/png")
+    assert mail.outbox[0].attachments[0] == ("shed-design.png", PNG, "image/png")
 
 
 @pytest.mark.django_db
@@ -88,7 +97,7 @@ def test_invalid_email_is_rejected_without_sending(client):
             "action": "quote",
             "email": "not-an-email",
             "details": json.dumps(VALID_DETAILS),
-            "image": SimpleUploadedFile("shed-design.png", PNG, content_type="image/png"),
+            "image": _uploaded_image(),
         },
     )
 
