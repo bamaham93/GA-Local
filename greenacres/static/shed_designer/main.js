@@ -38,6 +38,13 @@ function normalize(s) {
   const out = { ...structuredClone(DEFAULT), ...s };
   out.style = currentStyleId(out.style);
   out.category = 'all';
+  // Shared links and browser saves are untrusted. Validate before any render.
+  for (const dimension of ['width', 'length']) {
+    if (typeof out[dimension] !== 'number' || !Number.isFinite(out[dimension]) || out[dimension] <= 0) {
+      out[dimension] = DEFAULT[dimension];
+    }
+  }
+  [out.width, out.length] = closestSize(styleOf(out.style), out.width, out.length);
   if (!out.walls) out.walls = defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
   // Older designs: generic 'window' becomes the 24x36; drop any opening type no longer offered
   out.walls = Object.fromEntries(Object.entries(out.walls).map(([w, list]) => [w,
@@ -386,7 +393,9 @@ const specList = () => `<dl class="spec">${specRows().map(([k, v]) => `<dt>${k}<
 let lastShapeKey = '';
 function render() {
   const st = styleOf(state.style);
-  $('#title').innerHTML = `<b>${esc(st.name)}</b> (${state.width}x${state.length})`;
+  const titleStyle = document.createElement('b');
+  titleStyle.textContent = st.name;
+  $('#title').replaceChildren(titleStyle, document.createTextNode(` (${state.width}x${state.length})`));
   const panel = $('#panel'), top = panel.scrollTop;
   renderSections();
   panel.scrollTop = top;
@@ -869,7 +878,7 @@ async function startViewer() {
         [new THREE.Vector3(0, 0.1, W / 2 + 1.2), `${state.length}'`],
         [new THREE.Vector3(-L / 2 - 1.2, 0.1, 0), `${state.width}'`],
       ];
-      dims.innerHTML = pts.map(([v, t]) => { const p = viewer.project(v); return `<span class="dim-label" style="left:${p.x}px;top:${p.y}px">${t}</span>`; }).join('');
+      dims.innerHTML = pts.map(([v, t]) => { const p = viewer.project(v); return `<span class="dim-label" style="left:${p.x}px;top:${p.y}px">${esc(t)}</span>`; }).join('');
     };
   } catch (err) {
     console.warn('3D view unavailable', err);
