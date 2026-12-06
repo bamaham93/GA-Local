@@ -770,6 +770,85 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
 }
 
+function openDesignSubmission(action) {
+  let lead = {};
+  try { lead = JSON.parse(localStorage.getItem('shed.lead') || '{}'); } catch { /* ignore invalid saved data */ }
+  const isQuote = action === 'quote';
+  const formHtml =
+    '<p>' + (isQuote
+      ? 'Enter your contact information to send this design to you and our Marietta Sales team.'
+      : 'Enter your email so our Marietta Sales team can follow up about this saved design.') + '</p>' +
+    '<form id="designSubmissionForm">' +
+      '<input class="field" id="designName" name="name" placeholder="Name (optional)" aria-label="Name" value="' + esc(lead.name || '') + '" maxlength="120">' +
+      '<input class="field" id="designEmail" name="email" placeholder="Email" aria-label="Email" type="email" value="' + esc(lead.email || '') + '" required>' +
+      '<input class="field" id="designZip" name="zip" placeholder="Delivery ZIP Code (optional)" aria-label="Delivery ZIP Code" value="' + esc(zip) + '" maxlength="10">' +
+      '<div style="position:absolute;left:-10000px" aria-hidden="true"><label>Leave this field empty<input id="designWebsite" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<button class="btn-start" type="submit">' + (isQuote ? 'Send Quote Request' : 'Email Saved Design') + '</button>' +
+    '</form>';
+  dialog(isQuote ? 'Submit for Quote' : 'Save Design', formHtml, (body) => {
+    const form = $('#designSubmissionForm', body);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const email = $('#designEmail', body).value.trim();
+      if (!/^\\S+@\\S+\\.\\S+$/.test(email)) {
+        $('#designEmail', body).classList.add('bad');
+        toast('Enter a valid email address');
+        return;
+      }
+      if (!viewer) {
+        toast('The design image is not ready yet. Please try again.');
+        return;
+      }
+      const snapshot = viewer.snapshot();
+      if (!snapshot || !snapshot.startsWith('data:image/png;base64,')) {
+        toast('Could not create the design image. Please try again.');
+        return;
+      }
+      const submit = $('button[type="submit"]', form);
+      submit.disabled = true;
+      setZip($('#designZip', body).value);
+      try {
+        const imageResponse = await fetch(snapshot);
+        const imageBlob = await imageResponse.blob();
+        if (imageBlob.size > 8 * 1024 * 1024) {
+          throw new Error('The design image is too large to email. Please try again.');
+        }
+        const formData = new FormData();
+        formData.append('action', action);
+        formData.append('name', $('#designName', body).value.trim());
+        formData.append('email', email);
+        formData.append('notes', state.notes || '');
+        formData.append('details', JSON.stringify(specRows()));
+        formData.append('website', $('#designWebsite', body).value);
+        formData.append('image', imageBlob, 'shed-design.png');
+        const csrfCookie = document.cookie.split('; ').find((item) => item.startsWith('csrftoken='));
+        const csrfToken = csrfCookie ? decodeURIComponent(csrfCookie.split('=').slice(1).join('=')) : '';
+        const response = await fetch('/designer/submit/', {
+          method: 'POST',
+          headers: csrfToken ? { 'X-CSRFToken': csrfToken } : {},
+          body: formData,
+          credentials: 'same-origin',
+        });
+        if (!response.ok) {
+          throw new Error('Email could not be sent right now. Please try again later.');
+        }
+        localStorage.setItem('shed.lead', JSON.stringify({
+          email,
+          name: $('#designName', body).value.trim(),
+        }));
+        closeDialog();
+        toast(action === 'save'
+          ? 'Design emailed to Marietta Sales'
+          : 'Quote request emailed to you and Marietta Sales');
+      } catch (error) {
+        toast(error.message || 'Email could not be sent right now. Please try again later.');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  });
+}
+
 const ACTIONS = {
   help: () => dialog('How can we help?', `<p>Rotate the building by dragging it, and zoom with the scroll wheel or the buttons under the picture.</p><p>Click any wall of the building to select it, then add, move or remove its doors and windows under “Doors &amp; Windows”.</p><p>Choose a style, size, colors and options on the right. Your design updates as you go.</p><p>Questions? Call <a href="tel:6108103380">(610) 810-3380</a> or email <a href="mailto:sheds@greenacres.info">sheds@greenacres.info</a>.</p>`),
   details: () => dialog('Design Details', specList()),
@@ -790,7 +869,7 @@ const ACTIONS = {
   share: async () => {
     try { await navigator.clipboard.writeText(location.href); toast('Link to this design copied'); } catch { toast('Copy the address bar to share this design'); }
   },
-  quote: () => dialog('Submit For Quote', '<p>Online quote requests are not available yet. Please contact the store for a quote.</p>'),
+  quote: () => openDesignSubmission('quote'),
   zip: () => dialog('Delivery ZIP Code', `<input class="field" id="zipInput" placeholder="Delivery ZIP Code" inputmode="numeric" value="${esc(zip)}" aria-label="Delivery ZIP Code"><button class="btn-start" id="zipSave">Save</button>`, (body) => {
     $('#zipSave', body).addEventListener('click', () => { setZip($('#zipInput', body).value); closeDialog(); });
   }),
@@ -806,7 +885,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]');
   if (a && ACTIONS[a.dataset.action]) { $('#drawer').hidden = true; ACTIONS[a.dataset.action](); }
 });
-$('#saveBtn').addEventListener('click', () => saveDesign(false));
+$('#saveBtn').addEventListener('click', () => { saveDesign(false); openDesignSubmission('save'); });
 $('#favBtn').addEventListener('click', () => saveDesign(true));
 $('#quoteBtn').addEventListener('click', ACTIONS.quote);
 $('#zipLink').addEventListener('click', ACTIONS.zip);
