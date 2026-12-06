@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <p>Hello{% if customer_name %} {{ customer_name }}{% endif %},</p>
+    {% if action_label == "quote request" %}
+      <p>We received your shed quote request. The design image and details are included below.</p>
+    {% else %}
+      <p>A shed design was saved for a quote. The design image and details are included below.</p>
+    {% endif %}
+    <h2>Design details</h2>
+    <table role="presentation" cellpadding="6" cellspacing="0" border="1">
+      <tbody>
+        {% for label, value in details %}
+          <tr><th align="left">{{ label }}</th><td>{{ value }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if notes %}
+      <h2>Notes for our team</h2>
+      <p>{{ notes|linebreaksbr }}</p>
+    {% endif %}
+    <p>The 3D design image is attached to this email.</p>
+    <p>Reply to this email if you would like to add anything to your request.</p>
+  </body>
+</html>
