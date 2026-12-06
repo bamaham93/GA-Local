@@ -790,7 +790,7 @@ function openDesignSubmission(action) {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const email = $('#designEmail', body).value.trim();
-      if (!/^\\S+@\\S+\\.\\S+$/.test(email)) {
+      if (/^\S+@\S+\.\S+$/.test(email) === false) {
         $('#designEmail', body).classList.add('bad');
         toast('Enter a valid email address');
         return;
