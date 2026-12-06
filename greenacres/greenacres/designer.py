@@ -22,7 +22,7 @@ SALES_EMAIL = "marietta-sales@greenacres.info"
 MAX_DESIGN_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_SUBMISSIONS_PER_HOUR = 5
 DETAIL_ROW_LIMIT = 40
-PNG_SIGNATURE = b"\\x89PNG\\r\\n\\x1a\\n"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 @never_cache
@@ -151,7 +151,7 @@ def submit_design(request):
     text_lines.extend(("", "The shed design image is attached."))
     message = EmailMultiAlternatives(
         subject=subject,
-        body="\\n".join(text_lines),
+        body="\n".join(text_lines),
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=recipients,
         reply_to=[email],
