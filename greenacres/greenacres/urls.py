@@ -25,7 +25,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import TemplateView
 from inventory import views
-from greenacres.designer import designer
+from greenacres.designer import designer, submit_design
 
 urlpatterns = [
     path("designer/", designer, name="shed-designer"),\n    path("designer/submit/", submit_design, name="designer-submit"),
