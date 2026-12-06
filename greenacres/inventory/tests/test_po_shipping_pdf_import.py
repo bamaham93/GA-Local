@@ -2,6 +2,8 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 
+import pytest
+
 from accounts.models import UserProfile
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -35,6 +37,7 @@ from inventory.views import PO_SHED_LINK_SIGNING_SALT
 User = get_user_model()
 
 
+@pytest.mark.fast
 class POShippingPdfParserTests(SimpleTestCase):
     def test_parses_labeled_po_shipping_dates(self):
         rows = parse_po_shipping_rows(

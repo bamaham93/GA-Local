@@ -1,6 +1,10 @@
+import pytest
+
 from django.test import SimpleTestCase
 
 from greenacres.validation import ValidationResult, ValidationRule, ValidatorEngine
+
+pytestmark = pytest.mark.ultra_fast
 
 
 class PassingRule(ValidationRule):
