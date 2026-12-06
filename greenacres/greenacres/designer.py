@@ -44,7 +44,9 @@ def _error(message, status):
 
 def _client_ip(request):
     # NGINX sets X-Real-IP from $remote_addr. REMOTE_ADDR is the safe fallback.
-    return request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR", "unknown")
+    return request.META.get("HTTP_X_REAL_IP") or request.META.get(
+        "REMOTE_ADDR", "unknown"
+    )
 
 
 def _validate_details(raw_details):
