@@ -24,6 +24,10 @@ def _uploaded_image():
     )
 
 
+def _clear_test_mailbox():
+    mail.get_connection()
+    mail.outbox.clear()
+
 
 @pytest.mark.django_db
 @override_settings(
