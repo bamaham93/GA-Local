@@ -27,3 +27,8 @@ def test_window_trim_and_shutters_are_independent_per_window(page, live_server):
     assert mini_window.count() == 1
     mini_window.locator('[data-val="shutters"]').click()
     assert mini_window.locator('[data-val="shutters"]').get_attribute("aria-checked") == "true"
+
+    page.locator('[data-acc="size"] .acc-head').click()
+    page.locator('[data-size="10x20"]').click()
+    page.locator('.wall-tab[data-wall="right"]').click()
+    assert page.locator(".window-options [data-val='shutters']").get_attribute("aria-checked") == "true"
