@@ -33,20 +33,7 @@
         {% endif %}
 
         <li class="nav-item">
-          <a class="nav-link" href="{% url 'wishlist' %}">Wishlist</a>
-        </li>
-
-        <li class="nav-item dropdown d-flex align-items-center">
-          <a class="nav-link" href="{% url 'loads' %}">Loads</a>
-          <button class="btn btn-link nav-link dropdown-toggle dropdown-toggle-split px-1 py-0 border-0"
-                  data-bs-toggle="dropdown" aria-expanded="false">
-            <span class="visually-hidden">Toggle Loads menu</span>
-          </button>
-          <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="{% url 'loads' %}">Load Schedule</a></li>
-            <li><a class="dropdown-item" href="{% url 'load_planning_dashboard' %}">Load Planning</a></li>
-            <li><a class="dropdown-item" href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a></li>
-          </ul>
+          <a class="nav-link" href="{% url 'wishlist' %}">Shed Orders &amp; Loads</a>
         </li>
 
         {% if user.is_authenticated %}
