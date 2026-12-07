@@ -356,6 +356,13 @@ def _executive_report_context():
     )
     sold_qs = Shed.objects.filter(id__in=recent_sold_ids)
     sold_last_month_count = sold_qs.count()
+    sale_type_counts = {
+        row["sale_type"]: row["count"]
+        for row in sold_qs.values("sale_type").annotate(count=Count("id"))
+    }
+    stock_sale_count = sale_type_counts.get(Shed.SaleType.STOCK, 0)
+    customer_order_count = sale_type_counts.get(Shed.SaleType.CUSTOMER_ORDER, 0)
+    unknown_sale_count = sold_last_month_count - stock_sale_count - customer_order_count
 
     # Per-width counts — ordered numerically by width value
     inv_by_width = {
@@ -458,6 +465,9 @@ def _executive_report_context():
         "width_rows": width_rows,
         "inventory_chart_rows": inventory_chart_rows,
         "sold_last_month_count": sold_last_month_count,
+        "stock_sale_count": stock_sale_count,
+        "customer_order_count": customer_order_count,
+        "unknown_sale_count": unknown_sale_count,
         "sold_last_month_width_rows": sold_width_rows,
         "sales_chart_rows": sales_chart_rows,
         "months_of_supply_rows": months_of_supply_rows,
@@ -544,10 +554,13 @@ def executive_report_pdf(request):
             _format_after_pipeline(after_pipeline),
         ],
         [
-            "Sold Last 30 Days",
+            "Moved to Sold: Last 30 Days",
             context["sold_last_month_count"],
-            "Recent sold status changes",
+            "Date moved to Sold; customer orders may have been sold earlier",
         ],
+        ["Stock sales", context["stock_sale_count"], "Sold from inventory"],
+        ["Customer orders", context["customer_order_count"], "Includes orders received"],
+        ["Unknown", context["unknown_sale_count"], "Sale origin not recorded"],
     ]
     story.append(_table(kpi_data, widths=[45 * mm, 35 * mm, 95 * mm]))
     story.append(Spacer(1, 10))
