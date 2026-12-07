@@ -57,7 +57,7 @@ function normalize(s) {
       const item = { ...o, type: migrateType(o.type) };
       if (isWindow(item.type)) {
         if (item.windowTrim == null) item.windowTrim = defaultWindowTrim;
-        if (item.shutters == null) item.shutters = legacyWindowOptions ? !!(s.shutters ?? out.shutters) : false;
+        if (item.shutters == null) item.shutters = legacyWindowOptions ? !!(s.shutters ?? true) : false;
       }
       return item;
     }).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
