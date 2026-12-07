@@ -392,7 +392,6 @@ def review_load(request, load_id):
     load_visualization = build_load_visualization(
         top_deck, lower_deck, undecided, item_configs=load_item_configs
     )
-
     height_settings = get_height_settings()
     from delivery.services.load_planner import _decimal_inches_height_to_feet
 
@@ -491,6 +490,16 @@ def review_load(request, load_id):
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
             "next_logistics_lanes": next_logistics_lanes,
+            "load_visualization": load_visualization,
+            "visualization_defaults": visualization_defaults,
+            "height_settings": height_settings,
+            "height_profiles": height_profile_rows,
+            "height_threshold_fields": height_threshold_fields,
+            "height_modifier_fields": height_modifier_fields,
+            "height_message_fields": height_message_fields,
+            "shed_style_choices": Shed.Style.choices,
+            "shed_width_choices": Shed.Width.choices,
+            "is_management": is_management(request.user),
             "item_configs_json": item_configs_json,
         },
     )
@@ -616,6 +625,52 @@ def update_height_alert_settings(request):
     return redirect(return_to)
 
 
+@management_required
+@require_POST
+def update_load_visualization_defaults(request, load_id):
+    load = get_object_or_404(TruckLoad, id=load_id)
+    fields = (
+        "margin_between_sheds_inches",
+        "ned_eaves_per_side_inches",
+        "clamp_length_inches",
+    )
+    defaults = {}
+    for name in fields:
+        try:
+            value = int(request.POST.get(name, ""))
+        except (TypeError, ValueError):
+            messages.error(
+                request, f"{name.replace('_', ' ').title()} must be 0-120 inches."
+            )
+            return redirect("review_load", load_id=load_id)
+        if not 0 <= value <= 120:
+            messages.error(
+                request, f"{name.replace('_', ' ').title()} must be 0-120 inches."
+            )
+            return redirect("review_load", load_id=load_id)
+        defaults[name] = value
+    configs = dict(load.item_configs or {})
+    configs["_defaults"] = defaults
+    load.item_configs = configs
+    load.save(update_fields=["item_configs"])
+    messages.success(request, "Load visualization length defaults updated.")
+    return redirect("review_load", load_id=load_id)
+
+
+@management_required
+@require_POST
+def toggle_item_clamps(request, load_id, shed_id):
+    load = get_object_or_404(TruckLoad, id=load_id)
+    shed = get_object_or_404(Shed, id=shed_id, load=load)
+    configs = dict(load.item_configs or {})
+    config = dict(configs.get(f"shed_{shed.pk}", {}))
+    config["clamps_required"] = not bool(config.get("clamps_required"))
+    configs[f"shed_{shed.pk}"] = config
+    load.item_configs = configs
+    load.save(update_fields=["item_configs"])
+    return JsonResponse({"clamps_required": config["clamps_required"]})
+
+
 @require_POST
 def reassign_shed(request, shed_id, deck):
     """Handle reassignment of sheds or shade structures to different decks."""
@@ -674,67 +729,6 @@ def reassign_shed(request, shed_id, deck):
             return HttpResponseBadRequest("Could not determine load")
 
     return HttpResponse("OK")
-
-
-@require_POST
-def toggle_item_clamps(request, load_id, shed_id):
-    """Toggle the clamps_required flag for a shed in a load."""
-    load = get_object_or_404(TruckLoad, id=load_id)
-
-    # Get or initialize item configs
-    item_configs = load.item_configs or {}
-
-    config_key = f"shed_{shed_id}"
-    if config_key not in item_configs:
-        item_configs[config_key] = {}
-
-    # Toggle clamps_required
-    current_value = item_configs[config_key].get("clamps_required", False)
-    item_configs[config_key]["clamps_required"] = not current_value
-
-    load.item_configs = item_configs
-    load.save()
-
-    return JsonResponse(
-        {
-            "success": True,
-            "clamps_required": item_configs[config_key]["clamps_required"],
-        }
-    )
-
-
-@require_POST
-def update_load_visualization_defaults(request, load_id):
-    """Save per-load length allowances while preserving per-item options."""
-    load = get_object_or_404(TruckLoad, id=load_id)
-    field_names = {
-        "margin_between_sheds_inches": "Gap between consecutive items",
-        "ned_eaves_per_side_inches": "NED eaves per side",
-        "clamp_length_inches": "Clamp allowance",
-    }
-    defaults = {}
-    errors = []
-    for key, label in field_names.items():
-        try:
-            value = int(request.POST.get(key, ""))
-        except (TypeError, ValueError):
-            errors.append(f"{label} must be a whole number from 0 to 120 inches.")
-            continue
-        if not 0 <= value <= 120:
-            errors.append(f"{label} must be from 0 to 120 inches.")
-        else:
-            defaults[key] = value
-    if errors:
-        for error in errors:
-            messages.error(request, error)
-        return redirect("review_load", load_id=load_id)
-
-    item_configs = dict(load.item_configs or {})
-    item_configs["_defaults"] = defaults
-    load.item_configs = item_configs
-    load.save(update_fields=["item_configs"])
-    messages.success(request, "Load visualization defaults updated.")
-    return redirect("review_load", load_id=load_id)
 
 
 @require_POST

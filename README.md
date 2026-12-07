@@ -38,7 +38,26 @@ python manage.py runserver
 
 ## Testing
 
-Run core tests:
+Run the ultra-fast tests during tight edit loops:
+
+```bash
+python -m pytest -q -m ultra_fast
+```
+
+Run the expanded fast tier before pushing. The pre-push hook runs this tier
+automatically:
+
+```bash
+python -m pytest -q -m "ultra_fast or fast"
+```
+
+Run the slower integration tier:
+
+```bash
+python -m pytest -q -m slow
+```
+
+Run the complete suite (the CI behavior) and show the 20 slowest tests:
 
 ```bash
 python -m pytest -q

@@ -1,8 +1,12 @@
+import pytest
+
 from django.contrib import admin
 from django.test import SimpleTestCase
 
 from inventory.admin import ExtraLoadItemAdmin, ShedShipmentPartAdmin
 from inventory.models import ExtraLoadItem, ShedShipmentPart
+
+pytestmark = pytest.mark.fast
 
 
 class OtherLoadsAdminTests(SimpleTestCase):

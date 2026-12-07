@@ -1,3 +1,5 @@
+import pytest
+
 from django.test import SimpleTestCase
 
 from inventory.buildsheet_tool import (
@@ -5,6 +7,8 @@ from inventory.buildsheet_tool import (
     OPTION_NAME_TO_FORM_KEY,
     validate_option_mapping_keys,
 )
+
+pytestmark = pytest.mark.fast
 
 
 class BuildsheetOptionMappingTests(SimpleTestCase):

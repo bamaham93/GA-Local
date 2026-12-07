@@ -38,6 +38,11 @@ urlpatterns = [
         name="update_load_visualization_defaults",
     ),
     path(
+        "loads/<int:load_id>/items/<int:shed_id>/toggle-clamps/",
+        views.toggle_item_clamps,
+        name="toggle_item_clamps",
+    ),
+    path(
         "sheds/<int:shed_id>/height/",
         views.update_shed_height_override,
         name="update_shed_height_override",
