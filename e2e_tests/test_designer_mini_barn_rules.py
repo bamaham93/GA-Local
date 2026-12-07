@@ -38,7 +38,7 @@ def test_mini_barn_constraints_and_default_dimensions(page, live_server):
     page.locator('.wall-tab[data-wall="left"]').click()
     page.locator('select[aria-label="Door material"]').select_option("fiberglass")
     page.locator('select[aria-label="Glass design"]').select_option("6lite")
-    page.locator('[data-acc="size"] [data-size="10x24"]').click()
+    page.locator('[data-acc="size"] [data-size="10x20"]').click()
 
     assert "5' Double Door" in page.locator(".op-list").inner_text()
     assert page.locator('select[aria-label="Door material"]').input_value() == "fiberglass"
