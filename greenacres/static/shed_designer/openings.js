@@ -3,10 +3,9 @@
 // measured left (-) to right (+) as seen from outside that wall.
 
 // Windows offered (sizes in feet). Double-hung: each sash is `cols` x `rows` panes.
-// `shutterable: false` = never gets shutters (the 18x27 is shown without them).
 // The 24x47 is a 24x36 with an 11" transom above it.
 export const OPENING_TYPES = {
-  win18x27: { kind: 'window', name: '18" × 27" Window', short: 'Window 18×27', w: 1.5, h: 2.25, cols: 2, rows: 2, shutterable: false },
+  win18x27: { kind: 'window', name: '18" × 27" Window', short: 'Window 18×27', w: 1.5, h: 2.25, cols: 2, rows: 2 },
   win24x36: { kind: 'window', name: '24" × 36" Window', short: 'Window 24×36', w: 2, h: 3, cols: 2, rows: 2 },
   win30x36: { kind: 'window', name: '30" × 36" Window', short: 'Window 30×36', w: 2.5, h: 3, cols: 3, rows: 2 },
   win24x47: { kind: 'window', name: '24" × 47" Window (with transom)', short: 'Window 24×47', w: 2, h: 47 / 12, cols: 2, rows: 2, transom: 11 / 12 },
@@ -21,7 +20,9 @@ export const isWindow = (type) => OPENING_TYPES[type]?.kind === 'window';
 
 /** Each shutter is half the window's width, set just outside the window trim. */
 export const shutterWidth = (spec) => spec.w * 0.5;
-export const hasShutters = (spec, shutters) => shutters && spec.kind === 'window' && spec.shutterable !== false;
+export const hasShutters = (spec, shutters) => shutters && spec.kind === 'window';
+export const windowHasShutters = (o, fallback = false) => hasShutters(OPENING_TYPES[o.type], o.shutters ?? fallback);
+export const windowHasTrim = (o, fallback = true) => OPENING_TYPES[o.type]?.kind === 'window' && (o.windowTrim ?? fallback);
 
 /** Windows from older saved designs ('window' was a single 24x36) */
 export const migrateType = (type) => (type === 'window' ? DEFAULT_WINDOW : type === 'double' ? 'double5' : type);
@@ -105,7 +106,8 @@ export function openingWidth(o, wallLen, shutters) {
   if (o.type === 'garage') w = Math.min(9, wallLen - 2);
   if (spec.kind === 'window') w += 0.2;                                    // sill overhang
   if (spec.kind === 'door') w += 2 * DOOR_TRIM;                            // trim outside the opening
-  if (hasShutters(spec, shutters)) w += 2 * shutterWidth(spec);
+  if (windowHasTrim(o)) w += 0.64;                                         // optional exterior casing clearance
+  if (windowHasShutters(o, shutters)) w += 2 * shutterWidth(spec);
   return w;
 }
 
@@ -118,10 +120,11 @@ export function fits(list, cand, wallLen, shutters, ignore = -1) {
 
 /** Nearest free spot to the middle of the wall (0.5 ft steps), or null when the wall is full. */
 export function findSpot(list, type, wallLen, shutters, near = 0) {
+  const opening = typeof type === 'string' ? { type } : type;
   for (let d = 0; d <= wallLen; d += 0.5) {
     for (const s of [1, -1]) {
       const x = Math.round((near + s * d) * 2) / 2;
-      if (fits(list, { type, x }, wallLen, shutters)) return x;
+      if (fits(list, { ...opening, x }, wallLen, shutters)) return x;
     }
   }
   return null;
@@ -145,7 +148,7 @@ export function fitWalls(walls, L, W, shutters) {
 }
 
 /** The starting layout: double door and two windows on the front (or a garage door on the left gable). */
-export function defaultWalls(L, W, garage, shutters = true) {
+export function defaultWalls(L, W, garage, shutters = true, windowTrim = true) {
   const walls = { front: [], back: [], left: [], right: [] };
   if (garage) {
     walls.left.push({ type: 'garage', x: 0 });
@@ -160,8 +163,9 @@ export function defaultWalls(L, W, garage, shutters = true) {
   for (const [a, b, side] of [[...leftSpan, -1], [...rightSpan, 1]]) {
     const target = Math.round((a + (b - a) * 0.45) * 2) / 2;
     // nearest free spot to the target that stays on this side of the door
-    const x = findSpot(walls.front, DEFAULT_WINDOW, L, shutters, target);
-    if (x !== null && Math.sign(x - door.x) === side) walls.front.push({ type: DEFAULT_WINDOW, x });
+    const windowOptions = { type: DEFAULT_WINDOW, windowTrim, shutters };
+    const x = findSpot(walls.front, windowOptions, L, shutters, target);
+    if (x !== null && Math.sign(x - door.x) === side) walls.front.push({ ...windowOptions, x });
   }
   return walls;
 }
@@ -172,7 +176,7 @@ export function miniBarnDefaultWalls(width) {
   return {
     front: [], back: [],
     left: [normalizeDoor({ type: door, x: 0 })],
-    right: [{ type: 'win18x27', x: 0 }],
+    right: [{ type: 'win18x27', x: 0, windowTrim: false, shutters: false }],
   };
 }
 
