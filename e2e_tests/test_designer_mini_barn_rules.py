@@ -32,4 +32,14 @@ def test_mini_barn_constraints_and_default_dimensions(page, live_server):
         page.locator('.wall-tab[data-wall="left"]').click()
         assert door in page.locator(".op-list").inner_text()
         page.locator('.wall-tab[data-wall="right"]').click()
-        assert '18" x 27" Window' in page.locator(".op-list").inner_text()
+        assert '18" × 27" Window' in page.locator(".op-list").inner_text()
+
+    # Customer door options must survive resizing while the standard opening changes with width.
+    page.locator('.wall-tab[data-wall="left"]').click()
+    page.locator('select[aria-label="Door material"]').select_option("fiberglass")
+    page.locator('select[aria-label="Glass design"]').select_option("6lite")
+    page.locator('[data-acc="size"] [data-size="10x24"]').click()
+
+    assert "5' Double Door" in page.locator(".op-list").inner_text()
+    assert page.locator('select[aria-label="Door material"]').input_value() == "fiberglass"
+    assert page.locator('select[aria-label="Glass design"]').input_value() == "6lite"
