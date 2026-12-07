@@ -17,7 +17,6 @@ function initLoadVisualization() {
   const deckWidth = 14; // Diagram width only. No trailer-width validation is implied.
   const lowerHeight = 1.8;
   const upperHeight = 6;
-  const blockHeight = 3.6; // Uniform diagram blocks, not actual shed height.
   const deckThickness = 0.5; // Six inches, so the trailer is visible from above and below.
   let angle = -0.7;
   let elevation = 0.65;
@@ -87,34 +86,6 @@ function initLoadVisualization() {
     const upper = data.decks.find(deck => deck.name === 'top');
     const lower = data.decks.find(deck => deck.name === 'lower');
     const upperLength = upper.length, rear = upperLength + lower.length;
-
-    // The two decks share the same centerline. The short front deck is raised
-    // above the long lower deck, like the stepped trailer used by the planner.
-    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
-      [rear,deckWidth,lowerHeight],[upperLength,deckWidth,lowerHeight]],
-      '#d9e3e9', layer, {'stroke-width': 0.32});
-    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
-      [upperLength,deckWidth,upperHeight],[0,deckWidth,upperHeight]],
-      '#c7dceb', layer, {'stroke-width': 0.32});
-    // Visible deck edges, side rails, and the step between deck heights.
-    polygon([[0,0,upperHeight],[upperLength,0,upperHeight],
-      [upperLength,0,upperHeight-0.55],[0,0,upperHeight-0.55]],
-      '#53748b', layer);
-    polygon([[upperLength,0,lowerHeight],[rear,0,lowerHeight],
-      [rear,0,lowerHeight-0.5],[upperLength,0,lowerHeight-0.5]],
-      '#526776', layer);
-    polygon([[upperLength,0,lowerHeight],[upperLength,0,upperHeight],
-      [upperLength,deckWidth,upperHeight],[upperLength,deckWidth,lowerHeight]],
-      '#6f8596', layer);
-    line([upperLength,0,lowerHeight-0.5],[rear,0,lowerHeight-0.5],layer,
-      {stroke:'#374957','stroke-width':0.42});
-    // The front coupling makes the raised nose legible even when the load is empty.
-    line([0,0,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
-      {'stroke-width':0.36});
-    line([0,deckWidth,upperHeight-0.55],[-2.5,deckWidth/2,upperHeight-1.4],layer,
-      {'stroke-width':0.36});
-    line([-2.5,deckWidth/2,upperHeight-1.4],
-      [-2.5,deckWidth/2,upperHeight-3],layer,{'stroke-width':0.36});
     const lowerHeight = 1.8, upperHeight = 6;
     const lowerBottom = lowerHeight - deckThickness, upperBottom = upperHeight - deckThickness;
 
@@ -157,12 +128,6 @@ function initLoadVisualization() {
       deck.boxes.forEach((box, index) => {
         const w = box.width || 8;
         const x = offset+box.x, cy = (deckWidth-w)/2;
-        all.push({box, index, x, y:cy, w, deckZ,
-          depth: project(x+box.length/2, cy+w/2, deckZ+blockHeight/2)[1]});
-      });
-    });
-    all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ}) => {
-      const x2 = x+box.length, y2 = y+w, z = deckZ+blockHeight;
         const height = box.shed_height_inches ? box.shed_height_inches / 12 : 3.6;
         all.push({box, index, x, y:cy, w, deckZ, height,
           depth: project(x+box.length/2, cy+w/2, deckZ+height/2)[1]});
@@ -176,24 +141,6 @@ function initLoadVisualization() {
       const shades = colors[box.kind] || colors.item;
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
       polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
-      // Close both end walls and the far side so sheds read as complete objects
-      // when users rotate the trailer. The underside is included as well.
-      polygon([[x,y,deckZ],[x,y2,deckZ],[x,y2,z],[x,y,z]], shades[0], group);
-      polygon([[x,y2,deckZ],[x2,y2,deckZ],[x2,y2,z],[x,y2,z]], shades[1], group);
-      polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y2,deckZ],[x,y2,deckZ]], '#526776', group);
-      polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
-      const allowanceLength = Math.max(0, box.loaded_length-box.length);
-      if (allowanceLength > 0) {
-        const allowanceEnd = x2+allowanceLength;
-        polygon([[x2,y,deckZ+0.08],[allowanceEnd,y,deckZ+0.08],
-          [allowanceEnd,y2,deckZ+0.08],[x2,y2,deckZ+0.08]], '#f4b740', group,
-          {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'});
-      }
-      const title = node('title');
-      const heightText = box.overall_height_inches
-        ? `; overall height ${Math.floor(box.overall_height_inches / 12)} ft ${box.overall_height_inches % 12} in`
-        : '';
-      title.textContent = `${box.label} - ${box.kind}; base ${box.length} ft; NED eaves ${box.eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; total ${box.loaded_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${heightText}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       polygon([[x,y2,deckZ],[x2,y2,deckZ],[x2,y2,z],[x,y2,z]], shades[1], group);
       polygon([[x,y,deckZ],[x,y2,deckZ],[x,y2,z],[x,y,z]], shades[1], group);
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y2,deckZ],[x,y2,deckZ]], '#b6c4ce', group);
@@ -271,7 +218,7 @@ function initLoadVisualization() {
           button.className = 'btn btn-sm btn-outline-primary';
           button.textContent = box.has_height_override ? 'Edit shed height' : 'Set shed height';
           button.dataset.shedId = box.shed_id;
-          button.dataset.heightInches = box.overall_height_inches || '';
+          button.dataset.heightInches = box.shed_height_inches || '';
           button.dataset.heightNote = box.height_override_note || '';
           button.addEventListener('click', () => openHeightOverride(
             box.shed_id, button.dataset.heightInches, button.dataset.heightNote
