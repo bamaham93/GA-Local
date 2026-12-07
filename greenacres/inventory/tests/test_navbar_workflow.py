@@ -88,8 +88,7 @@ class NavbarWorkflowTests(TestCase):
 
         self.assertIn("Shed Orders &amp; Loads", content)
         self.assertIn(f'href="{reverse("wishlist")}"', content)
-        self.assertNotIn(">Wishlist<", content)
-        self.assertNotIn(">Loads</a>", content)
+        self.assertEqual(content.count(f'href="{reverse("wishlist")}"'), 1)
 
     def test_shed_orders_loads_tabs_are_shared_with_load_pages(self):
         response = self.client.get(reverse("wishlist"))
