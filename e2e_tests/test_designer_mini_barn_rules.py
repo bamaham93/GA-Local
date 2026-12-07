@@ -5,7 +5,11 @@ import pytest
 @pytest.mark.django_db(transaction=True)
 def test_mini_barn_constraints_and_default_dimensions(page, live_server):
     page.goto(live_server.url + "/designer/")
-    page.get_by_role("button", name="Mini Barn").click()
+    page.get_by_role("button", name="Start Designing").click()
+    assert page.locator("#welcome").is_hidden()
+
+    mini_barn = page.locator('[data-style="mini-barn"]')
+    mini_barn.click()
 
     assert "4'" in page.locator("#panel").inner_text()
     assert page.get_by_role("radio", name="New England Deluxe").count() == 0
