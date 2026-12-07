@@ -16,8 +16,8 @@ const DEFAULT = {
   siding: 'panel', trimLevel: 'signature', porch: false, wallRaise: 0, roof: 'shingles', buildOnSite: false,
   garageDoor: { style: 'standard', panel: 'sp', windows: 'none', color: 'white' },
   vents: { gable: 'none', ridge: false, cupola: 'none', copper: false },
-  shutters: true,
-  walls: defaultWalls(16, 10, false),
+  shutters: false, windowOptionsVersion: 2,
+  walls: defaultWalls(16, 10, false, false, true),
   colors: { siding: '#737985', trim: '#c6cad0', roof: '#34373d', door: 'match', shutter: '#1d2025' },
   interior: [], flooring: 'standard', notes: '',
 };
@@ -48,10 +48,20 @@ function normalize(s) {
   [out.width, out.length] = closestSize(styleOf(out.style), out.width, out.length);
   if (!out.walls) out.walls = styleOf(out.style).id === 'mini-barn'
     ? miniBarnDefaultWalls(out.width)
-    : defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
-  // Older designs: generic 'window' becomes the 24x36; drop any opening type no longer offered
+    : defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters, styleOf(out.style).windowTrimDefault !== false);
+  // Older designs: generic 'window' becomes the 24x36; preserve their previous trim/shutter defaults.
+  const legacyWindowOptions = !s.windowOptionsVersion;
+  const defaultWindowTrim = styleOf(out.style).windowTrimDefault !== false;
   out.walls = Object.fromEntries(Object.entries(out.walls).map(([w, list]) => [w,
-    (list || []).map((o) => ({ ...o, type: migrateType(o.type) })).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
+    (list || []).map((o) => {
+      const item = { ...o, type: migrateType(o.type) };
+      if (isWindow(item.type)) {
+        if (item.windowTrim == null) item.windowTrim = defaultWindowTrim;
+        if (item.shutters == null) item.shutters = legacyWindowOptions && item.type !== 'win18x27' ? !!(s.shutters ?? true) : false;
+      }
+      return item;
+    }).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
+  out.windowOptionsVersion = 2;
   if (s.trim === 'ne' && !s.trimLevel) out.trimLevel = 'newengland'; // older designs had a corner-board choice
   if (!TRIM_LEVELS.some((t) => t.id === out.trimLevel)) out.trimLevel = 'signature';
   const style = styleOf(out.style);
@@ -151,7 +161,7 @@ function change(patch, quiet = false) {
   Object.assign(state, patch);
   const note = fixChoices(state);
   if (note && !quiet) toast(note);
-  if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch) {
+  if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch || 'walls' in patch) {
     const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
     state.walls = walls;
     if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
@@ -291,14 +301,14 @@ function renderSections() {
       <div class="wall-tabs" role="tablist">${WALLS.map((w) => `<button class="wall-tab${w.id === selectedWall ? ' sel' : ''}" data-wall="${w.id}" role="tab" aria-selected="${w.id === selectedWall}">${w.name}<small>${countText((state.walls[w.id] || []).length)}</small></button>`).join('')}</div>
       ${label('On this wall')}
       ${onWall.length ? `<div class="op-list">${onWall.map((o, i) => `<div class="op-row">
-        <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small>${isDoor(o.type) ? doorOptions(o, i) : ''}</span>
+        <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small>${isDoor(o.type) ? doorOptions(o, i) : isWindow(o.type) ? windowOptionPicker(o, i) : ''}</span>
         <button class="op-btn" data-move="-1" data-idx="${i}" aria-label="Move left" title="Move left">‹</button>
         <button class="op-btn" data-move="1" data-idx="${i}" aria-label="Move right" title="Move right">›</button>
         <button class="op-btn del" data-remove="${i}" aria-label="Remove" title="Remove">×</button>
       </div>`).join('')}</div>` : '<p class="desc">No doors or windows on this wall yet.</p>'}
       ${sideUnavailable ? '<p class="desc note">Mini Barns do not allow doors or windows on the side walls. Use either gable end.</p>' : `${label('Add to this wall')}<div class="add-grid">${Object.entries(OPENING_TYPES).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>`}
     </div>
-    <div class="group"><div class="opts"><button class="opt${state.shutters ? ' sel' : ''}" data-flag="shutters" role="checkbox" aria-checked="${state.shutters}">${check(state.shutters)}<span>Window Shutters</span></button></div></div>${garageOptions()}`;
+    <p class="desc note">Choose trim and shutters separately for each window.</p>${garageOptions()}`;
 
   const colorTitles = { siding: 'Siding Color', trim: 'Trim Color', roof: 'Roof Color', door: 'Door Color', shutter: 'Shutter Color' };
   const colorBody = PARTS.map(([k]) => {
@@ -392,7 +402,8 @@ function wallSummary(list) {
   const counts = {};
   for (const o of list) {
     const d = doorDetails(o);
-    const label = OPENING_TYPES[o.type].name + (d ? ` (${d})` : '');
+    const windowOptions = isWindow(o.type) ? ` (${o.windowTrim ? 'Trim' : ''}${o.windowTrim && o.shutters ? ' + ' : ''}${o.shutters ? 'Shutters' : ''}${!o.windowTrim && !o.shutters ? 'No trim or shutters' : ''})` : '';
+    const label = OPENING_TYPES[o.type].name + (d ? ` (${d})` : '') + windowOptions;
     counts[label] = (counts[label] || 0) + 1;
   }
   return Object.entries(counts).map(([t, n]) => `${n > 1 ? `${n} × ` : ''}${t}`).join(', ');
@@ -448,8 +459,13 @@ $('#sections').addEventListener('click', (e) => {
       toast(`The ${styleOf(state.style).name} is only available with New England Deluxe trim`);
       return;
     }
-    if (level !== state.trimLevel) change({ trimLevel: level, shutters: level === 'signature' });
+    if (level !== state.trimLevel) change({ trimLevel: level });
     return;
+  }
+  if (d.windowOption) {
+    const [windowTrim, shutters] = ({ none: [false, false], trim: [true, false], shutters: [false, true], both: [true, true] })[d.val];
+    const list = (state.walls[selectedWall] || []).map((o, i) => i === +d.idx ? { ...o, windowTrim, shutters } : o);
+    change({ walls: { ...state.walls, [selectedWall]: list } }); return;
   }
   if (d.set) { change({ [d.set]: JSON.parse(d.val) }); return; }
   if (d.flag) { change({ [d.flag]: !state[d.flag] }); return; }
@@ -487,6 +503,13 @@ function doorOptions(o, i) {
   const fg = o.finish === 'fiberglass';
   return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type), o.lite, 'Glass design') + sel('hung', hangOptions(o.type), o.hung, 'Slab or pre-hung') : ''}</span>`;
 }
+function windowOptionPicker(o, i) {
+  const current = o.windowTrim ? (o.shutters ? 'both' : 'trim') : (o.shutters ? 'shutters' : 'none');
+  const choices = [['none', 'None'], ['trim', 'Trim'], ['shutters', 'Shutters'], ['both', 'Both']];
+  return `<span class="window-options" role="radiogroup" aria-label="${esc(OPENING_TYPES[o.type].name)} options">${choices.map(([id, name]) =>
+    `<button class="window-option${current === id ? ' sel' : ''}" data-window-option="1" data-idx="${i}" data-val="${id}" role="radio" aria-checked="${current === id}">${name}</button>`).join('')}</span>`;
+}
+
 $('#sections').addEventListener('change', (e) => {
   const s = e.target.closest('[data-door-opt]');
   if (!s) return;
@@ -503,9 +526,10 @@ function addOpening(type) {
   }
   const list = state.walls[selectedWall] || [];
   const len = wallLength(selectedWall, state.length, state.width);
-  const x = findSpot(list, type, len, state.shutters);
+  const windowOptions = isWindow(type) ? { windowTrim: styleOf(state.style).windowTrimDefault !== false, shutters: false } : {};
+  const x = findSpot(list, { type, ...windowOptions }, len, state.shutters);
   if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
-  const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x })] } };
+  const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x, ...windowOptions })] } };
   if (type === 'garage' && !hasGarage(state.walls)) {
     const before = currentWalls();
     const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });
