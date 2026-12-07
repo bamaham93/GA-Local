@@ -959,13 +959,6 @@ def load_contents(request):
                         f"{contained_shed.display_abbreviation()}~KIT~JMM"
                     )
                     try:
-                        contained_shed.elk_calendar_url = build_google_calendar_event_link(
-                            title=contained_elk_title,
-                            start=cal_date,
-                            end=cal_date,
-                            details=contained_shed_details,
-                            location="",
-                            all_day=True,
                         contained_shed.elk_calendar_url = (
                             build_google_calendar_event_link(
                                 title=contained_elk_title,
