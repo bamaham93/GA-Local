@@ -166,6 +166,24 @@ export function defaultWalls(L, W, garage, shutters = true) {
   return walls;
 }
 
+export function miniBarnDefaultWalls(width) {
+  const door = width <= 8 ? 'single' : width <= 10 ? 'double5' : 'double6';
+  return {
+    front: [], back: [],
+    left: [normalizeDoor({ type: door, x: 0 })],
+    right: [{ type: 'win18x27', x: 0 }],
+  };
+}
+
+export function isMiniBarnDefaultWalls(walls, width) {
+  const expected = miniBarnDefaultWalls(width);
+  return WALLS.every(({ id }) => {
+    const actual = walls?.[id] || [];
+    return actual.length === expected[id].length && actual.every((opening, i) =>
+      opening.type === expected[id][i].type && opening.x === expected[id][i].x);
+  });
+}
+
 export const hasGarage = (walls) => Object.values(walls || {}).some((list) => list.some((o) => o.type === 'garage'));
 
 export function positionText(x) {
