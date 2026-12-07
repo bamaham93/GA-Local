@@ -1,6 +1,10 @@
+import pytest
+
 from pathlib import Path
 
 from django.test import SimpleTestCase
+
+pytestmark = pytest.mark.fast
 
 
 class BuildsheetLinkTemplateTests(SimpleTestCase):
