@@ -46,7 +46,7 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 - Commit runs black, isort and flake8 on the changed files. These come from
   pre-commit's own cached environments, so they work whether or not `.venv` is
   activated.
-- Push runs the fast test tier and blocks pushes to `main`/`master`. The test
+- Push runs the fast tier and blocks pushes to `main`/`master`. The test
   hook uses the active interpreter, so activate `.venv` before pushing.
 
 ## CI

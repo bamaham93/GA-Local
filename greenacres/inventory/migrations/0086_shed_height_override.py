@@ -3,10 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        (
-            "inventory",
-            "0084_truckload_item_configs",
-        )
+        ("inventory", "0085_merge_0084_shed_sale_type_0084_truckload_item_configs"),
     ]
 
     operations = [
@@ -27,4 +24,3 @@ class Migration(migrations.Migration):
             field=models.CharField(blank=True, default="", max_length=240),
         ),
     ]
-

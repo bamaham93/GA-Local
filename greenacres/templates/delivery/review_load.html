@@ -60,51 +60,6 @@
     </div>
   </div>
 
-  <div class="card mb-4">
-    <div class="card-header"><strong>Confirmed Logistics Position</strong></div>
-    <div class="card-body">
-      {% if load.current_lane %}
-        <p class="mb-1"><strong>{{ load.current_lane.label }}</strong></p>
-        <p class="text-muted small mb-3">
-          Last confirmed {{ load.lane_updated_at|date:"M j, Y g:i A"|default:"time not recorded" }}.
-          This is an illustrative logistics step, not GPS tracking.
-        </p>
-      {% elif load.received_date %}
-        <p class="mb-0 text-success">This load has been received and is no longer on an active lane.</p>
-      {% else %}
-        <p class="text-muted mb-3">No lane has been confirmed for this load.</p>
-      {% endif %}
-
-      {% if is_management and not load.received_date %}
-        {% if next_logistics_lanes %}
-          <form method="post" action="{% url 'advance_load_logistics_lane' load.id %}" class="row g-2 align-items-end">
-            {% csrf_token %}
-            <div class="col-sm-8 col-lg-6">
-              <label for="load-logistics-lane" class="form-label">Next confirmed lane</label>
-              <select id="load-logistics-lane" name="lane_id" class="form-select" required>
-                <option value="">Select a lane</option>
-                {% for lane in next_logistics_lanes %}
-                  <option value="{{ lane.id }}">{{ lane.label }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="col-auto">
-              <button type="submit" class="btn btn-primary">
-                {% if load.current_lane %}Advance Lane{% else %}Confirm Departure Lane{% endif %}
-              </button>
-            </div>
-          </form>
-        {% else %}
-          {% if load.current_lane %}
-            <p class="mb-0 text-muted">No additional configured lane follows this position. Receive the load when it arrives.</p>
-          {% else %}
-            <p class="mb-0 text-warning">No valid departure lane is configured for this load. Check its vendor, destination, and Logistics Lanes in Admin.</p>
-          {% endif %}
-        {% endif %}
-      {% endif %}
-    </div>
-  </div>
-
   <div class="alert alert-info" role="note">
     <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
     deck. Use <em>Move to planned load</em> on an Extra Load Item to drag it to a planned load.
@@ -157,16 +112,18 @@
   <div id="deck-panels">
   <section class="card mb-4" aria-labelledby="load-visualization-heading">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <strong id="load-visualization-heading">Load visualization</strong>
-      <button type="button" class="btn btn-sm btn-outline-primary"
-              data-bs-toggle="modal" data-bs-target="#load-visualization-defaults-modal">
-        Edit length defaults
-      </button>
+      <strong id="load-visualization-heading">Trailer load visualization</strong>
       {% if is_management %}
-      <button type="button" class="btn btn-sm btn-outline-primary"
-              data-bs-toggle="modal" data-bs-target="#height-settings-modal">
-        Shed heights &amp; alerts
-      </button>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-primary"
+                data-bs-toggle="modal" data-bs-target="#load-visualization-defaults-modal">
+          Edit length defaults
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-primary"
+                data-bs-toggle="modal" data-bs-target="#height-settings-modal">
+          Shed heights &amp; alerts
+        </button>
+      </div>
       {% endif %}
       <div class="btn-group btn-group-sm" role="group" aria-label="Visualization controls">
         <button type="button" id="load-view-left" class="btn btn-outline-secondary">Rotate left</button>
@@ -177,19 +134,21 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="small text-muted">Schematic stepped trailer: raised top deck at the front, lower deck behind it. The solid item body shows base length. Eaves match each shed’s roof color. Amber marks clamp space, gaps between sheds, and clearance before the first lower-deck item. Height is calculated from each assigned shed’s saved shed height and actual deck position. Diagram block height and placement are illustrative; this is not a fit or safety check. Drag on the diagram to rotate and scroll to zoom.</p>
-      {% if load_visualization.ground_height_inches %}
-        <p class="mb-3"><strong>Highest point on load:</strong> {{ load_visualization.ground_height_feet }}' {{ load_visualization.ground_height_remainder_inches }}" from ground ({{ load_visualization.ground_height_shed.item_label }} on {{ load_visualization.ground_height_shed.deck_name|title }} deck)</p>
-      {% else %}
-        <p class="mb-3 text-muted">Assign sheds to a deck to calculate the load’s ground-to-top height.</p>
+      {% if load_visualization.highest_point %}
+        <p class="mb-2"><strong>Highest point on load:</strong> {{ load_visualization.highest_point.height_feet }}' {{ load_visualization.highest_point.height_remainder_inches }}"</p>
       {% endif %}
       {% for alert in load_visualization.height_alerts %}
         <div class="alert alert-{{ alert.level }} py-2 mb-2" role="status">
-          <strong>{{ alert.label }} - Highest point of load ({{ alert.item_label }} on {{ alert.deck_name|title }} deck):</strong>
-          {{ alert.message }} (ground-to-top height {{ alert.height_feet }}' {{ alert.height_remainder_inches }}").
+          <strong>{{ alert.label }}:</strong> {{ alert.message }}
           {% if is_management %}<button type="button" class="btn btn-sm btn-outline-dark ms-2 js-edit-shed-height"
             data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.shed_height_inches }}"
             data-height-note="{{ alert.height_override_note }}">Edit height</button>{% endif %}
+        </div>
+      {% endfor %}
+      {% for alert in load_visualization.overhang_alerts %}
+        <div class="alert alert-warning py-2 mb-2" role="status">
+          <strong>Overhang - {{ alert.item_label }}:</strong>
+          extends {{ alert.overhang_feet }}' {{ alert.overhang_remainder_inches }}" beyond the trailer end.
         </div>
       {% endfor %}
       <div class="row g-3">
@@ -197,6 +156,7 @@
           <svg id="load-visualization" class="w-100 border rounded bg-light"
                style="height: min(60vw, 520px); min-height: 290px; touch-action: none;"
                role="img" aria-label="Schematic 3D view of the top and lower decks"
+               title="Drag to rotate; scroll to zoom."
                data-height-edit-url="{% if is_management %}{% url 'update_shed_height_override' 0 %}{% endif %}"
                data-clamp-url="{% if is_management %}{% url 'toggle_item_clamps' load.id 0 %}{% endif %}"></svg>
         </div>
@@ -211,48 +171,47 @@
           {% endif %}
         </div>
       </div>
-      <div class="table-responsive mt-4">
+      <details class="mt-3">
+        <summary class="fw-semibold">Dimensions and allowances</summary>
+      <div class="table-responsive mt-2">
         <table class="table table-sm table-bordered align-middle mb-0">
           <thead class="table-light">
             <tr>
               <th rowspan="2" scope="col">Deck / item</th>
+              <th rowspan="2" scope="col" class="text-end">Overall height</th>
               <th rowspan="2" scope="col" class="text-end">Length without allowances (ft)</th>
-              <th colspan="6" scope="colgroup" class="text-center">Added allowances (in)</th>
+              <th colspan="3" scope="colgroup" class="text-center">Added allowances (in)</th>
               <th rowspan="2" scope="col" class="text-end">Length with allowances (ft)</th>
             </tr>
-            <tr>
-              <th class="text-end">Front eaves</th><th class="text-end">Rear eaves</th>
-              <th class="text-end">Clamps</th><th class="text-end">Gap after</th>
-              <th class="text-end">Top deck overhang</th><th class="text-end">Clearance before</th>
-            </tr>
+            <tr><th class="text-end">NED eaves</th><th class="text-end">Clamps</th><th class="text-end">Gap after</th></tr>
           </thead>
           {% for deck in load_visualization.decks %}
             <tbody>
               <tr class="table-secondary">
                 <th scope="row">{{ deck.name|title }} deck total</th>
+6                <td></td>
                 <td class="text-end fw-semibold">{{ deck.raw_used|floatformat:2 }}</td>
-                <td colspan="6" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
+                <td colspan="3" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
                 <td class="text-end fw-semibold">{{ deck.used|floatformat:2 }}</td>
               </tr>
               {% for item in deck.boxes %}
                 <tr>
                   <th scope="row">{{ item.label }}</th>
+                  <td class="text-end">{% if item.overall_height_inches %}{{ item.overall_height_feet }}' {{ item.overall_height_remainder_inches }}"{% else %}—{% endif %}</td>
                   <td class="text-end">{{ item.length|floatformat:2 }}</td>
-                  <td class="text-end">{{ item.front_eaves_inches|floatformat:0 }}</td>
-                  <td class="text-end">{{ item.rear_eaves_inches|floatformat:0 }}</td>
+                  <td class="text-end">{{ item.eaves_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.clamp_inches|floatformat:0 }}</td>
                   <td class="text-end">{{ item.margin_inches|floatformat:0 }}</td>
-                  <td class="text-end">{{ item.top_deck_overhang_inches|floatformat:0 }}</td>
-                  <td class="text-end">{{ item.front_clearance_inches|floatformat:0 }}</td>
-                  <td class="text-end">{{ item.allocated_length|floatformat:2 }}</td>
+                  <td class="text-end">{{ item.loaded_length|floatformat:2 }}</td>
                 </tr>
               {% empty %}
-                <tr><td colspan="9" class="text-muted">No items assigned to this deck.</td></tr>
+                <tr><td colspan="7" class="text-muted">No items assigned to this deck.</td></tr>
               {% endfor %}
             </tbody>
           {% endfor %}
         </table>
       </div>
+      </details>
     </div>
   </section>
   <div class="modal fade" id="load-visualization-defaults-modal" tabindex="-1"
@@ -286,6 +245,79 @@
       </form>
     </div>
   </div>
+  {% if is_management %}
+  <div class="modal fade" id="height-settings-modal" tabindex="-1" aria-labelledby="height-settings-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="height-settings-title">Shed heights and height alerts</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <h6>Configured style and width defaults</h6>
+          <p class="small text-muted">These are overall base heights. Recorded wall raises, vents, cupolas, and metal roof adjustments are added; a shed-specific overall height override replaces the estimate for that shed.</p>
+          <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Style</th><th>Width</th><th>Overall height</th></tr></thead>
+              <tbody>
+                {% for profile in height_profiles %}
+                <tr><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
+                {% empty %}<tr><td colspan="3" class="text-muted">No style height profiles are configured.</td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <form method="post" action="{% url 'update_shed_height_profile' %}" class="border rounded p-3 mb-4">
+            {% csrf_token %}
+            <h6>Set or update a default height</h6>
+            <div class="row g-2 align-items-end">
+              <div class="col-md-5"><label class="form-label" for="height-profile-style">Style</label><select class="form-select" id="height-profile-style" name="style" required><option value="">Select</option>{% for value,label in shed_style_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-md-3"><label class="form-label" for="height-profile-width">Width</label><select class="form-select" id="height-profile-width" name="width"><option value="">All widths</option>{% for value,label in shed_width_choices %}<option value="{{ value }}">{{ label }} ft</option>{% endfor %}</select></div>
+              <div class="col-md-2"><label class="form-label" for="height-profile-feet">Feet</label><input class="form-control" id="height-profile-feet" name="height_feet" type="number" min="0" max="30" required></div>
+              <div class="col-md-2"><label class="form-label" for="height-profile-inches">Inches</label><input class="form-control" id="height-profile-inches" name="height_inches" type="number" min="0" max="11" value="0" required></div>
+            </div>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Save default height</button>
+          </form>
+
+          <form method="post" action="{% url 'update_height_alert_settings' %}" class="border rounded p-3">
+            {% csrf_token %}
+            <h6>Height thresholds and option adjustments</h6>
+            <p class="small text-muted">Alert thresholds are in inches. The highest threshold reached is shown. Adjustments are also in inches; a metal roof defaults to no added height until you set the measured difference.</p>
+            <div class="row g-2">
+              {% for field in height_threshold_fields %}
+              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
+              {% endfor %}
+            </div>
+            <div class="row g-2 mt-1">
+              {% for field in height_modifier_fields %}
+              <div class="col-md-3"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
+              {% endfor %}
+            </div>
+            <div class="row g-2 mt-1">
+              {% for field in height_message_fields %}
+              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} message</label><textarea class="form-control" id="{{ field.key }}" name="{{ field.key }}" rows="2" maxlength="240" required>{{ field.value }}</textarea></div>
+              {% endfor %}
+            </div>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Save height thresholds</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal fade" id="shed-height-override-modal" tabindex="-1" aria-labelledby="shed-height-override-title" aria-hidden="true">
+    <div class="modal-dialog">
+      <form id="shed-height-override-form" method="post" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific overall height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <p class="small text-muted">Enter the final overall height including any raised walls, top vents, metal roofing, or combinations. Leave both height fields blank to remove the override and return to the configured estimate.</p>
+          <div class="row g-2"><div class="col"><label class="form-label" for="shed-height-feet">Feet</label><input class="form-control" id="shed-height-feet" name="height_feet" type="number" min="0" max="30"></div><div class="col"><label class="form-label" for="shed-height-inches">Inches</label><input class="form-control" id="shed-height-inches" name="height_inches" type="number" min="0" max="11"></div></div>
+          <label class="form-label mt-3" for="shed-height-note">Options / measurement note</label><input class="form-control" id="shed-height-note" name="height_override_note" maxlength="240" placeholder="e.g., 12 in wall raise, ridge vent, metal roof">
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save shed height</button></div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
   {{ load_visualization|json_script:"load-visualization-data" }}
 
   <div class="row mb-3">
@@ -915,4 +947,5 @@
   // Initialize on load and after drag-drop updates
   initClampToggles();
 </script>
+<script defer src="{% static 'delivery/load_visualization.js' %}"></script>
 {% endblock %}

@@ -119,7 +119,8 @@ class LogisticsLaneTests(TestCase):
         self.assertEqual(valid_next_lanes_for_load(self.load), [])
 
         response = self.client.get(reverse("review_load", args=[self.load.id]))
-        self.assertContains(response, "No additional configured lane follows this position.")
+        self.assertNotContains(response, "No additional configured lane follows this position.")
+        self.assertNotContains(response, "Confirmed Logistics Position")
 
     def test_admin_lane_form_uses_named_location_dropdowns(self):
         form = LogisticsLaneAdminForm(instance=self.first_lane)
@@ -246,16 +247,17 @@ class LogisticsLaneTests(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(url).status_code, 405)
 
-    def test_review_load_shows_lane_action_only_to_management(self):
+    def test_review_load_omits_confirmed_logistics_card(self):
         response = self.client.get(reverse("review_load", args=[self.load.id]))
-        self.assertContains(response, "Confirmed Logistics Position")
-        self.assertContains(response, "Confirm Departure Lane")
-        self.assertContains(response, self.first_lane.label)
+        self.assertNotContains(response, "Confirmed Logistics Position")
+        self.assertNotContains(response, "Confirm Departure Lane")
+        self.assertNotContains(response, self.first_lane.label)
+        self.assertNotContains(response, 'name="lane_id"')
 
         non_manager = User.objects.create_user(username="reviewer", password="pw")
         self.client.force_login(non_manager)
         response = self.client.get(reverse("review_load", args=[self.load.id]))
-        self.assertContains(response, "Confirmed Logistics Position")
+        self.assertNotContains(response, "Confirmed Logistics Position")
         self.assertNotContains(response, "Confirm Departure Lane")
         self.assertNotContains(response, 'name="lane_id"')
 

@@ -10,7 +10,7 @@ urlpatterns = [
     path("search", search_sheds, name="search_sheds"),
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
-    # Legacy URL retained while load contents is owned by delivery.
+    # Keep the old URL working while load contents is owned by the delivery app.
     path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
     path(
         "po_shipping_pdf_import/",

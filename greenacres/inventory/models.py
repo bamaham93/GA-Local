@@ -128,7 +128,10 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     item_configs = models.JSONField(
         default=dict,
         blank=True,
-        help_text="Per-item load configuration (e.g., clamps_required). Format: {'shed_<id>': {'clamps_required': true}, ...}",
+        help_text=(
+            "Per-item load configuration (e.g., clamps_required). Format: "
+            "{'shed_<id>': {'clamps_required': true}, ...}"
+        ),
     )
     current_lane = models.ForeignKey(
         "delivery.LogisticsLane",
@@ -389,6 +392,11 @@ class Shed(LifecycleModelMixin, models.Model):
         INVENTORY = "inv", _("Inventory")
         SOLD = "sold", _("Sold")
 
+    class SaleType(models.TextChoices):
+        UNKNOWN = "unknown", _("Unknown")
+        STOCK = "stock", _("Stock sale")
+        CUSTOMER_ORDER = "customer_order", _("Customer order")
+
     class Siding(models.TextChoices):
         VINYL = "v", _("Vinyl")
         PAINTED = "p", _("Painted")
@@ -483,6 +491,9 @@ class Shed(LifecycleModelMixin, models.Model):
     serial = models.CharField(max_length=10, db_index=True, blank=True)
     customer_code = models.CharField(
         null=True, blank=True, max_length=10, db_index=True
+    )
+    sale_type = models.CharField(
+        max_length=14, choices=SaleType.choices, default=SaleType.UNKNOWN
     )
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)

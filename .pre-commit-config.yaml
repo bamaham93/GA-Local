@@ -30,7 +30,7 @@ repos:
         additional_dependencies: [flake8-bugbear==25.11.29]
         stages: [pre-commit, pre-push]
 
-  # Run the focused fast tier on push; CI runs the complete suite.
+  # Local hook to run the focused fast tier on push. The full suite runs in CI.
   - repo: local
     hooks:
       - id: run-tests
