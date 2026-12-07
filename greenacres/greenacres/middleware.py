@@ -8,6 +8,7 @@ class LoginRequiredByDefaultMiddleware:
 
     public_url_names = {
         "shed-designer",
+        "designer-submit",
         "login",
         "password_reset",
         "password_reset_done",
