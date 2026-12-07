@@ -1,0 +1,12 @@
+[Unit]
+Description=CrossCut SQLite database backup email
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+WorkingDirectory=__PROJECT_DIR__
+EnvironmentFile=__ENV_FILE__
+ExecStart=__VENV_BIN__/python manage.py email_db_backup

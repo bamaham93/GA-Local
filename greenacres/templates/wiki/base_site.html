@@ -9,11 +9,12 @@
     <meta name="author" content="www.django-wiki.org">
 
     <link href="{% static "wiki/bootstrap/css/wiki-bootstrap.min.css" %}" rel="stylesheet">
+    <link href="{% static "css/environment.css" %}" rel="stylesheet">
 
     {% render_block "css" %}
   </head>
 
-  <body>
+  <body{% if not crosscut_is_production %} class="cc-nonprod"{% endif %}>
 
     {% block wiki_body %}
 

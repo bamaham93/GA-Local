@@ -13,7 +13,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone as django_timezone
 from django.views.decorators.cache import cache_page
@@ -51,12 +51,127 @@ from .InventoryInterface import (
     get_website_listings,
 )
 from .models import SerialAlias
+from .forms import InventoryCountImportForm, InventoryCountManualForm
+from .inventory_count_explainer import (
+    check_inventory_count_row,
+    flow_caption,
+    format_quantity,
+    make_manual_row,
+    parse_inventory_count_export,
+    plain_text_explanation,
+    summarize_findings,
+)
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+
+def _count_finding_context(finding):
+    return {
+        "severity": finding.severity,
+        "severity_class": {
+            "error": "danger",
+            "attention": "warning",
+            "note": "info",
+        }[finding.severity],
+        "code": finding.code,
+        "headline": finding.headline,
+        "look_for": finding.look_for,
+    }
+
+
+def _count_row_context(row):
+    findings = check_inventory_count_row(row)
+    return {
+        "product_id": row.product_id,
+        "description": row.description,
+        "flow": row.as_flow_data(),
+        "findings": [_count_finding_context(finding) for finding in findings],
+        "plain_text": plain_text_explanation(row),
+        "caption": flow_caption(row, findings),
+        "open_purchase_orders": format_quantity(row.open_purchase_orders),
+        "open_sales_orders": format_quantity(row.open_sales_orders),
+    }
+
+
+@login_required
+def inventory_count_explainer(request):
+    """Explain one EBMS Count row or build a diagnostic worklist from an export."""
+    manual_form = InventoryCountManualForm(prefix="manual")
+    import_form = InventoryCountImportForm(prefix="import")
+    manual_result = None
+    import_result = None
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "manual":
+            manual_form = InventoryCountManualForm(request.POST, prefix="manual")
+            if manual_form.is_valid():
+                manual_result = _count_row_context(
+                    make_manual_row(
+                        product_id=manual_form.cleaned_data["product_id"],
+                        processed=manual_form.cleaned_data["processed"],
+                        ordered_in=manual_form.cleaned_data["ordered_in"],
+                        received=manual_form.cleaned_data["received"],
+                        ordered_out=manual_form.cleaned_data["ordered_out"],
+                        shipped=manual_form.cleaned_data["shipped"],
+                        net_ordered=manual_form.cleaned_data["net_ordered"],
+                        on_hand=manual_form.cleaned_data["on_hand"],
+                    )
+                )
+                manual_result["warehouse"] = manual_form.cleaned_data["warehouse"]
+        elif action == "import":
+            import_form = InventoryCountImportForm(
+                request.POST, request.FILES, prefix="import"
+            )
+            if import_form.is_valid():
+                uploaded_file = import_form.cleaned_data["export_file"]
+                raw_export = uploaded_file.read()
+                export_text = raw_export.decode("utf-8-sig", errors="replace")
+                parsed = parse_inventory_count_export(export_text)
+                if not parsed.rows:
+                    import_form.add_error(
+                        "export_file",
+                        "No Count-tab product rows were found in this file. Export the full EBMS Count report and try again.",
+                    )
+                else:
+                    worklist = [
+                        _count_row_context(row)
+                        for row in parsed.rows
+                        if check_inventory_count_row(row)
+                    ]
+                    severity_order = {"error": 0, "attention": 1, "note": 2}
+                    worklist.sort(
+                        key=lambda item: min(
+                            severity_order[finding["severity"]]
+                            for finding in item["findings"]
+                        )
+                    )
+                    import_result = {
+                        "warehouse": import_form.cleaned_data["warehouse"],
+                        "export_date": import_form.cleaned_data["export_date"],
+                        "filename": uploaded_file.name,
+                        "rows_imported": len(parsed.rows),
+                        "warnings": parsed.warnings,
+                        "totals_match": parsed.totals_match,
+                        "worklist": worklist,
+                        "summary": summarize_findings(parsed.rows),
+                    }
+
+    return render(
+        request,
+        "webtools/inventory_count_explainer.html",
+        {
+            "title": "Inventory Count Explainer",
+            "manual_form": manual_form,
+            "import_form": import_form,
+            "manual_result": manual_result,
+            "import_result": import_result,
+        },
+    )
+
 
 def _smtp_test_recipient(request):
     default_recipient = getattr(settings, "CROSSCUT_SMTP_TEST_RECIPIENT", "")
@@ -851,11 +966,8 @@ def _save_website_urls(matched_web_items, alias_map):
 
 @login_required
 def shed_calculations(request):
-    """
-    Calculates linear, perimeter, and area for sheds.
-    (UI lives in the template.)
-    """
-    return render(request, "webtools/shed_calculations.html", context={})
+    """Keep the former Shed Calculator address working after its consolidation."""
+    return redirect("pos:delivery_calculator")
 
 
 @login_required

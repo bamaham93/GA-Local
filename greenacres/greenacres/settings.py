@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Apply runtime compatibility patches (e.g., Python 3.14 + Django shims)
 try:
     from . import compat  # noqa: F401
@@ -26,9 +28,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Defaults to True so local development and the test suite keep working with no
@@ -47,6 +46,35 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() not in {
     "off",
 }
 
+# SECURITY WARNING: keep the secret key used in production secret!
+#
+# Production supplies DJANGO_SECRET_KEY from /etc/ga-local/env and deploy.sh
+# refuses to deploy without it.  Local development and the test suite fall back
+# to the throwaway key below so they need no setup.  That fallback is committed
+# to a public repository: anyone holding it can forge session cookies and
+# password-reset tokens, so a host serving real sessions must never use it.
+# Refusing to start is the only safe failure -- silently falling back would
+# leave production signing with a published key and nothing would look wrong.
+INSECURE_DEVELOPMENT_SECRET_KEY = (
+    "django-insecure-2^m5mgq5f-a4l_2cypr%8hm56e&$x7vvmsx)%fot)n2lh1o2c4"
+)
+
+
+def _resolve_secret_key(debug: bool) -> str:
+    secret_key = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+    if secret_key:
+        return secret_key
+    if not debug:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set when DEBUG is off. Generate one "
+            "on the host with: python -c 'from django.core.management.utils "
+            "import get_random_secret_key; print(get_random_secret_key())'"
+        )
+    return INSECURE_DEVELOPMENT_SECRET_KEY
+
+
+SECRET_KEY = _resolve_secret_key(DEBUG)
+
 ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
@@ -61,6 +89,9 @@ ALLOWED_HOSTS = [
     "crosscut",
     "crosscut.local",
     "gaga",
+    # The production Pi's hostname is "gaga", so Avahi advertises gaga.local
+    # (crosscut.local is only advertised if the Pi is renamed).
+    "gaga.local",
     "greenacres.local",
     "raspberrypi.local",
 ]
@@ -75,9 +106,13 @@ CSRF_TRUSTED_ORIGINS = [
     "http://crosscut",
     "http://greenacres.local",
     "http://raspberrypi.local",
-    # IP-based access, both through nginx (:80) and straight to gunicorn (:8000).
+    # The Pi's own mDNS name, over HTTP (current) and HTTPS (PWA rollout).
+    "http://gaga.local",
+    "https://gaga.local",
+    # IP-based access through nginx on both :80 and :8000.
     "http://100.100.106.69",
     "http://100.100.106.69:8000",
+    "https://100.100.106.69",
 ]
 
 
@@ -163,6 +198,8 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "sekizai.context_processors.sekizai",
                 "greenacres.context_processors.build_info",
+                "greenacres.context_processors.environment_banner",
+                "greenacres.context_processors.sentry_feedback",
                 "greenacres.context_processors.feature_flags",
                 "greenacres.context_processors.user_roles",
                 "greenacres.context_processors.operational_process",
@@ -278,9 +315,11 @@ _GOOGLE_PROVIDER_SETTINGS = {
     "SCOPE": ["openid", "email", "profile"],
     "AUTH_PARAMS": {
         "access_type": "online",
-        "hd": GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
-        if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
-        else "",
+        "hd": (
+            GOOGLE_WORKSPACE_ALLOWED_DOMAINS[0]
+            if GOOGLE_WORKSPACE_ALLOWED_DOMAINS
+            else ""
+        ),
     },
     "OAUTH_PKCE_ENABLED": True,
 }
@@ -323,6 +362,28 @@ def _env_bool(name: str, default: bool = False) -> bool:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
+
+def _https_security_settings(enabled: bool) -> dict:
+    """
+    Settings that are only correct once nginx terminates TLS for CrossCut.
+
+    They are opt-in (``CROSSCUT_HTTPS=1`` in ``/etc/ga-local/env``) because
+    Secure cookies are not sent over plain HTTP: turning them on early would
+    break login on the HTTP fallback.  Gunicorn listens only on 127.0.0.1 and
+    nginx overwrites ``X-Forwarded-Proto``, so trusting that header is safe.
+    HSTS is deliberately not enabled; see ``docs/https.md``.
+    """
+    if not enabled:
+        return {}
+    return {
+        "SECURE_PROXY_SSL_HEADER": ("HTTP_X_FORWARDED_PROTO", "https"),
+        "SESSION_COOKIE_SECURE": True,
+        "CSRF_COOKIE_SECURE": True,
+    }
+
+
+CROSSCUT_HTTPS = _env_bool("CROSSCUT_HTTPS")
+globals().update(_https_security_settings(CROSSCUT_HTTPS))
 
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
@@ -414,9 +475,9 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
@@ -459,6 +520,54 @@ except Exception:  # pragma: no cover - fallback
 
 
 # ---------------------------------------------------------------------------
+# Error monitoring (Sentry)
+# ---------------------------------------------------------------------------
+
+# Reporting is opt-in: nothing is sent unless SENTRY_DSN is set, so local
+# development and the test suite never talk to Sentry.  Production sets it in
+# /etc/ga-local/env; the dev instance can set it too and is told apart by
+# SENTRY_ENVIRONMENT rather than by a separate code path.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+
+
+def _sentry_release():
+    """Identify the running commit so issues group by deploy.
+
+    deploy.sh writes <repo root>/.release after resetting the tree.
+    CROSSCUT_RELEASE overrides it for hosts started some other way.  An
+    unknown release is not worth failing startup over, so this degrades to
+    an empty string and Sentry simply reports issues untagged.
+    """
+    release = os.environ.get("CROSSCUT_RELEASE", "").strip()
+    if release:
+        return release
+    try:
+        return (BASE_DIR.parent / ".release").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=os.environ.get("SENTRY_ENVIRONMENT", "production"),
+        release=_sentry_release() or None,
+        # This app handles customer names, addresses and invoice data.  Both of
+        # these default to sending more than we want: send_default_pii attaches
+        # request bodies, headers and user identity, and include_local_variables
+        # ships every local in the failing frame -- which here would be customer
+        # records.  Keep both off; the stack trace is what makes an issue
+        # actionable.
+        send_default_pii=False,
+        include_local_variables=False,
+        # Errors only.  Tracing on a Raspberry Pi running two gunicorn workers
+        # costs more than the spans are worth, and spans bill separately.
+        traces_sample_rate=0.0,
+    )
+
+# ---------------------------------------------------------------------------
 # Celery configuration
 # ---------------------------------------------------------------------------
 
@@ -488,3 +597,27 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # Directory where SQLite backup files are written.
 # The process user only needs write access to this single directory.
 BACKUP_DIR = os.environ.get("BACKUP_DIR", str(BASE_DIR / "backups"))
+
+# Recipient for the scheduled weekly database backup.  The admin-triggered
+# send asks for an address; the unattended run has nobody to ask, so it uses
+# this.  Unset means the scheduled backup refuses to run rather than guessing.
+BACKUP_EMAIL_RECIPIENT = os.environ.get("BACKUP_EMAIL_RECIPIENT", "").strip()
+
+# Refuse to send an attachment larger than this.  The database grows, and a
+# backup that silently stops being delivered once it crosses the mail
+# provider's limit is worse than no backup at all -- it looks like it is still
+# working.  Gmail rejects at 25 MB; stop well short and alert instead.
+BACKUP_MAX_ATTACHMENT_BYTES = int(
+    os.environ.get("BACKUP_MAX_ATTACHMENT_BYTES", str(20 * 1024 * 1024))
+)
+
+# How many artifacts to keep on disk.  Nothing pruned them before, and the
+# production host is a Pi on an SD card.
+BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "8"))
+
+# Path to the PUBLIC root certificate of CrossCut's private CA (rootCA.pem,
+# usually copied to /etc/ssl/crosscut/rootCA.crt).  Phones install it once to
+# trust https://gaga.local; the admin can email it and nginx can serve it.
+# Never point this at the CA's private key: the loader refuses any file that
+# contains one.  Unset disables the feature.  See docs/https.md.
+CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()

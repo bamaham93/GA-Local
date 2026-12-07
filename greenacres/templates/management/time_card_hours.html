@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block extra_css %}
+<style>
+  .timecard-toolbar { background: #fff; border: 1px solid #d9d8d0; border-radius: .5rem; padding: 1rem; }
+  .timecard-summary { border-left: 4px solid var(--bs-primary); }
+  .timecard-table { min-width: 1180px; }
+  .timecard-table input { min-width: 76px; }
+  .timecard-table .employee-input { min-width: 145px; }
+  .timecard-flag { font-size: .82rem; min-width: 210px; }
+  .timecard-missing > td { background: #fff4e5; }
+  .timecard-warning > td { background: #fffbe6; }
+  .timecard-reviewed > td { background: #eef8ee; }
+  .agenda-day { min-width: 290px; }
+  .agenda-entry { border-left: 4px solid var(--bs-primary); }
+</style>
+{% endblock %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Time Card Hours</h2>
+      <p class="text-muted mb-0">Review Manager Time Card Review PDFs, correct punches, and see hours by employee.</p>
+    </div>
+    {% if batch %}
+      <form method="get" class="d-flex gap-2 align-items-center">
+        <label for="batch" class="visually-hidden">Time-card review</label>
+        <select id="batch" name="batch" class="form-select" onchange="this.form.submit()">
+          {% for option in batches %}
+            <option value="{{ option.pk }}" {% if option.pk == batch.pk %}selected{% endif %}>{{ option }} · {{ option.created_at|date:"M j, Y g:i A" }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="timecard-toolbar mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-lg-6">
+        <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end">
+          {% csrf_token %}<input type="hidden" name="action" value="import_pdf">
+          <div><label class="form-label mb-1" for="pdf_file">Manager Time Card Review PDF</label><input id="pdf_file" class="form-control" type="file" name="pdf_file" accept="application/pdf,.pdf" required></div>
+          <button class="btn btn-primary" type="submit">Import PDF</button>
+        </form>
+      </div>
+      <div class="col-lg-6 d-flex flex-wrap gap-2 justify-content-lg-end">
+        <form method="post">{% csrf_token %}<button class="btn btn-outline-primary" name="action" value="new_batch">New Review</button></form>
+        {% if batch %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="batch_id" value="{{ batch.pk }}"><button class="btn btn-outline-secondary" name="action" value="add_row">Add Row</button></form>
+          <form method="post" onsubmit="return confirm('Clear this review and all of its rows?');">{% csrf_token %}<input type="hidden" name="batch_id" value="{{ batch.pk }}"><button class="btn btn-outline-danger" name="action" value="clear_batch">Clear Review</button></form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if batch %}
+    <div class="row row-cols-2 row-cols-md-5 g-3 mb-4">
+      <div class="col"><div class="card timecard-summary h-100"><div class="card-body py-2"><small class="text-muted">Rows</small><div class="fs-4">{{ entries|length }}</div></div></div></div>
+      <div class="col"><div class="card timecard-summary h-100"><div class="card-body py-2"><small class="text-muted">Approved</small><div class="fs-4">{{ reviewed_count }}</div></div></div></div>
+      <div class="col"><div class="card timecard-summary h-100"><div class="card-body py-2"><small class="text-muted">Calculated</small><div class="fs-4">{{ total_calculated|floatformat:2 }}</div></div></div></div>
+      <div class="col"><div class="card timecard-summary h-100"><div class="card-body py-2"><small class="text-muted">Corrected</small><div class="fs-4">{{ total_corrected|floatformat:2 }}</div></div></div></div>
+      <div class="col"><div class="card {% if missing_count %}border-warning{% endif %} h-100"><div class="card-body py-2"><small class="text-muted">Missing punches</small><div class="fs-4">{{ missing_count }}</div></div></div></div>
+    </div>
+    {% if missing_roster_employees %}<div class="alert alert-warning py-2"><strong>Saved employees without time this review:</strong> {{ missing_roster_employees|join:', ' }}</div>{% endif %}
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#review" type="button">Review</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#agenda" type="button">Agenda</button></li>
+    </ul>
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="review">
+        <div class="row g-3 mb-4">
+          <div class="col-lg-7"><div class="card h-100"><div class="card-body"><h3 class="h5">Employee totals</h3>{% for name, hours in employee_totals %}<div class="d-flex justify-content-between border-bottom py-1"><span>{{ name }}</span><strong>{{ hours|floatformat:2 }}</strong></div>{% empty %}<span class="text-muted">No calculated hours yet.</span>{% endfor %}</div></div></div>
+          <div class="col-lg-5"><div class="card h-100"><div class="card-body"><h3 class="h5">Review rules</h3><p class="small mb-0">Rows flag missing or invalid punches, differences of 0.03 hours or more, and shifts of 12 hours or longer. Corrected total uses calculated hours when every entered segment is complete; otherwise it uses the reported total.</p></div></div></div>
+        </div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_entries"><input type="hidden" name="batch_id" value="{{ batch.pk }}">
+          <div class="table-responsive border rounded"><table class="table table-sm align-middle mb-0 timecard-table"><thead><tr><th>Employee</th><th>Date</th><th>Day</th><th>Start 1</th><th>End 1</th><th>Start 2</th><th>End 2</th><th>Reported</th><th>Calc.</th><th>Flags</th><th>Approved</th><th></th></tr></thead><tbody>
+            {% for entry in entries %}<tr class="{% if entry.reviewed %}timecard-reviewed{% elif 'Missing' in entry.flags|join:' ' %}timecard-missing{% elif entry.flags %}timecard-warning{% endif %}"><td><input class="form-control form-control-sm employee-input" name="entry_{{ entry.pk }}_employee_name" value="{{ entry.employee_name }}"></td><td><input class="form-control form-control-sm" type="date" name="entry_{{ entry.pk }}_work_date" value="{{ entry.work_date|date:'Y-m-d' }}"></td><td>{{ entry.weekday }}</td><td><input class="form-control form-control-sm" name="entry_{{ entry.pk }}_start_1" value="{{ entry.start_1 }}"></td><td><input class="form-control form-control-sm" name="entry_{{ entry.pk }}_end_1" value="{{ entry.end_1 }}"></td><td><input class="form-control form-control-sm" name="entry_{{ entry.pk }}_start_2" value="{{ entry.start_2 }}"></td><td><input class="form-control form-control-sm" name="entry_{{ entry.pk }}_end_2" value="{{ entry.end_2 }}"></td><td>{{ entry.reported_hours|default_if_none:'—' }}</td><td>{% if entry.calculated_hours is not None %}{{ entry.calculated_hours|floatformat:2 }}{% else %}—{% endif %}</td><td class="timecard-flag">{% if entry.flags %}{{ entry.flags|join:'; ' }}{% else %}<span class="text-success">OK</span>{% endif %}</td><td><input class="form-check-input" type="checkbox" name="entry_{{ entry.pk }}_reviewed" {% if entry.reviewed %}checked{% endif %}></td><td><button class="btn btn-sm btn-outline-danger" type="submit" formmethod="post" formaction="{% url 'management:time_card_hours' %}" name="delete_entry_id" value="{{ entry.pk }}">Remove</button></td></tr>{% endfor %}
+          </tbody></table></div>
+          <button class="btn btn-primary mt-3" type="submit">Save Changes</button>
+        </form>
+      </div>
+      <div class="tab-pane fade" id="agenda"><div class="d-flex justify-content-between align-items-center mb-3"><p class="text-muted mb-0">Each dated row is grouped by day. Complete segments show their actual time; incomplete rows remain visible for review.</p><div class="btn-group"><a class="btn btn-sm {% if agenda_mode == 'shifts' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?batch={{ batch.pk }}&agenda_mode=shifts#agenda">Shift hours</a><a class="btn btn-sm {% if agenda_mode == 'worked_day' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?batch={{ batch.pk }}&agenda_mode=worked_day#agenda">Worked day</a></div></div><div class="d-flex flex-wrap gap-3">{% for work_date, day_entries in agenda_days %}<section class="card agenda-day"><div class="card-header"><strong>{{ work_date|date:'l, M j' }}</strong></div><div class="card-body">{% for entry in day_entries %}<div class="agenda-entry ps-2 mb-3"><strong>{{ entry.employee_name|default:'Unassigned' }}</strong>{% if agenda_mode == 'worked_day' %}<br><span class="small">Worked day{% if entry.corrected_hours is not None %} · {{ entry.corrected_hours|floatformat:2 }} hours{% endif %}</span>{% else %}<br><span class="small">{{ entry.start_1|default:'—' }} – {{ entry.end_1|default:'—' }}{% if entry.start_2 or entry.end_2 %}<br>{{ entry.start_2|default:'—' }} – {{ entry.end_2|default:'—' }}{% endif %}</span>{% endif %}</div>{% endfor %}</div></section>{% empty %}<div class="alert alert-info">No dated rows are available for the agenda.</div>{% endfor %}</div></div>
+    </div>
+  {% else %}
+    <div class="alert alert-info">Import a Manager Time Card Review PDF or start a new review to begin.</div>
+  {% endif %}
+</div>
+{% endblock %}

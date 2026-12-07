@@ -24,7 +24,7 @@ Instructions for AI coding agents working in this repository.
 - Ultra-fast iteration: `python -m pytest -q -m ultra_fast`.
 - Pre-push fast tier: `python -m pytest -q -m "ultra_fast or fast"`.
 - Slow integration tier: `python -m pytest -q -m slow`.
-- Full suite: `python -m pytest -q`; CI runs this plus browser tests.
+- Full suite: `python -m pytest -q`; CI runs non-browser and browser tests.
 - Excluding browser tests: `python -m pytest -q -m "not e2e"`
 - Browser tests only: `python -m pytest -q -m e2e` (needs `playwright install`)
 - Targeted app tests: `python -m pytest greenacres/<app>/tests/`
@@ -48,6 +48,17 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
   activated.
 - Push runs the fast tier and blocks pushes to `main`/`master`. The test
   hook uses the active interpreter, so activate `.venv` before pushing.
+
+## CI
+
+- CI tests on Python 3.14 (the prod version). A weekly scheduled run also
+  tests 3.12, and it never triggers a deploy.
+- Each passing run records the git tree hash it tested. If a later run sees a
+  tree that has already passed (for example the push to `main` right after
+  merging an up-to-date PR), it skips the tests and still reports success, so
+  deploys go ahead without testing identical code twice.
+- Changes that only touch `docs/**` or `*.md` do not trigger CI, so they do
+  not deploy either.
 
 ## Guardrails
 

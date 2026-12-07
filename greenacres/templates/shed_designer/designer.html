@@ -1,0 +1,118 @@
+{% load static %}
+ <!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Shed Designer</title>
+  <link rel="preload" href="{% static 'shed_designer/fonts/inter-300.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'shed_designer/styles.css' %}">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="topbar">
+    <span class="tb-wide"><b>Questions?</b> Contact us at (770) 792-0156 or <a href="mailto:marietta-sales@greenacres.info">marietta-sales@greenacres.info</a></span>
+    <span class="tb-narrow"><b>Questions?</b> Call us at <a href="tel:7707920156">(770) 792-0156</a></span>
+  </div>
+
+  <header class="header">
+    <button class="icon-btn burger" id="burger" aria-label="Open menu" data-icon="menu"></button>
+    <a class="logo" href="#" aria-label="Home" id="logo"></a>
+    <nav class="nav" aria-label="Main">
+      <button class="nav-item" data-action="help">Help</button>
+      <button class="nav-item" data-action="details"><i data-icon="zoomIn"></i>View Details</button>
+      <button class="nav-item" data-action="saved"><i data-icon="heart"></i>Saved Designs</button>
+      <span class="nav-divider" aria-hidden="true"></span>
+      {% if designer_crosscut_access %}<a class="nav-item" href="{% url 'home' %}" data-crosscut-link>CrossCut</a>{% elif not user.is_authenticated %}<a class="nav-item" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" data-designer-login><i data-icon="user"></i>Login</a>{% else %}<span class="nav-item">Signed in</span>{% endif %}
+    </nav>
+    <div class="nav-icons" aria-label="Quick actions">
+      <button class="icon-btn" data-action="ar" aria-label="View in your space" data-icon="cube"></button>
+      <button class="icon-btn" data-action="help" aria-label="Help" data-icon="help"></button>
+      <button class="icon-btn" data-action="share" aria-label="Share design" data-icon="share"></button>
+      <button class="icon-btn" data-action="details" aria-label="View details" data-icon="zoomIn"></button>
+      <button class="icon-btn" data-action="saved" aria-label="Saved designs" data-icon="heart"></button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="viewer" id="viewer" aria-label="3D view of your building">
+      <div class="stage" id="stage"></div>
+      <div class="dims" id="dims" hidden></div>
+      <div class="view-toggle" role="tablist" aria-label="View">
+        <button role="tab" class="vt-btn on" data-view="3d" aria-selected="true">3D</button>
+        <button role="tab" class="vt-btn" data-view="top" aria-selected="false">Top View</button>
+      </div>
+      <div class="quick-bar">
+        <button class="qa" data-action="ar" aria-label="View in your space" data-icon="cube"></button>
+        <button class="qa" data-action="camera" aria-label="Download picture" data-icon="camera"></button>
+        <button class="qa" data-action="planner" aria-label="Space planner" data-icon="layout"></button>
+      </div>
+      <div class="toolbar" role="toolbar" aria-label="View controls">
+        <button class="tool" data-tool="reset" aria-label="Reset view" title="Reset view" data-icon="resetView"></button>
+        <button class="tool" data-tool="image" aria-label="Download image" title="Download image" data-icon="image"></button>
+        <button class="tool" data-tool="left" aria-label="Rotate left" title="Rotate left" data-icon="rotL"></button>
+        <button class="tool" data-tool="right" aria-label="Rotate right" title="Rotate right" data-icon="rotR"></button>
+        <button class="tool" data-tool="zin" aria-label="Zoom in" title="Zoom in" data-icon="zoomIn"></button>
+        <button class="tool" data-tool="zout" aria-label="Zoom out" title="Zoom out" data-icon="zoomOut"></button>
+        <button class="tool" data-tool="undo" aria-label="Undo" title="Undo" data-icon="undo"></button>
+        <button class="tool" data-tool="spin" aria-label="Spin" title="Spin" data-icon="refresh"></button>
+        <button class="tool" data-tool="dims" aria-label="Show dimensions" title="Show dimensions" data-icon="ruler"></button>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="Design options">
+      <div class="summary">
+        <h1 class="title" id="title"><b>Painted A-Frame</b> (10×16)</h1>
+        <div class="actions">
+          <button class="btn btn-outline" id="saveBtn">Save Design</button>
+          <button class="btn btn-solid" id="quoteBtn">Submit For Quote</button>
+          <button class="fav" id="favBtn" aria-label="Add to favorites" data-icon="heart"></button>
+        </div>
+        <div class="meta">
+          <div class="meta-row"><i data-icon="calendar"></i><span>Delivery to <button class="link" id="zipLink">Enter zip code</button></span></div>
+          <div class="meta-row"><i data-icon="badge"></i><button class="link" data-action="install">Installation Requirements</button></div>
+        </div>
+      </div>
+      <div id="sections"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="drawer" id="drawer" hidden>
+  <div class="drawer-card">
+    <button class="icon-btn drawer-close" data-close aria-label="Close menu" data-icon="close"></button>
+    <button class="drawer-item" data-action="help"><i data-icon="help"></i>Help</button>
+    <button class="drawer-item" data-action="details"><i data-icon="zoomIn"></i>View Details</button>
+    <button class="drawer-item" data-action="saved"><i data-icon="heart"></i>Saved Designs</button>
+    {% if designer_crosscut_access %}<a class="drawer-item" href="{% url 'home' %}" data-crosscut-link>CrossCut</a>{% elif not user.is_authenticated %}<a class="drawer-item" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" data-designer-login><i data-icon="user"></i>Login</a>{% else %}<span class="drawer-item">Signed in</span>{% endif %}
+  </div>
+</div>
+
+<div class="overlay" id="welcome">
+  <form class="modal sheet" id="welcomeForm" autocomplete="on" novalidate>
+    <p class="m-title">Please Provide Your Info To Get Started!</p>
+    <hr class="m-rule">
+    <p class="m-text">Please provide the ZIP code for the location where your custom building will be delivered for completely pricing!</p>
+    <input class="field" name="zip" placeholder="Delivery ZIP Code" inputmode="numeric" maxlength="10" aria-label="Delivery ZIP Code">
+    <p class="m-text">Your email will allow us to send you a copy of your shed layout!</p>
+    <input class="field" name="lead-email" placeholder="Email" type="text" inputmode="email" aria-label="Email">
+    <input class="field" name="lead-name" placeholder="Name" aria-label="Name">
+    <button class="btn-start" type="submit">Start Designing</button>
+  </form>
+</div>
+
+<div class="overlay" id="dialog" hidden>
+  <div class="modal dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <button class="icon-btn dlg-close" data-close aria-label="Close" data-icon="close"></button>
+    <p class="m-title" id="dlgTitle"></p>
+    <hr class="m-rule">
+    <div class="dlg-body" id="dlgBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="{% static 'shed_designer/main.js' %}"></script>
+<script type="module" src="{% static 'shed_designer/auth.js' %}"></script>
+</body>
+</html>

@@ -105,7 +105,7 @@ class LoadRecommendationTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("review_load", args=[self.load.id]))
 
-        self.assertContains(response, "Not Recommended")
+        self.assertNotContains(response, "Not Recommended")
         self.assertContains(response, "BLOCKED002")
 
     def test_scoring_weights_change_recommendation_order(self):
@@ -181,6 +181,9 @@ class LoadRecommendationTests(TestCase):
 
         response = self.client.get(reverse("review_load", args=[self.load.id]))
 
-        self.assertContains(response, "Recommended Sheds")
+        self.assertContains(response, "Unassigned Sheds")
+        self.assertContains(response, "Recommended ·")
         self.assertContains(response, "RENDER001")
-        self.assertIn("recommended_sheds", response.context)
+        self.assertNotContains(response, "Recommended Sheds")
+        self.assertNotContains(response, "Score ")
+        self.assertIn("unassigned_shed_rows", response.context)

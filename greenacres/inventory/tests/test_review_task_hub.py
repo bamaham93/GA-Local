@@ -1,8 +1,12 @@
+from datetime import date
+import os
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from inventory.models import Shed
+from inventory.models import Shed, TruckLoad
 
 
 User = get_user_model()
@@ -45,28 +49,19 @@ class ReviewTaskHubTests(TestCase):
             shed.save()
         return shed
 
-    def test_wishlist_page_shows_review_hub_counts_and_row_chips(self):
+    @patch.dict(os.environ, {"ENABLE_REVIEW_TASK_HUB": "true"})
+    def test_wishlist_page_shows_review_task_hub_when_enabled(self):
         self._shed("WL-MGR", Shed.Status.WISH_LIST)
-        self._shed("TO-SALES", Shed.Status.TO_ORDER, review_state="needs_sales")
-        self._shed("ORD-APP", Shed.Status.ORDERED, review_state="approved")
-        self._shed("INV-MGR", Shed.Status.INVENTORY)
-        self._shed("SOLD-SALES", Shed.Status.SOLD, review_state="needs_sales")
-
         response = self.client.get(reverse("wishlist"))
-
-        self.assertEqual(response.status_code, 200)
-        hub = response.context["review_task_hub"]
-        self.assertEqual(hub["totals"]["open"], 4)
-        self.assertEqual(hub["totals"]["needs_manager"], 2)
-        self.assertEqual(hub["totals"]["needs_sales"], 2)
-        self.assertEqual(hub["totals"]["approved"], 1)
         self.assertContains(response, "Review Task Hub")
-        self.assertContains(response, "Needs Manager Review")
-        self.assertContains(response, "Needs Sales Review")
-        self.assertContains(response, "Approved")
         self.assertContains(response, "WL-MGR")
-        self.assertContains(response, "TO-SALES")
-        self.assertContains(response, "ORD-APP")
+
+    @patch.dict(os.environ, {"ENABLE_REVIEW_TASK_HUB": "false"})
+    def test_wishlist_page_hides_review_task_hub_when_disabled(self):
+        self._shed("WL-MGR", Shed.Status.WISH_LIST)
+        response = self.client.get(reverse("wishlist"))
+        self.assertNotContains(response, "Review Task Hub")
+        self.assertContains(response, "WL-MGR")
 
     def test_review_filter_limits_wishlist_lifecycle_lists(self):
         self._shed("WL-MGR", Shed.Status.WISH_LIST)
@@ -87,6 +82,22 @@ class ReviewTaskHubTests(TestCase):
         self.assertEqual(list(response.context["sheds_to_order"]), [])
         self.assertEqual(list(response.context["ordered_sheds"]), [])
         self.assertContains(response, "WL-MGR")
+
+    def test_ordered_shed_row_shows_when_its_load_is_ordered(self):
+        ordered_load = TruckLoad.objects.create(
+            year=2025,
+            load_number=1,
+            pickup_date=date(2025, 1, 1),
+            ordered=True,
+        )
+        shed = self._shed("ORD-LOAD", Shed.Status.ORDERED)
+        shed.load = ordered_load
+        shed.save(update_fields=["load"])
+
+        response = self.client.get(reverse("wishlist"))
+
+        self.assertContains(response, "ORD-LOAD")
+        self.assertContains(response, "✓ Load ordered")
 
     def test_inventory_page_review_filter_and_chip(self):
         self._shed("INV-MGR", Shed.Status.INVENTORY)

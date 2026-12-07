@@ -7,6 +7,8 @@ class LoginRequiredByDefaultMiddleware:
     """Require authentication for site views unless explicitly allowed."""
 
     public_url_names = {
+        "shed-designer",
+        "designer-submit",
         "login",
         "password_reset",
         "password_reset_done",

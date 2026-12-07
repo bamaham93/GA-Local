@@ -399,6 +399,42 @@ class ReviewLoadViewTests(TestCase):
         self.assertEqual(s1.planner_assigned_deck, "lower")
         self.assertEqual(s2.planner_assigned_deck, "top")
 
+    def test_review_load_extra_items_can_move_to_planned_load(self):
+        extra_item = ExtraLoadItem.objects.create(
+            name="Patio Chairs", serial="CHAIRS-1", load=self.load
+        )
+        other_planned_load = TruckLoad.objects.create(
+            year=2025, load_number=101, pickup_date=date(2025, 9, 2)
+        )
+        received_load = TruckLoad.objects.create(
+            year=2025,
+            load_number=102,
+            pickup_date=date(2025, 9, 3),
+            received_date=date(2025, 9, 5),
+        )
+
+        response = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertContains(response, 'id="extra-load-item-plan-modal"')
+        self.assertContains(response, "Move to planned load")
+        self.assertContains(response, f'data-item-id="{extra_item.id}"')
+        self.assertContains(response, f'data-load-id="{self.load.id}"')
+        self.assertContains(response, f'data-load-id="{other_planned_load.id}"')
+        self.assertNotContains(response, f'data-load-id="{received_load.id}"')
+
+    def test_review_load_refreshes_panels_after_extra_item_moves(self):
+        TruckLoad.objects.create(
+            year=2025, load_number=101, pickup_date=date(2025, 9, 2)
+        )
+
+        response = self.client.get(reverse("review_load", args=[self.load.id]))
+
+        self.assertContains(response, 'id="extra-load-item-plan-modal"')
+        self.assertContains(
+            response,
+            "document.addEventListener('extra-load-item:assigned', refreshDeckPanels)",
+        )
+
     def test_review_load_uses_minimal_queries(self):
         """Test that review_load doesn't cause N+1 queries with bulk_update."""
         # Create multiple sheds that need auto-assignment
@@ -981,6 +1017,7 @@ class MakeLoadViewTests(TestCase):
         )
         load = TruckLoad.objects.get(year=year, load_number=1)
         from datetime import date
+
         self.assertEqual(load.pickup_date, date(2026, 6, 1))
         self.assertEqual(load.received_date, date(2026, 6, 3))
 

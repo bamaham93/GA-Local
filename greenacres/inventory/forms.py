@@ -109,6 +109,12 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
             "manufacturer": forms.Select(attrs={"class": "form-control"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound and not self.instance.pk:
+            self.initial.setdefault("status", Shed.Status.TO_ORDER)
+            self.initial.setdefault("planner_assigned_deck", "lower")
+
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
 

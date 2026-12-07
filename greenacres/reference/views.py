@@ -1,9 +1,5 @@
-from django.db.models import Q
-from django.shortcuts import redirect, render
-
-from stores.helpers import is_management
-
-from .models import VendorLink
+from django.shortcuts import redirect
+from django.urls import reverse
 
 
 def index(request):
@@ -15,20 +11,7 @@ def ebms(request):
 
 
 def vendor_links(request):
-    vendors = (
-        VendorLink.objects.filter(
-            Q(manufacturer__isnull=True) | Q(manufacturer__active=True)
-        )
-        .select_related("manufacturer")
-        .prefetch_related("manufacturer__lead_times")
-    )
-    if not is_management(request.user):
-        vendors = vendors.filter(management_only=False)
-    return render(
-        request,
-        "reference/vendor_links.html",
-        {"title": "Vendor Links", "vendors": vendors},
-    )
+    return redirect(f"{reverse('pos:lead_time_calculator')}?tab=vendor-links")
 
 
 def crosscut_overview(request):

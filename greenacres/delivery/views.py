@@ -1,4 +1,4 @@
-# file: delivery/views.py
+import json
 from calendar import monthrange
 from decimal import Decimal
 
@@ -9,6 +9,11 @@ from delivery.constraints import (
 )
 from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
 from delivery.models import LoadRule, LogisticsLane
+from delivery.services.load_lifecycle import validate_assignment
+from delivery.services.load_ordering import (
+    mark_load_ordered as mark_load_ordered_service,
+)
+from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.services.load_visualization import build_load_visualization
 from delivery.services.shed_heights import get_height_settings
 from delivery.services.logistics_graph import (
@@ -22,6 +27,7 @@ from delivery.services.logistics_lanes import (
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
 from delivery.services.load_recommendations import generate_load_recommendations
+from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -41,10 +47,10 @@ from inventory.calendar_utils import (
 from inventory.models import (
     ExtraLoadItem,
     POShippingShedLink,
+    ShadeStructure,
     Shed,
     ShedHeightProfile,
     ShedShipmentPart,
-    ShadeStructure,
     TruckLoad,
 )
 from inventory.views import _get_checklist_payload
@@ -53,7 +59,9 @@ from stores.helpers import is_management
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
-TOP_DECK_OVERHANG_MAX = Decimal(16)  # Max total length allowed on top deck (with overhang)
+TOP_DECK_OVERHANG_MAX = Decimal(
+    16
+)  # Max total length allowed on top deck (with overhang)
 LOWER_DECK_LENGTH = Decimal(43)
 TRAILER_LENGTH = TOP_DECK_LENGTH + LOWER_DECK_LENGTH  # 53 ft total
 LOAD_PALETTE_COUNT = 8
@@ -130,9 +138,13 @@ def make_load(request):
             return redirect("review_load", load_id=load.id)
     else:
         current_year = timezone.now().year
-        result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
+        result = TruckLoad.objects.filter(year=current_year).aggregate(
+            Max("load_number")
+        )
         next_number = (result["load_number__max"] or 0) + 1
-        form = TruckLoadCreateForm(initial={"year": current_year, "load_number": next_number})
+        form = TruckLoadCreateForm(
+            initial={"year": current_year, "load_number": next_number}
+        )
 
     return render(
         request,
@@ -221,21 +233,27 @@ def review_load(request, load_id):
         "contained_in_sheds", "shed"
     )
 
-    unassigned_sheds = Shed.objects.filter(
-        status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
-        load__isnull=True,
-        contained_in_shed__isnull=True,
-    ).exclude(
-        po_shipping_link__received_quantity__gt=0
-    ).prefetch_related("options", "option_links__option")
+    unassigned_sheds = (
+        Shed.objects.filter(
+            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+            load__isnull=True,
+            contained_in_shed__isnull=True,
+        )
+        .exclude(po_shipping_link__received_quantity__gt=0)
+        .prefetch_related("options", "option_links__option")
+    )
     # Note: ShadeStructure doesn't have a status field, so we just check for no load
     unassigned_shade_structures = ShadeStructure.objects.filter(
         load__isnull=True, contained_in_shed__isnull=True
     )
-    unassigned_extra_items = ExtraLoadItem.objects.filter(
-        load__isnull=True
-    ).exclude(received_quantity__gt=0)
+    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True).exclude(
+        received_quantity__gt=0
+    )
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
+    planned_loads = TruckLoad.objects.filter(
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    ).order_by("pickup_date", "year", "load_number")
 
     top_deck = []
     lower_deck = []
@@ -334,13 +352,26 @@ def review_load(request, load_id):
     # Any top-deck overhang physically encroaches on the lower deck space
     top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
     effective_lower_used = lower_used + top_overflow
-    lower_capacity_percent = min((effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100))
+    lower_capacity_percent = min(
+        (effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100)
+    )
     lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
     lower_remaining = LOWER_DECK_LENGTH - effective_lower_used
 
     recommendation_batch = generate_load_recommendations(load, user=request.user)
     recommendation_items = recommendation_batch.items.select_related("shed")
     recommended_sheds = recommendation_items.filter(recommended=True)
+    recommendations_by_shed_id = {
+        recommendation.shed_id: recommendation
+        for recommendation in recommendation_items
+    }
+    unassigned_shed_rows = [
+        {
+            "shed": shed,
+            "recommendation": recommendations_by_shed_id.get(shed.id),
+        }
+        for shed in unassigned_sheds
+    ]
     suggested_sheds = Shed.objects.filter(
         id__in=recommended_sheds.values_list("shed_id", flat=True)
     )
@@ -399,6 +430,8 @@ def review_load(request, load_id):
             ("cupola_add_inches", "Cupola adjustment"),
             ("wall_raise_default_inches", "Unspecified wall raise"),
             ("metal_roof_add_inches", "Metal roof adjustment"),
+            ("top_deck_height_inches", "Top deck height from ground"),
+            ("lower_deck_height_inches", "Lower deck height from ground"),
         )
     ]
     height_message_fields = [
@@ -409,6 +442,10 @@ def review_load(request, load_id):
             ("danger_message", "Danger"),
         )
     ]
+
+
+    # Serialize item configs as JSON for template
+    item_configs_json = json.dumps(load.item_configs or {})
 
     return render(
         request,
@@ -431,6 +468,16 @@ def review_load(request, load_id):
             "lower_over_capacity": lower_over_capacity,
             "total_used": total_used,
             "total_remaining": total_remaining,
+            "load_visualization": load_visualization,
+            "visualization_defaults": visualization_defaults,
+            "height_settings": height_settings,
+            "height_profiles": height_profile_rows,
+            "height_threshold_fields": height_threshold_fields,
+            "height_modifier_fields": height_modifier_fields,
+            "height_message_fields": height_message_fields,
+            "shed_style_choices": Shed.Style.choices,
+            "shed_width_choices": Shed.Width.choices,
+            "is_management": is_management(request.user),
             "total_capacity_percent": total_capacity_percent,
             "total_over_capacity": total_over_capacity,
             "recommendation_batch": recommendation_batch,
@@ -438,9 +485,11 @@ def review_load(request, load_id):
             "suggested_sheds": suggested_sheds,
             "not_recommended_sheds": not_recommended_sheds,
             "unassigned_sheds": unassigned_sheds,
+            "unassigned_shed_rows": unassigned_shed_rows,
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
             "unassigned_shed_parts": unassigned_shed_parts,
+            "planned_loads": planned_loads,
             "get_item_display_length": get_item_display_length,
             "get_item_serial": get_item_serial,
             "validation_warnings": validation_warnings,
@@ -455,8 +504,129 @@ def review_load(request, load_id):
             "shed_style_choices": Shed.Style.choices,
             "shed_width_choices": Shed.Width.choices,
             "is_management": is_management(request.user),
+            "item_configs_json": item_configs_json,
         },
     )
+
+
+@management_required
+@require_POST
+def update_shed_height_override(request, shed_id):
+    shed = get_object_or_404(Shed, id=shed_id)
+    feet = (request.POST.get("height_feet") or "").strip()
+    inches = (request.POST.get("height_inches") or "").strip()
+    if not feet and not inches:
+        shed.overall_height_override_inches = None
+        shed.height_override_note = ""
+    else:
+        try:
+            feet_value = int(feet)
+            inches_value = int(inches or "0")
+        except (TypeError, ValueError):
+            messages.error(request, "Enter a valid height in feet and inches.")
+            return redirect(_safe_return_url(request))
+        total_inches = feet_value * 12 + inches_value
+        if (
+            feet_value < 0
+            or not 0 <= inches_value < 12
+            or not 1 <= total_inches <= 360
+        ):
+            messages.error(request, "Overall height must be between 1 inch and 30 feet.")
+            return redirect(_safe_return_url(request))
+        shed.overall_height_override_inches = total_inches
+        shed.height_override_note = (
+            request.POST.get("height_override_note") or ""
+        ).strip()[:240]
+    shed.save(update_fields=["overall_height_override_inches", "height_override_note"])
+    messages.success(request, f"Overall height updated for shed {shed.serial}.")
+    return redirect(_safe_return_url(request))
+
+
+@management_required
+@require_POST
+def update_shed_height_profile(request):
+    return_to = _safe_return_url(request)
+    style = request.POST.get("style", "")
+    width = request.POST.get("width", "") or None
+    try:
+        feet = int(request.POST.get("height_feet", ""))
+        inches = int(request.POST.get("height_inches", ""))
+    except (TypeError, ValueError):
+        messages.error(request, "Enter a valid default height in feet and inches.")
+        return redirect(return_to)
+    if style not in dict(Shed.Style.choices) or (
+        width and width not in dict(Shed.Width.choices)
+    ):
+        messages.error(request, "Choose a valid shed style and width.")
+        return redirect(return_to)
+    if feet < 0 or not 0 <= inches < 12 or not 1 <= feet * 12 + inches <= 360:
+        messages.error(request, "Default height must be between 1 inch and 30 feet.")
+        return redirect(return_to)
+    encoded_height = Decimal(f"{feet}.{inches:02d}")
+    ShedHeightProfile.objects.update_or_create(
+        style=style,
+        width=width,
+        defaults={"base_height_ft": encoded_height},
+    )
+    messages.success(request, "Shed height default saved.")
+    return redirect(return_to)
+
+
+@management_required
+@require_POST
+def update_height_alert_settings(request):
+    return_to = _safe_return_url(request)
+    settings = get_height_settings()
+    integer_fields = (
+        "caution_threshold_inches",
+        "warning_threshold_inches",
+        "danger_threshold_inches",
+        "ridge_vent_add_inches",
+        "cupola_add_inches",
+        "wall_raise_default_inches",
+        "metal_roof_add_inches",
+        "top_deck_height_inches",
+        "lower_deck_height_inches",
+    )
+    for name in integer_fields:
+        try:
+            value = int(request.POST.get(name, ""))
+        except (TypeError, ValueError):
+            messages.error(request, "Height thresholds and adjustments must be whole inches.")
+            return redirect(return_to)
+        if not 0 <= value <= 360:
+            messages.error(request, "Height thresholds and adjustments must be 0-360 inches.")
+            return redirect(return_to)
+        settings[name] = value
+    if not (
+        settings["caution_threshold_inches"]
+        < settings["warning_threshold_inches"]
+        < settings["danger_threshold_inches"]
+    ):
+        messages.error(
+            request,
+            "Set thresholds in increasing order: Caution, Warning, Danger.",
+        )
+        return redirect(return_to)
+    for name in ("caution_message", "warning_message", "danger_message"):
+        message = (request.POST.get(name) or "").strip()
+        if not message:
+            messages.error(request, "Each height alert needs a message.")
+            return redirect(return_to)
+        settings[name] = message[:240]
+    rule, _ = LoadRule.objects.get_or_create(
+        slug="shed-height-limit",
+        defaults={
+            "name": "Shed height limit",
+            "rule_type": LoadRule.RuleType.HEIGHT_CONSTRAINT,
+            "severity": LoadRule.Severity.HARD_FAIL,
+            "config": {"max_height": "14.0"},
+        },
+    )
+    rule.config = {**(rule.config or {}), **settings}
+    rule.save(update_fields=["config", "updated_at"])
+    messages.success(request, "Height alert thresholds and adjustments saved.")
+    return redirect(return_to)
 
 
 @management_required
@@ -681,6 +851,67 @@ def reassign_shed(request, shed_id, deck):
             return HttpResponseBadRequest("Could not determine load")
 
     return HttpResponse("OK")
+
+
+@require_POST
+def toggle_item_clamps(request, load_id, shed_id):
+    """Toggle the clamps_required flag for a shed in a load."""
+    load = get_object_or_404(TruckLoad, id=load_id)
+
+    # Get or initialize item configs
+    item_configs = load.item_configs or {}
+
+    config_key = f"shed_{shed_id}"
+    if config_key not in item_configs:
+        item_configs[config_key] = {}
+
+    # Toggle clamps_required
+    current_value = item_configs[config_key].get("clamps_required", False)
+    item_configs[config_key]["clamps_required"] = not current_value
+
+    load.item_configs = item_configs
+    load.save()
+
+    return JsonResponse(
+        {
+            "success": True,
+            "clamps_required": item_configs[config_key]["clamps_required"],
+        }
+    )
+
+
+@require_POST
+def update_load_visualization_defaults(request, load_id):
+    """Save per-load length allowances while preserving per-item options."""
+    load = get_object_or_404(TruckLoad, id=load_id)
+    field_names = {
+        "margin_between_sheds_inches": "Gap between consecutive items",
+        "ned_eaves_per_side_inches": "NED eaves per side",
+        "clamp_length_inches": "Clamp allowance",
+    }
+    defaults = {}
+    errors = []
+    for key, label in field_names.items():
+        try:
+            value = int(request.POST.get(key, ""))
+        except (TypeError, ValueError):
+            errors.append(f"{label} must be a whole number from 0 to 120 inches.")
+            continue
+        if not 0 <= value <= 120:
+            errors.append(f"{label} must be from 0 to 120 inches.")
+        else:
+            defaults[key] = value
+    if errors:
+        for error in errors:
+            messages.error(request, error)
+        return redirect("review_load", load_id=load_id)
+
+    item_configs = dict(load.item_configs or {})
+    item_configs["_defaults"] = defaults
+    load.item_configs = item_configs
+    load.save(update_fields=["item_configs"])
+    messages.success(request, "Load visualization defaults updated.")
+    return redirect("review_load", load_id=load_id)
 
 
 @require_POST
@@ -918,6 +1149,15 @@ def load_contents(request):
                             details=contained_shed_details,
                             location="",
                             all_day=True,
+                        contained_shed.elk_calendar_url = (
+                            build_google_calendar_event_link(
+                                title=contained_elk_title,
+                                start=cal_date,
+                                end=cal_date,
+                                details=contained_shed_details,
+                                location="",
+                                all_day=True,
+                            )
                         )
                         contained_shed.marietta_calendar_url = (
                             build_google_calendar_event_link(
@@ -1129,6 +1369,7 @@ def load_contents(request):
         "ready_to_load": Shed.objects.filter(
             status__in=["toord", "ordd"]
         )
+        "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"])
         .exclude(po_shipping_link__received_quantity__gt=0)
         .prefetch_related("options"),
         "loaded_sheds": Shed.objects.filter(load__isnull=False).prefetch_related(
@@ -1145,8 +1386,6 @@ def load_contents(request):
         "scope": scope,
     }
     return render(request, "delivery/load_contents.html", context=context)
-
-
 
 
 @login_required
@@ -1166,13 +1405,15 @@ def load_planning_dashboard(request):
     """
     scope = normalize_load_planning_scope(request.GET.get("scope"))
 
-    qs = TruckLoad.objects.filter(load_planning_window_filter()).order_by(
-        "-year", "-load_number"
-    ).prefetch_related(
-        "shed_set",
-        "shade_structures",
-        "extra_load_items",
-        "shed_shipment_parts",
+    qs = (
+        TruckLoad.objects.filter(load_planning_window_filter())
+        .order_by("-year", "-load_number")
+        .prefetch_related(
+            "shed_set",
+            "shade_structures",
+            "extra_load_items",
+            "shed_shipment_parts",
+        )
     )
 
     qs = qs.filter(load_planning_scope_filter(scope))
@@ -1190,9 +1431,7 @@ def load_planning_dashboard(request):
         warnings = []
 
         if not load.pickup_date:
-            warnings.append(
-                {"level": "danger", "message": "Missing pickup date"}
-            )
+            warnings.append({"level": "danger", "message": "Missing pickup date"})
             total_no_date += 1
         elif not load.received_date:
             total_scheduled += 1
@@ -1221,9 +1460,8 @@ def load_planning_dashboard(request):
         # Move them to historical_warnings so the dashboard hides them inline,
         # and they can be surfaced behind a modal on the detail/history view.
         is_received = bool(load.received_date)
-        estimated_delivery_date = (
-            load.received_date
-            or calendar_dates_by_load_id.get(load.id)
+        estimated_delivery_date = load.received_date or calendar_dates_by_load_id.get(
+            load.id
         )
         if is_received:
             historical_warnings = warnings
@@ -1293,6 +1531,12 @@ def extra_load_items_dashboard(request):
         .prefetch_related("contained_in_sheds")
         .order_by("-load__year", "-load__load_number", "name", "id")
     )
+    planned_loads = list(
+        TruckLoad.objects.filter(
+            pickup_date__isnull=False,
+            received_date__isnull=True,
+        ).order_by("pickup_date", "year", "load_number")
+    )
 
     rows = []
     for item in extra_items:
@@ -1313,8 +1557,44 @@ def extra_load_items_dashboard(request):
         {
             "rows": rows,
             "item_count": len(rows),
+            "planned_loads": planned_loads,
             "title": "Extra Load Items Dashboard",
         },
+    )
+
+
+@login_required
+@require_POST
+def assign_extra_load_item(request, item_id):
+    """Assign an extra load item to a planned load that has not arrived."""
+    item = get_object_or_404(ExtraLoadItem, id=item_id)
+
+    if item.is_received:
+        return HttpResponseBadRequest(
+            "Received extra load items cannot be assigned to a future load."
+        )
+
+    try:
+        load_id = int(request.POST.get("load_id", ""))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("A planned load is required.")
+
+    load = get_object_or_404(
+        TruckLoad,
+        id=load_id,
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    )
+    item.load = load
+    item.save(update_fields=["load"])
+    validate_assignment(load, request.user)
+
+    return JsonResponse(
+        {
+            "item_id": item.id,
+            "load_id": load.id,
+            "load_label": str(load),
+        }
     )
 
 
@@ -1424,7 +1704,9 @@ def load_planning_calendar_events(request):
                 event_date = delivery_date_for_load(shed.load)
             if not event_date:
                 event_date = shed.pickup_date or (
-                    shed.load.pickup_date if shed.load and shed.load.pickup_date else None
+                    shed.load.pickup_date
+                    if shed.load and shed.load.pickup_date
+                    else None
                 )
             if not event_date:
                 continue

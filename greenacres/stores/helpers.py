@@ -50,6 +50,7 @@ def get_user_stores(user: User) -> "QuerySet[Store]":  # noqa: F821
 
 
 MANAGEMENT_GROUP = "Management"
+ADMIN_GROUP = "Admin"
 
 
 def is_management(user: User) -> bool:
@@ -63,6 +64,13 @@ def is_management(user: User) -> bool:
     if not hasattr(user, "groups"):
         return False
     return user.groups.filter(name=MANAGEMENT_GROUP).exists()
+
+
+def is_admin(user: User) -> bool:
+    """Return True for members of the production "Admin" group."""
+    if not hasattr(user, "groups"):
+        return False
+    return user.groups.filter(name=ADMIN_GROUP).exists()
 
 
 def get_default_store(user: User) -> Store | None:

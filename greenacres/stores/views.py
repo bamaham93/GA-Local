@@ -2,16 +2,30 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import render
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.views.decorators.http import require_GET
+
+from maintenance.forms import ManagementDatabaseBackupForm
 
 from .decorators import management_required
 from .forms import MonthlyRevenueForm, RevenueImportForm
 from .helpers import get_default_store, get_user_stores
-from .models import CategoryRevenue, MonthlyRevenue
+from .models import (
+    CategoryRevenue,
+    MonthlyRevenue,
+    TimeCardBatch,
+    TimeCardEmployee,
+    TimeCardEntry,
+)
 from .revenue_import import parse_manager_sales_summary_csv, save_revenue_import
+from .timecards import calculated_hours, flags_for, parse_time_card_text
+from todo.models import CashAudit
+from todo.views import DENOM_LABELS, DENOMS, build_cash_audit_summary_rows
 
 
 @management_required
@@ -27,7 +41,230 @@ def management_dashboard(request):
     return render(
         request,
         "management/dashboard.html",
-        {"title": "Management Dashboard"},
+        {
+            "title": "Management Dashboard",
+            "backup_form": ManagementDatabaseBackupForm(),
+            "backup_recipient": getattr(settings, "BACKUP_EMAIL_RECIPIENT", "").strip(),
+        },
+    )
+
+
+@management_required
+@require_GET
+def cash_audit_list(request):
+    """Show the paginated, read-only history of cash drawer audits."""
+    queryset = CashAudit.objects.select_related("user").order_by("-created_at", "-pk")
+    paginator = Paginator(queryset, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    denomination_columns = [
+        {"key": format(denom, "f"), "label": DENOM_LABELS[format(denom, "f")]}
+        for denom in DENOMS
+    ]
+    for audit in page_obj.object_list:
+        audit.display_counts = [
+            audit.counts.get(column["key"], 0) for column in denomination_columns
+        ]
+        audit.report_rows = build_cash_audit_summary_rows(audit)
+        if audit.difference < 0:
+            audit.difference_display = f"-${abs(audit.difference):.2f}"
+        elif audit.difference > 0:
+            audit.difference_display = f"+${audit.difference:.2f}"
+        else:
+            audit.difference_display = "$0.00"
+
+    return render(
+        request,
+        "management/cash_audit_list.html",
+        {
+            "page_obj": page_obj,
+            "denomination_columns": denomination_columns,
+        },
+    )
+
+
+@management_required
+@require_GET
+def cash_audit_detail(request, audit_id):
+    """Show one complete, read-only cash drawer audit report."""
+    audit = get_object_or_404(CashAudit.objects.select_related("user"), pk=audit_id)
+    return render(
+        request,
+        "management/cash_audit_detail.html",
+        {
+            "audit": audit,
+            "summary_rows": build_cash_audit_summary_rows(audit),
+        },
+    )
+
+
+def _selected_time_card_batch(request):
+    batch_id = request.POST.get("batch_id") or request.GET.get("batch")
+    if batch_id:
+        return TimeCardBatch.objects.filter(pk=batch_id).first()
+    return TimeCardBatch.objects.first()
+
+
+def _decorate_time_card_entries(entries):
+    for entry in entries:
+        entry.flags = flags_for(entry)
+        entry.calculated_hours = calculated_hours(entry)
+        entry.corrected_hours = entry.calculated_hours or entry.reported_hours
+    return entries
+
+
+def _time_card_context(batch, agenda_mode="shifts"):
+    entries = list(batch.entries.select_related("employee")) if batch else []
+    _decorate_time_card_entries(entries)
+    employee_totals = {}
+    dated_entries = {}
+    for entry in entries:
+        if entry.corrected_hours is not None:
+            employee_totals[entry.employee_name or "Unassigned"] = (
+                employee_totals.get(entry.employee_name or "Unassigned", Decimal("0"))
+                + entry.corrected_hours
+            )
+        if entry.work_date:
+            dated_entries.setdefault(entry.work_date, []).append(entry)
+    total_calculated = sum(
+        (entry.calculated_hours or Decimal("0") for entry in entries), Decimal("0")
+    )
+    total_corrected = sum(
+        (entry.corrected_hours or Decimal("0") for entry in entries), Decimal("0")
+    )
+    return {
+        "batch": batch,
+        "batches": TimeCardBatch.objects.all()[:30],
+        "entries": entries,
+        "employee_totals": sorted(employee_totals.items()),
+        "agenda_days": sorted(dated_entries.items()),
+        "agenda_mode": agenda_mode,
+        "missing_roster_employees": TimeCardEmployee.objects.filter(active=True)
+        .exclude(pk__in={entry.employee_id for entry in entries if entry.employee_id})
+        .values_list("name", flat=True),
+        "total_calculated": total_calculated,
+        "total_corrected": total_corrected,
+        "reviewed_count": sum(entry.reviewed for entry in entries),
+        "missing_count": sum(
+            any("Missing" in flag for flag in entry.flags) for entry in entries
+        ),
+    }
+
+
+@management_required
+def time_card_hours(request):
+    """Django implementation of the existing CrewClock review workflow."""
+    batch = _selected_time_card_batch(request)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        delete_entry_id = request.POST.get("delete_entry_id")
+        if batch and delete_entry_id:
+            batch.entries.filter(pk=delete_entry_id).delete()
+        elif action == "import_pdf":
+            uploaded = request.FILES.get("pdf_file")
+            if not uploaded or not uploaded.name.lower().endswith(".pdf"):
+                messages.error(
+                    request, "Choose a Manager Time Card Review PDF to import."
+                )
+            else:
+                try:
+                    from pypdf import PdfReader
+
+                    reader = PdfReader(uploaded)
+                    parsed = parse_time_card_text(
+                        "\n".join(page.extract_text() or "" for page in reader.pages)
+                    )
+                except Exception as exc:
+                    messages.error(request, f"The PDF could not be read: {exc}")
+                    parsed = []
+                if parsed:
+                    batch = TimeCardBatch.objects.create(
+                        source_filename=uploaded.name, created_by=request.user
+                    )
+                    employees = {}
+                    for item in parsed:
+                        employee = None
+                        if item.employee_code:
+                            employee, _ = TimeCardEmployee.objects.get_or_create(
+                                employee_code=item.employee_code,
+                                defaults={
+                                    "name": item.employee_name or item.employee_code
+                                },
+                            )
+                            if (
+                                item.employee_name
+                                and employee.name != item.employee_name
+                            ):
+                                employee.name = item.employee_name
+                                employee.save(update_fields=["name", "updated_at"])
+                            employees[item.employee_code] = employee
+                        TimeCardEntry.objects.create(
+                            batch=batch,
+                            employee=employee,
+                            employee_name=item.employee_name,
+                            work_date=item.work_date,
+                            weekday=item.weekday,
+                            start_1=item.start_1,
+                            end_1=item.end_1,
+                            start_2=item.start_2,
+                            end_2=item.end_2,
+                            reported_hours=item.reported_hours,
+                            sort_order=len(employees),
+                        )
+                    messages.success(
+                        request, f"Imported {len(parsed)} time-card row(s)."
+                    )
+                else:
+                    messages.error(request, "No time-card rows were found in that PDF.")
+        elif action == "new_batch":
+            batch = TimeCardBatch.objects.create(created_by=request.user)
+            messages.success(request, "Started a new time-card review.")
+        elif batch and action == "add_row":
+            TimeCardEntry.objects.create(batch=batch, sort_order=batch.entries.count())
+        elif batch and action == "clear_batch":
+            batch.delete()
+            batch = None
+            messages.success(request, "Time-card review cleared.")
+        elif batch and action == "save_entries":
+            entries = list(batch.entries.all())
+            for entry in entries:
+                prefix = f"entry_{entry.pk}_"
+                raw_date = request.POST.get(prefix + "work_date", "").strip()
+                try:
+                    entry.work_date = (
+                        datetime.strptime(raw_date, "%Y-%m-%d").date()
+                        if raw_date
+                        else None
+                    )
+                except ValueError:
+                    messages.error(request, f"{raw_date} is not a valid date.")
+                    continue
+                entry.employee_name = request.POST.get(
+                    prefix + "employee_name", ""
+                ).strip()
+                entry.weekday = (
+                    entry.work_date.strftime("%A") if entry.work_date else ""
+                )
+                for field in ("start_1", "end_1", "start_2", "end_2"):
+                    setattr(entry, field, request.POST.get(prefix + field, "").strip())
+                entry.reviewed = request.POST.get(prefix + "reviewed") == "on"
+                entry.save()
+            messages.success(request, "Time-card changes saved.")
+        return render(
+            request,
+            "management/time_card_hours.html",
+            {
+                "title": "Time Card Hours",
+                **_time_card_context(batch, request.POST.get("agenda_mode", "shifts")),
+            },
+        )
+    return render(
+        request,
+        "management/time_card_hours.html",
+        {
+            "title": "Time Card Hours",
+            **_time_card_context(batch, request.GET.get("agenda_mode", "shifts")),
+        },
     )
 
 
@@ -202,7 +439,9 @@ def _build_revenue_context(
     month_fields = MonthlyRevenue.MONTH_FIELDS
     current_month_index = timezone.localdate().month
     previous_record = all_records.filter(year=record.year - 1).first()
-    records_by_year = {annual_record.year: annual_record for annual_record in all_records}
+    records_by_year = {
+        annual_record.year: annual_record for annual_record in all_records
+    }
     category_totals = _category_totals(selected_store, selected_categories)
 
     month_rows = []
@@ -313,7 +552,9 @@ def _build_revenue_context(
         "month_rows": month_rows,
         "annual_rows": annual_rows,
         "annual_total": annual_total,
-        "previous_annual_total": previous_annual_total if previous_record or category_totals else None,
+        "previous_annual_total": (
+            previous_annual_total if previous_record or category_totals else None
+        ),
         "annual_variance": annual_total - previous_annual_total,
         "annual_percent": _pct_change(
             annual_total,
@@ -408,10 +649,7 @@ def revenue_dashboard(request):
                 else:
                     saved = save_revenue_import(selected_store, values)
                     imported_months = sorted(
-                        {
-                            f"{_month_label(item.month)} {item.year}"
-                            for item in saved
-                        }
+                        {f"{_month_label(item.month)} {item.year}" for item in saved}
                     )
                     messages.success(
                         request,
@@ -464,4 +702,3 @@ def revenue_dashboard(request):
         )
     )
     return render(request, "management/revenue_dashboard.html", context)
-

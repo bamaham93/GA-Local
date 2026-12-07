@@ -175,3 +175,4 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
             suggestions.append(shed)
 
     return suggestions
+

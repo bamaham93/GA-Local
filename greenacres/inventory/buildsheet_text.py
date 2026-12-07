@@ -115,7 +115,11 @@ def render_dynamic_text(template_text: str, shed) -> str:
     if not template_text:
         return ""
 
-    values = dynamic_text_values(shed)
+    return substitute_dynamic_text(template_text, dynamic_text_values(shed))
+
+
+def substitute_dynamic_text(template_text: str, values: dict[str, str]) -> str:
+    """Render tokens using a set of shed values already loaded for this page."""
 
     def replace_token(match: re.Match) -> str:
         key = match.group(1).lower()

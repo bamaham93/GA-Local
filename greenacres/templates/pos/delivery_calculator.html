@@ -1,53 +1,68 @@
 {% extends 'base.html' %}
 
 {% block section1 %}
-<div class="container my-4" style="max-width: 640px;">
-
+<div class="container my-4">
   <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
     &larr; Back to POS Dashboard
   </a>
 
-  <!-- ZIP Code Input -->
-  <div class="card shadow-sm mb-4">
+  <form
+    id="delivery-calculator-form"
+    method="get"
+    class="card shadow-sm mb-4"
+    hx-get="{% url 'pos:delivery_calculator_results' %}"
+    hx-target="#calculator-results"
+    hx-include="this"
+    hx-trigger="input changed delay:350ms from:#zip-input, change from:#shed-width, change from:#shed-length"
+    hx-sync="this:replace"
+    hx-indicator="#calculator-spinner"
+  >
     <div class="card-body">
-      <h5 class="card-title mb-3">Delivery ZIP Code Lookup</h5>
-      <div class="input-group input-group-lg">
-        <input
-          type="text"
-          id="zip-input"
-          name="zip"
-          class="form-control"
-          placeholder="Enter ZIP code"
-          maxlength="10"
-          inputmode="numeric"
-          aria-label="ZIP code"
-          hx-get="{% url 'pos:zip_lookup' %}"
-          hx-target="#zip-results"
-          hx-trigger="keyup changed delay:400ms, search"
-          hx-indicator="#zip-spinner"
-        >
-        <span id="zip-spinner" class="input-group-text htmx-indicator">
-          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-        </span>
+      <h2 class="h4 card-title mb-3">Delivery &amp; Shed Calculator</h2>
+      <p class="text-muted mb-3">Results update as you enter each field. A ZIP shows delivery prices right away; adding shed size also shows site-prep and measurements.</p>
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+          <label for="zip-input" class="form-label">Delivery ZIP code</label>
+          <input id="zip-input" name="zip" class="form-control" value="{{ zip_code }}" maxlength="10" inputmode="numeric">
+        </div>
+        <div class="col-6 col-md-3">
+          <label for="shed-width" class="form-label">Width (ft)</label>
+          <select id="shed-width" name="width" class="form-select">
+            <option value="">Select width</option>
+            {% for value, label in width_choices %}
+            <option value="{{ value }}"{% if selected_width == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label for="shed-length" class="form-label">Length (ft)</label>
+          <select id="shed-length" name="length" class="form-select">
+            <option value="">Select length</option>
+            {% for value, label in length_choices %}
+            <option value="{{ value }}"{% if selected_length == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-md-2 d-grid">
+          <button type="submit" class="btn btn-outline-primary">Update now</button>
+        </div>
+      </div>
+      <div class="small text-muted mt-3">
+        <span id="calculator-spinner" class="htmx-indicator spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+        Results update automatically.
       </div>
     </div>
+  </form>
+
+  <div id="calculator-results" aria-live="polite">
+    {% include "pos/partials/delivery_calculator_results.html" %}
   </div>
 
-  <!-- Results injected here by HTMX -->
-  <div id="zip-results"></div>
-
-  <div class="card shadow-sm mt-4" id="site-preps">
-    <div class="card-header fw-semibold">
-      Fixed-Cost Items &amp; Delivery Add-Ons
-    </div>
+  <section class="card shadow-sm mt-4">
+    <div class="card-header fw-semibold">Fixed-cost items &amp; delivery add-ons</div>
     <div class="table-responsive">
       <table class="table table-sm align-middle mb-0 mobile-card-table">
-        <thead class="table-light">
-          <tr>
-            <th scope="col">Item</th>
-            <th scope="col" class="text-end">Price / Status</th>
-          </tr>
-        </thead>
+        <thead class="table-light"><tr><th scope="col">Item</th><th scope="col" class="text-end">Price / status</th></tr></thead>
         <tbody>
           {% for item in fixed_cost_items %}
           <tr>
@@ -81,7 +96,6 @@
         </tbody>
       </table>
     </div>
-  </div>
-
+  </section>
 </div>
 {% endblock %}

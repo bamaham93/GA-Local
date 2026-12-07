@@ -12,14 +12,14 @@ NED_EAVES_INCHES = 7  # Per side (14" total for items with NED flag)
 CLAMP_LENGTH_INCHES = 6  # Space required for clamping apparatus
 MARGIN_BETWEEN_SHEDS_INCHES = 6  # Space between consecutive items on same deck
 
-# Deck height clearances (in feet, for reference/documentation)
-# Lower deck: 34" from ground
-# Top deck: 54" from ground
-# These are informational; actual height constraints are managed per-load
+# Deck height clearances measured from ground to deck surface, in inches.
+LOWER_DECK_HEIGHT_INCHES = 34
+TOP_DECK_HEIGHT_INCHES = 54
 
 __all__ = [
     "NED_EAVES_INCHES",
+    "LOWER_DECK_HEIGHT_INCHES",
+    "TOP_DECK_HEIGHT_INCHES",
     "CLAMP_LENGTH_INCHES",
     "MARGIN_BETWEEN_SHEDS_INCHES",
 ]
-

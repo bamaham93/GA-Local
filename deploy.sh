@@ -11,10 +11,12 @@ NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
 CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+DB_BACKUP_UNIT="crosscut-db-backup"
+ALERT_UNIT="crosscut-alert@.service"
 
 # Post-restart health gate.  A deploy that leaves the site down is a failed
 # deploy even when every command exited 0.
-HEALTHCHECK_URL="${CROSSCUT_HEALTHCHECK_URL:-http://127.0.0.1:8000/accounts/login/}"
+HEALTHCHECK_URL="${CROSSCUT_HEALTHCHECK_URL:-http://127.0.0.1:8001/accounts/login/}"
 HEALTHCHECK_RETRIES="${CROSSCUT_HEALTHCHECK_RETRIES:-10}"
 
 # Deploy alerts go to their own ntfy topic so failures do not land in the
@@ -44,6 +46,13 @@ notify() {
   if ! curl "${args[@]}" -d "$body" "$NTFY_SERVER_URL/$NTFY_DEPLOY_TOPIC" >/dev/null 2>&1; then
     echo "  (ntfy deploy alert could not be delivered)"
   fi
+}
+
+# Record the commit that is actually checked out.  settings.py reads this to
+# tag Sentry issues with a release, so it is rewritten on rollback as well --
+# a stale stamp would blame the wrong commit for the errors that follow.
+stamp_release() {
+  git -C "$APP_DIR" rev-parse --short HEAD >"$APP_DIR/.release" 2>/dev/null || true
 }
 
 wait_for_healthy() {
@@ -81,7 +90,7 @@ on_error() {
   local outcome="no rollback needed -- working tree was never modified"
   if [ "$TREE_MUTATED" -eq 1 ] && [ -n "$PREV_COMMIT" ]; then
     echo "Rolling back source to $PREV_COMMIT and reinstalling its dependencies"
-    if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
+    if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && stamp_release       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
       if wait_for_healthy; then
         outcome="rolled back to $PREV_COMMIT -- service healthy"
       else
@@ -141,6 +150,26 @@ require_production_settings() {
     echo "to anyone who can reach the site."
     exit 1
   fi
+
+  # A real secret key must come from the environment.  settings.py falls back
+  # to a key committed to a public repository, which would let anyone forge
+  # session cookies and password-reset tokens.
+  if ! sudo grep -Eq '^[[:space:]]*DJANGO_SECRET_KEY[[:space:]]*=[[:space:]]*[^[:space:]]+[[:space:]]*$' "$ENV_FILE"; then
+    echo "DJANGO_SECRET_KEY must be set in $ENV_FILE before deploying."
+    echo "Generate one on this host and add it, then re-run deploy.sh:"
+    echo
+    echo "  python3 -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'"
+    echo
+    echo "settings.py otherwise falls back to a key committed to the"
+    echo "repository, which anyone can use to forge sessions."
+    exit 1
+  fi
+
+  if sudo grep -Eq '^[[:space:]]*DJANGO_SECRET_KEY[[:space:]]*=.*django-insecure' "$ENV_FILE"; then
+    echo "DJANGO_SECRET_KEY in $ENV_FILE is the published development key."
+    echo "Generate a fresh one before deploying."
+    exit 1
+  fi
 }
 
 install_twenty_sync_service() {
@@ -164,6 +193,17 @@ install_twenty_sync_service() {
   sudo systemctl is-active --quiet "$TWENTY_SYNC_SERVICE"
 }
 
+install_alert_unit() {
+  # Installed before the units whose OnFailure= points at it, so a failure
+  # during this very deploy still reaches ntfy.
+  sed     -e "s|__APP_DIR__|$APP_DIR|g"     -e "s|__ENV_FILE__|$ENV_FILE|g"     "$APP_DIR/deploy/systemd/$ALERT_UNIT"     | sudo tee "/etc/systemd/system/$ALERT_UNIT" >/dev/null
+
+  sudo chmod 0755 "$APP_DIR/deploy/notify-unit-failure.sh"
+  sudo systemctl daemon-reload
+  # Template units are not enabled or started; systemd instantiates one on
+  # demand when an OnFailure= fires.
+}
+
 install_crosscut_service() {
   local service_user service_group
 
@@ -182,6 +222,25 @@ install_crosscut_service() {
   sudo systemctl enable "$CROSSCUT_SERVICE"
   sudo systemctl restart "$CROSSCUT_SERVICE"
   sudo systemctl is-active --quiet "$CROSSCUT_SERVICE"
+}
+
+install_db_backup_timer() {
+  local service_user service_group
+
+  service_user="$(stat -c '%U' "$APP_DIR")"
+  service_group="$(stat -c '%G' "$APP_DIR")"
+
+  local unit
+  for unit in service timer; do
+    sed       -e "s|__SERVICE_USER__|$service_user|g"       -e "s|__SERVICE_GROUP__|$service_group|g"       -e "s|__PROJECT_DIR__|$PROJECT_DIR|g"       -e "s|__VENV_BIN__|$VENV_BIN|g"       -e "s|__ENV_FILE__|$ENV_FILE|g"       "$APP_DIR/deploy/systemd/$DB_BACKUP_UNIT.$unit"       | sudo tee "/etc/systemd/system/$DB_BACKUP_UNIT.$unit" >/dev/null
+  done
+
+  sudo systemctl daemon-reload
+  # Only the timer is enabled.  The .service is oneshot and is started by the
+  # timer, so enabling it would run a backup on every boot.
+  sudo systemctl enable "$DB_BACKUP_UNIT.timer"
+  sudo systemctl restart "$DB_BACKUP_UNIT.timer"
+  sudo systemctl is-active --quiet "$DB_BACKUP_UNIT.timer"
 }
 
 resolve_nginx_bin() {
@@ -284,10 +343,18 @@ fi
 PREV_COMMIT="$(git rev-parse HEAD)"
 echo "Rollback point: $PREV_COMMIT"
 
+# Point of no return: from here the deploy must either finish or fail on its
+# own error (which rolls back).  A stop signal -- e.g. a cancelled workflow run
+# -- must not kill it halfway, because on_error would then roll the code back
+# while migrations that already ran stay applied.  Ignored signals are
+# inherited by pip/manage.py, so they finish too.  (SIGKILL cannot be ignored.)
+trap '' HUP INT TERM
+
 DEPLOY_STAGE="reset"
 echo "Reset to origin/$BRANCH"
 TREE_MUTATED=1
 git reset --hard "origin/$BRANCH"
+stamp_release
 
 DEPLOY_STAGE="pip install"
 echo "Install Python deps"
@@ -310,6 +377,10 @@ sed "s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/deploy/nginx/crosscut.conf" | sudo tee 
 sudo ln -sf /etc/nginx/sites-available/crosscut /etc/nginx/sites-enabled/crosscut
 sudo rm -f /etc/nginx/sites-enabled/default
 
+DEPLOY_STAGE="failure alert unit"
+echo "Install unit-failure ntfy alerting"
+install_alert_unit
+
 DEPLOY_STAGE="crosscut service"
 echo "Install/restart CrossCut web service"
 install_crosscut_service
@@ -321,6 +392,10 @@ wait_for_healthy
 DEPLOY_STAGE="twenty sync worker"
 echo "Install/restart Twenty sync worker"
 install_twenty_sync_service
+
+DEPLOY_STAGE="db backup timer"
+echo "Install/restart weekly database backup timer"
+install_db_backup_timer
 
 DEPLOY_STAGE="nginx reload"
 echo "Test and reload NGINX"
@@ -334,6 +409,7 @@ DEPLOY_STAGE="status"
 echo "Status"
 sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
+sudo systemctl status "$DB_BACKUP_UNIT.timer" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 
 # Deploy succeeded: stand the error trap down so the success alert cannot be

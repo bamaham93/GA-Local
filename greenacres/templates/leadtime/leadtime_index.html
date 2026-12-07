@@ -4,30 +4,76 @@
 {% block section1 %}
 <h1 class="mb-4 text-center">Lead Times</h1>
 
-<div class="container m-2">
-  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-
-    {% for manufacturer, items in grouped_lead_times.items %}
-    <div class="col">
-      <div class="card h-100 shadow-sm rounded-4" id="manufacturer-{{ manufacturer.code }}">
-        <div class="card-body">
-          <h4 class="card-title">{{ manufacturer.name }}</h4>
-          {% if manufacturer.description %}
-          <p class="card-text text-muted">{{ manufacturer.description }}</p>
+<div class="container my-2">
+  <div class="accordion" id="lead-time-categories">
+    {% for category in categories %}
+    <div class="accordion-item">
+      <h2 class="accordion-header" id="heading-{{ category.slug }}">
+        <button class="accordion-button {% if category.slug != 'furniture' %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-{{ category.slug }}" aria-expanded="{% if category.slug == 'furniture' %}true{% else %}false{% endif %}" aria-controls="collapse-{{ category.slug }}">
+          <span class="me-3 fw-semibold">{{ category.name }}</span>
+          {% if category.estimates.best %}
+          <span class="small text-body-secondary me-3">Best: {{ category.estimates.best.lead_time }} {{ category.estimates.best.get_leadtime_units_display }} — {{ category.estimates.best.manufacturer.name }}</span>
+          <span class="small text-body-secondary">Longest: {{ category.estimates.worst.lead_time }} {{ category.estimates.worst.get_leadtime_units_display }} — {{ category.estimates.worst.manufacturer.name }}</span>
+          {% else %}
+          <span class="small text-body-secondary">No lead-time estimates available</span>
+          {% endif %}
+        </button>
+      </h2>
+      <div id="collapse-{{ category.slug }}" class="accordion-collapse collapse {% if category.slug == 'furniture' %}show{% endif %}" aria-labelledby="heading-{{ category.slug }}" data-bs-parent="#lead-time-categories">
+        <div class="accordion-body">
+          {% if category.manufacturers %}
+          <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            {% for manufacturer, items in category.manufacturers.items %}
+            <div class="col">
+              <div class="card h-100 shadow-sm rounded-4" id="manufacturer-{{ manufacturer.code }}">
+                <div class="card-body">
+                  <h4 class="card-title">{{ manufacturer.name }}</h4>
+                  {% if manufacturer.description %}
+                  <p class="card-text text-muted">{{ manufacturer.description }}</p>
+                  {% endif %}
+                </div>
+                <ul class="list-group list-group-flush">
+                  {% for item in items %}
+                  <li class="list-group-item">
+                    <h6 class="mb-1">{{ item.product_line }}</h6>
+                    <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
+                  </li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="mb-0 text-muted">No active manufacturers in this category.</p>
           {% endif %}
         </div>
-        <ul class="list-group list-group-flush">
-          {% for item in items %}
-          <li class="list-group-item">
-            <h6 class="mb-1">{{ item.product_line }}</h6>
-            <span>{{ item.lead_time }} {{ item.get_leadtime_units_display }}</span>
-          </li>
-          {% endfor %}
-        </ul>
       </div>
     </div>
     {% endfor %}
-
   </div>
+
+  {% if next_order_manufacturers %}
+  <section class="card mt-4 shadow-sm">
+    <div class="card-body">
+      <h2 class="h4">Next Order Dates</h2>
+      <p class="text-muted">Update the upcoming order date for manufacturers with a recurring order schedule.</p>
+      <div class="row row-cols-1 row-cols-md-2 g-3">
+        {% for manufacturer in next_order_manufacturers %}
+        <div class="col">
+          <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100">
+            {% csrf_token %}
+            <label for="next-order-{{ manufacturer.pk }}" class="form-label fw-semibold">{{ manufacturer.name }}</label>
+            <div class="input-group">
+              <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
+              <button class="btn btn-primary" type="submit">Save</button>
+            </div>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

@@ -25,8 +25,11 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import TemplateView
 from inventory import views
+from greenacres.designer import designer, submit_design
 
 urlpatterns = [
+    path("designer/", designer, name="shed-designer"),
+    path("designer/submit/", submit_design, name="designer-submit"),
     path("", views.home, name="home"),
     # PWA endpoints — served at root level so the service worker scope is "/"
     path("sw.js", service_worker_view, name="service-worker"),
@@ -61,6 +64,7 @@ urlpatterns = [
     path("notifications/", include("notifications.urls")),
     path("pos/", include("pos.urls")),
     path("management/", include("stores.urls")),
+    path("management/maintenance/", include("maintenance.urls")),
     path("lot/", include("lot.urls")),
     path("maplayers/", include("maplayers.urls")),
     path("wiki/_notify/", include("django_nyt.urls")),

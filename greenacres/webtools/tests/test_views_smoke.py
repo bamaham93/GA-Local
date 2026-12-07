@@ -17,9 +17,7 @@ class WebtoolsAuxViewsSmokeTest(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("?next=", resp["Location"])
 
-    def test_shed_calculations_renders(self):
+    def test_shed_calculations_redirects_to_combined_calculator(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("shed_calculations"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertTemplateUsed(resp, "webtools/shed_calculations.html")
-        # The view passes an empty dict; we just ensure no crash and correct template.
+        self.assertRedirects(resp, reverse("pos:delivery_calculator"))

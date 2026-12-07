@@ -17,7 +17,7 @@ Three separate ntfy topics, so one feed's noise never lands in another:
 | --- | --- | --- |
 | `crosscut_shed_notify` | Real production events only (e.g. `shed_sold`) | Django |
 | `crosscut_shed_notify_test` | Every TEST send: the `send_ntfy_test` command, the admin "Send TEST ntfy" button, and sold-shed workflow test sends | Django |
-| `crosscut_shed_notify_deploy` | Deploy success and failure alerts | `deploy.sh` |
+| `crosscut_shed_notify_deploy` | Deploy success and failure alerts, plus systemd unit-failure alerts | `deploy.sh`, `deploy/notify-unit-failure.sh` |
 
 Topic names are **case-sensitive**. `crosscut_shed_notify_test` and
 `crosscut_Shed_Notify_Test` are different channels, and publishing to the wrong
@@ -32,7 +32,11 @@ entry points go through `send_sold_shed_ntfy_test()`, which passes
 `is_test=True`; real events leave it at its `False` default.
 
 Each topic can be overridden per host via `/etc/ga-local/env`
-(`NTFY_TEST_TOPIC`, `NTFY_DEPLOY_TOPIC`).
+(`NTFY_TEST_TOPIC`, `NTFY_DEPLOY_TOPIC`, `NTFY_ALERT_TOPIC`).
+
+Unit-failure alerts share the deploy topic by default: same operator, same
+"the server is unhappy" category, one subscription to keep watching. Set
+`NTFY_ALERT_TOPIC` to give them their own feed if deploys ever drown them out.
 
 ## Feature Flags
 

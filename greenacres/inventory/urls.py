@@ -1,4 +1,5 @@
 from django.urls import path
+from delivery import views as delivery_views
 from reports import views as report_views
 from delivery import views as delivery_views
 
@@ -150,6 +151,16 @@ urlpatterns = [
         "buildsheet/layouts/<int:pk>/pdf-preview/",
         views.buildsheet_layout_pdf_preview,
         name="buildsheet_layout_pdf_preview",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/preview/",
+        views.native_buildsheet_preview,
+        name="native_buildsheet_preview",
+    ),
+    path(
+        "buildsheet/layouts/<int:pk>/duplicate/",
+        views.duplicate_native_buildsheet,
+        name="duplicate_native_buildsheet",
     ),
     path(
         "buildsheet/layouts/<int:pk>/save/",

@@ -154,6 +154,34 @@ After updates, run:
 python manage.py collectstatic --noinput
 ```
 
+## UI highlighting and animation
+
+CrossCut self-hosts [Animate.css v4.1.1](https://animate.style/) at
+`greenacres/static/css/animate.min.css`, so the animation library does not
+depend on internet access. It is loaded by `base.html` for every page.
+
+For a server-rendered element, use Animate.css classes directly:
+
+```django
+<tr class="animate__animated animate__flash">...</tr>
+```
+
+For an existing element, the global `highlight()` helper replays an animation:
+
+```js
+highlight(document.querySelector('#email-field'), 'headShake');
+highlight(document.querySelector('#cart-count'), 'heartBeat');
+```
+
+Use the `.highlight` class for a subtle yellow background fade. Both Animate.css
+animations and `.highlight` respect the user's reduced-motion preference.
+
+## Operations
+
+How CrossCut is deployed, monitored, rolled back and restored (dev and production) is in
+[`docs/operations-runbook.md`](docs/operations-runbook.md). Start there if you are
+taking over the system.
+
 ## Contributing
 
 - Use feature branches and open PRs for review.

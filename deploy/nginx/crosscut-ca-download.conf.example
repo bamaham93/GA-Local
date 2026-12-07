@@ -1,0 +1,22 @@
+# Serves the PUBLIC root certificate so a phone can install it by opening
+#   http://gaga.local/rootCA.crt
+# Copy to /etc/nginx/crosscut-tls/ca-download.conf on the server (not into the
+# repo).  crosscut.conf includes /etc/nginx/crosscut-tls/*.conf inside its
+# server block, so this is a server-level directive and, like tls.conf, is
+# optional: without it deploys work and the URL simply 404s.  See docs/https.md.
+#
+#   sudo cp "$(mkcert -CAROOT)/rootCA.pem" /etc/ssl/crosscut/rootCA.crt
+#   sudo chmod 644 /etc/ssl/crosscut/rootCA.crt
+#   sudo cp deploy/nginx/crosscut-ca-download.conf.example \
+#           /etc/nginx/crosscut-tls/ca-download.conf
+#   sudo nginx -t && sudo systemctl reload nginx
+#
+# ONLY the public certificate (rootCA.pem, copied as rootCA.crt) may be served.
+# Never point this at rootCA-key.pem: that key can mint certificates every
+# phone trusts.  An exact-match location, so no other path under
+# /etc/ssl/crosscut/ (which holds the server's private key) is reachable.
+location = /rootCA.crt {
+    alias /etc/ssl/crosscut/rootCA.crt;
+    default_type application/x-x509-ca-cert;
+    add_header Cache-Control "no-store";
+}

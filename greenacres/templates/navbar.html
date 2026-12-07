@@ -20,10 +20,17 @@
           </button>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'pos:dashboard' %}">POS Dashboard</a></li>
-            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calculator</a></li>
-            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery &amp; Shed Calculator</a></li>
+            <li><a class="dropdown-item" href="{% url 'inventory_count_explainer' %}">Inventory Count Explainer</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:lead_time_calculator' %}">Lead Time Calculator</a></li>
           </ul>
         </li>
+
+        {% if user.is_authenticated and user.groups.exists %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'shed-designer' %}">3D Shed Designer</a>
+        </li>
+        {% endif %}
 
         <li class="nav-item">
           <a class="nav-link" href="{% url 'wishlist' %}">Wishlist</a>
@@ -90,7 +97,7 @@
               <li><a class="dropdown-item" href="{% url 'webtools_email_test' %}">SMTP Email Test</a></li>
               <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
             {% endif %}
-            <li><a class="dropdown-item" href="{% url 'shed_calculations' %}">Shed Calc</a></li>
+            <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery &amp; Shed Calculator</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'index' %}">Conditions</a></li>
             <li><a class="dropdown-item" href="{% url 'leadtime_index' %}">Lead Time</a></li>
@@ -107,7 +114,7 @@
           </ul>
         </li>
 
-        {% if is_management %}
+        {% if is_management or is_admin %}
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
             Management
@@ -129,6 +136,9 @@
           <ul class="dropdown-menu">
             {% if user.is_authenticated %}
               <li><a class="dropdown-item" href="{% url 'account_profile' %}">Account Profile</a></li>
+              {% if sentry_feedback_public_key %}
+                <li><button id="sentry-feedback-button" type="button" class="dropdown-item">Send feedback</button></li>
+              {% endif %}
               {% if user.is_staff %}
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{% url 'admin:index' %}">Django Admin</a></li>
@@ -180,3 +190,4 @@
 </nav>
 
 {% endblock %}
+

@@ -142,3 +142,63 @@ class DatabaseBackupEmailServiceTests(TestCase):
         self.assertEqual(mail.outbox, [])
         get_connection.assert_not_called()
         create_artifact.assert_not_called()
+
+    @override_settings(BACKUP_MAX_ATTACHMENT_BYTES=10)
+    @patch("maintenance.services.get_connection")
+    @patch("maintenance.services.resolve_operational_smtp_sender")
+    @patch("maintenance.services.create_sqlite_backup_artifact")
+    def test_oversize_artifact_is_refused_rather_than_sent(
+        self, create_artifact, resolve_sender, get_connection
+    ):
+        """A backup that silently stops arriving still looks healthy."""
+        metadata = self._backup_artifact()
+        create_artifact.return_value = metadata
+        resolve_sender.return_value = {
+            "configured": True,
+            "from_email": "admin@greenacres.info",
+            "smtp_username": "admin@greenacres.info",
+            "smtp_password": "app-password",
+            "sender_source": "user",
+        }
+
+        accepted, sent_count, error_message, result = send_sqlite_backup_email(
+            actor=self.actor,
+            recipient="backup@example.com",
+        )
+
+        self.assertFalse(accepted)
+        self.assertEqual(sent_count, 0)
+        self.assertIn("attachment limit", error_message)
+        self.assertEqual(result, {})
+        self.assertEqual(mail.outbox, [])
+        get_connection.assert_not_called()
+
+        attempt = OperationalEmailAttempt.objects.get(log_label=LOG_LABEL)
+        self.assertEqual(attempt.status, OperationalEmailAttempt.Status.FAILED)
+        self.assertEqual(attempt.details["error_type"], "AttachmentTooLarge")
+        self.assertEqual(attempt.details["max_bytes"], 10)
+
+    @override_settings(BACKUP_MAX_ATTACHMENT_BYTES=0)
+    @patch("maintenance.services.get_connection")
+    @patch("maintenance.services.resolve_operational_smtp_sender")
+    @patch("maintenance.services.create_sqlite_backup_artifact")
+    def test_size_guard_disabled_by_zero_limit(
+        self, create_artifact, resolve_sender, get_connection
+    ):
+        create_artifact.return_value = self._backup_artifact()
+        get_connection.side_effect = django_get_connection
+        resolve_sender.return_value = {
+            "configured": True,
+            "from_email": "admin@greenacres.info",
+            "smtp_username": "admin@greenacres.info",
+            "smtp_password": "app-password",
+            "sender_source": "user",
+        }
+
+        accepted, _sent_count, _error_message, _result = send_sqlite_backup_email(
+            actor=self.actor,
+            recipient="backup@example.com",
+        )
+
+        self.assertTrue(accepted)
+        self.assertEqual(len(mail.outbox), 1)
