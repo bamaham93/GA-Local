@@ -87,7 +87,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        self.assertIn('href="/inventory/loads"', content)
+        self.assertIn('href="/delivery/loads/contents/"', content)
         self.assertIn('href="/delivery/extra-load-items/"', content)
         self.assertNotIn("All Truck Loads", content)
         self.assertNotIn("Load Planning Tool", content)

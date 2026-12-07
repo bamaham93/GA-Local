@@ -21,7 +21,10 @@ Instructions for AI coding agents working in this repository.
 
 ## Testing Commands
 
-- Primary: `python -m pytest -q`. This is the whole suite and is what CI runs.
+- Ultra-fast iteration: `python -m pytest -q -m ultra_fast`.
+- Pre-push fast tier: `python -m pytest -q -m "ultra_fast or fast"`.
+- Slow integration tier: `python -m pytest -q -m slow`.
+- Full suite: `python -m pytest -q`; CI runs this plus browser tests.
 - Excluding browser tests: `python -m pytest -q -m "not e2e"`
 - Browser tests only: `python -m pytest -q -m e2e` (needs `playwright install`)
 - Targeted app tests: `python -m pytest greenacres/<app>/tests/`
@@ -43,7 +46,7 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 - Commit runs black, isort and flake8 on the changed files. These come from
   pre-commit's own cached environments, so they work whether or not `.venv` is
   activated.
-- Push runs the whole test suite and blocks pushes to `main`/`master`. The test
+- Push runs the fast tier and blocks pushes to `main`/`master`. The test
   hook uses the active interpreter, so activate `.venv` before pushing.
 
 ## Guardrails

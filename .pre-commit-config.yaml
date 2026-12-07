@@ -30,14 +30,12 @@ repos:
         additional_dependencies: [flake8-bugbear==25.11.29]
         stages: [pre-commit, pre-push]
 
-  # Local hook to run the project's test suite on push. This one does need the
-  # project environment, so activate .venv (or use run-fix-and-test.ps1) before
-  # pushing.
+  # Local hook to run the focused fast tier on push. The full suite runs in CI.
   - repo: local
     hooks:
       - id: run-tests
-        name: Run test suite
-        entry: python -m pytest -q
+        name: Run fast tests
+        entry: python -m pytest -q -m "ultra_fast or fast"
         language: system
         pass_filenames: false
         always_run: true
@@ -52,5 +50,5 @@ repos:
 
 # Notes:
 # - Install with: pre-commit install --hook-type pre-commit --hook-type pre-push
-# - `run-tests` runs the whole suite (~1300 tests) and uses the active Python,
-#   so it needs .venv on PATH. The lint hooks above do not.
+# - `run-tests` uses the active Python, so it needs .venv on PATH. The lint
+#   hooks above do not.

@@ -125,6 +125,14 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    item_configs = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "Per-item load configuration (e.g., clamps_required). Format: "
+            "{'shed_<id>': {'clamps_required': true}, ...}"
+        ),
+    )
     current_lane = models.ForeignKey(
         "delivery.LogisticsLane",
         on_delete=models.SET_NULL,
@@ -384,6 +392,11 @@ class Shed(LifecycleModelMixin, models.Model):
         INVENTORY = "inv", _("Inventory")
         SOLD = "sold", _("Sold")
 
+    class SaleType(models.TextChoices):
+        UNKNOWN = "unknown", _("Unknown")
+        STOCK = "stock", _("Stock sale")
+        CUSTOMER_ORDER = "customer_order", _("Customer order")
+
     class Siding(models.TextChoices):
         VINYL = "v", _("Vinyl")
         PAINTED = "p", _("Painted")
@@ -479,6 +492,9 @@ class Shed(LifecycleModelMixin, models.Model):
     customer_code = models.CharField(
         null=True, blank=True, max_length=10, db_index=True
     )
+    sale_type = models.CharField(
+        max_length=14, choices=SaleType.choices, default=SaleType.UNKNOWN
+    )
 
     width = models.CharField(max_length=5, choices=Width.choices, db_index=True)
     length = models.CharField(max_length=5, choices=Length.choices, db_index=True)
@@ -545,6 +561,12 @@ class Shed(LifecycleModelMixin, models.Model):
         help_text="Vendor that built this shed. The logistics map can infer legacy LS and GR serials.",
     )
     notes = models.TextField(null=True, blank=True)
+    overall_height_override_inches = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Exact overall height for this shed, including all selected options.",
+    )
+    height_override_note = models.CharField(max_length=240, blank=True, default="")
     order_date = models.DateField(blank=True, null=True)
     pickup_date = models.DateField(blank=True, null=True)
 

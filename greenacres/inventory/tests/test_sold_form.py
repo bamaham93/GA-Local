@@ -1,6 +1,10 @@
+import pytest
+
 from django.test import SimpleTestCase
 
 from inventory.forms import ShedSoldForm
+
+pytestmark = pytest.mark.fast
 
 
 class ShedSoldFormTests(SimpleTestCase):

@@ -1,10 +1,13 @@
 # inventory/tests/test_buildsheet_colors.py
 
+import pytest
+
 from django.test import SimpleTestCase, TestCase
 from inventory.buildsheet_tool import Buildsheet, color_y_values
 from inventory.models import Shed
 
 
+@pytest.mark.fast
 class BuildsheetColorMappingTests(SimpleTestCase):
     """
     Tests for the T1-11 (painted) buildsheet color mapping.

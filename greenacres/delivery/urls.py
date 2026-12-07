@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.index, name="load_index"),
     path("index", views.index, name="load_index"),
     path("make_load", views.make_load, name="make_load"),
+    path("loads/contents/", views.load_contents, name="loads"),
     path("dashboard/", views.load_planning_dashboard, name="load_planning_dashboard"),
     path(
         "extra-load-items/",
@@ -26,6 +27,31 @@ urlpatterns = [
     path("loads/next-number/", views.next_load_number, name="next_load_number"),
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
+    path(
+        "loads/<int:load_id>/visualization-defaults/",
+        views.update_load_visualization_defaults,
+        name="update_load_visualization_defaults",
+    ),
+    path(
+        "loads/<int:load_id>/items/<int:shed_id>/toggle-clamps/",
+        views.toggle_item_clamps,
+        name="toggle_item_clamps",
+    ),
+    path(
+        "sheds/<int:shed_id>/height/",
+        views.update_shed_height_override,
+        name="update_shed_height_override",
+    ),
+    path(
+        "shed-height-profiles/update/",
+        views.update_shed_height_profile,
+        name="update_shed_height_profile",
+    ),
+    path(
+        "shed-height-alert-settings/update/",
+        views.update_height_alert_settings,
+        name="update_height_alert_settings",
+    ),
     path(
         "loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"
     ),

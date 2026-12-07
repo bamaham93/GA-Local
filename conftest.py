@@ -9,6 +9,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 def _has_module(module_name: str) -> bool:
     return importlib.util.find_spec(module_name) is not None
@@ -44,3 +46,16 @@ def pytest_ignore_collect(
         return True
 
     return False
+
+
+def pytest_collection_modifyitems(items) -> None:
+    """Classify un-tiered non-browser tests as slow integration coverage."""
+    for item in items:
+        if item.get_closest_marker("e2e"):
+            continue
+        if any(
+            item.get_closest_marker(marker)
+            for marker in ("ultra_fast", "fast", "slow")
+        ):
+            continue
+        item.add_marker(pytest.mark.slow)
