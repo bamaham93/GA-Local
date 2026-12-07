@@ -193,6 +193,15 @@ export function miniBarnWallsForSize(width, currentWalls) {
       hung: currentDoor.hung,
     });
   }
+  const currentWindow = (currentWalls?.right || []).find((opening) =>
+    opening.type === 'win18x27' && opening.x === 0);
+  if (currentWindow) {
+    walls.right[0] = {
+      ...walls.right[0],
+      windowTrim: currentWindow.windowTrim ?? false,
+      shutters: currentWindow.shutters ?? false,
+    };
+  }
   return walls;
 }
 
