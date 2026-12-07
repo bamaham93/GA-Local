@@ -557,8 +557,7 @@ function addRakesAndFascia(g, trim, prof, eaveB, eaveF, t, below, lenTotal, xc) 
   for (let k = zs.length - 1; k >= 0; k--) shape.lineTo(zs[k], bottom(zs[k]));
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: fd, bevelEnabled: false });
-  // Cover the exposed roof slab ends at both gables. Extrusion runs toward -X,
-  // so each rake's interval must sit just inside the corresponding roof edge.
+  // Keep rake boards over the exposed roof slab ends at both gables.
   for (const x of [xc - lenTotal / 2 + fd, xc + lenTotal / 2]) {
     const m = new THREE.Mesh(geo, trim);
     m.rotation.y = -Math.PI / 2;    // local x -> world z, extrusion -> world -x
