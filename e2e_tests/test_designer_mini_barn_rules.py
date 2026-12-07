@@ -26,6 +26,7 @@ def test_mini_barn_constraints_and_default_dimensions(page, live_server):
         "10x20": "5' Double Door",
         "12x20": "6' Double Door",
     }
+    page.locator('[data-acc="size"] .acc-head').click()
     for size, door in expected.items():
         page.locator(f'[data-size="{size}"]').click()
         page.locator('.wall-tab[data-wall="left"]').click()
