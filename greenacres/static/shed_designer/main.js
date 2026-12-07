@@ -5,7 +5,7 @@ import { STYLES } from './data.js';
 import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, resetCatalog, catalogSource, availableColors, colorNameOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
-  miniBarnDefaultWalls, isMiniBarnDefaultWalls } from './openings.js';
+  miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -457,7 +457,7 @@ $('#sections').addEventListener('click', (e) => {
   if (d.size) {
     const [w, l] = d.size.split('x').map(Number);
     const walls = styleOf(state.style).id === 'mini-barn' && isMiniBarnDefaultWalls(state.walls, state.width)
-      ? miniBarnDefaultWalls(w) : state.walls;
+      ? miniBarnWallsForSize(w, state.walls) : state.walls;
     change({ width: w, length: l, walls }); return;
   }
   if (d.vent) {
