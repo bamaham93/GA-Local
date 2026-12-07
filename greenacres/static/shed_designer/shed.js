@@ -376,7 +376,7 @@ export function buildShed(cfg) {
       const top = frieze ? wallTop - FRIEZE : wallTop;
       const room = top - base - (frieze ? 0.05 : 0.35);
       const winTop = Math.min(base + 6.2, top - (frieze ? 0 : 0.4) - (ne ? 0.34 : 0)); // NE casing sits just under the frieze
-      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, cfg.shutters, ne);
+      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, cfg.shutters, ne, cfg.windowTrim !== false);
       else if (o.type === 'garage') addGarage(og, cfg, trim, o.x, base, w, Math.max(3, Math.min(spec.h, room)), T);
       else if (o.finish === 'fiberglass') {
         // Pre-hung doors keep their finished height; the planner raises the walls so they fit
@@ -988,13 +988,13 @@ function louvers() {
   return louverTex;
 }
 
-function addWindow(g, trim, shutterColor, x, top, z, spec, shutters, ne = false) {
+function addWindow(g, trim, shutterColor, x, top, z, spec, shutters, ne = false, showTrim = true) {
   const ww = spec.w, wh = spec.h;
   const cy = top - wh / 2;
   const zt = z + 0.05;
   // New England Deluxe: wide flat casing all round (no cap or sill)
-  const c = ne ? 0.32 : 0;
-  if (ne) {
+  const c = ne && showTrim ? 0.32 : 0;
+  if (ne && showTrim) {
     const zc = z + 0.02;
     g.add(box(c, wh + 2 * c, 0.06, trim, x - ww / 2 - c / 2, cy, zc));
     g.add(box(c, wh + 2 * c, 0.06, trim, x + ww / 2 + c / 2, cy, zc));
@@ -1003,12 +1003,14 @@ function addWindow(g, trim, shutterColor, x, top, z, spec, shutters, ne = false)
   }
   // Glass and outer frame
   g.add(box(ww - 0.1, wh - 0.1, 0.04, glassMat, x, cy, z));
-  const b = ne ? 0.14 : 2.5 / 12;  // Signature window trim: 2½"
-  g.add(box(b, wh, 0.08, trim, x - ww / 2 + b / 2, cy, zt));
-  g.add(box(b, wh, 0.08, trim, x + ww / 2 - b / 2, cy, zt));
-  g.add(box(ww, b, 0.08, trim, x, cy + wh / 2 - b / 2, zt));
-  if (ne) g.add(box(ww, b, 0.08, trim, x, cy - wh / 2 + b / 2, zt));
-  else g.add(box(ww + 0.2, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt)); // sill
+  const b = showTrim ? (ne ? 0.14 : 2.5 / 12) : 0.08;
+  if (showTrim) {
+    g.add(box(b, wh, 0.08, trim, x - ww / 2 + b / 2, cy, zt));
+    g.add(box(b, wh, 0.08, trim, x + ww / 2 - b / 2, cy, zt));
+    g.add(box(ww, b, 0.08, trim, x, cy + wh / 2 - b / 2, zt));
+    if (ne) g.add(box(ww, b, 0.08, trim, x, cy - wh / 2 + b / 2, zt));
+    else g.add(box(ww + 0.2, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt)); // sill
+  }
   // Inside the frame: transom (if any), then upper and lower sashes
   const innerW = ww - 2 * b;
   let sashTop = cy + wh / 2 - b;

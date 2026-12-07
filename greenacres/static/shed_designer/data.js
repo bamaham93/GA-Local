@@ -15,7 +15,7 @@ export const STYLES = [
   std('provincial', 'Provincial', 'hip', { minWidth: 8, minLength: 10 }),        // Signature or Deluxe, from 8x10 up
   std('quaker', 'Quaker', 'quaker'),
   std('dutch-barn', 'Dutch Barn', 'gambrel'),
-  std('mini-barn', 'Mini Barn', 'barn', { maxLength: 20 }),                       // up to 12x20
+  std('mini-barn', 'Mini Barn', 'barn', { maxLength: 20, nedUnavailable: true, sideOpenings: false, windowTrimDefault: false }), // up to 12x20
   std('a-frame-garage', 'A-Frame Garage', 'gable', { garage: true }),
   std('cape-cod-garage', 'Cape Cod Garage', 'cape', { garage: true }),
   std('dutch-barn-garage', 'Dutch Barn Garage', 'gambrel', { garage: true }),
