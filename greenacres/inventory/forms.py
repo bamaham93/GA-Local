@@ -76,6 +76,7 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
         model = Shed
         # fields = "__all__"
         exclude = [
+            "sale_type",  # Internal classification; the model default is UNKNOWN.
             "reviewed_by_1",
             "reviewed_by_2",
             "reviewed_at_1",
