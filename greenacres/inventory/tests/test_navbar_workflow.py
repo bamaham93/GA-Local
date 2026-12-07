@@ -19,8 +19,7 @@ class NavbarWorkflowTests(TestCase):
         content = response.content.decode()
 
         expected_items = [
-            "Wishlist",
-            "Loads",
+            "Shed Orders &amp; Loads",
             "Wiki",
             "Inventory",
             "Sold Sheds",
@@ -39,7 +38,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        ordered_items = ["Wishlist", "Loads", "Reporting", "Sold Sheds"]
+        ordered_items = ["Shed Orders", "Reporting", "Sold Sheds"]
         positions = [content.index(item) for item in ordered_items]
         self.assertEqual(positions, sorted(positions))
 
@@ -82,15 +81,30 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn('>Checklist<', content)
         self.assertIn('href="/inventory/checklists"', content)
 
-    def test_loads_menu_uses_single_link_without_all_truck_loads_entry(self):
+    def test_shed_orders_loads_menu_links_to_workspace_entry(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        self.assertIn('href="/delivery/loads/contents/"', content)
-        self.assertIn('href="/delivery/extra-load-items/"', content)
-        self.assertNotIn("All Truck Loads", content)
-        self.assertNotIn("Load Planning Tool", content)
+        self.assertIn("Shed Orders &amp; Loads", content)
+        self.assertIn(f'href="{reverse("wishlist")}"', content)
+        self.assertEqual(content.count(f'href="{reverse("wishlist")}"'), 1)
+
+    def test_shed_orders_loads_tabs_are_shared_with_load_pages(self):
+        response = self.client.get(reverse("wishlist"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+
+        self.assertIn('aria-label="Shed orders and loads workspace"', content)
+        self.assertIn('>Shed Orders</a>', content)
+        for route_name in (
+            "wishlist",
+            "loads",
+            "load_planning_dashboard",
+            "extra_load_items_dashboard",
+        ):
+            self.assertIn(f'href="{reverse(route_name)}"', content)
+        self.assertIn('aria-current="page"', content)
 
 
     def test_inventory_menu_has_single_sold_entry_linked_to_explorer(self):

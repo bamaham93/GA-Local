@@ -3,6 +3,9 @@
 
 {% block section1 %}
 <div class="m-4">
+{% with active_load_workspace_tab='orders' %}
+{% include 'partials/load_workspace_tabs.html' %}
+{% endwith %}
 {% if show_add_shed_modal %}
 <div class="alert alert-danger" role="alert">
     <strong>The shed was not added.</strong> Correct the highlighted form errors and submit again.
