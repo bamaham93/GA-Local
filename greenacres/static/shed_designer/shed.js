@@ -376,7 +376,7 @@ export function buildShed(cfg) {
       const top = frieze ? wallTop - FRIEZE : wallTop;
       const room = top - base - (frieze ? 0.05 : 0.35);
       const winTop = Math.min(base + 6.2, top - (frieze ? 0 : 0.4) - (ne ? 0.34 : 0)); // NE casing sits just under the frieze
-      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, cfg.shutters, ne, cfg.windowTrim !== false);
+      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, o, cfg.shutters, ne, cfg.windowTrim !== false);
       else if (o.type === 'garage') addGarage(og, cfg, trim, o.x, base, w, Math.max(3, Math.min(spec.h, room)), T);
       else if (o.finish === 'fiberglass') {
         // Pre-hung doors keep their finished height; the planner raises the walls so they fit
@@ -1032,7 +1032,8 @@ function louvers() {
   return louverTex;
 }
 
-function addWindow(g, trim, shutterColor, x, top, z, spec, shutters, ne = false, showTrim = true) {
+function addWindow(g, trim, shutterColor, x, top, z, spec, opening, shutters, ne = false, defaultTrim = true) {
+  const showTrim = opening.windowTrim ?? defaultTrim;
   const ww = spec.w, wh = spec.h;
   const cy = top - wh / 2;
   const zt = z + 0.05;
@@ -1072,7 +1073,7 @@ function addWindow(g, trim, shutterColor, x, top, z, spec, shutters, ne = false,
     for (let k = 1; k < spec.cols; k++) g.add(box(0.04, sh, 0.05, trim, x - innerW / 2 + (innerW * k) / spec.cols, (y0 + y1) / 2, zt));
     for (let k = 1; k < spec.rows; k++) g.add(box(innerW, 0.04, 0.05, trim, x, y0 + (sh * k) / spec.rows, zt));
   }
-  if (hasShutters(spec, shutters)) {
+  if (hasShutters(spec, opening.shutters ?? shutters)) {
     const sw = shutterWidth(spec);
     const sm = mat(shutterColor, { map: louvers() });
     for (const s of [-1, 1]) g.add(box(sw, wh, 0.08, sm, x + s * (ww / 2 + c + sw / 2 + 0.02), cy, z + 0.04));
