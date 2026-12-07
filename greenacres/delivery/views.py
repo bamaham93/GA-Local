@@ -1176,9 +1176,6 @@ def load_contents(request):
             load.google_calendar_url = None
 
     context = {
-        "ready_to_load": Shed.objects.filter(
-            status__in=["toord", "ordd"]
-        )
         "ready_to_load": Shed.objects.filter(status__in=["toord", "ordd"])
         .exclude(po_shipping_link__received_quantity__gt=0)
         .prefetch_related("options"),
