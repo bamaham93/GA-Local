@@ -4,7 +4,6 @@ from unittest.mock import patch
 from django.test import TestCase
 from delivery.services.shed_heights import DEFAULT_HEIGHT_SETTINGS, get_height_alert
 from delivery.services.load_planner import get_suggestions
-from delivery.validators import get_shed_planning_height
 from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import get_shed_ground_height, get_shed_planning_height
 from inventory.models import Shed, ShedHeightProfile, ShedOption

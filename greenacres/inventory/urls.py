@@ -1,7 +1,6 @@
 from django.urls import path
 from delivery import views as delivery_views
 from reports import views as report_views
-from delivery import views as delivery_views
 
 from . import views
 from .views_search import search_sheds

@@ -24,10 +24,6 @@ from delivery.services.logistics_lanes import (
     advance_load_lane,
     valid_next_lanes_for_load,
 )
-from delivery.services.load_lifecycle import validate_assignment
-from delivery.services.load_ordering import mark_load_ordered as mark_load_ordered_service
-from delivery.services.load_recommendations import generate_load_recommendations
-from delivery.services.load_visualization import build_load_visualization
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -675,124 +671,6 @@ def toggle_item_clamps(request, load_id, shed_id):
     return JsonResponse({"clamps_required": config["clamps_required"]})
 
 
-@management_required
-@require_POST
-def update_shed_height_override(request, shed_id):
-    shed = get_object_or_404(Shed, id=shed_id)
-    feet = (request.POST.get("height_feet") or "").strip()
-    inches = (request.POST.get("height_inches") or "").strip()
-    if not feet and not inches:
-        shed.overall_height_override_inches = None
-        shed.height_override_note = ""
-    else:
-        try:
-            feet_value = int(feet)
-            inches_value = int(inches or "0")
-        except (TypeError, ValueError):
-            messages.error(request, "Enter a valid height in feet and inches.")
-            return redirect(_safe_return_url(request))
-        total_inches = feet_value * 12 + inches_value
-        if (
-            feet_value < 0
-            or not 0 <= inches_value < 12
-            or not 1 <= total_inches <= 360
-        ):
-            messages.error(request, "Overall height must be between 1 inch and 30 feet.")
-            return redirect(_safe_return_url(request))
-        shed.overall_height_override_inches = total_inches
-        shed.height_override_note = (
-            request.POST.get("height_override_note") or ""
-        ).strip()[:240]
-    shed.save(update_fields=["overall_height_override_inches", "height_override_note"])
-    messages.success(request, f"Overall height updated for shed {shed.serial}.")
-    return redirect(_safe_return_url(request))
-
-
-@management_required
-@require_POST
-def update_shed_height_profile(request):
-    return_to = _safe_return_url(request)
-    style = request.POST.get("style", "")
-    width = request.POST.get("width", "") or None
-    try:
-        feet = int(request.POST.get("height_feet", ""))
-        inches = int(request.POST.get("height_inches", ""))
-    except (TypeError, ValueError):
-        messages.error(request, "Enter a valid default height in feet and inches.")
-        return redirect(return_to)
-    if style not in dict(Shed.Style.choices) or (
-        width and width not in dict(Shed.Width.choices)
-    ):
-        messages.error(request, "Choose a valid shed style and width.")
-        return redirect(return_to)
-    if feet < 0 or not 0 <= inches < 12 or not 1 <= feet * 12 + inches <= 360:
-        messages.error(request, "Default height must be between 1 inch and 30 feet.")
-        return redirect(return_to)
-    encoded_height = Decimal(f"{feet}.{inches:02d}")
-    ShedHeightProfile.objects.update_or_create(
-        style=style,
-        width=width,
-        defaults={"base_height_ft": encoded_height},
-    )
-    messages.success(request, "Shed height default saved.")
-    return redirect(return_to)
-
-
-@management_required
-@require_POST
-def update_height_alert_settings(request):
-    return_to = _safe_return_url(request)
-    settings = get_height_settings()
-    integer_fields = (
-        "caution_threshold_inches",
-        "warning_threshold_inches",
-        "danger_threshold_inches",
-        "ridge_vent_add_inches",
-        "cupola_add_inches",
-        "wall_raise_default_inches",
-        "metal_roof_add_inches",
-    )
-    for name in integer_fields:
-        try:
-            value = int(request.POST.get(name, ""))
-        except (TypeError, ValueError):
-            messages.error(request, "Height thresholds and adjustments must be whole inches.")
-            return redirect(return_to)
-        if not 0 <= value <= 360:
-            messages.error(request, "Height thresholds and adjustments must be 0–360 inches.")
-            return redirect(return_to)
-        settings[name] = value
-    if not (
-        settings["caution_threshold_inches"]
-        < settings["warning_threshold_inches"]
-        < settings["danger_threshold_inches"]
-    ):
-        messages.error(
-            request,
-            "Set thresholds in increasing order: Caution, Warning, Danger.",
-        )
-        return redirect(return_to)
-    for name in ("caution_message", "warning_message", "danger_message"):
-        message = (request.POST.get(name) or "").strip()
-        if not message:
-            messages.error(request, "Each height alert needs a message.")
-            return redirect(return_to)
-        settings[name] = message[:240]
-    rule, _ = LoadRule.objects.get_or_create(
-        slug="shed-height-limit",
-        defaults={
-            "name": "Shed height limit",
-            "rule_type": LoadRule.RuleType.HEIGHT_CONSTRAINT,
-            "severity": LoadRule.Severity.HARD_FAIL,
-            "config": {"max_height": "14.0"},
-        },
-    )
-    rule.config = {**(rule.config or {}), **settings}
-    rule.save(update_fields=["config", "updated_at"])
-    messages.success(request, "Height alert thresholds and adjustments saved.")
-    return redirect(return_to)
-
-
 @require_POST
 def reassign_shed(request, shed_id, deck):
     """Handle reassignment of sheds or shade structures to different decks."""
@@ -851,67 +729,6 @@ def reassign_shed(request, shed_id, deck):
             return HttpResponseBadRequest("Could not determine load")
 
     return HttpResponse("OK")
-
-
-@require_POST
-def toggle_item_clamps(request, load_id, shed_id):
-    """Toggle the clamps_required flag for a shed in a load."""
-    load = get_object_or_404(TruckLoad, id=load_id)
-
-    # Get or initialize item configs
-    item_configs = load.item_configs or {}
-
-    config_key = f"shed_{shed_id}"
-    if config_key not in item_configs:
-        item_configs[config_key] = {}
-
-    # Toggle clamps_required
-    current_value = item_configs[config_key].get("clamps_required", False)
-    item_configs[config_key]["clamps_required"] = not current_value
-
-    load.item_configs = item_configs
-    load.save()
-
-    return JsonResponse(
-        {
-            "success": True,
-            "clamps_required": item_configs[config_key]["clamps_required"],
-        }
-    )
-
-
-@require_POST
-def update_load_visualization_defaults(request, load_id):
-    """Save per-load length allowances while preserving per-item options."""
-    load = get_object_or_404(TruckLoad, id=load_id)
-    field_names = {
-        "margin_between_sheds_inches": "Gap between consecutive items",
-        "ned_eaves_per_side_inches": "NED eaves per side",
-        "clamp_length_inches": "Clamp allowance",
-    }
-    defaults = {}
-    errors = []
-    for key, label in field_names.items():
-        try:
-            value = int(request.POST.get(key, ""))
-        except (TypeError, ValueError):
-            errors.append(f"{label} must be a whole number from 0 to 120 inches.")
-            continue
-        if not 0 <= value <= 120:
-            errors.append(f"{label} must be from 0 to 120 inches.")
-        else:
-            defaults[key] = value
-    if errors:
-        for error in errors:
-            messages.error(request, error)
-        return redirect("review_load", load_id=load_id)
-
-    item_configs = dict(load.item_configs or {})
-    item_configs["_defaults"] = defaults
-    load.item_configs = item_configs
-    load.save(update_fields=["item_configs"])
-    messages.success(request, "Load visualization defaults updated.")
-    return redirect("review_load", load_id=load_id)
 
 
 @require_POST
