@@ -176,6 +176,22 @@ export function miniBarnDefaultWalls(width) {
   };
 }
 
+/** Apply the new standard Mini Barn layout while keeping valid customer door selections. */
+export function miniBarnWallsForSize(width, currentWalls) {
+  const walls = miniBarnDefaultWalls(width);
+  const currentDoor = (currentWalls?.left || []).find((opening) =>
+    isDoor(opening.type) && opening.x === 0);
+  if (currentDoor) {
+    walls.left[0] = normalizeDoor({
+      ...walls.left[0],
+      finish: currentDoor.finish,
+      lite: currentDoor.lite,
+      hung: currentDoor.hung,
+    });
+  }
+  return walls;
+}
+
 export function isMiniBarnDefaultWalls(walls, width) {
   const expected = miniBarnDefaultWalls(width);
   return WALLS.every(({ id }) => {
