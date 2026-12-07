@@ -151,7 +151,7 @@
         <div class="alert alert-{{ alert.level }} py-2 mb-2" role="status">
           <strong>{{ alert.label }}:</strong> {{ alert.message }}
           {% if is_management %}<button type="button" class="btn btn-sm btn-outline-dark ms-2 js-edit-shed-height"
-            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.height_inches }}"
+            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.shed_height_inches }}"
             data-height-note="{{ alert.height_override_note }}">Edit height</button>{% endif %}
         </div>
       {% endfor %}

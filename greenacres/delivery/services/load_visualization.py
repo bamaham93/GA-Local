@@ -255,10 +255,9 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                     **tallest_shed,
                     "item_label": tallest_shed["item_label"],
                     "deck_label": highest_point["deck_label"],
-                    # The override dialog edits shed height, not ground-to-top height.
-                    "height_inches": tallest_shed["shed_height_inches"],
-                    "height_feet": tallest_shed["shed_height_inches"] // 12,
-                    "height_remainder_inches": tallest_shed["shed_height_inches"] % 12,
+                    "height_inches": inches_total,
+                    "height_feet": inches_total // 12,
+                    "height_remainder_inches": inches_total % 12,
                     "ground_height_inches": inches_total,
                     **alert,
                 }
