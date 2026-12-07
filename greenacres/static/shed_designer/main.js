@@ -4,7 +4,8 @@ import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource,
 import { STYLES } from './data.js';
 import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, resetCatalog, catalogSource, availableColors, colorNameOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
-  DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM } from './openings.js';
+  DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
+  miniBarnDefaultWalls, isMiniBarnDefaultWalls } from './openings.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,7 +46,9 @@ function normalize(s) {
     }
   }
   [out.width, out.length] = closestSize(styleOf(out.style), out.width, out.length);
-  if (!out.walls) out.walls = defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
+  if (!out.walls) out.walls = styleOf(out.style).id === 'mini-barn'
+    ? miniBarnDefaultWalls(out.width)
+    : defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters);
   // Older designs: generic 'window' becomes the 24x36; drop any opening type no longer offered
   out.walls = Object.fromEntries(Object.entries(out.walls).map(([w, list]) => [w,
     (list || []).map((o) => ({ ...o, type: migrateType(o.type) })).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
@@ -316,7 +319,7 @@ function renderSections() {
     <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>`;
 
   $('#sections').innerHTML =
-    section('style', 'Style', style) + section('size', 'Size', size) + section('doors', 'Doors &amp; Windows', doors) +
+    section('size', 'Size', size) + section('style', 'Style', style) + section('doors', 'Doors &amp; Windows', doors) +
     section('colors', 'Colors', colorBody) + section('interior', 'Interior', interior) + section('flooring', 'Flooring', flooring) +
     section('details', 'Details', details);
 }
@@ -451,7 +454,12 @@ $('#sections').addEventListener('click', (e) => {
   if (d.set) { change({ [d.set]: JSON.parse(d.val) }); return; }
   if (d.flag) { change({ [d.flag]: !state[d.flag] }); return; }
   if (d.color) { change({ colors: { ...state.colors, [d.color]: d.val } }); return; }
-  if (d.size) { const [w, l] = d.size.split('x').map(Number); change({ width: w, length: l }); return; }
+  if (d.size) {
+    const [w, l] = d.size.split('x').map(Number);
+    const walls = styleOf(state.style).id === 'mini-barn' && isMiniBarnDefaultWalls(state.walls, state.width)
+      ? miniBarnDefaultWalls(w) : state.walls;
+    change({ width: w, length: l, walls }); return;
+  }
   if (d.vent) {
     const v = { ...state.vents };
     if (d.val === 'toggle') v[d.vent] = !v[d.vent];
@@ -548,7 +556,10 @@ function styleDefaults(st) {
   } else if (st.nedUnavailable && state.trimLevel === 'newengland') {
     Object.assign(patch, { trimLevel: 'signature' });
   }
-  if (st.sideOpenings === false) patch.walls = { ...state.walls, front: [], back: [] };
+  if (st.id === 'mini-barn') {
+    patch.walls = miniBarnDefaultWalls(state.width);
+    selectedWall = 'left';
+  } else if (st.sideOpenings === false) patch.walls = { ...state.walls, front: [], back: [] };
   if (st.garage && !hasGarage(state.walls)) {
     const len = wallLength('left', state.length, state.width);
     const left = (state.walls.left || []).filter((o) => isWindow(o.type));
