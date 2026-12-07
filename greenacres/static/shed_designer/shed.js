@@ -545,20 +545,63 @@ function addRakesAndFascia(g, trim, prof, eaveB, eaveF, t, below, lenTotal, xc) 
     const slopesDownToEnd = side === 'back' ? ya < yb : yb < ya;
     floors[side] = slopesDownToEnd ? fb : -Infinity;          // a high eave (lean-to front) needs no levelling
   }
-  const bottom = (z) => Math.max(P(z) - below * sec(segAt(z)), z <= peakZ ? floors.back : floors.front);
 
-  // Sample the outline (plus both sides of each ridge/break) and build one board per gable
-  const zs = [];
-  for (let k = 0; k <= 64; k++) zs.push(zB + ((zF - zB) * k) / 64);
-  for (let i = 1; i <= last; i++) zs.push(pts[i][0] - 1e-3, pts[i][0] + 1e-3);
-  zs.sort((a, b) => a - b);
+  // Offset each roof segment, then intersect neighboring offset lines. This miters the
+  // rake trim at the ridge and each pitch break instead of leaving square ends sticking out.
+  const outline = [[zB, P(zB)], ...pts.slice(1, -1), [zF, P(zF)]];
+  const offsetOutline = (distance) => {
+    const segments = outline.slice(0, -1).map(([z1, y1], i) => {
+      const [z2, y2] = outline[i + 1];
+      const dz = z2 - z1, dy = y2 - y1;
+      const slopeScale = Math.hypot(dz, dy) / Math.abs(dz);
+      return {
+        start: [z1, y1 + distance * slopeScale],
+        direction: [dz, dy],
+      };
+    });
+    const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+    const result = [segments[0].start];
+    for (let i = 1; i < outline.length - 1; i++) {
+      const previous = segments[i - 1], next = segments[i];
+      const denominator = cross(previous.direction, next.direction);
+      if (Math.abs(denominator) < 1e-8) {
+        result.push([
+          (previous.start[0] + previous.direction[0] + next.start[0]) / 2,
+          (previous.start[1] + previous.direction[1] + next.start[1]) / 2,
+        ]);
+        continue;
+      }
+      const delta = [next.start[0] - previous.start[0], next.start[1] - previous.start[1]];
+      const distanceAlongPrevious = cross(delta, next.direction) / denominator;
+      result.push([
+        previous.start[0] + distanceAlongPrevious * previous.direction[0],
+        previous.start[1] + distanceAlongPrevious * previous.direction[1],
+      ]);
+    }
+    const final = segments[segments.length - 1];
+    result.push([
+      final.start[0] + final.direction[0],
+      final.start[1] + final.direction[1],
+    ]);
+    return result;
+  };
+
+  const outer = offsetOutline(t);
+  const inner = offsetOutline(-below);
+  for (let i = 0; i < inner.length; i++) {
+    const floor = outline[i][0] <= peakZ ? floors.back : floors.front;
+    if (floor !== -Infinity) inner[i][1] = Math.max(inner[i][1], floor);
+  }
+
   const shape = new THREE.Shape();
-  zs.forEach((z, k) => (k ? shape.lineTo(z, top(z)) : shape.moveTo(z, top(z))));
-  for (let k = zs.length - 1; k >= 0; k--) shape.lineTo(zs[k], bottom(zs[k]));
+  shape.moveTo(...outer[0]);
+  for (const point of outer.slice(1)) shape.lineTo(...point);
+  for (const point of inner.slice().reverse()) shape.lineTo(...point);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: fd, bevelEnabled: false });
-  // Keep rake boards over the exposed roof slab ends at both gables.
-  for (const x of [xc - lenTotal / 2 + fd, xc + lenTotal / 2]) {
+
+  // Keep the rake boards outside the roof slab ends, as on the original placement.
+  for (const x of [xc - lenTotal / 2, xc + lenTotal / 2 + fd]) {
     const m = new THREE.Mesh(geo, trim);
     m.rotation.y = -Math.PI / 2;    // local x -> world z, extrusion -> world -x
     m.position.x = x;
