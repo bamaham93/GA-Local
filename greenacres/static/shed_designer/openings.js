@@ -166,6 +166,7 @@ export function defaultWalls(L, W, garage, shutters = true) {
   return walls;
 }
 
+/** Standard Mini Barn layout: door on the left gable, 18x27 window on the right. */
 export function miniBarnDefaultWalls(width) {
   const door = width <= 8 ? 'single' : width <= 10 ? 'double5' : 'double6';
   return {
