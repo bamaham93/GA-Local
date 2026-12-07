@@ -51,6 +51,9 @@ function normalize(s) {
     (list || []).map((o) => ({ ...o, type: migrateType(o.type) })).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
   if (s.trim === 'ne' && !s.trimLevel) out.trimLevel = 'newengland'; // older designs had a corner-board choice
   if (!TRIM_LEVELS.some((t) => t.id === out.trimLevel)) out.trimLevel = 'signature';
+  const style = styleOf(out.style);
+  if (style.nedUnavailable && out.trimLevel === 'newengland') out.trimLevel = 'signature';
+  if (style.sideOpenings === false) out.walls = { ...out.walls, front: [], back: [] };
   if (!WALL_RAISES.some((r) => r.id === out.wallRaise)) out.wallRaise = 0;
   // Garage door choices, and options that are no longer offered
   const gd = { ...DEFAULT.garageDoor, ...(s.garageDoor || {}) };
@@ -89,7 +92,10 @@ const sidingChoices = (s = state) => SIDING.filter((o) => !o.nedOnly || s.trimLe
 
 /** Keep the design within what's offered: lap siding only on NED, colours from the catalogue. */
 function fixChoices(s) {
-  if (styleOf(s.style).nedOnly && s.trimLevel !== 'newengland') s.trimLevel = 'newengland';
+  const style = styleOf(s.style);
+  if (style.nedOnly && s.trimLevel !== 'newengland') s.trimLevel = 'newengland';
+  if (style.nedUnavailable && s.trimLevel === 'newengland') s.trimLevel = 'signature';
+  if (style.sideOpenings === false) s.walls = { ...s.walls, front: [], back: [] };
   if (!ROOFS.some((r) => r.id === s.roof)) s.roof = ROOFS[0].id; // removed roof types fall back to shingles
   [s.width, s.length] = closestSize(styleOf(s.style), s.width, s.length); // only sizes offered for the style
   if (!sidingChoices(s).some((o) => o.id === s.siding)) s.siding = sidingChoices(s)[0].id;
@@ -158,7 +164,7 @@ function modelConfig() {
     style: st.flat ? 'low' : st.profile,
     width: state.width, length: state.length,
     ...(() => { const h = currentWalls(); return { wallFront: h.front, wallBack: h.back }; })(),
-    siding: state.siding, trimLevel: state.trimLevel, porch: state.porch, roof: state.roof,
+    siding: state.siding, trimLevel: state.trimLevel, windowTrim: st.windowTrimDefault !== false, porch: state.porch, roof: state.roof,
     walls: state.walls, shutters: state.shutters, vents: state.vents,
     garageDoor: { ...state.garageDoor, hex: (GARAGE_COLORS.find((c) => c.id === state.garageDoor.color) || GARAGE_COLORS[0]).hex },
     highlight: open.has('doors') ? selectedWall : null,
@@ -257,7 +263,7 @@ function renderSections() {
     </div>
     <div class="group">${label('Siding:', nameOf(SIDING, state.siding))}${swatches('siding', sidingChoices(), state.siding)}${state.trimLevel === 'newengland' ? '' : '<p class="desc note">Lap siding is available with New England Deluxe trim.</p>'}</div>
     <div class="group">${label('Trim Level:', nameOf(TRIM_LEVELS, state.trimLevel))}
-      <div class="switch" role="radiogroup" aria-label="Trim level">${TRIM_LEVELS.map((t) => `<button class="switch-opt${t.id === state.trimLevel ? ' sel' : ''}${st.nedOnly && t.id !== 'newengland' ? ' locked' : ''}"${st.nedOnly && t.id !== 'newengland' ? ' aria-disabled="true"' : ''} data-set="trimLevel" data-val='${JSON.stringify(t.id)}' role="radio" aria-checked="${t.id === state.trimLevel}">${esc(t.name)}</button>`).join('')}</div></div>
+      <div class="switch" role="radiogroup" aria-label="Trim level">${TRIM_LEVELS.filter((t) => !st.nedUnavailable || t.id !== 'newengland').map((t) => `<button class="switch-opt${t.id === state.trimLevel ? ' sel' : ''}${st.nedOnly && t.id !== 'newengland' ? ' locked' : ''}"${st.nedOnly && t.id !== 'newengland' ? ' aria-disabled="true"' : ''} data-set="trimLevel" data-val='${JSON.stringify(t.id)}' role="radio" aria-checked="${t.id === state.trimLevel}">${esc(t.name)}</button>`).join('')}</div></div>
     <div class="group">${label('Porch:', nameOf(PORCH, state.porch))}${radios('porch', PORCH, state.porch)}</div>
     <div class="group">${label('Wall Raise:', nameOf(WALL_RAISES, state.wallRaise))}${radios('wallRaise', WALL_RAISES, state.wallRaise)}
       <p class="desc note">Wall height: ${esc(wallText(currentWalls()))}. <button class="link-btn" data-wall-settings>Wall height settings</button></p></div>
@@ -274,6 +280,7 @@ function renderSections() {
 
   const wallName = (id) => WALLS.find((w) => w.id === id).name;
   const onWall = state.walls[selectedWall] || [];
+  const sideUnavailable = styleOf(state.style).sideOpenings === false && ['front', 'back'].includes(selectedWall);
   const countText = (n) => (n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty');
   const doors = `<p class="desc">Click a wall on the 3D model, or pick one below, then add, move or remove its doors and windows.</p>
     <div class="group">
@@ -286,8 +293,7 @@ function renderSections() {
         <button class="op-btn" data-move="1" data-idx="${i}" aria-label="Move right" title="Move right">›</button>
         <button class="op-btn del" data-remove="${i}" aria-label="Remove" title="Remove">×</button>
       </div>`).join('')}</div>` : '<p class="desc">No doors or windows on this wall yet.</p>'}
-      ${label('Add to this wall')}
-      <div class="add-grid">${Object.entries(OPENING_TYPES).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>
+      ${sideUnavailable ? '<p class="desc note">Mini Barns do not allow doors or windows on the side walls. Use either gable end.</p>' : `${label('Add to this wall')}<div class="add-grid">${Object.entries(OPENING_TYPES).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>`}
     </div>
     <div class="group"><div class="opts"><button class="opt${state.shutters ? ' sel' : ''}" data-flag="shutters" role="checkbox" aria-checked="${state.shutters}">${check(state.shutters)}<span>Window Shutters</span></button></div></div>${garageOptions()}`;
 
@@ -483,6 +489,10 @@ $('#sections').addEventListener('change', (e) => {
 const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
 
 function addOpening(type) {
+  if (styleOf(state.style).sideOpenings === false && ['front', 'back'].includes(selectedWall)) {
+    toast('Mini Barns do not allow doors or windows on the side walls. Use either gable end.');
+    return;
+  }
   const list = state.walls[selectedWall] || [];
   const len = wallLength(selectedWall, state.length, state.width);
   const x = findSpot(list, type, len, state.shutters);
@@ -535,7 +545,10 @@ function styleDefaults(st) {
   if (st.nedOnly && state.trimLevel !== 'newengland') {
     Object.assign(patch, { trimLevel: 'newengland', shutters: false });
     toast(`The ${st.name} comes with New England Deluxe trim`);
+  } else if (st.nedUnavailable && state.trimLevel === 'newengland') {
+    Object.assign(patch, { trimLevel: 'signature' });
   }
+  if (st.sideOpenings === false) patch.walls = { ...state.walls, front: [], back: [] };
   if (st.garage && !hasGarage(state.walls)) {
     const len = wallLength('left', state.length, state.width);
     const left = (state.walls.left || []).filter((o) => isWindow(o.type));
