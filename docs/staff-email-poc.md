@@ -1,6 +1,6 @@
 # Staff Email Proof of Concept
 
-The staff-only Email menu contains a read-only Gmail subject list and a simple
+The staff-only Web Tools menu contains a read-only Gmail subject list and a simple
 message composer. The subject list loads at most 30 recent inbox headers on
 page refresh. It does not fetch message bodies or attachments and opens each
 message through Gmail's `rfc822msgid:` search. Messages without a Message-ID link
