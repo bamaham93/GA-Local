@@ -83,6 +83,9 @@
             {% if user.is_staff %}
               <li><a class="dropdown-item" href="{% url 'webtools_email_test' %}">SMTP Email Test</a></li>
               <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{% url 'webtools_staff_email_subjects' %}">Received Email Subjects</a></li>
+              <li><a class="dropdown-item" href="{% url 'webtools_staff_email_compose' %}">Compose Email</a></li>
             {% endif %}
             <li><a class="dropdown-item" href="{% url 'pos:delivery_calculator' %}">Delivery &amp; Shed Calculator</a></li>
             <li><hr class="dropdown-divider"></li>
