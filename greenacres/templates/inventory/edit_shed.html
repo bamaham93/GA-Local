@@ -320,7 +320,9 @@
 
 {% block section2 %}
 <div class="container py-4">
-  <h2 class="mb-4 text-primary">Buildsheet Review – Shed #{{ shed.serial }}</h2>
+  <details class="card mb-4">
+    <summary class="card-header text-primary fw-bold" style="cursor: pointer;">Buildsheet Review – Shed #{{ shed.serial }}</summary>
+    <div class="card-body">
 
   <div class="row mb-4 small">
     <div class="col-md-6"><strong>Customer Code:</strong> {{ shed.customer_code|default:"(Not Provided)" }}</div>
@@ -411,7 +413,7 @@
       Mark as Reviewed
     </button>
   </form>
+    </div>
+  </details>
 </div>
-
-{% include 'inventory/shed_sales_checklist.html' %}
 {% endblock %}
