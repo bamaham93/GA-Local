@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block section1 %}
+<div class="container py-3">
+  <nav class="nav nav-pills mb-3" aria-label="Staff email">
+    <a class="nav-link active" aria-current="page" href="{% url 'webtools_staff_email_subjects' %}">Received Subjects</a>
+    <a class="nav-link" href="{% url 'webtools_staff_email_compose' %}">Compose</a>
+  </nav>
+
+  <p class="text-muted">Recent subjects from the configured Gmail inbox. Message contents and attachments are not loaded.</p>
+
+  {% if mailbox_error %}
+    <div class="alert alert-warning" role="status">{{ mailbox_error }}</div>
+  {% elif subjects %}
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead><tr><th scope="col">Subject</th><th scope="col">Received</th></tr></thead>
+        <tbody>
+          {% for item in subjects %}
+            <tr>
+              <td><a href="{{ item.gmail_url }}" target="_blank" rel="noopener noreferrer">{{ item.subject }}</a></td>
+              <td>{% if item.date %}{{ item.date|date:"M j, Y g:i A" }}{% else %}<span class="text-muted">Date unavailable</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info" role="status">The inbox is empty.</div>
+  {% endif %}
+</div>
+{% endblock %}
