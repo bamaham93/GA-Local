@@ -204,7 +204,7 @@ class ReadOnlyMailboxTest(TestCase):
 
         self.assertEqual(error, "")
         self.assertEqual(len(subjects), 2)
-        self.assertEqual(subjects[0]["subject"], "Updated - Now")
+        self.assertEqual(subjects[0]["subject"], "Updated – Now")
         self.assertIn(
             "rfc822msgid%3A%3Cunique-id%40example.com%3E", subjects[0]["gmail_url"]
         )
