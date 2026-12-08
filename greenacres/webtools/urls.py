@@ -3,6 +3,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("email/received/", views.staff_email_subjects, name="webtools_staff_email_subjects"),
+    path("email/compose/", views.staff_email_compose, name="webtools_staff_email_compose"),
     path("", views.webtools_index, name="webtools_index"),
     path(
         "inventory-count-explainer/",

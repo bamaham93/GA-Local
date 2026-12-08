@@ -51,7 +51,8 @@ from .InventoryInterface import (
     get_website_listings,
 )
 from .models import SerialAlias
-from .forms import InventoryCountImportForm, InventoryCountManualForm
+from .email_poc import fetch_recent_subjects, html_to_plain_text
+from .forms import StaffEmailComposeForm, InventoryCountImportForm, InventoryCountManualForm
 from .inventory_count_explainer import (
     check_inventory_count_row,
     flow_caption,
@@ -227,6 +228,76 @@ def _build_smtp_test_email(request, smtp_sender):
         "sent_at": sent_at,
         "environment": environment,
     }
+
+
+@login_required
+def staff_email_subjects(request):
+    if not request.user.is_staff:
+        return HttpResponse(
+            "You do not have permission to access this page.", status=403
+        )
+
+    subjects, mailbox_error = fetch_recent_subjects()
+    return render(
+        request,
+        "webtools/staff_email_subjects.html",
+        {
+            "title": "Received Email Subjects",
+            "subjects": subjects,
+            "mailbox_error": mailbox_error,
+        },
+    )
+
+
+@login_required
+def staff_email_compose(request):
+    if not request.user.is_staff:
+        return HttpResponse(
+            "You do not have permission to access this page.", status=403
+        )
+
+    form = StaffEmailComposeForm(request.POST or None)
+    safe_editor_html = ""
+    if request.method == "POST" and form.is_valid():
+        safe_editor_html = form.cleaned_data["body_html"]
+        smtp_sender = resolve_operational_smtp_sender(request.user)
+        if not smtp_sender["configured"]:
+            form.add_error(
+                None,
+                "Email sending is not configured. Ask an administrator to check "
+                "CrossCut's email settings.",
+            )
+        else:
+            accepted, _sent_count, _error, _details = send_operational_email(
+                subject=form.cleaned_data["subject"],
+                body=html_to_plain_text(safe_editor_html),
+                html_body=safe_editor_html,
+                from_email=smtp_sender["from_email"],
+                recipient=form.cleaned_data["recipients"],
+                log_label="Staff free-form email",
+                smtp_username=smtp_sender["smtp_username"],
+                smtp_password=smtp_sender["smtp_password"],
+            )
+            if accepted:
+                messages.success(request, "Email accepted by the mail server.")
+                return redirect("webtools_staff_email_compose")
+            messages.error(
+                request,
+                "Email could not be sent. Your message is still here; check the "
+                "mail settings or try again later.",
+            )
+
+    if request.method == "POST" and not safe_editor_html:
+        safe_editor_html = form.cleaned_data.get("body_html", "")
+    return render(
+        request,
+        "webtools/staff_email_compose.html",
+        {
+            "title": "Compose Email",
+            "form": form,
+            "safe_editor_html": safe_editor_html,
+        },
+    )
 
 
 @login_required

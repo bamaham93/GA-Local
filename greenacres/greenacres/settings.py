@@ -430,6 +430,14 @@ CROSSCUT_SMTP_TEST_RECIPIENT = os.environ.get(
     "CROSSCUT_SMTP_TEST_RECIPIENT", "Jacob@greenacres.info"
 )
 
+CROSSCUT_IMAP_HOST = os.environ.get("CROSSCUT_IMAP_HOST", "imap.gmail.com")
+CROSSCUT_IMAP_PORT = int(os.environ.get("CROSSCUT_IMAP_PORT", "993"))
+CROSSCUT_IMAP_USERNAME = os.environ.get("CROSSCUT_IMAP_USERNAME", "")
+CROSSCUT_IMAP_APP_PASSWORD = os.environ.get("CROSSCUT_IMAP_APP_PASSWORD", "")
+CROSSCUT_IMAP_TIMEOUT_SECONDS = float(
+    os.environ.get("CROSSCUT_IMAP_TIMEOUT_SECONDS", "10")
+)
+
 # Application-owned feature flags. Keep flags here so their state is visible in
 # code review and production deploys do not depend on optional env toggles.
 FEATURE_FLAGS = {
