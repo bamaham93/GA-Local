@@ -59,6 +59,16 @@ class ShedReviewViewTests(TestCase):
         self.assertEqual(self.shed.reviewed_by_1, self.reviewer1)
         self.assertIsNotNone(self.shed.reviewed_at_1)
 
+    def test_edit_shed_review_is_collapsed_and_sales_checklist_is_removed(self):
+        self.client.force_login(self.reviewer1)
+        response = self.client.get(reverse("edit_shed", args=[self.shed.pk]))
+
+        self.assertContains(response, '<details class="card mb-4">')
+        self.assertContains(response, f"Buildsheet Review – Shed #{self.shed.serial}")
+        self.assertContains(response, "Main Structure")
+        self.assertContains(response, "Mark as Reviewed")
+        self.assertNotContains(response, "Shed Sales Checklist")
+
     def test_second_review_works_only_for_other_user(self):
         self.shed.reviewed_by_1 = self.reviewer1
         self.shed.save()
