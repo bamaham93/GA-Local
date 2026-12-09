@@ -6,7 +6,7 @@ const std = (id, name, profile, extra = {}) => ({ id, name, profile, family: 'pa
 
 // The style line-up (one list, no categories).
 // Provincial = Cape Cod with a four-sided hip roof. Quaker = 7' front / 6' back wall with a deep front overhang.
-// Monterey = 6' front / 7' back wall. The Classic roof shape is an estimate.
+// Monterey = 6' front / 7' back wall. Cape Cod = 7/12 pitch; Classic = 9/12 pitch.
 export const STYLES = [
   std('monterey', 'Monterey', 'monterey', { minWidth: 8 }),                       // starts at 8x8
   std('cape-cod', 'Cape Cod', 'cape'),
