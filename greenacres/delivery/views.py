@@ -1333,10 +1333,10 @@ def extra_load_items_dashboard(request):
     Dashboard focused on Extra Load Items with dates inherited from their load.
     """
     extra_items = list(
-        ExtraLoadItem.objects.filter(load__isnull=False)
+        ExtraLoadItem.objects.all()
         .select_related("load", "store")
         .prefetch_related("contained_in_sheds")
-        .order_by("-load__year", "-load__load_number", "name", "id")
+        .order_by("name", "id")
     )
     planned_loads = list(
         TruckLoad.objects.filter(
@@ -1345,25 +1345,37 @@ def extra_load_items_dashboard(request):
         ).order_by("pickup_date", "year", "load_number")
     )
 
-    rows = []
+    unassigned_rows = []
+    assigned_rows = []
     for item in extra_items:
         load = item.load
-        rows.append(
-            {
-                "item": item,
-                "load": load,
-                "pickup_date": load.pickup_date,
-                "delivery_date": load.received_date,
-                "contained_in": list(item.contained_in_sheds.all()),
-            }
+        row = {
+            "item": item,
+            "load": load,
+            "pickup_date": load.pickup_date if load else None,
+            "delivery_date": load.received_date if load else None,
+            "contained_in": list(item.contained_in_sheds.all()),
+        }
+        (assigned_rows if load else unassigned_rows).append(row)
+
+    assigned_rows.sort(
+        key=lambda row: (
+            -row["load"].year,
+            -row["load"].load_number,
+            row["item"].name,
+            row["item"].id,
         )
+    )
 
     return render(
         request,
         "delivery/extra_load_items_dashboard.html",
         {
-            "rows": rows,
-            "item_count": len(rows),
+            "unassigned_rows": unassigned_rows,
+            "assigned_rows": assigned_rows,
+            "unassigned_count": len(unassigned_rows),
+            "assigned_count": len(assigned_rows),
+            "item_count": len(extra_items),
             "planned_loads": planned_loads,
             "title": "Extra Load Items Dashboard",
         },

@@ -25,7 +25,7 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login", response["Location"])
 
-    def test_shows_only_extra_load_items_attached_to_loads(self):
+    def test_groups_unassigned_first_and_keeps_assigned_details(self):
         self.client.force_login(self.user)
         load = self._load(
             year=2026,
@@ -40,7 +40,7 @@ class ExtraLoadItemsDashboardTests(TestCase):
             category=ExtraLoadItem.Category.FURNITURE,
             load=load,
         )
-        ExtraLoadItem.objects.create(
+        unassigned = ExtraLoadItem.objects.create(
             name="Unassigned Chairs",
             category=ExtraLoadItem.Category.FURNITURE,
         )
@@ -56,8 +56,14 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertContains(response, "12")
         self.assertContains(response, "Aug 20, 2026")
         self.assertContains(response, "Aug 24, 2026")
-        self.assertNotContains(response, "Unassigned Chairs")
-        self.assertEqual(response.context["item_count"], 1)
+        self.assertContains(response, "Unassigned Chairs")
+        self.assertEqual(response.context["item_count"], 2)
+        self.assertEqual(response.context["unassigned_count"], 1)
+        self.assertEqual(response.context["assigned_count"], 1)
+        self.assertEqual(response.context["unassigned_rows"][0]["item"], unassigned)
+        self.assertEqual(response.context["assigned_rows"][0]["item"], attached)
+        self.assertContains(response, 'id="unassigned-items" class="accordion-collapse collapse show"')
+        self.assertContains(response, 'id="assigned-items" class="accordion-collapse collapse"')
 
     @patch("delivery.views.assign_load_calendar_dates")
     def test_delivery_date_uses_stored_received_date_only(self, mock_assign):
@@ -143,3 +149,11 @@ class ExtraLoadItemsDashboardTests(TestCase):
             {"load_id": planned_load.id},
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_empty_groups_have_distinct_messages(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("extra_load_items_dashboard"))
+
+        self.assertContains(response, "No unassigned Extra Load Items.")
+        self.assertContains(response, "No assigned Extra Load Items.")
+        self.assertEqual(response.context["item_count"], 0)
