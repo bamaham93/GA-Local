@@ -30,8 +30,8 @@
             <td>
               {% if not row.load %}
                 <span class="text-muted">-</span>
-              {% elif row.pickup_date %}
-                {{ row.pickup_date|date:"M j, Y" }}
+              {% elif row.load.pickup_date %}
+                {{ row.load.pickup_date|date:"M j, Y" }}
               {% else %}
                 <span class="text-muted">No pickup date</span>
               {% endif %}
@@ -39,8 +39,8 @@
             <td>
               {% if not row.load %}
                 <span class="text-muted">-</span>
-              {% elif row.delivery_date %}
-                {{ row.delivery_date|date:"M j, Y" }}
+              {% elif row.load.received_date %}
+                {{ row.load.received_date|date:"M j, Y" }}
               {% else %}
                 <span class="text-muted">Not received</span>
               {% endif %}
