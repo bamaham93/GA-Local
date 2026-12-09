@@ -174,8 +174,8 @@ export function roofProfile(style, W, hb, hf = hb) {
   switch (style) {
     case 'gambrel': prof = [[-half, h], [-half + W * 0.17, h + W * 0.27], [0, h + W * 0.37], [half - W * 0.17, h + W * 0.27], [half, h]]; break;
     case 'barn': prof = [[-half, h], [-half + W * 0.2, h + W * 0.22], [0, h + W * 0.3], [half - W * 0.2, h + W * 0.22], [half, h]]; break;
-    case 'cape': prof = [[-half, h], [0, h + half * 0.75], [half, h]]; break;
-    case 'classic': prof = [[-half, h], [0, h + half * 0.58], [half, h]]; break; // 7/12 gable
+    case 'cape': prof = [[-half, h], [0, h + half * (7 / 12)], [half, h]]; break; // 7/12 gable
+    case 'classic': prof = [[-half, h], [0, h + half * (9 / 12)], [half, h]]; break; // 9/12 gable
     case 'low': prof = [[-half, h], [0, h + half * 0.36], [half, h]]; break;
     default: prof = [[-half, h], [0, h + half * 0.5], [half, h]];
   }
