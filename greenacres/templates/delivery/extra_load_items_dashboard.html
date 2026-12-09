@@ -9,7 +9,7 @@
     <div>
       <h2 class="fw-bold text-primary mb-1">Extra Load Items</h2>
       <div class="text-muted small">
-        {{ item_count }} item{{ item_count|pluralize }} attached to a load
+        {{ item_count }} item{{ item_count|pluralize }} total
       </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -17,84 +17,31 @@
     </div>
   </div>
 
-  <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle">
-      <thead class="table-light">
-        <tr>
-          <th scope="col">Item</th>
-          <th scope="col">Serial</th>
-          <th scope="col">Customer</th>
-          <th scope="col">Category</th>
-          <th scope="col">Load Year</th>
-          <th scope="col">Load #</th>
-          <th scope="col">Pickup Date</th>
-          <th scope="col">Delivery / Received Date</th>
-          <th scope="col">Contained In</th>
-          <th scope="col" class="text-end">Load Plan</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in rows %}
-          <tr>
-            <td class="fw-semibold">{{ row.item.name }}</td>
-            <td>{{ row.item.serial|default:"-" }}</td>
-            <td>{{ row.item.customer_code|default:"-" }}</td>
-            <td>{{ row.item.get_category_display }}</td>
-            <td>{{ row.load.year }}</td>
-            <td>
-              <a href="{% url 'review_load' row.load.id %}">
-                {{ row.load.load_number }}
-              </a>
-            </td>
-            <td>
-              {% if row.pickup_date %}
-                {{ row.pickup_date|date:"M j, Y" }}
-              {% else %}
-                <span class="text-muted">No pickup date</span>
-              {% endif %}
-            </td>
-            <td>
-              {% if row.delivery_date %}
-                {{ row.delivery_date|date:"M j, Y" }}
-              {% else %}
-                <span class="text-muted">Not received</span>
-              {% endif %}
-            </td>
-            <td>
-              {% for shed in row.contained_in %}
-                <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>{% if not forloop.last %}, {% endif %}
-              {% empty %}
-                <span class="text-muted">On deck</span>
-              {% endfor %}
-            </td>
-            <td class="text-end">
-              {% if row.item.is_received %}
-                <span class="text-muted small">Received item</span>
-              {% elif planned_loads %}
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-primary js-open-load-plan"
-                  data-bs-toggle="modal"
-                  data-bs-target="#extra-load-item-plan-modal"
-                  data-item-id="{{ row.item.id }}"
-                  data-item-label="{{ row.item.serial|default:row.item.name }}"
-                >
-                  Plan on Load
-                </button>
-              {% else %}
-                <span class="text-muted small">No planned loads</span>
-              {% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="10" class="text-center text-muted py-5">
-              No Extra Load Items are attached to a load.
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="accordion" id="extra-items-accordion">
+    <div class="accordion-item">
+      <h3 class="accordion-header" id="unassigned-items-heading">
+        <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#unassigned-items" aria-expanded="true" aria-controls="unassigned-items">
+          Unassigned <span class="badge bg-primary ms-2">{{ unassigned_count }}</span>
+        </button>
+      </h3>
+      <div id="unassigned-items" class="accordion-collapse collapse show" aria-labelledby="unassigned-items-heading" data-bs-parent="#extra-items-accordion">
+        <div class="accordion-body">
+          {% include "delivery/includes/extra_load_items_table.html" with rows=unassigned_rows assignment_label="Unassigned" %}
+        </div>
+      </div>
+    </div>
+    <div class="accordion-item">
+      <h3 class="accordion-header" id="assigned-items-heading">
+        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#assigned-items" aria-expanded="false" aria-controls="assigned-items">
+          Assigned <span class="badge bg-secondary ms-2">{{ assigned_count }}</span>
+        </button>
+      </h3>
+      <div id="assigned-items" class="accordion-collapse collapse" aria-labelledby="assigned-items-heading" data-bs-parent="#extra-items-accordion">
+        <div class="accordion-body">
+          {% include "delivery/includes/extra_load_items_table.html" with rows=assigned_rows assignment_label="Assigned" %}
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
