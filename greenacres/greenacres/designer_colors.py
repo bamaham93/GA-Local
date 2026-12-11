@@ -165,6 +165,11 @@ def save_palette(payload):
             )
         stored = palette.colors
         current = {c["id"]: c for c in resolve_catalog(stored, definitions)}
+        explicitly_saved = {
+            r["id"]
+            for r in stored
+            if isinstance(r, dict) and r.get("id") in definitions
+        }
         order = list(current)
         if recovery:
             if not stored:
@@ -179,7 +184,10 @@ def save_palette(payload):
             for row in rows:
                 for key in _identities(row, definitions):
                     if current[key]["hex"] is None and row.get("hex"):
-                        current[key] = _settings(definitions[key], row)
+                        if key in explicitly_saved:
+                            current[key] = {**current[key], "hex": row["hex"].lower()}
+                        else:
+                            current[key] = _settings(definitions[key], row)
             # Preserve the original list (including unrecognised names) for export/recovery.
             archive = list(stored)
             for row in rows:

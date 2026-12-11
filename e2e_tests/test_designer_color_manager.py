@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
@@ -52,6 +53,11 @@ def test_model_colors_reorder_and_preview_values_persist(page, live_server):
     expect(rows.first.locator(".cm-hex")).to_have_value("#123456")
     rows.first.locator(".cm-drag").press("ArrowDown")
     rows.nth(1).locator(".cm-drag").press("ArrowUp")
+    with page.expect_download() as download:
+        page.locator("[data-cm-export]").click()
+    backup = json.loads(Path(download.value.path()).read_text())
+    assert backup["colors"][0]["id"] == moved_id
+    assert backup["colors"][0]["hex"] == "#123456"
     page.locator("[data-cm-save]").click()
     expect(page.locator("#dlgBody")).not_to_be_visible()
     page.reload()

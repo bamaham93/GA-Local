@@ -246,3 +246,27 @@ def test_legacy_shared_custom_preview_matches_both_model_fields():
     rows = {c["id"]: c for c in resolve_catalog(stored)}
     assert rows["paint:custom"]["hex"] == "#123456"
     assert rows["roof:custom"]["hex"] == "#123456"
+
+
+@pytest.mark.django_db
+def test_recovery_fills_unset_hex_without_changing_explicit_availability(
+    django_user_model,
+):
+    client = staff_client(django_user_model)
+    data = payload(client, "paint:Whi")
+    data["colors"][0]["use"]["siding"] = "off"
+    data["colors"][0]["use"]["trim"] = "ned"
+    url = reverse("designer-colors")
+    assert client.post(url, data, content_type="application/json").status_code == 200
+    legacy = [
+        {
+            "name": "White",
+            "hex": "#123456",
+            "use": dict.fromkeys(("siding", "trim", "roof", "door", "shutter"), "all"),
+        }
+    ]
+    result = client.post(url, {"legacy": legacy}, content_type="application/json")
+    assert result.status_code == 200
+    white = next(c for c in result.json()["colors"] if c["id"] == "paint:Whi")
+    assert white["hex"] == "#123456"
+    assert white["use"] == data["colors"][0]["use"]
