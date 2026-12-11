@@ -223,12 +223,16 @@ export function skidOffsets(widthFt) {
   return Array.from({ length: gaps + 1 }, (_, i) => (-half + (i * 2 * half) / gaps) / 12);
 }
 
+// Heights are measured from the bottoms of the skids. Wall heights start at the inside floor.
+const FLOOR_HEIGHT = 8.625 / 12;
+const WINDOW_SILL_HEIGHT = 40 / 12; // default bottom of the window opening above the inside floor
+
 /* ---------- Building ---------- */
 export function buildShed(cfg) {
   const T = textures();
   const g = new THREE.Group();
   const L = cfg.length, W = cfg.width;
-  const base = 0.4; // floor system height
+  const base = FLOOR_HEIGHT;
   const prof = roofProfile(cfg.style, W, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + base]);
   const backH = prof[0][1], frontH = prof[prof.length - 1][1];
 
@@ -244,7 +248,8 @@ export function buildShed(cfg) {
   // Skids (4" wide) along the length, spaced per the shop drawings
   for (const z of skidOffsets(W)) g.add(box(L, base, 4 / 12, dark, 0, base / 2, z));
   for (let x = -L / 2 + 1; x < L / 2; x += 2) g.add(box(0.35, base * 0.6, W - 0.1, dark, x, base * 0.7, 0));
-  const floor = box(L, 0.08, W, dark, 0, base - 0.04, 0); g.add(floor);
+  const floor = box(L, 0.08, W, dark, 0, base - 0.04, 0);
+  floor.name = 'interior-floor'; g.add(floor);
 
   // Long walls (shape coords: x along length, y up)
   const wallMat = (id) => {
@@ -376,8 +381,13 @@ export function buildShed(cfg) {
       const frieze = ne && (wall === 'front' || wall === 'back');
       const top = frieze ? wallTop - FRIEZE : wallTop;
       const room = top - base - (frieze ? 0.05 : 0.35);
-      const winTop = Math.min(base + 6.2, top - (frieze ? 0 : 0.4) - (ne ? 0.34 : 0)); // NE casing sits just under the frieze
-      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, o, cfg.shutters, ne, cfg.windowTrim !== false);
+      if (spec.kind === 'window') {
+        // Align window bottoms, regardless of window height. Only lower a window when its
+        // opening/casing cannot fit under the roof or New England frieze at this position.
+        const head = ne && (o.windowTrim ?? cfg.windowTrim !== false) ? 0.34 : 0;
+        const winTop = Math.min(base + WINDOW_SILL_HEIGHT + spec.h, top - head);
+        addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, o, cfg.shutters, ne, cfg.windowTrim !== false);
+      }
       else if (o.type === 'garage') addGarage(og, cfg, trim, o.x, base, w, Math.max(3, Math.min(spec.h, room)), T);
       else if (o.finish === 'fiberglass') {
         // Pre-hung doors keep their finished height; the planner raises the walls so they fit
@@ -1056,7 +1066,7 @@ function addWindow(g, trim, shutterColor, x, top, z, spec, opening, shutters, ne
   if (showTrim) {
     g.add(box(b, wh, 0.08, trim, x - ww / 2 + b / 2, cy, zt));
     g.add(box(b, wh, 0.08, trim, x + ww / 2 - b / 2, cy, zt));
-    g.add(box(ne ? ww : ww + 0.2, ne ? b : b * 1.2, ne ? 0.08 : 0.14, trim, x, cy + wh / 2 - b / 2, zt));
+    g.add(box(ne ? ww : ww + 0.2, ne ? b : b * 1.2, ne ? 0.08 : 0.14, trim, x, cy + wh / 2 - (ne ? b : b * 1.2) / 2, zt));
     if (ne) g.add(box(ww, b, 0.08, trim, x, cy - wh / 2 + b / 2, zt));
     else g.add(box(ww + 0.2, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt)); // sill
   }
