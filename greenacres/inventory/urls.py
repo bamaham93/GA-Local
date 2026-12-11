@@ -3,9 +3,14 @@ from delivery import views as delivery_views
 from reports import views as report_views
 
 from . import views
+from . import set_tag_views
 from .views_search import search_sheds
 
 urlpatterns = [
+    path("set-tags/", set_tag_views.set_tag_list, name="set_tag_list"),
+    path("set-tags/add/", set_tag_views.set_tag_edit, name="set_tag_add"),
+    path("set-tags/<int:pk>/", set_tag_views.set_tag_detail, name="set_tag_detail"),
+    path("set-tags/<int:pk>/edit/", set_tag_views.set_tag_edit, name="set_tag_edit"),
     path("", views.home, name="home"),
     path("search", search_sheds, name="search_sheds"),
     path("add_shed", views.add_shed, name="add_shed"),

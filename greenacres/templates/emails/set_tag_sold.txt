@@ -1,0 +1,15 @@
+{% autoescape off %}{% if is_test %}TEST — no stock was changed.
+{% endif %}{% if sold_out %}SOLD OUT: {{ description }}. Remove from the website listing / shared availability list.{% else %}Sold: {{ description }}, {{ remaining }} remaining.{% endif %}
+SKU / item number: {{ item_number|default:"Not assigned" }}
+EBMS PO: {{ ebms_po_number|default:"Not assigned" }}
+EBMS invoice: {{ ebms_invoice_number|default:"Not assigned" }}
+Color: {{ color|default:"Not specified" }}
+Quantity sold: {{ quantity }}
+Remaining: {{ remaining }}
+{% if discount_percent %}Discount: {{ discount_percent }}%
+{% endif %}{% if location %}Location: {{ location }}
+{% endif %}{% if vendor %}Vendor: {{ vendor }}
+{% endif %}{% if marketing_link %}Website / shared item link: {{ marketing_link }}
+{% endif %}Sold by: {{ sold_by }}
+Sold at: {{ sold_at }}
+{% if note %}Note: {{ note }}{% endif %}{% endautoescape %}
