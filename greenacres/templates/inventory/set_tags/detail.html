@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="d-flex gap-2 mb-3"><a href="{% url 'set_tag_list' %}" class="btn btn-outline-secondary">All Set Tags / Set Invoices</a>{% if user.is_staff %}<a href="{% url 'set_tag_edit' item.pk %}" class="btn btn-outline-primary">Edit item</a>{% endif %}</div>
+<div class="row g-4 mb-4"><div class="col-lg-6">
+<dl class="row">
+<dt class="col-5">SKU / item number</dt><dd class="col-7">{{ item.item_number|default:'Not assigned' }}</dd>
+<dt class="col-5">EBMS PO</dt><dd class="col-7">{{ item.ebms_po_number|default:'Not assigned' }}</dd>
+<dt class="col-5">EBMS invoice</dt><dd class="col-7">{{ item.ebms_invoice_number|default:'Not assigned' }}</dd>
+<dt class="col-5">Color</dt><dd class="col-7">{{ item.color|default:'—' }}</dd>
+<dt class="col-5">Available</dt><dd class="col-7">{% if item.quantity_confirmed %}{{ item.quantity_available }}{% else %}Needs stock count{% endif %}</dd>
+<dt class="col-5">Location</dt><dd class="col-7">{{ item.location|default:'—' }}</dd>
+<dt class="col-5">Email notifications</dt><dd class="col-7">{{ item.get_notification_mode_display }}</dd>
+{% if item.public_link %}<dt class="col-5">Website / shared link</dt><dd class="col-7"><a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a></dd>{% endif %}
+</dl></div><div class="col-lg-6">
+{% if item.quantity_available and item.quantity_confirmed %}
+<h2 class="h4">Mark sold</h2>
+<form method="post" class="card card-body">{% csrf_token %}{{ form.as_p }}<button class="btn btn-success" type="submit">Record sale</button></form>
+{% else %}<p class="alert alert-secondary">{% if item.quantity_confirmed %}Sold out.{% else %}An administrator needs to confirm the stock count before sales can be recorded.{% endif %}</p>{% endif %}
+</div></div>
+<h2 class="h4">Sale history</h2><div class="table-responsive"><table class="table table-striped">
+<thead><tr><th>Sold at</th><th>Sold by</th><th>Quantity</th><th>Remaining</th><th>Note</th><th>Email</th></tr></thead>
+<tbody>{% for sale in sales %}<tr><td>{{ sale.sold_at|date:'M j, Y g:i A' }}</td><td>{{ sale.sold_by|default:'Deleted user' }}</td><td>{{ sale.quantity }}</td><td>{{ sale.remaining_quantity }}</td><td>{{ sale.note|linebreaksbr }}</td><td>{% if sale.delivery %}{{ sale.delivery.get_status_display }}{% else %}Pending{% endif %}</td></tr>{% empty %}<tr><td colspan="6">No sales recorded.</td></tr>{% endfor %}</tbody>
+</table></div>{% if sales|length == 50 %}<p class="text-muted">Showing the latest 50 sales.</p>{% endif %}
+{% endblock %}

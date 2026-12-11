@@ -441,6 +441,7 @@ CROSSCUT_IMAP_TIMEOUT_SECONDS = float(
 # Application-owned feature flags. Keep flags here so their state is visible in
 # code review and production deploys do not depend on optional env toggles.
 FEATURE_FLAGS = {
+    "ntfy_set_tag_sold_notifications": False,
     "ntfy_shed_sold_notifications": True,
     "ntfy_load_received_notifications": False,
 }
@@ -448,6 +449,7 @@ FEATURE_FLAGS = {
 # Operational ntfy notifications. Keep authentication material in environment.
 NTFY_SERVER_URL = "https://notify.jacob-mcgowin.us"
 NTFY_TOPIC = "crosscut_shed_notify"
+NTFY_SET_TAG_TOPIC = os.environ.get("NTFY_SET_TAG_TOPIC", "crosscut_set_tags")
 # TEST-prefixed notifications (the send_ntfy_test command, the admin "Send TEST
 # ntfy" button, and sold-shed workflow test sends) publish here and never to
 # NTFY_TOPIC, so a subscriber can verify delivery without noise in the real
@@ -498,7 +500,6 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
 SPECTACULAR_SETTINGS = {
