@@ -7,7 +7,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, override_settings
 from django.urls import reverse
 
-
 PNG = b"\x89PNG\r\n\x1a\n" + b"test-image-data"
 VALID_DETAILS = [
     ["Style", "A-Frame"],
@@ -109,6 +108,7 @@ def test_invalid_email_is_rejected_without_sending(client):
     assert mail.outbox == []
 
 
+@pytest.mark.django_db
 def test_designer_sets_csrf_cookie_for_submission():
     client = Client(enforce_csrf_checks=True)
     response = client.get(reverse("shed-designer"))

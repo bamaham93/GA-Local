@@ -1,6 +1,13 @@
 from django.db import models
 
 
+class DesignerColorCatalog(models.Model):
+    """Shared ordered palette; one row for the shed designer."""
+
+    colors = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class SerialAlias(models.Model):
     """
     Maps a photo-embedded (old) serial number to the actual/current serial.

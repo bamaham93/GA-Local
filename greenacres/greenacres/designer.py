@@ -1,9 +1,12 @@
 """Public shed designer and quote submission email handling."""
+
 import hashlib
 import json
 import logging
+import re
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
@@ -13,7 +16,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +30,17 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 @never_cache
 @ensure_csrf_cookie
 def designer(request):
+    from webtools.models import DesignerColorCatalog
+
+    palette = DesignerColorCatalog.objects.filter(pk=1).first()
     return render(
         request,
         "shed_designer/designer.html",
         {
             "designer_crosscut_access": (
                 request.user.is_authenticated and request.user.groups.exists()
-            )
+            ),
+            "designer_color_catalog": palette.colors if palette else None,
         },
     )
 
@@ -178,3 +185,60 @@ def submit_design(request):
             )
         }
     )
+
+
+COLOR_PARTS = ("siding", "trim", "roof", "door", "shutter")
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST", "DELETE"])
+def color_catalog(request):
+    """Read the shared ordered palette; only staff can change it."""
+    from webtools.models import DesignerColorCatalog
+
+    if request.method == "GET":
+        palette = DesignerColorCatalog.objects.filter(pk=1).first()
+        return JsonResponse({"colors": palette.colors if palette else None})
+    if not request.user.is_staff:
+        return _error("Only staff can change the shared colors.", 403)
+    if request.method == "DELETE":
+        DesignerColorCatalog.objects.filter(pk=1).delete()
+        return JsonResponse({"colors": None})
+    if request.content_type != "application/json":
+        return _error("Send a JSON color list.", 415)
+    if len(request.body) > 100000:
+        return _error("The color list is too large.", 413)
+    try:
+        colors = json.loads(request.body)
+        if not isinstance(colors, list) or not 1 <= len(colors) <= 200:
+            raise ValueError
+        for color in colors:
+            if not isinstance(color, dict):
+                raise ValueError
+            if (
+                not isinstance(color.get("name"), str)
+                or not 1 <= len(color["name"].strip()) <= 60
+            ):
+                raise ValueError
+            if not isinstance(color.get("hex"), str) or not re.fullmatch(
+                r"#[0-9a-fA-F]{6}", color["hex"]
+            ):
+                raise ValueError
+            uses = color.get("use")
+            if not isinstance(uses, dict) or any(
+                uses.get(part) not in ("off", "all", "ned") for part in COLOR_PARTS
+            ):
+                raise ValueError
+        colors = [
+            {
+                "name": c["name"].strip(),
+                "hex": c["hex"].lower(),
+                "use": {p: c["use"][p] for p in COLOR_PARTS},
+            }
+            for c in colors
+        ]
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return _error("Provide 1–200 valid colors with names and availability.", 400)
+    DesignerColorCatalog.objects.update_or_create(pk=1, defaults={"colors": colors})
+    return JsonResponse({"colors": colors})

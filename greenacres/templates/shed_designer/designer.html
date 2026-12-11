@@ -8,7 +8,7 @@
   <link rel="preload" href="{% static 'shed_designer/fonts/inter-300.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'shed_designer/styles.css' %}">
 </head>
-<body>
+<body data-colors-url="{% url 'designer-colors' %}" data-can-manage-colors="{{ user.is_staff|yesno:'true,false' }}">
 <div class="app" id="app">
   <div class="topbar">
     <span class="tb-wide"><b>Questions?</b> Contact us at (770) 792-0156 or <a href="mailto:marietta-sales@greenacres.info">marietta-sales@greenacres.info</a></span>
@@ -47,6 +47,7 @@
         <button class="qa" data-action="camera" aria-label="Download picture" data-icon="camera"></button>
         <button class="qa" data-action="planner" aria-label="Space planner" data-icon="layout"></button>
       </div>
+      <label class="plan-options" hidden><input type="checkbox" id="doorSwings"> Show door swings</label>
       <div class="toolbar" role="toolbar" aria-label="View controls">
         <button class="tool" data-tool="reset" aria-label="Reset view" title="Reset view" data-icon="resetView"></button>
         <button class="tool" data-tool="image" aria-label="Download image" title="Download image" data-icon="image"></button>
@@ -112,7 +113,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+{{ designer_color_catalog|json_script:"designer-color-catalog" }}
 <script type="module" src="{% static 'shed_designer/main.js' %}"></script>
 <script type="module" src="{% static 'shed_designer/auth.js' %}"></script>
 </body>
 </html>
+
