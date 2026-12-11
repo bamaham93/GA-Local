@@ -21,6 +21,7 @@ from inventory.services.set_tags import (
     send_item_test_email,
     send_sale_notification,
 )
+from inventory.set_tag_forms import SetTagItemForm
 from inventory.set_tag_models import (
     SetTagCollection,
     SetTagEmailRecipient,
@@ -305,6 +306,69 @@ class SetTagTests(TestCase):
             (item.ebms_po_number, item.ebms_invoice_number), ("PO-A", "INV-B")
         )
         self.assertEqual(item.marketing_link, "")
+
+    def item_edit_data(self, version):
+        return {
+            "description": "Updated pillow description",
+            "quantity_available": 5,
+            "quantity_confirmed": "on",
+            "notification_mode": "every_sale",
+            "edit_version": version,
+        }
+
+    def test_stale_item_edit_cannot_restore_stock(self):
+        self.user.is_staff = True
+        self.user.save()
+        url = reverse("set_tag_edit", args=[self.item.pk])
+        version = self.client.get(url).context["form"].initial["edit_version"]
+        self.sale(quantity=2)
+        response = self.client.post(url, self.item_edit_data(version))
+        self.assertContains(response, "This item changed while you were editing")
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity_available, 3)
+        self.assertEqual(self.item.description, "Pillow")
+
+    def test_sale_after_edit_validation_cannot_be_overwritten(self):
+        version = self.item.updated_at.isoformat()
+        form = SetTagItemForm(self.item_edit_data(version), instance=self.item)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.sale(quantity=2)
+        with self.assertRaises(ValidationError):
+            form.save()
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity_available, 3)
+
+    def test_fresh_edit_saves_references_and_stock_adjustments(self):
+        form = SetTagItemForm(
+            self.item_edit_data(self.item.updated_at.isoformat()), instance=self.item
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        result = form.save()
+        self.assertEqual(result.description, "Updated pillow description")
+        self.assertEqual(result.quantity_available, 5)
+
+    def test_admin_item_edit_also_rejects_stale_stock(self):
+        self.user.is_staff = self.user.is_superuser = True
+        self.user.save()
+        url = reverse("admin:inventory_settagitem_change", args=[self.item.pk])
+        response = self.client.get(url)
+        version = response.context["adminform"].form.initial["edit_version"]
+        self.sale(quantity=2)
+        response = self.client.post(url, self.item_edit_data(version))
+        self.assertContains(response, "This item changed while you were editing")
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity_available, 3)
+
+    def test_admin_fresh_item_edit_saves(self):
+        self.user.is_staff = self.user.is_superuser = True
+        self.user.save()
+        url = reverse("admin:inventory_settagitem_change", args=[self.item.pk])
+        response = self.client.get(url)
+        version = response.context["adminform"].form.initial["edit_version"]
+        response = self.client.post(url, self.item_edit_data(version))
+        self.assertEqual(response.status_code, 302)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.description, "Updated pillow description")
 
     def test_external_links_exclude_local_crosscut(self):
         for link in [

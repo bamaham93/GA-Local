@@ -26,6 +26,8 @@ generated in these emails; known local/CrossCut links are excluded.
 
 Sales and stock updates commit together. A submission UUID prevents duplicate
 stock changes, and a conditional database update prevents negative stock.
+Item edits in both the regular UI and admin use an optimistic version check;
+stale edits cannot restore stock sold while the edit form was open.
 Notification snapshots retain the original remaining quantity and item details.
 Email is attempted after the transaction commits; failures do not undo a sale.
 Delivery state uses `NotificationDelivery` with `set_tag_sold:<sale ID>`.

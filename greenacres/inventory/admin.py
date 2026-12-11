@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html
@@ -15,6 +15,7 @@ from inventory.services.operational_notifications import (
     send_sold_shed_ntfy_test,
     shed_for_sold_email_attempt,
 )
+from inventory.set_tag_forms import SetTagItemForm
 
 from .models import (
     BuildsheetLayout,
@@ -421,6 +422,7 @@ class SetTagCollectionAdmin(admin.ModelAdmin):
 
 @admin.register(SetTagItem)
 class SetTagItemAdmin(admin.ModelAdmin):
+    form = SetTagItemForm
     actions = ("send_test_email",)
     list_display = (
         "description",
@@ -440,6 +442,16 @@ class SetTagItemAdmin(admin.ModelAdmin):
         "ebms_invoice_number",
     )
     readonly_fields = ("created_at", "updated_at")
+
+    def save_model(self, request, obj, form, change):
+        form.save()
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+            return redirect(request.path)
 
     @admin.action(description="Send TEST email (test recipient and topic only)")
     def send_test_email(self, request, queryset):
