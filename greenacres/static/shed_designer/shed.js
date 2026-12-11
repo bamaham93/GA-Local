@@ -1,6 +1,7 @@
 // Procedural 3D shed built with three.js. Units are feet.
 // X runs along the length, Z across the width (front wall faces +Z), Y is up.
 import * as THREE from './vendor/three.module.min.js';
+import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
@@ -222,12 +223,16 @@ export function skidOffsets(widthFt) {
   return Array.from({ length: gaps + 1 }, (_, i) => (-half + (i * 2 * half) / gaps) / 12);
 }
 
+// Heights are measured from the bottoms of the skids. Wall heights start at the inside floor.
+const FLOOR_HEIGHT = 8.625 / 12;
+const WINDOW_SILL_HEIGHT = 40 / 12; // default bottom of the window opening above the inside floor
+
 /* ---------- Building ---------- */
 export function buildShed(cfg) {
   const T = textures();
   const g = new THREE.Group();
   const L = cfg.length, W = cfg.width;
-  const base = 0.4; // floor system height
+  const base = FLOOR_HEIGHT;
   const prof = roofProfile(cfg.style, W, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + base]);
   const backH = prof[0][1], frontH = prof[prof.length - 1][1];
 
@@ -243,7 +248,8 @@ export function buildShed(cfg) {
   // Skids (4" wide) along the length, spaced per the shop drawings
   for (const z of skidOffsets(W)) g.add(box(L, base, 4 / 12, dark, 0, base / 2, z));
   for (let x = -L / 2 + 1; x < L / 2; x += 2) g.add(box(0.35, base * 0.6, W - 0.1, dark, x, base * 0.7, 0));
-  const floor = box(L, 0.08, W, dark, 0, base - 0.04, 0); g.add(floor);
+  const floor = box(L, 0.08, W, dark, 0, base - 0.04, 0);
+  floor.name = 'interior-floor'; g.add(floor);
 
   // Long walls (shape coords: x along length, y up)
   const wallMat = (id) => {
@@ -375,8 +381,13 @@ export function buildShed(cfg) {
       const frieze = ne && (wall === 'front' || wall === 'back');
       const top = frieze ? wallTop - FRIEZE : wallTop;
       const room = top - base - (frieze ? 0.05 : 0.35);
-      const winTop = Math.min(base + 6.2, top - (frieze ? 0 : 0.4) - (ne ? 0.34 : 0)); // NE casing sits just under the frieze
-      if (spec.kind === 'window') addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, o, cfg.shutters, ne, cfg.windowTrim !== false);
+      if (spec.kind === 'window') {
+        // Align window bottoms, regardless of window height. Only lower a window when its
+        // opening/casing cannot fit under the roof or New England frieze at this position.
+        const head = ne && (o.windowTrim ?? cfg.windowTrim !== false) ? 0.34 : 0;
+        const winTop = Math.min(base + WINDOW_SILL_HEIGHT + spec.h, top - head);
+        addWindow(og, trim, cfg.colors.shutter, o.x, winTop, 0.03, spec, o, cfg.shutters, ne, cfg.windowTrim !== false);
+      }
       else if (o.type === 'garage') addGarage(og, cfg, trim, o.x, base, w, Math.max(3, Math.min(spec.h, room)), T);
       else if (o.finish === 'fiberglass') {
         // Pre-hung doors keep their finished height; the planner raises the walls so they fit
@@ -862,7 +873,9 @@ function fiberglassTexture(lite, lw, dh) {
     const pw = (W - 2 * m - gap) / 2;
     for (const [t, b] of L.panels) for (let k = 0; k < 2; k++) panel(m + k * (pw + gap), t * H, pw, (b - t) * H);
     if (L.glass) {
-      const [t, b, cols, rows] = L.glass;
+      const [layoutTop, layoutBottom, cols, rows] = L.glass;
+      const t = lite === '15lite' ? (4 / 12) / dh : layoutTop;
+      const b = lite === '15lite' ? 1 - (6 / 12) / dh : layoutBottom;
       const gx = m, gw = W - 2 * m, gy = t * H, gh = (b - t) * H;
       g.fillStyle = '#d8d8d8'; g.fillRect(gx - 4, gy - 4, gw + 8, gh + 8);   // glass frame
       g.fillStyle = '#23272d';
@@ -921,6 +934,7 @@ function addFiberglassDoor(g, cfg, trim, o, base, z, dh, underFrieze = false) {
   g.add(box(c, sideH, 0.07, trim, x - dw / 2 - c / 2, base + sideH / 2, zt));
   g.add(box(c, sideH, 0.07, trim, x + dw / 2 + c / 2, base + sideH / 2, zt));
   if (!underFrieze) g.add(box(dw + 2 * c, c, 0.07, trim, x, base + dh + c / 2, zt));
+  if (o.lite === '15lite') return; // Full-lite reference omits the handle.
   // Handle (lever) at the meeting edge, or on the latch side of a single door
   const iron = mat('#2b2d31');
   const hx = n === 2 ? x + 0.18 : x + dw / 2 - jamb - 0.3;
@@ -1052,7 +1066,7 @@ function addWindow(g, trim, shutterColor, x, top, z, spec, opening, shutters, ne
   if (showTrim) {
     g.add(box(b, wh, 0.08, trim, x - ww / 2 + b / 2, cy, zt));
     g.add(box(b, wh, 0.08, trim, x + ww / 2 - b / 2, cy, zt));
-    g.add(box(ww, b, 0.08, trim, x, cy + wh / 2 - b / 2, zt));
+    g.add(box(ne ? ww : ww + 0.2, ne ? b : b * 1.2, ne ? 0.08 : 0.14, trim, x, cy + wh / 2 - (ne ? b : b * 1.2) / 2, zt));
     if (ne) g.add(box(ww, b, 0.08, trim, x, cy - wh / 2 + b / 2, zt));
     else g.add(box(ww + 0.2, b * 1.2, 0.14, trim, x, cy - wh / 2 + b / 2, zt)); // sill
   }
@@ -1152,13 +1166,30 @@ export class ShedViewer {
   }
 
   setDesign(cfg, refit = false) {
+    const wasFitted = this.fitted;
     if (this.shed) {
       this.scene.remove(this.shed);
-      this.shed.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      const materials = new Set();
+      for (const root of [this.model, this.plan]) root?.traverse((o) => {
+        o.geometry?.dispose();
+        if (o.material) materials.add(o.material);
+      });
+      for (const material of materials) {
+        if (material.map?.userData.planOwned) material.map.dispose();
+        material.dispose();
+      }
     }
-    this.shed = buildShed(cfg);
+    this.model = buildShed(cfg);
+    this.plan = buildPlan(cfg, this.showDoorSwings);
+    this.shed = this.mode === 'top' ? this.plan : this.model;
     this.scene.add(this.shed);
-    if (refit || !this.fitted) this.resetView(false);
+    if (refit || !wasFitted) this.resetView(false);
+  }
+
+  setDoorSwings(show) {
+    this.showDoorSwings = show;
+    this.plan?.traverse((o) => { if (o.name === 'door-swings') o.visible = show; });
+    if (this.mode === 'top') this.resetView(false);
   }
 
   resize() {
@@ -1169,9 +1200,20 @@ export class ShedViewer {
     if (this.shed) this.resetView(false);
   }
 
+  bounds() {
+    this.shed.updateMatrixWorld(true);
+    const bounds = new THREE.Box3();
+    this.shed.traverseVisible((o) => {
+      if (!o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      bounds.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+    });
+    return bounds;
+  }
+
   /* Distance that makes the building fill the frame like the original */
   fitDistance(dir, center) {
-    const box = new THREE.Box3().setFromObject(this.shed);
+    const box = this.bounds();
     const pts = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
     const cam = this.camera.clone();
@@ -1195,7 +1237,7 @@ export class ShedViewer {
 
   resetView(animate = true) {
     if (!this.shed) return;
-    const box = new THREE.Box3().setFromObject(this.shed);
+    const box = this.bounds();
     const center = box.getCenter(new THREE.Vector3());
     const dir = this.viewDir();
     const dist = this.fitDistance(dir, center);
@@ -1204,10 +1246,19 @@ export class ShedViewer {
     this.controls.maxDistance = dist * 2.5;
     this.fitted = true;
     if (animate) this.flyTo(pos, center);
-    else { this.camera.position.copy(pos); this.controls.target.copy(center); this.controls.update(); }
+    else { this.anim = null; this.camera.position.copy(pos); this.controls.target.copy(center); this.controls.update(); }
   }
 
-  setMode(mode) { this.mode = mode; this.resetView(true); }
+  setMode(mode) {
+    if (!this.model) return;
+    this.mode = mode;
+    this.spin = false;
+    this.controls.enableRotate = mode !== 'top';
+    this.scene.remove(this.shed);
+    this.shed = mode === 'top' ? this.plan : this.model;
+    this.scene.add(this.shed);
+    this.resetView(false);
+  }
 
   flyTo(pos, target, ms = 600) {
     this.anim = { from: this.camera.position.clone(), to: pos, tFrom: this.controls.target.clone(), tTo: target, start: performance.now(), ms };
@@ -1262,3 +1313,4 @@ export class ShedViewer {
     if (this.onFrame) this.onFrame();
   }
 }
+

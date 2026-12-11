@@ -5,10 +5,8 @@
 //   'ned'  available only with New England Deluxe trim
 //   'off'  not offered for that part
 //
-// Where the list comes from, in order:
-//   1. edits saved in this browser with the Manage Colors window (localStorage)
-//   2. a shared colors.json placed next to this file (download it from the Manage Colors window)
-//   3. the built-in list below
+// The server stores one shared order. Part availability only filters that order.
+// A shared colors.json or the built-in list supplies defaults before the first save.
 
 export const PARTS = [
   ['siding', 'Siding'],
@@ -47,7 +45,7 @@ export const DEFAULT_CATALOG = [
   { name: 'Pewter', hex: '#6c7077', use: use('off', 'off', 'all') },
 ];
 
-const STORE = 'shed.colors.v1';
+const endpoint = () => document.body.dataset.colorsUrl;
 let catalog = clean(DEFAULT_CATALOG);
 let source = 'built-in';
 
@@ -66,18 +64,22 @@ export function clean(list) {
 }
 
 export async function loadCatalog() {
-  try {
-    const saved = localStorage.getItem(STORE);
-    if (saved) {
-      const list = clean(JSON.parse(saved));
-      if (list.length) { catalog = list; source = 'this browser'; return; }
+  catalog = clean(DEFAULT_CATALOG);
+  source = 'built-in';
+  const url = endpoint();
+  if (url) {
+    const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok || res.redirected) throw new Error('Unable to load shared colors');
+    const { colors } = await res.json();
+    if (Array.isArray(colors) && clean(colors).length) {
+      catalog = clean(colors); source = 'shared catalog'; return;
     }
-  } catch { /* ignore broken storage */ }
+  }
   try {
     const res = await fetch(new URL('./colors.json', import.meta.url), { cache: 'no-cache' });
     if (res.ok) {
       const list = clean(await res.json());
-      if (list.length) { catalog = list; source = 'shared file'; return; }
+      if (list.length) { catalog = list; source = 'shared file'; }
     }
   } catch { /* no shared file: keep the built-in list */ }
 }
@@ -85,17 +87,28 @@ export async function loadCatalog() {
 export const getCatalog = () => catalog.map((c) => ({ ...c, use: { ...c.use } }));
 export const catalogSource = () => source;
 
-export function saveCatalog(list) {
-  catalog = clean(list);
-  localStorage.setItem(STORE, JSON.stringify(catalog));
-  source = 'this browser';
+async function writeCatalog(method, list) {
+  const url = endpoint();
+  if (!url) throw new Error('Shared color storage is unavailable');
+  const token = document.cookie.split('; ').find((c) => c.startsWith('csrftoken='));
+  const csrf = token ? decodeURIComponent(token.slice('csrftoken='.length)) : '';
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, Accept: 'application/json' },
+    ...(list ? { body: JSON.stringify(list) } : {}),
+  });
+  if (!res.ok || res.redirected) throw new Error('Unable to save shared colors. Check your staff access and try again.');
 }
 
-/** Forget this browser's edits and go back to the shared file (or built-in list). */
+export async function saveCatalog(list) {
+  const next = clean(list);
+  await writeCatalog('POST', next);
+  catalog = next;
+  source = 'shared catalog';
+}
+
 export async function resetCatalog() {
-  localStorage.removeItem(STORE);
-  catalog = clean(DEFAULT_CATALOG);
-  source = 'built-in';
+  await writeCatalog('DELETE');
   await loadCatalog();
 }
 
@@ -110,3 +123,4 @@ export function colorNameOf(hex) {
   const c = catalog.find((x) => x.hex === String(hex).toLowerCase());
   return c ? c.name : 'Custom';
 }
+
