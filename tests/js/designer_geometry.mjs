@@ -105,9 +105,11 @@ globalThis.fetch=async (url,opts={})=>{
 await colors.loadCatalog();
 assert.deepEqual(colors.availableColors('siding','signature'),[['White','paint:Whi'],['Clay','paint:Clay']]);
 assert.equal(colors.colorValueOf('paint:Whi'),'#888888');
+const editorRevision=colors.exportCatalog().revision;
 const configured=[{...canonical[1],hex:'#123456'},{...canonical[0],hex:'#123456'}];
 await colors.saveCatalog(configured);
 await colors.loadCatalog();
+await assert.rejects(colors.saveCatalog(configured, editorRevision));
 for(const part of ['siding','trim'])assert.deepEqual(colors.availableColors(part,'signature').map(x=>x[1]),['paint:Clay','paint:Whi']);
 assert.equal(colors.colorNameOf('paint:Whi'),'White');
 assert.equal(colors.colorNameOf('paint:Clay'),'Clay');

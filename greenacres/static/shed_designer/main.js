@@ -643,6 +643,7 @@ function loadFromHash() {
 function openColorManager() {
   if (document.body.dataset.canManageColors !== 'true') return;
   let rows = getCatalog();
+  let editorRevision = exportCatalog().revision;
   const previousBrowserColors = () => {
     try { return clean(JSON.parse(localStorage.getItem('shed.colors.v1'))); }
     catch { return []; }
@@ -720,7 +721,7 @@ function openColorManager() {
     });
     body.addEventListener('click', async (e) => {
       if (e.target.closest('[data-cm-browser]')) {
-        try { await recoverCatalog(previousBrowserColors()); rows = getCatalog(); draw(body); afterCatalogChange(); toast('Previous colors recovered without replacing saved values'); }
+        try { await recoverCatalog(previousBrowserColors()); rows = getCatalog(); editorRevision = exportCatalog().revision; draw(body); afterCatalogChange(); toast('Previous colors recovered without replacing saved values'); }
         catch (err) { toast(err.message); }
         return;
       }
@@ -732,7 +733,7 @@ function openColorManager() {
         const save = e.target.closest('[data-cm-save]');
         save.disabled = true;
         try {
-          await saveCatalog(list);
+          await saveCatalog(list, editorRevision);
           closeDialog(); afterCatalogChange();
           toast('Colors saved');
         } catch (err) { toast(err.message); save.disabled = false; }
@@ -745,7 +746,7 @@ function openColorManager() {
       try {
         const imported = JSON.parse(await file.text());
         await recoverCatalog(Array.isArray(imported) ? imported : [...(imported.colors || []), ...(imported.legacy_colors || [])]);
-        rows = getCatalog(); draw(body); afterCatalogChange();
+        rows = getCatalog(); editorRevision = exportCatalog().revision; draw(body); afterCatalogChange();
         toast('Saved values recovered; existing configured colors were kept');
       } catch { toast('That file isn’t a color list'); }
     });
