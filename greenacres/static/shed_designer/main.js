@@ -725,7 +725,7 @@ function openColorManager() {
         catch (err) { toast(err.message); }
         return;
       }
-      if (e.target.closest('[data-cm-export]')) { downloadList(exportCatalog()); return; }
+      if (e.target.closest('[data-cm-export]')) { read(body); downloadList({ ...exportCatalog(), colors: clean(rows) }); return; }
       if (e.target.closest('[data-cm-save]')) {
         read(body);
         const list = clean(rows);
