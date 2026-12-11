@@ -1,134 +1,90 @@
-// The colour catalogue: which colours exist and where each may be used.
-//
-// Every colour has a name, a hex value and, for each part of the building, one of:
-//   'all'  available on every trim level
-//   'ned'  available only with New England Deluxe trim
-//   'off'  not offered for that part
-//
-// The server stores one shared order. Part availability only filters that order.
-// A shared colors.json or the built-in list supplies defaults before the first save.
-
-export const PARTS = [
-  ['siding', 'Siding'],
-  ['trim', 'Trim'],
-  ['roof', 'Roof'],
-  ['door', 'Doors'],
-  ['shutter', 'Shutters'],
-];
-export const AVAILABILITY = [
-  ['off', '—'],
-  ['all', 'All'],
-  ['ned', 'NED only'],
-];
-
-const use = (siding = 'off', trim = 'off', roof = 'off', door = 'off', shutter = 'off') => ({ siding, trim, roof, door, shutter });
-
-export const DEFAULT_CATALOG = [
-  { name: 'Slate Gray', hex: '#737985', use: use('all') },
-  { name: 'Burnished Slate', hex: '#57534e', use: use('all', 'ned') },
-  { name: 'Barn Red', hex: '#8b2f2a', use: use('all', 'off', 'off', 'all', 'all') },
-  { name: 'Hunter Green', hex: '#355b3e', use: use('all', 'off', 'off', 'off', 'all') },
-  { name: 'Navy', hex: '#2f3d55', use: use('all') },
-  { name: 'Charcoal', hex: '#43474f', use: use('all') },
-  { name: 'Clay', hex: '#cdbf9f', use: use('all', 'all') },
-  { name: 'Tan', hex: '#b49d78', use: use('all') },
-  { name: 'Sky Blue', hex: '#8ea9bf', use: use('all') },
-  { name: 'White', hex: '#f4f4f2', use: use('all', 'all', 'off', 'all', 'all') },
-  { name: 'Light Gray', hex: '#c6cad0', use: use('off', 'all') },
-  { name: 'Black', hex: '#26292e', use: use('off', 'all', 'off', 'all') },
-  { name: 'Shutter Black', hex: '#1d2025', use: use('off', 'off', 'off', 'off', 'all') },
-  { name: 'Charcoal Shingle', hex: '#34373d', use: use('off', 'off', 'all') },
-  { name: 'Onyx Black Shingle', hex: '#1f2124', use: use('off', 'off', 'all') },
-  { name: 'Weathered Wood', hex: '#5d4c3d', use: use('off', 'off', 'all') },
-  { name: 'Forest Green Shingle', hex: '#2f4a3a', use: use('off', 'off', 'all') },
-  { name: 'Colonial Red Shingle', hex: '#7a2b26', use: use('off', 'off', 'all') },
-  { name: 'Pewter', hex: '#6c7077', use: use('off', 'off', 'all') },
-];
-
+// Names and stable IDs come from Shed fields. Only preview values, availability and order are edited here.
+export const PARTS = [['siding', 'Siding'], ['trim', 'Trim'], ['roof', 'Roof'], ['door', 'Doors'], ['shutter', 'Shutters']];
+export const AVAILABILITY = [['off', '—'], ['all', 'All'], ['ned', 'NED only']];
+const HEX = /^#[0-9a-f]{6}$/i;
 const endpoint = () => document.body.dataset.colorsUrl;
-let catalog = clean(DEFAULT_CATALOG);
-let source = 'built-in';
+let catalog = [], revision = null, legacy = [];
+export const DEFAULT_CATALOG = []; // No deployable color list: Shed is the source of choices.
 
-/** Tidy a list from storage or a file: valid hex, known parts, sensible names. */
 export function clean(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
-  for (const c of list) {
-    const hex = String(c?.hex || '').trim().toLowerCase();
-    if (!/^#[0-9a-f]{6}$/.test(hex)) continue;
-    const u = {};
-    for (const [p] of PARTS) u[p] = ['all', 'ned'].includes(c?.use?.[p]) ? c.use[p] : 'off';
-    out.push({ name: String(c.name || hex).trim().slice(0, 60) || hex, hex, use: u });
-  }
-  return out;
+  return list.filter(c => c && typeof c === 'object').map(c => ({
+    ...(typeof c.id === 'string' ? { id: c.id } : {}),
+    name: String(c.name || '').trim().slice(0, 60),
+    parts: Array.isArray(c.parts) ? [...c.parts] : PARTS.filter(([p]) => c.use?.[p] !== 'off').map(([p]) => p),
+    hex: typeof c.hex === 'string' && HEX.test(c.hex) ? c.hex.toLowerCase() : null,
+    use: Object.fromEntries(PARTS.map(([p]) => [p, ['all', 'ned'].includes(c.use?.[p]) ? c.use[p] : 'off'])),
+  }));
 }
+function accept(payload) {
+  catalog = clean(payload.colors);
+  revision = payload.revision ?? null;
+  legacy = payload.legacy_colors || [];
+  const embedded = document.getElementById?.('designer-color-catalog');
+  if (embedded) embedded.textContent = JSON.stringify(payload);
+}
+function initial() {
+  const embedded = document.getElementById?.('designer-color-catalog');
+  if (embedded) accept(JSON.parse(embedded.textContent));
+}
+initial();
+export const getCatalog = () => catalog.map(c => ({ ...c, use: { ...c.use } }));
+export const catalogSource = () => 'Shed model and saved preview settings';
+export const exportCatalog = () => ({ colors: getCatalog(), revision, legacy_colors: legacy });
 
+async function write(payload) {
+  if (!endpoint()) throw new Error('Shared color storage is unavailable');
+  const cookie = document.cookie.split('; ').find(c => c.startsWith('csrftoken='));
+  const csrf = cookie ? decodeURIComponent(cookie.slice('csrftoken='.length)) : '';
+  const res = await fetch(endpoint(), { method: 'POST', headers: {
+    'Content-Type': 'application/json', 'X-CSRFToken': csrf, Accept: 'application/json',
+  }, body: JSON.stringify(payload) });
+  if (!res.ok || res.redirected) {
+    let message = 'Unable to save colors. Your changes have not been applied.';
+    try { message = (await res.json()).error || message; } catch { /* Non-JSON error response. */ }
+    throw new Error(message);
+  }
+  accept(await res.json());
+}
+export async function recoverCatalog(list) {
+  const previous = clean(list).filter(c => c.hex && c.name);
+  if (!previous.length) throw new Error('No saved color values found');
+  await write({ legacy: previous });
+}
 export async function loadCatalog() {
-  catalog = clean(DEFAULT_CATALOG);
-  source = 'built-in';
   const embedded = document.getElementById?.('designer-color-catalog');
-  let shared;
-  if (embedded) {
-    // The designer can be public; its JSON snapshot avoids an authenticated API read.
-    shared = JSON.parse(embedded.textContent);
-  } else if (endpoint()) {
+  if (embedded) accept(JSON.parse(embedded.textContent));
+  else if (endpoint()) {
     const res = await fetch(endpoint(), { cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (!res.ok || res.redirected) throw new Error('Unable to load shared colors');
-    shared = (await res.json()).colors;
+    if (!res.ok || res.redirected) throw new Error('Unable to load Shed color choices');
+    accept(await res.json());
   }
-  if (Array.isArray(shared) && clean(shared).length) {
-    catalog = clean(shared); source = 'shared catalog'; return;
+  // Recover the previous browser list once, filling only missing previews on the server.
+  if (document.body.dataset.canManageColors === 'true') {
+    try {
+      const raw = localStorage.getItem('shed.colors.v1');
+      if (raw && raw !== localStorage.getItem('shed.colors.recovered.v2')) {
+        await recoverCatalog(JSON.parse(raw));
+        localStorage.setItem('shed.colors.recovered.v2', raw);
+      }
+    } catch (error) { console.warn('Previous browser colors remain available for recovery', error); }
   }
-  try {
-    const res = await fetch(new URL('./colors.json', import.meta.url), { cache: 'no-cache' });
-    if (res.ok) {
-      const list = clean(await res.json());
-      if (list.length) { catalog = list; source = 'shared file'; }
-    }
-  } catch { /* no shared file: keep the built-in list */ }
 }
-
-export const getCatalog = () => catalog.map((c) => ({ ...c, use: { ...c.use } }));
-export const catalogSource = () => source;
-
-async function writeCatalog(method, list) {
-  const url = endpoint();
-  if (!url) throw new Error('Shared color storage is unavailable');
-  const token = document.cookie.split('; ').find((c) => c.startsWith('csrftoken='));
-  const csrf = token ? decodeURIComponent(token.slice('csrftoken='.length)) : '';
-  const res = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, Accept: 'application/json' },
-    ...(list ? { body: JSON.stringify(list) } : {}),
-  });
-  if (!res.ok || res.redirected) throw new Error('Unable to save shared colors. Check your staff access and try again.');
-}
-
 export async function saveCatalog(list) {
-  const next = clean(list);
-  await writeCatalog('POST', next);
-  catalog = next;
-  const embedded = document.getElementById?.('designer-color-catalog');
-  if (embedded) embedded.textContent = JSON.stringify(next);
-  source = 'shared catalog';
+  await write({ revision, colors: clean(list).map(({id, hex, use}) => ({id, hex, use})) });
 }
-
-export async function resetCatalog() {
-  await writeCatalog('DELETE');
-  const embedded = document.getElementById?.('designer-color-catalog');
-  if (embedded) embedded.textContent = 'null';
-  await loadCatalog();
+export function colorValueOf(value) {
+  if (typeof value === 'string' && HEX.test(value)) return value;
+  return catalog.find(c => c.id === value)?.hex || '#888888';
 }
-
-/** Colours offered for a part at a trim level, as [name, hex] pairs. */
+export function colorIdOf(value, part) {
+  if (catalog.some(c => c.id === value && c.use[part] !== 'off')) return value;
+  return catalog.find(c => c.hex && c.hex === value && c.use[part] !== 'off')?.id || value;
+}
 export function availableColors(part, trimLevel) {
-  return catalog
-    .filter((c) => c.use[part] === 'all' || (c.use[part] === 'ned' && trimLevel === 'newengland'))
-    .map((c) => [c.name, c.hex]);
+  return catalog.filter(c => c.use[part] === 'all' || (c.use[part] === 'ned' && trimLevel === 'newengland'))
+    .map(c => [c.name, c.id]);
 }
-
-export function colorNameOf(hex) {
-  const c = catalog.find((x) => x.hex === String(hex).toLowerCase());
-  return c ? c.name : 'Custom';
+export function colorNameOf(value) {
+  return catalog.find(c => c.id === value || (c.hex && c.hex === value))?.name || 'Custom';
 }
-
