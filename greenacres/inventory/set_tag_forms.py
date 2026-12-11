@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 from inventory.services.set_tags import external_link
 from inventory.set_tag_models import SetTagItem
 
@@ -27,8 +28,14 @@ class SetTagSaleForm(forms.Form):
 
 
 class SetTagItemForm(forms.ModelForm):
+    edit_version = forms.DateTimeField(required=False, widget=forms.HiddenInput)
+    stale_edit_message = "This item changed while you were editing it. Reload and check the current stock before saving."
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["edit_version"].required = True
+            self.initial["edit_version"] = self.instance.updated_at.isoformat()
         for field in self.fields.values():
             if isinstance(field.widget, forms.CheckboxInput):
                 css_class = "form-check-input"
@@ -55,6 +62,38 @@ class SetTagItemForm(forms.ModelForm):
             "vendor",
             "discount_percent",
         ]
+
+    def clean(self):
+        cleaned = super().clean()
+        version = cleaned.get("edit_version")
+        if (
+            self.instance.pk
+            and version
+            and not SetTagItem.objects.filter(
+                pk=self.instance.pk, updated_at=version
+            ).exists()
+        ):
+            raise forms.ValidationError(self.stale_edit_message)
+        return cleaned
+
+    def save(self, commit=True):
+        if self.errors or not commit or not self.instance.pk:
+            return super().save(commit=commit)
+        # Check and write together, including sales made after form validation.
+        values = {
+            field.attname: getattr(self.instance, field.attname)
+            for field in SetTagItem._meta.concrete_fields
+            if field.editable
+            and not field.primary_key
+            and field.name in self.cleaned_data
+        }
+        values["updated_at"] = timezone.now()
+        if not SetTagItem.objects.filter(
+            pk=self.instance.pk, updated_at=self.cleaned_data["edit_version"]
+        ).update(**values):
+            raise forms.ValidationError(self.stale_edit_message)
+        self.instance.refresh_from_db()
+        return self.instance
 
     def clean_marketing_link(self):
         value = self.cleaned_data["marketing_link"]

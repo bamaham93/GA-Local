@@ -113,9 +113,13 @@ def set_tag_edit(request, pk=None):
     item = get_object_or_404(SetTagItem, pk=pk) if pk else None
     form = SetTagItemForm(request.POST or None, instance=item)
     if request.method == "POST" and form.is_valid():
-        item = form.save()
-        messages.success(request, "Set Tag saved.")
-        return redirect("set_tag_detail", pk=item.pk)
+        try:
+            item = form.save()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Set Tag saved.")
+            return redirect("set_tag_detail", pk=item.pk)
     return render(
         request,
         "inventory/set_tags/edit.html",
