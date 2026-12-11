@@ -1,6 +1,8 @@
 import csv
 import tempfile
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +13,9 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.db import OperationalError, close_old_connections, connection
+from django.db.models.query import QuerySet
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from inventory.management.commands.import_set_tags import parse_row
 from inventory.models import OperationalEmailAttempt
@@ -382,6 +386,65 @@ class SetTagTests(TestCase):
         self.assertEqual(
             external_link("https://greenacres.info/product/1"),
             "https://greenacres.info/product/1",
+        )
+
+    @patch("inventory.services.set_tags.time.sleep")
+    @patch(
+        "inventory.services.set_tags._record_sale_once",
+        side_effect=OperationalError("database is locked"),
+    )
+    def test_persistent_sqlite_lock_returns_a_retryable_form_error(self, save, sleep):
+        with self.assertRaisesMessage(ValidationError, "Try recording this sale again"):
+            self.sale()
+        self.assertEqual(save.call_count, 5)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity_available, 5)
+
+
+class SetTagConcurrentSaleTests(TransactionTestCase):
+    def test_simultaneous_sqlite_sales_both_commit_without_overselling(self):
+        if connection.vendor != "sqlite":
+            self.skipTest("SQLite writer contention regression")
+        user = User.objects.create_user("concurrent-sales")
+        item = SetTagItem.objects.create(
+            description="Bulk cushions", quantity_available=4
+        )
+        ready = threading.Barrier(2)
+        thread_state = threading.local()
+        original_update = QuerySet.update
+
+        def synchronize_first_update(queryset, **kwargs):
+            if (
+                queryset.model is SetTagItem
+                and "quantity_available" in kwargs
+                and not getattr(thread_state, "ready", False)
+            ):
+                thread_state.ready = True
+                ready.wait(timeout=5)
+            return original_update(queryset, **kwargs)
+
+        def sell():
+            close_old_connections()
+            try:
+                return record_sale(
+                    item_id=item.pk, quantity=2, user=user, submission_key=uuid.uuid4()
+                ).pk
+            finally:
+                connection.close()
+
+        with patch.object(QuerySet, "update", synchronize_first_update), patch(
+            "inventory.services.set_tags.deliver_sale_safely"
+        ):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(sell) for _ in range(2)]
+                results = [future.result(timeout=10) for future in futures]
+        self.assertEqual(len(set(results)), 2)
+        item.refresh_from_db()
+        self.assertEqual(item.quantity_available, 0)
+        self.assertEqual(SetTagSale.objects.filter(item=item).count(), 2)
+        self.assertEqual(
+            sorted(SetTagSale.objects.values_list("remaining_quantity", flat=True)),
+            [0, 2],
         )
 
 
