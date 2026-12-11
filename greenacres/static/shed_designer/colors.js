@@ -70,8 +70,8 @@ export async function loadCatalog() {
     } catch (error) { console.warn('Previous browser colors remain available for recovery', error); }
   }
 }
-export async function saveCatalog(list) {
-  await write({ revision, colors: clean(list).map(({id, hex, use}) => ({id, hex, use})) });
+export async function saveCatalog(list, expectedRevision = revision) {
+  await write({ revision: expectedRevision, colors: clean(list).map(({id, hex, use}) => ({id, hex, use})) });
 }
 export function colorValueOf(value) {
   if (typeof value === 'string' && HEX.test(value)) return value;
