@@ -51,6 +51,7 @@
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{% url 'home' %}">Inventory</a></li>
             <li><a class="dropdown-item" href="{% url 'shade_structures' %}">Shade Structures</a></li>
+              <li><a class="dropdown-item" href="{% url 'set_tag_list' %}">Set Tags / Set Invoices</a></li>
             <li><a class="dropdown-item" href="{% url 'inventory_explorer' %}">Inventory Explorer</a></li>
             {% if user.is_staff %}
               <li><hr class="dropdown-divider"></li>

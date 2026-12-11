@@ -29,6 +29,7 @@ SHED_TOPIC = "crosscut_shed_notify"
 SOLD_SHED_EMAIL_LOG_LABEL = "CrossCut sold-shed SMTP email"
 SOLD_SHED_WORKFLOW_TEST_RECIPIENT = "jacob@greenacres.info"
 NTFY_EVENT_FEATURE_FLAGS = {
+    NotificationDelivery.EventType.SET_TAG_SOLD.value: "ntfy_set_tag_sold_notifications",
     NotificationDelivery.EventType.SHED_SOLD.value: "ntfy_shed_sold_notifications",
     NotificationDelivery.EventType.LOAD_RECEIVED.value: (
         "ntfy_load_received_notifications"
@@ -74,6 +75,8 @@ def _publish_ntfy(
 ) -> None:
     if is_test:
         topic = getattr(settings, "NTFY_TEST_TOPIC", f"{SHED_TOPIC}_test")
+    elif event_type == NotificationDelivery.EventType.SET_TAG_SOLD:
+        topic = getattr(settings, "NTFY_SET_TAG_TOPIC", "crosscut_set_tags")
     else:
         topic = getattr(settings, "NTFY_TOPIC", SHED_TOPIC)
     delivery, created = _create_delivery_once(

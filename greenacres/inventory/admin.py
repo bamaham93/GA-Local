@@ -32,6 +32,10 @@ from .models import (
     POLineItem,
     POShippingShedLink,
     ShadeStructure,
+    SetTagCollection,
+    SetTagEmailRecipient,
+    SetTagItem,
+    SetTagSale,
     Shed,
     ShedHeightProfile,
     ShedOption,
@@ -400,6 +404,103 @@ class SoldShedEmailRecipientAdmin(admin.ModelAdmin):
     search_fields = ("email", "name")
     fields = ("email", "name", "created_at", "updated_at")
     readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(SetTagEmailRecipient)
+class SetTagEmailRecipientAdmin(admin.ModelAdmin):
+    list_display = ("email",)
+    search_fields = ("email", "name")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(SetTagCollection)
+class SetTagCollectionAdmin(admin.ModelAdmin):
+    list_display = ("name", "active", "source_link")
+    search_fields = ("name",)
+
+
+@admin.register(SetTagItem)
+class SetTagItemAdmin(admin.ModelAdmin):
+    actions = ("send_test_email",)
+    list_display = (
+        "description",
+        "item_number",
+        "ebms_po_number",
+        "ebms_invoice_number",
+        "quantity_available",
+        "quantity_confirmed",
+        "notification_mode",
+        "collection",
+    )
+    list_filter = ("collection", "notification_mode", "quantity_confirmed")
+    search_fields = (
+        "description",
+        "item_number",
+        "ebms_po_number",
+        "ebms_invoice_number",
+    )
+    readonly_fields = ("created_at", "updated_at")
+
+    @admin.action(description="Send TEST email (test recipient and topic only)")
+    def send_test_email(self, request, queryset):
+        from inventory.services.set_tags import send_item_test_email
+
+        for item in queryset.select_related("collection"):
+            send_item_test_email(item, user=request.user)
+        self.message_user(
+            request, "Processed test sends; see Notification deliveries for results."
+        )
+
+
+@admin.register(SetTagSale)
+class SetTagSaleAdmin(admin.ModelAdmin):
+    list_display = ("item", "quantity", "remaining_quantity", "sold_by", "sold_at")
+    list_filter = ("sold_at",)
+    search_fields = (
+        "item__description",
+        "item__item_number",
+        "item__ebms_po_number",
+        "item__ebms_invoice_number",
+    )
+    actions = ("retry_failed_email", "send_test_email")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_notify_permission(self, request):
+        return request.user.has_perm("inventory.change_settagsale")
+
+    @admin.action(
+        description="Retry failed / pending sale emails", permissions=["notify"]
+    )
+    def retry_failed_email(self, request, queryset):
+        from inventory.services.set_tags import deliver_sale_safely
+
+        for sale in queryset:
+            deliver_sale_safely(sale.pk)
+        self.message_user(
+            request,
+            "Processed selected sales; see Notification deliveries for results.",
+        )
+
+    @admin.action(
+        description="Send TEST email (test recipient and topic only)",
+        permissions=["notify"],
+    )
+    def send_test_email(self, request, queryset):
+        from inventory.services.set_tags import send_sale_notification
+
+        for sale in queryset.select_related("sold_by"):
+            send_sale_notification(sale, is_test=True)
+        self.message_user(
+            request, "Processed test sends; see Notification deliveries for results."
+        )
 
 
 @admin.register(ShedOption)
