@@ -41,6 +41,13 @@ from django_lifecycle import (
 
 logger = logging.getLogger(__name__)
 
+from .set_tag_models import (  # noqa: E402,F401
+    SetTagCollection,
+    SetTagEmailRecipient,
+    SetTagItem,
+    SetTagSale,
+)
+
 
 def _proper_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.strip().split())
@@ -1466,6 +1473,7 @@ class NotificationDelivery(models.Model):
     class EventType(models.TextChoices):
         SHED_SOLD = "shed_sold", _("Shed sold")
         LOAD_RECEIVED = "load_received", _("Load received")
+        SET_TAG_SOLD = "set_tag_sold", _("Set Tag / Set Invoice sold")
 
     class Channel(models.TextChoices):
         EMAIL = "email", _("Email")
@@ -1473,6 +1481,7 @@ class NotificationDelivery(models.Model):
 
     class Status(models.TextChoices):
         PREPARED = "prepared", _("Prepared")
+        SENDING = "sending", _("Sending")
         SENT = "sent", _("Sent")
         FAILED = "failed", _("Failed")
         SKIPPED = "skipped", _("Skipped")

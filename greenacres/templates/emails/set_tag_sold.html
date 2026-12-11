@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Set Tag sale</title></head>
+<body style="font-family:Arial,sans-serif;color:#253a2c;padding:24px">
+{% if is_test %}<p><strong>TEST — no stock was changed.</strong></p>{% endif %}
+<h1>{% if sold_out %}SOLD OUT{% else %}Sold{% endif %}: {{ description }}</h1>
+{% if sold_out %}<p>Remove from the website listing / shared availability list.</p>{% else %}<p>{{ remaining }} remaining.</p>{% endif %}
+<table cellpadding="8">
+<tr><th align="left">SKU / item number</th><td>{{ item_number|default:"Not assigned" }}</td></tr>
+<tr><th align="left">EBMS PO</th><td>{{ ebms_po_number|default:"Not assigned" }}</td></tr>
+<tr><th align="left">EBMS invoice</th><td>{{ ebms_invoice_number|default:"Not assigned" }}</td></tr>
+<tr><th align="left">Color</th><td>{{ color|default:"Not specified" }}</td></tr>
+<tr><th align="left">Quantity sold</th><td>{{ quantity }}</td></tr>
+<tr><th align="left">Remaining</th><td>{{ remaining }}</td></tr>
+{% if discount_percent %}<tr><th align="left">Discount</th><td>{{ discount_percent }}%</td></tr>{% endif %}
+{% if location %}<tr><th align="left">Location</th><td>{{ location }}</td></tr>{% endif %}
+{% if vendor %}<tr><th align="left">Vendor</th><td>{{ vendor }}</td></tr>{% endif %}
+</table>
+{% if marketing_link %}<p><a href="{{ marketing_link }}">Website / shared item link</a></p>{% endif %}
+<p>Sold by {{ sold_by }} at {{ sold_at }}</p>
+{% if note %}<p>{{ note|linebreaksbr }}</p>{% endif %}
+</body></html>
