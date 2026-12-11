@@ -2,7 +2,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
-import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, resetCatalog, catalogSource, availableColors, colorNameOf, clean } from './colors.js';
+import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
@@ -18,7 +18,7 @@ const DEFAULT = {
   vents: { gable: 'none', ridge: false, cupola: 'none', copper: false },
   shutters: false, windowOptionsVersion: 2,
   walls: defaultWalls(16, 10, false, false, true),
-  colors: { siding: '#737985', trim: '#c6cad0', roof: '#34373d', door: 'match', shutter: '#1d2025' },
+  colors: { siding: 'paint:IrOre', trim: 'paint:LGray', roof: 'roof:CGray', door: 'match', shutter: 'paint:Black' },
   interior: [], flooring: 'standard', notes: '',
 };
 const allStyles = CATEGORIES.flatMap((c) => c.styles.map((s) => ({ ...s, category: c.id })));
@@ -114,9 +114,10 @@ function fixChoices(s) {
   if (!sidingChoices(s).some((o) => o.id === s.siding)) s.siding = sidingChoices(s)[0].id;
   for (const [part] of PARTS) {
     if (part === 'door' && s.colors.door === 'match') continue;
+    s.colors = { ...s.colors, [part]: colorIdOf(s.colors[part], part) };
     const list = availableColors(part, s.trimLevel);
     if (!list.length) continue;
-    if (!list.some(([, hex]) => hex === s.colors[part])) {
+    if (!list.some(([, id]) => id === s.colors[part]) && !/^#[0-9a-f]{6}$/i.test(s.colors[part])) {
       s.colors = { ...s.colors, [part]: part === 'door' ? 'match' : list[0][1] };
     }
   }
@@ -172,7 +173,7 @@ function change(patch, quiet = false) {
 /* ---------- Model config derived from state ---------- */
 function modelConfig() {
   const st = styleOf(state.style);
-  const sidingColor = state.colors.siding;
+  const sidingColor = colorValueOf(state.colors.siding);
   return {
     style: st.flat ? 'low' : st.profile,
     width: state.width, length: state.length,
@@ -182,12 +183,12 @@ function modelConfig() {
     garageDoor: { ...state.garageDoor, hex: (GARAGE_COLORS.find((c) => c.id === state.garageDoor.color) || GARAGE_COLORS[0]).hex },
     highlight: open.has('doors') ? selectedWall : null,
     colors: {
-      siding: sidingColor, trim: state.colors.trim, roof: state.colors.roof,
-      door: state.colors.door !== 'match' ? state.colors.door
-        : state.trimLevel === 'newengland' ? state.colors.trim : sidingColor,
-      shutter: state.colors.shutter,
+      siding: sidingColor, trim: colorValueOf(state.colors.trim), roof: colorValueOf(state.colors.roof),
+      door: state.colors.door !== 'match' ? colorValueOf(state.colors.door)
+        : state.trimLevel === 'newengland' ? colorValueOf(state.colors.trim) : sidingColor,
+      shutter: colorValueOf(state.colors.shutter),
       // fiberglass doors: white unless a door colour is picked
-      fiberglass: state.colors.door === 'match' ? '#f4f4f2' : state.colors.door,
+      fiberglass: state.colors.door === 'match' ? '#f4f4f2' : colorValueOf(state.colors.door),
     },
   };
 }
@@ -253,7 +254,7 @@ const radios = (key, list, cur, attr = 'set') =>
 const swatches = (key, list, cur) =>
   `<div class="swatches">${list.map((o) => `<button class="swatch${o.id === cur ? ' sel' : ''}" data-set="${key}" data-val='${JSON.stringify(o.id)}' aria-pressed="${o.id === cur}"><span class="sw-img" style="background:${o.swatch}"></span><span class="sw-name">${esc(o.name)}</span></button>`).join('')}</div>`;
 const colors = (key, list, cur) =>
-  `<div class="colors">${list.map(([n, c]) => `<button class="color${c === cur ? ' sel' : ''}" data-color="${key}" data-val="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c === 'match' ? 'linear-gradient(135deg,' + state.colors.siding + ' 50%,#fff 50%)' : c}"></button>`).join('')}</div>`;
+  `<div class="colors">${list.map(([n, c]) => `<button class="color${c === cur ? ' sel' : ''}" data-color="${key}" data-val="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c === 'match' ? 'linear-gradient(135deg,' + colorValueOf(state.colors.siding) + ' 50%,#fff 50%)' : colorValueOf(c)}"></button>`).join('')}</div>`;
 const nameOf = (list, id) => (list.find((o) => o.id === id) || {}).name;
 const colorName = (key, c) => (key === 'door' && c === 'match' ? 'Standard' : colorNameOf(c));
 
@@ -591,7 +592,7 @@ function styleDefaults(st) {
     patch.walls = { ...state.walls, left: x === null ? [{ type: 'garage', x: 0 }] : [...left, { type: 'garage', x }] };
   }
   const vinylNow = styleOf(state.style).family === 'vinyl';
-  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: '#cdbf9f', trim: '#f4f4f2' } });
+  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: 'paint:Clay', trim: 'paint:Whi' } });
   if (st.family === 'painted' && vinylNow) Object.assign(patch, { siding: 'panel', colors: { ...state.colors, siding: DEFAULT.colors.siding, trim: DEFAULT.colors.trim } });
   if (st.roof) patch.roof = st.roof;
   const [w, l] = closestSize(st, state.width, state.length);
@@ -642,46 +643,48 @@ function loadFromHash() {
 function openColorManager() {
   if (document.body.dataset.canManageColors !== 'true') return;
   let rows = getCatalog();
+  let editorRevision = exportCatalog().revision;
   const previousBrowserColors = () => {
     try { return clean(JSON.parse(localStorage.getItem('shed.colors.v1'))); }
     catch { return []; }
   };
-  const rowHtml = (c, i) => `<div class="cm-row" data-cm-index="${i}">
+  const rowHtml = (c, i) => `<div class="cm-row" data-cm-index="${i}" data-cm-id="${esc(c.id)}">
     <button class="cm-drag op-btn" draggable="true" aria-label="Move ${esc(c.name)}" title="Drag to reorder; use arrow keys to move">↕</button>
-    <input type="color" class="cm-hex" value="${c.hex}" aria-label="Color for ${esc(c.name)}">
-    <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" maxlength="60">
-    ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}">${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
-    <button class="op-btn del" data-cm-del="${i}" aria-label="Remove ${esc(c.name)}" title="Remove">×</button>
+    <input type="color" class="cm-hex" value="${c.hex || '#888888'}" data-unset="${!c.hex}" title="${c.hex || 'Preview value not set'}" aria-label="Color for ${esc(c.name)}">
+    <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" readonly title="${c.hex ? 'Name from the Shed model' : 'Preview value not set; choose a color swatch'}">
+    ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}"${c.parts?.includes(p) ? '' : ' disabled'}>${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+    <span title="Shed model color">${c.hex ? '' : '—'}</span>
   </div>`;
   const draw = (body) => { $('.cm-list', body).innerHTML = rows.map(rowHtml).join(''); };
   const read = (body) => {
     rows = [...body.querySelectorAll('.cm-row')].map((r) => ({
+      ...getCatalog().find(c => c.id === r.dataset.cmId),
+      id: r.dataset.cmId,
       name: $('.cm-name', r).value,
-      hex: $('.cm-hex', r).value,
+      hex: $('.cm-hex', r).dataset.unset === 'true' ? null : $('.cm-hex', r).value,
       use: Object.fromEntries([...r.querySelectorAll('select')].map((s) => [s.dataset.part, s.value])),
     }));
   };
   const downloadList = (list) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }));
-    a.download = 'colors.json';
+    a.download = 'shed-color-settings.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   dialog('Manage Colors', `
-    <p class="desc">For each color, choose where it's offered: <b>All</b> trim levels, <b>NED only</b> (New England Deluxe), or <b>—</b> (not offered). Now using the list from ${esc(catalogSource())}.</p>
+    <p class="desc">Color names come from the Shed model. Set their preview values and order here. Unset previews appear gray until configured; saved settings persist across deployments.</p>
     <div class="cm-head" aria-hidden="true"><span></span><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span></span></div>
     <div class="cm-list"></div>
     <div class="cm-actions">
-      <button class="mini" data-cm-add>+ Add color</button>
       <button class="mini" data-cm-export>Download list</button>
       ${previousBrowserColors().length ? '<button class="mini" data-cm-browser>Load previous browser colors</button>' : ''}
       <label class="mini cm-import">Load list…<input type="file" accept=".json,application/json" hidden></label>
-      <button class="mini" data-cm-reset>Reset</button>
     </div>
     <button class="btn-start" data-cm-save>Save colors</button>
     <p class="desc cm-foot">Drag the handles to reorder colors, or focus a handle and use the arrow keys. Save to apply this order for everyone, across all color selectors.</p>`, (body) => {
     draw(body);
+    body.addEventListener('input', (e) => { if (e.target.matches('.cm-hex')) e.target.dataset.unset = 'false'; });
     let dragged = null;
     const move = (from, to) => {
       read(body);
@@ -717,27 +720,12 @@ function openColorManager() {
       if (to >= 0 && to < rows.length) move(from, to);
     });
     body.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-cm-add]')) {
-        read(body);
-        rows.push({ name: 'New color', hex: '#888888', use: { siding: 'all', trim: 'off', roof: 'off', door: 'off', shutter: 'off' } });
-        draw(body);
-        const last = body.querySelector('.cm-row:last-child .cm-name');
-        last.focus(); last.select();
+      if (e.target.closest('[data-cm-browser]')) {
+        try { await recoverCatalog(previousBrowserColors()); rows = getCatalog(); editorRevision = exportCatalog().revision; draw(body); afterCatalogChange(); toast('Previous colors recovered without replacing saved values'); }
+        catch (err) { toast(err.message); }
         return;
       }
-      const del = e.target.closest('[data-cm-del]');
-      if (del) { read(body); rows.splice(+del.dataset.cmDel, 1); draw(body); return; }
-      if (e.target.closest('[data-cm-browser]')) { rows = previousBrowserColors(); draw(body); return; }
-      if (e.target.closest('[data-cm-export]')) { read(body); downloadList(clean(rows)); return; }
-      if (e.target.closest('[data-cm-reset]')) {
-        if (!confirm('Reset the shared colors for everyone to the default list?')) return;
-        try {
-          await resetCatalog();
-          rows = getCatalog(); draw(body); afterCatalogChange();
-          toast('Colors reset');
-        } catch (err) { toast(err.message); }
-        return;
-      }
+      if (e.target.closest('[data-cm-export]')) { read(body); downloadList({ ...exportCatalog(), colors: clean(rows) }); return; }
       if (e.target.closest('[data-cm-save]')) {
         read(body);
         const list = clean(rows);
@@ -745,7 +733,7 @@ function openColorManager() {
         const save = e.target.closest('[data-cm-save]');
         save.disabled = true;
         try {
-          await saveCatalog(list);
+          await saveCatalog(list, editorRevision);
           closeDialog(); afterCatalogChange();
           toast('Colors saved');
         } catch (err) { toast(err.message); save.disabled = false; }
@@ -756,10 +744,10 @@ function openColorManager() {
       e.target.value = '';
       if (!file) return;
       try {
-        const list = clean(JSON.parse(await file.text()));
-        if (!list.length) throw new Error('empty');
-        rows = list; draw(body);
-        toast('List loaded. Press “Save colors” to use it');
+        const imported = JSON.parse(await file.text());
+        await recoverCatalog(Array.isArray(imported) ? imported : [...(imported.colors || []), ...(imported.legacy_colors || [])]);
+        rows = getCatalog(); editorRevision = exportCatalog().revision; draw(body); afterCatalogChange();
+        toast('Saved values recovered; existing configured colors were kept');
       } catch { toast('That file isn’t a color list'); }
     });
   }, true);
