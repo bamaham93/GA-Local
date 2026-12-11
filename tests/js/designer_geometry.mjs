@@ -91,35 +91,35 @@ const [z1, y1] = profile[2], [z2, y2] = profile[3];
 const gableTop = 8.625 / 12 + y1 + (y2 - y1) * (miniSpec.w / 2 - z1) / (z2 - z1);
 assert(miniGlass.position.y + miniSpec.h / 2 <= gableTop + 1e-6);
 const colors=await mod('colors.js');
-let serverColors=null;
+const uses={siding:'all',trim:'all',roof:'off',door:'all',shutter:'all'};
+const canonical=[{id:'paint:Whi',name:'White',hex:null,parts:['siding','trim','door','shutter'],use:uses},{id:'paint:Clay',name:'Clay',hex:null,parts:['siding','trim','door','shutter'],use:uses}];
+let server={colors:canonical,revision:null};
 globalThis.fetch=async (url,opts={})=>{
- if(opts.method==='POST'){serverColors=JSON.parse(opts.body);return {ok:true};}
- if(opts.method==='DELETE'){serverColors=null;return {ok:true};}
- if(url==='/designer/colors/')return {ok:true,json:async()=>({colors:serverColors})};
- return {ok:false};
+ if(opts.method==='POST') {
+   const payload=JSON.parse(opts.body);
+   assert.equal(payload.revision,server.revision);
+   server={colors:payload.colors.map(c=>({...canonical.find(d=>d.id===c.id),...c})),revision:'saved'};
+ }
+ return {ok:true,json:async()=>server};
 };
 await colors.loadCatalog();
-const custom=[{name:'First',hex:'#123456',use:Object.fromEntries(colors.PARTS.map(([p])=>[p,'all']))},{name:'Second',hex:'#abcdef',use:Object.fromEntries(colors.PARTS.map(([p])=>[p,'all']))}];
-await colors.saveCatalog(custom);
+assert.deepEqual(colors.availableColors('siding','signature'),[['White','paint:Whi'],['Clay','paint:Clay']]);
+assert.equal(colors.colorValueOf('paint:Whi'),'#888888');
+const configured=[{...canonical[1],hex:'#123456'},{...canonical[0],hex:'#123456'}];
+await colors.saveCatalog(configured);
 await colors.loadCatalog();
-for(const [part] of colors.PARTS)assert.deepEqual(colors.availableColors(part,'signature').map(x=>x[0]),['First','Second']);
-globalThis.fetch=async()=>({ok:false});
-await assert.rejects(colors.saveCatalog([...custom].reverse()));
-assert.deepEqual(colors.getCatalog(),custom); // failed writes leave the shared order intact
-console.log('PASS: door options, glass margins/grid, trim cap/sill, floor/window heights and short-wall fit, floor-plan symbols, right-hinged outswing, shared selectors and failed-save preservation');
-
-// Public pages read the embedded snapshot without attempting the authenticated API.
-const embedded = {textContent: JSON.stringify(custom)};
-globalThis.document.getElementById = id => id === 'designer-color-catalog' ? embedded : null;
-globalThis.fetch = async () => { throw new Error('Anonymous API read attempted'); };
+for(const part of ['siding','trim'])assert.deepEqual(colors.availableColors(part,'signature').map(x=>x[1]),['paint:Clay','paint:Whi']);
+assert.equal(colors.colorNameOf('paint:Whi'),'White');
+assert.equal(colors.colorNameOf('paint:Clay'),'Clay');
+assert.equal(colors.colorValueOf('paint:Whi'),'#123456');
+assert.equal(colors.colorIdOf('#987654','siding'),'#987654'); // Legacy designs keep their unmatched preview.
+const before=colors.getCatalog();
+globalThis.fetch=async()=>({ok:false,json:async()=>({error:'Conflict'})});
+await assert.rejects(colors.saveCatalog([...configured].reverse()),/Conflict/);
+assert.deepEqual(colors.getCatalog(),before);
+const embedded={textContent:JSON.stringify(server)};
+globalThis.document.getElementById=id=>id==='designer-color-catalog'?embedded:null;
+globalThis.fetch=async()=>{throw new Error('Anonymous API read attempted')};
 await colors.loadCatalog();
-assert.deepEqual(colors.getCatalog(), custom);
-// Staff edits and reset must refresh the snapshot, rather than reload stale embedded data.
-globalThis.fetch = async (url, options = {}) => ({ok: url === '/designer/colors/' && ['POST', 'DELETE'].includes(options.method)});
-await colors.saveCatalog([...custom].reverse());
-await colors.loadCatalog();
-assert.deepEqual(colors.getCatalog(), [...custom].reverse());
-await colors.resetCatalog();
-assert.equal(embedded.textContent, 'null');
-assert.deepEqual(colors.getCatalog(), colors.clean(colors.DEFAULT_CATALOG));
-console.log('PASS: anonymous palette loading, embedded save/reset, safe public rendering');
+assert.deepEqual(colors.getCatalog(),before);
+console.log('PASS: geometry, window heights, stable model color identities, shared order, missing previews, failed-save protection and public palette loading');
