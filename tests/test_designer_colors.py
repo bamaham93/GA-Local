@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -83,3 +84,38 @@ def test_palette_requires_login_and_csrf_and_can_reset(django_user_model):
     )
     assert client.delete(url, **headers).status_code == 200
     assert client.get(url).json()["colors"] is None
+
+
+@pytest.mark.django_db
+def test_anonymous_designer_embeds_shared_palette_without_exposing_writes(
+    django_user_model,
+):
+    editor = Client()
+    editor.force_login(
+        django_user_model.objects.create_user(username="palette-staff", is_staff=True)
+    )
+    colors = [{**COLORS[0], "name": "</script><script>alert(1)</script>"}, COLORS[1]]
+    url = reverse("designer-colors")
+    assert editor.post(url, colors, content_type="application/json").status_code == 200
+    visitor = Client()
+    page = visitor.get(reverse("shed-designer"))
+    assert page.status_code == 200
+    assert page.context["designer_color_catalog"] == colors
+    html = page.content.decode()
+    assert 'id="designer-color-catalog" type="application/json"' in html
+    assert colors[0]["name"] not in html
+    assert 'data-can-manage-colors="false"' in html
+    assert visitor.post(url, COLORS, content_type="application/json").status_code == 302
+
+
+@pytest.mark.django_db(transaction=True)
+def test_browser_session_setup_works_with_an_active_event_loop():
+    from e2e_tests.designer_helpers import designer_session_cookie
+
+    async def active_browser_loop():
+        return designer_session_cookie("browser-loop-staff", staff=True)
+
+    cookie = asyncio.run(active_browser_loop())
+    reader = Client()
+    reader.cookies["sessionid"] = cookie
+    assert reader.get(reverse("designer-colors")).status_code == 200

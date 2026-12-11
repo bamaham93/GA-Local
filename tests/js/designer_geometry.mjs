@@ -107,3 +107,19 @@ globalThis.fetch=async()=>({ok:false});
 await assert.rejects(colors.saveCatalog([...custom].reverse()));
 assert.deepEqual(colors.getCatalog(),custom); // failed writes leave the shared order intact
 console.log('PASS: door options, glass margins/grid, trim cap/sill, floor/window heights and short-wall fit, floor-plan symbols, right-hinged outswing, shared selectors and failed-save preservation');
+
+// Public pages read the embedded snapshot without attempting the authenticated API.
+const embedded = {textContent: JSON.stringify(custom)};
+globalThis.document.getElementById = id => id === 'designer-color-catalog' ? embedded : null;
+globalThis.fetch = async () => { throw new Error('Anonymous API read attempted'); };
+await colors.loadCatalog();
+assert.deepEqual(colors.getCatalog(), custom);
+// Staff edits and reset must refresh the snapshot, rather than reload stale embedded data.
+globalThis.fetch = async (url, options = {}) => ({ok: url === '/designer/colors/' && ['POST', 'DELETE'].includes(options.method)});
+await colors.saveCatalog([...custom].reverse());
+await colors.loadCatalog();
+assert.deepEqual(colors.getCatalog(), [...custom].reverse());
+await colors.resetCatalog();
+assert.equal(embedded.textContent, 'null');
+assert.deepEqual(colors.getCatalog(), colors.clean(colors.DEFAULT_CATALOG));
+console.log('PASS: anonymous palette loading, embedded save/reset, safe public rendering');

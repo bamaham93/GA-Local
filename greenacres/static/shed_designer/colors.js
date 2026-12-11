@@ -66,14 +66,18 @@ export function clean(list) {
 export async function loadCatalog() {
   catalog = clean(DEFAULT_CATALOG);
   source = 'built-in';
-  const url = endpoint();
-  if (url) {
-    const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
+  const embedded = document.getElementById?.('designer-color-catalog');
+  let shared;
+  if (embedded) {
+    // The designer can be public; its JSON snapshot avoids an authenticated API read.
+    shared = JSON.parse(embedded.textContent);
+  } else if (endpoint()) {
+    const res = await fetch(endpoint(), { cache: 'no-store', headers: { Accept: 'application/json' } });
     if (!res.ok || res.redirected) throw new Error('Unable to load shared colors');
-    const { colors } = await res.json();
-    if (Array.isArray(colors) && clean(colors).length) {
-      catalog = clean(colors); source = 'shared catalog'; return;
-    }
+    shared = (await res.json()).colors;
+  }
+  if (Array.isArray(shared) && clean(shared).length) {
+    catalog = clean(shared); source = 'shared catalog'; return;
   }
   try {
     const res = await fetch(new URL('./colors.json', import.meta.url), { cache: 'no-cache' });
@@ -104,11 +108,15 @@ export async function saveCatalog(list) {
   const next = clean(list);
   await writeCatalog('POST', next);
   catalog = next;
+  const embedded = document.getElementById?.('designer-color-catalog');
+  if (embedded) embedded.textContent = JSON.stringify(next);
   source = 'shared catalog';
 }
 
 export async function resetCatalog() {
   await writeCatalog('DELETE');
+  const embedded = document.getElementById?.('designer-color-catalog');
+  if (embedded) embedded.textContent = 'null';
   await loadCatalog();
 }
 

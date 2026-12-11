@@ -2,25 +2,16 @@ import base64
 import json
 
 import pytest
-from django.test import Client
+from e2e_tests.designer_helpers import designer_session_cookie
 from playwright.sync_api import expect
 
 
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
-def test_full_lite_single_door_and_optional_top_view_swings(
-    page, live_server, test_user
-):
-    client = Client()
-    client.force_login(test_user)
+def test_full_lite_single_door_and_optional_top_view_swings(page, live_server):
+    cookie = designer_session_cookie("plan-viewer")
     page.context.add_cookies(
-        [
-            {
-                "name": "sessionid",
-                "value": client.cookies["sessionid"].value,
-                "url": live_server.url,
-            }
-        ]
+        [{"name": "sessionid", "value": cookie, "url": live_server.url}]
     )
     design = {
         "walls": {

@@ -113,6 +113,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+{{ designer_color_catalog|json_script:"designer-color-catalog" }}
 <script type="module" src="{% static 'shed_designer/main.js' %}"></script>
 <script type="module" src="{% static 'shed_designer/auth.js' %}"></script>
 </body>

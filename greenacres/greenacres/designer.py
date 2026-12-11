@@ -30,13 +30,17 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 @never_cache
 @ensure_csrf_cookie
 def designer(request):
+    from webtools.models import DesignerColorCatalog
+
+    palette = DesignerColorCatalog.objects.filter(pk=1).first()
     return render(
         request,
         "shed_designer/designer.html",
         {
             "designer_crosscut_access": (
                 request.user.is_authenticated and request.user.groups.exists()
-            )
+            ),
+            "designer_color_catalog": palette.colors if palette else None,
         },
     )
 
