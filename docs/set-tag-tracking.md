@@ -26,6 +26,8 @@ generated in these emails; known local/CrossCut links are excluded.
 
 Sales and stock updates commit together. A submission UUID prevents duplicate
 stock changes, and a conditional database update prevents negative stock.
+SQLite writer contention retries the complete sale transaction with bounded
+backoff; persistent contention returns a retryable form error instead of HTTP 500.
 Item edits in both the regular UI and admin use an optimistic version check;
 stale edits cannot restore stock sold while the edit form was open.
 Notification snapshots retain the original remaining quantity and item details.

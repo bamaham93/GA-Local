@@ -1,6 +1,7 @@
 """Sale recording and isolated delivery through the operational SMTP system."""
 
 import logging
+import time
 import uuid
 from functools import partial
 from ipaddress import ip_address
@@ -10,7 +11,7 @@ from accounts.services import resolve_operational_smtp_sender
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import F
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -84,8 +85,30 @@ def sale_context(item, quantity, remaining, user, note):
     }
 
 
-@transaction.atomic
 def record_sale(*, item_id, quantity, user, submission_key, note=""):
+    for attempt in range(5):
+        try:
+            return _record_sale_once(
+                item_id=item_id,
+                quantity=quantity,
+                user=user,
+                submission_key=submission_key,
+                note=note,
+            )
+        except OperationalError as exc:
+            if connection.vendor != "sqlite" or "locked" not in str(exc).lower():
+                raise
+            if attempt == 4:
+                raise ValidationError(
+                    "Another stock update is still being saved. Try recording this sale again."
+                ) from exc
+            # Retry after rolling back the entire transaction, releasing SQLite's
+            # read snapshot before trying to upgrade to a writer again.
+            time.sleep(0.025 * (2**attempt))
+
+
+@transaction.atomic
+def _record_sale_once(*, item_id, quantity, user, submission_key, note=""):
     if not user.is_authenticated:
         raise ValidationError("Sign in to record a sale.")
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
