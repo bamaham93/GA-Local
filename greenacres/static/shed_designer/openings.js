@@ -43,7 +43,7 @@ export const DOOR_LITES = [
   { id: '6lite', name: '6-Lite' },
   { id: '9lite', name: '9-Lite' },
   { id: '11lite', name: '11-Lite' },
-  { id: '15lite', name: '15-Lite', only: ['double6'] }, // 6' doors only
+  { id: '15lite', name: '15-Lite', only: ['single', 'double6'] },
 ];
 const HANG = {
   slab: { name: 'Slab', h: null },
@@ -222,3 +222,4 @@ export function positionText(x) {
   const ft = Math.floor(r), inch = Math.round((r - ft) * 12);
   return `${ft}'${inch ? ` ${inch}"` : ''} ${x < 0 ? 'left' : 'right'} of center`;
 }
+

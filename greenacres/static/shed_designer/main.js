@@ -316,7 +316,7 @@ function renderSections() {
     const offered = k === 'door' ? [['Standard', 'match'], ...list] : list;
     if (!offered.length) return '';
     return `<div class="group">${label(`${colorTitles[k]}:`, colorName(k, state.colors[k]))}${colors(k, offered, state.colors[k])}</div>`;
-  }).join('') + `<div class="group"><button class="link-btn" data-manage-colors>Manage available colors</button></div>`;
+  }).join('') + (document.body.dataset.canManageColors === 'true' ? `<div class="group"><button class="link-btn" data-manage-colors>Manage available colors</button></div>` : '');
 
   const interior = `<div class="group">${label('Interior Options')}<div class="opts">${INTERIOR.map((o) => {
     const on = state.interior.includes(o.id);
@@ -640,8 +640,14 @@ function loadFromHash() {
 /* ---------- Dialogs ---------- */
 /* ---------- Manage Colors window ---------- */
 function openColorManager() {
+  if (document.body.dataset.canManageColors !== 'true') return;
   let rows = getCatalog();
-  const rowHtml = (c, i) => `<div class="cm-row">
+  const previousBrowserColors = () => {
+    try { return clean(JSON.parse(localStorage.getItem('shed.colors.v1'))); }
+    catch { return []; }
+  };
+  const rowHtml = (c, i) => `<div class="cm-row" data-cm-index="${i}">
+    <button class="cm-drag op-btn" draggable="true" aria-label="Move ${esc(c.name)}" title="Drag to reorder; use arrow keys to move">↕</button>
     <input type="color" class="cm-hex" value="${c.hex}" aria-label="Color for ${esc(c.name)}">
     <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" maxlength="60">
     ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}">${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
@@ -664,17 +670,52 @@ function openColorManager() {
   };
   dialog('Manage Colors', `
     <p class="desc">For each color, choose where it's offered: <b>All</b> trim levels, <b>NED only</b> (New England Deluxe), or <b>—</b> (not offered). Now using the list from ${esc(catalogSource())}.</p>
-    <div class="cm-head" aria-hidden="true"><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span></span></div>
+    <div class="cm-head" aria-hidden="true"><span></span><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span></span></div>
     <div class="cm-list"></div>
     <div class="cm-actions">
       <button class="mini" data-cm-add>+ Add color</button>
       <button class="mini" data-cm-export>Download list</button>
+      ${previousBrowserColors().length ? '<button class="mini" data-cm-browser>Load previous browser colors</button>' : ''}
       <label class="mini cm-import">Load list…<input type="file" accept=".json,application/json" hidden></label>
       <button class="mini" data-cm-reset>Reset</button>
     </div>
     <button class="btn-start" data-cm-save>Save colors</button>
-    <p class="desc cm-foot">Saved colors apply in this browser. To give everyone the same list, press “Download list” and put the <b>colors.json</b> file next to the designer's other files.</p>`, (body) => {
+    <p class="desc cm-foot">Drag the handles to reorder colors, or focus a handle and use the arrow keys. Save to apply this order for everyone, across all color selectors.</p>`, (body) => {
     draw(body);
+    let dragged = null;
+    const move = (from, to) => {
+      read(body);
+      rows.splice(to, 0, rows.splice(from, 1)[0]);
+      draw(body);
+      body.querySelectorAll('.cm-drag')[to]?.focus();
+    };
+    body.addEventListener('dragstart', (e) => {
+      const handle = e.target.closest('.cm-drag');
+      if (!handle) return;
+      dragged = +handle.closest('.cm-row').dataset.cmIndex;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(dragged));
+    });
+    body.addEventListener('dragover', (e) => {
+      if (dragged !== null && e.target.closest('.cm-row')) {
+        e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      }
+    });
+    body.addEventListener('drop', (e) => {
+      const target = e.target.closest('.cm-row');
+      if (dragged === null || !target) return;
+      e.preventDefault();
+      move(dragged, +target.dataset.cmIndex);
+      dragged = null;
+    });
+    body.addEventListener('dragend', () => { dragged = null; });
+    body.addEventListener('keydown', (e) => {
+      if (!e.target.matches('.cm-drag') || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const from = +e.target.closest('.cm-row').dataset.cmIndex;
+      const to = from + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to >= 0 && to < rows.length) move(from, to);
+    });
     body.addEventListener('click', async (e) => {
       if (e.target.closest('[data-cm-add]')) {
         read(body);
@@ -686,21 +727,28 @@ function openColorManager() {
       }
       const del = e.target.closest('[data-cm-del]');
       if (del) { read(body); rows.splice(+del.dataset.cmDel, 1); draw(body); return; }
+      if (e.target.closest('[data-cm-browser]')) { rows = previousBrowserColors(); draw(body); return; }
       if (e.target.closest('[data-cm-export]')) { read(body); downloadList(clean(rows)); return; }
       if (e.target.closest('[data-cm-reset]')) {
-        if (!confirm('Discard the colors saved in this browser and go back to the shared list?')) return;
-        await resetCatalog();
-        rows = getCatalog(); draw(body); afterCatalogChange();
-        toast('Colors reset');
+        if (!confirm('Reset the shared colors for everyone to the default list?')) return;
+        try {
+          await resetCatalog();
+          rows = getCatalog(); draw(body); afterCatalogChange();
+          toast('Colors reset');
+        } catch (err) { toast(err.message); }
         return;
       }
       if (e.target.closest('[data-cm-save]')) {
         read(body);
         const list = clean(rows);
         if (!list.length) { toast('Add at least one color'); return; }
-        saveCatalog(list);
-        closeDialog(); afterCatalogChange();
-        toast('Colors saved');
+        const save = e.target.closest('[data-cm-save]');
+        save.disabled = true;
+        try {
+          await saveCatalog(list);
+          closeDialog(); afterCatalogChange();
+          toast('Colors saved');
+        } catch (err) { toast(err.message); save.disabled = false; }
       }
     });
     $('.cm-import input', body).addEventListener('change', async (e) => {
@@ -962,6 +1010,7 @@ $('#welcomeForm').addEventListener('submit', (e) => {
 /* ---------- Viewer & toolbar ---------- */
 let viewer = null;
 function setViewToggle(mode) {
+  $('.plan-options').hidden = mode !== 'top';
   document.querySelectorAll('.vt-btn').forEach((b) => { const on = b.dataset.view === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', () => { setViewToggle(b.dataset.view); viewer?.setMode(b.dataset.view); }));
@@ -975,6 +1024,7 @@ function downloadImage() {
 }
 
 let showDims = false;
+$('#doorSwings').addEventListener('change', (e) => viewer?.setDoorSwings(e.target.checked));
 $('.toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tool]');
   if (!b || !viewer) return;
@@ -1022,6 +1072,7 @@ $('#logo').innerHTML = `<img src="${new URL('./logo.png', import.meta.url).href}
 hydrateIcons();
 render();
 startViewer();
-loadCatalog().then(afterCatalogChange);
+loadCatalog().then(afterCatalogChange).catch((err) => toast(err.message));
 loadSettings().then(render);
+
 

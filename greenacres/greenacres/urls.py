@@ -16,19 +16,20 @@ Including another URLconf
 """
 
 from api.pwa_views import manifest_view, service_worker_view
+from django.contrib import admin
+from django.urls import include, path
+from django.views.generic import TemplateView
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
-from django.contrib import admin
-from django.urls import include, path
-from django.views.generic import TemplateView
+from greenacres.designer import color_catalog, designer, submit_design
 from inventory import views
-from greenacres.designer import designer, submit_design
 
 urlpatterns = [
     path("designer/", designer, name="shed-designer"),
+    path("designer/colors/", color_catalog, name="designer-colors"),
     path("designer/submit/", submit_design, name="designer-submit"),
     path("", views.home, name="home"),
     # PWA endpoints — served at root level so the service worker scope is "/"
