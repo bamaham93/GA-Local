@@ -125,3 +125,22 @@ globalThis.fetch=async()=>{throw new Error('Anonymous API read attempted')};
 await colors.loadCatalog();
 assert.deepEqual(colors.getCatalog(),before);
 console.log('PASS: geometry, window heights, stable model color identities, shared order, missing previews, failed-save protection and public palette loading');
+
+// Staff recover both legacy browser settings and an old shared file without deleting either source.
+const oldBrowser = [{name:'White',hex:'#abcdef',use:uses}];
+const oldFile = [{name:'Clay',hex:'#fedcba',use:uses}];
+const storage = new Map([['shed.colors.v1',JSON.stringify(oldBrowser)]]);
+globalThis.localStorage = {getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
+globalThis.document.body.dataset.canManageColors = 'true';
+const recovered=[];
+globalThis.fetch=async (url,options={})=>{
+ if(String(url).endsWith('/colors.json'))return {ok:true,json:async()=>oldFile};
+ if(options.method==='POST')recovered.push(JSON.parse(options.body).legacy);
+ return {ok:true,json:async()=>server};
+};
+await colors.loadCatalog();
+assert.deepEqual(recovered.map(rows=>rows[0].name),['White','Clay']);
+assert.equal(storage.get('shed.colors.v1'),JSON.stringify(oldBrowser));
+assert(storage.has('shed.colors.recovered.v2'));
+assert(storage.has('shed.colors.file-recovered.v2'));
+console.log('PASS: legacy browser and shared-file recovery retain their original source data');
