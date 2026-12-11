@@ -802,10 +802,14 @@ function openWallSettings() {
 function dialog(title, html, onReady, wide = false) {
   $('#dialog .dlg').classList.toggle('wide', wide);
   $('#dlgTitle').textContent = title;
-  $('#dlgBody').innerHTML = html;
+  // Each dialog session needs a fresh body so delegated listeners cannot accumulate.
+  const previousBody = $('#dlgBody');
+  const body = previousBody.cloneNode(false);
+  body.innerHTML = html;
+  previousBody.replaceWith(body);
   $('#dialog').hidden = false;
   hydrateIcons($('#dialog'));
-  onReady?.($('#dlgBody'));
+  onReady?.(body);
 }
 function closeDialog() { $('#dialog').hidden = true; }
 $('#dialog').addEventListener('click', (e) => { if (e.target.id === 'dialog' || e.target.closest('[data-close]')) closeDialog(); });
