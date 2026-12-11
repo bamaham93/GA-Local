@@ -1,13 +1,12 @@
 import pytest
+from e2e_tests.designer_helpers import designer_session_cookie
 from playwright.sync_api import expect
 
 
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
-def test_color_manager_does_not_accumulate_dialog_listeners(
-    page, live_server, django_user_model
-):
-    _login_staff(page, live_server, django_user_model)
+def test_color_manager_does_not_accumulate_dialog_listeners(page, live_server):
+    _login_staff(page, live_server)
     page.goto(live_server.url + "/designer/")
     page.get_by_role("button", name="Start Designing").click()
     page.get_by_role("button", name="Colors", exact=True).click()
@@ -47,31 +46,17 @@ def test_color_manager_does_not_accumulate_dialog_listeners(
     expect(rows.last.locator(".cm-name")).to_have_value("Persist this color")
 
 
-def _login_staff(page, live_server, django_user_model):
-    from django.test import Client
-
-    user = django_user_model.objects.create_user(
-        username="color-manager", is_staff=True
-    )
-    client = Client()
-    client.force_login(user)
+def _login_staff(page, live_server):
+    cookie = designer_session_cookie("color-manager", staff=True)
     page.context.add_cookies(
-        [
-            {
-                "name": "sessionid",
-                "value": client.cookies["sessionid"].value,
-                "url": live_server.url,
-            }
-        ]
+        [{"name": "sessionid", "value": cookie, "url": live_server.url}]
     )
 
 
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
-def test_dragged_order_is_shared_by_siding_and_trim(
-    page, live_server, django_user_model
-):
-    _login_staff(page, live_server, django_user_model)
+def test_dragged_order_is_shared_by_siding_and_trim(page, live_server):
+    _login_staff(page, live_server)
     page.goto(live_server.url + "/designer/")
     page.get_by_role("button", name="Start Designing").click()
     page.get_by_role("button", name="Colors", exact=True).click()
@@ -95,12 +80,17 @@ def test_dragged_order_is_shared_by_siding_and_trim(
             "title", "Shared first color"
         )
     # Another browser session reads the same server order.
-    from django.test import Client
-
-    reader = django_user_model.objects.create_user(username="palette-reader")
-    client = Client()
-    client.force_login(reader)
-    assert (
-        client.get("/designer/colors/").json()["colors"][0]["name"]
-        == "Shared first color"
-    )
+    cookie = designer_session_cookie("palette-reader")
+    reader = page.context.browser.new_context()
+    try:
+        reader.add_cookies(
+            [{"name": "sessionid", "value": cookie, "url": live_server.url}]
+        )
+        assert (
+            reader.request.get(live_server.url + "/designer/colors/").json()["colors"][
+                0
+            ]["name"]
+            == "Shared first color"
+        )
+    finally:
+        reader.close()
