@@ -68,6 +68,19 @@ export async function loadCatalog() {
         localStorage.setItem('shed.colors.recovered.v2', raw);
       }
     } catch (error) { console.warn('Previous browser colors remain available for recovery', error); }
+    // A previously deployed shared JSON file is also a legacy source, never the active catalog.
+    try {
+      const res = await fetch(new URL('./colors.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok && !res.redirected) {
+        const saved = await res.json();
+        const rows = Array.isArray(saved) ? saved : [...(saved.colors || []), ...(saved.legacy_colors || [])];
+        const raw = JSON.stringify(rows);
+        if (rows.length && raw !== localStorage.getItem('shed.colors.file-recovered.v2')) {
+          await recoverCatalog(rows);
+          localStorage.setItem('shed.colors.file-recovered.v2', raw);
+        }
+      }
+    } catch (error) { console.warn('Previous shared color file was not imported', error); }
   }
 }
 export async function saveCatalog(list, expectedRevision = revision) {

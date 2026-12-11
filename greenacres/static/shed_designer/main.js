@@ -592,7 +592,7 @@ function styleDefaults(st) {
     patch.walls = { ...state.walls, left: x === null ? [{ type: 'garage', x: 0 }] : [...left, { type: 'garage', x }] };
   }
   const vinylNow = styleOf(state.style).family === 'vinyl';
-  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: '#cdbf9f', trim: '#f4f4f2' } });
+  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: 'paint:Clay', trim: 'paint:Whi' } });
   if (st.family === 'painted' && vinylNow) Object.assign(patch, { siding: 'panel', colors: { ...state.colors, siding: DEFAULT.colors.siding, trim: DEFAULT.colors.trim } });
   if (st.roof) patch.roof = st.roof;
   const [w, l] = closestSize(st, state.width, state.length);
