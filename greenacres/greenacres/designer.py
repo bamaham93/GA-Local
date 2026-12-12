@@ -28,7 +28,7 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 @never_cache
 @ensure_csrf_cookie
-def designer(request, *, import_payload=None, saved_state=None):
+def designer(request, *, import_payload=None, saved_state=None, source=None):
     from inventory.designer_create import store_choices
     from .designer_colors import palette_payload
 
@@ -39,6 +39,7 @@ def designer(request, *, import_payload=None, saved_state=None):
         {
             "designer_import": import_payload,
             "designer_saved_state": saved_state,
+            "designer_source": source,
             "designer_stores": stores,
             "designer_store": selected,
             "designer_crosscut_access": (

@@ -3,6 +3,7 @@ import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROO
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
+import { initSourceSave } from './source-save.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
@@ -1197,6 +1198,7 @@ async function boot() {
     if (state.sourceImport) $('#welcome').hidden = true;
   }
   render();
+  initSourceSave(() => state);
   startViewer();
   if (importPayload && state.unplaced.length) openPlacementGuide();
 }

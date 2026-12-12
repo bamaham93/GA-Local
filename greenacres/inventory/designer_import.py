@@ -279,7 +279,10 @@ def designer_import_preview(request, shed_id):
 @never_cache
 @require_GET
 def designer_open(request, shed_id):
-    """Open a browser-only working copy; importing never saves the source shed."""
+    """Open a working copy bound to its source shed.
+
+    Opening never saves the source. Saving back goes through designer_update.
+    """
     from greenacres.designer import designer
 
     shed = get_object_or_404(Shed, pk=shed_id)
@@ -288,9 +291,15 @@ def designer_open(request, shed_id):
         from django.core.exceptions import PermissionDenied
         from stores.helpers import get_user_stores
 
+        from inventory.designer_update import reopen_configuration, source_binding
+
         if not get_user_stores(request.user).filter(pk=shed.store_id).exists():
             raise PermissionDenied
-        return designer(request, saved_state=saved.configuration)
+        return designer(
+            request,
+            saved_state=reopen_configuration(shed, saved.configuration),
+            source=source_binding(request, shed),
+        )
     try:
         payload = shed_preview(shed)
     except (TypeError, ValueError, OverflowError):
@@ -308,4 +317,8 @@ def designer_open(request, shed_id):
             },
             status=422,
         )
-    return designer(request, import_payload=payload)
+    from inventory.designer_update import source_binding
+
+    return designer(
+        request, import_payload=payload, source=source_binding(request, shed)
+    )

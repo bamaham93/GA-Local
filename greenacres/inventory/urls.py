@@ -5,6 +5,7 @@ from reports import views as report_views
 from . import set_tag_views, views
 from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
+from .designer_update import designer_update
 from .views_search import search_sheds
 
 urlpatterns = [
@@ -23,6 +24,11 @@ urlpatterns = [
         name="designer_import_preview",
     ),
     path("sheds/<int:shed_id>/designer/", designer_open, name="designer_open"),
+    path(
+        "sheds/<int:shed_id>/designer/update/",
+        designer_update,
+        name="designer_update",
+    ),
     # Keep the old URL working while load contents is owned by the delivery app.
     path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
     path(
