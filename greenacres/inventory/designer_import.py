@@ -74,13 +74,14 @@ def _color(shed, field, material, exceptions):
     if not value:
         return None
     if value == "custom":
-        exceptions.append({"field": field, "value": shed._meta.get_field(field).verbose_name, "reason": "Custom color requires review"})
+        exceptions.append({"field": field, "value": shed.get_roofing_color_display() if field == "roofing_color" else value, "reason": "Custom color requires review"})
         return None
     if field == "roofing_color":
-        allowed = value in SHINGLE_ROOF_IDS if material == "shingles" else value not in SHINGLE_ROOF_IDS
+        roof_values = {code for code, _ in Shed.RoofingColor.choices}
+        allowed = value in roof_values and (value in SHINGLE_ROOF_IDS if material == "shingles" else value not in SHINGLE_ROOF_IDS)
         key = "roof"
     else:
-        allowed = value in (VINYL_COLOR_IDS if material == "vinyl" else PAINT_COLOR_IDS)
+        allowed = value in (VINYL_COLOR_IDS if field == "siding_color" and material == "vinyl" else PAINT_COLOR_IDS | VINYL_COLOR_IDS)
         key = "paint"
     if not allowed:
         exceptions.append({"field": field, "value": value, "reason": "Color is unavailable for this material"})
