@@ -22,8 +22,10 @@ store access.
 - Wishlist and To Order sources show **Update shed** as the primary action.
   The existing **Create in Wishlist** and **Create in To Order** buttons (#614)
   remain available and save a copy.
-- Ordered, Inventory and Sold sources show only the copy actions. The update
-  endpoint refuses them with 409, so the source is never changed.
+- Ordered, Inventory and Sold sources show the copy actions and, since #616,
+  **Save layout**, which changes door, window and floorplan item positions only
+  (see `floorplan-editor-retirement.md`). The update endpoint refuses them with
+  409, so the source's design is never changed.
 
 `POST /inventory/sheds/<id>/designer/update/` validates the design with the
 #614 mapping (`designer_create._forms`), then binds CrossCut's own `ShedForm`
