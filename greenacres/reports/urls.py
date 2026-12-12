@@ -19,4 +19,5 @@ urlpatterns = [
     path("shed_signs/pdf/", views.shed_signs_pdf),
     path("executive/", views.executive_report, name="executive_report"),
     path("executive/pdf/", views.executive_report_pdf, name="executive_report_pdf"),
+    path("forecast/", views.inventory_forecast, name="inventory_forecast"),
 ]
