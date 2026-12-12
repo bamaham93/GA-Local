@@ -72,6 +72,17 @@
           <button class="btn btn-solid" id="quoteBtn">Submit For Quote</button>
           <button class="fav" id="favBtn" aria-label="Add to favorites" data-icon="heart"></button>
         </div>
+        {% if designer_stores %}
+        <div id="inventory-create" data-url="{% url 'designer_create' %}">
+          {% csrf_token %}
+          {% if not designer_store %}
+          <label>Store <select id="create-store"><option value="">Select store</option>{% for store in designer_stores %}<option value="{{ store.pk }}">{{ store.name }}</option>{% endfor %}</select></label>
+          {% endif %}
+          <button type="button" class="btn btn-outline" data-stage="wl">Create in Wishlist</button>
+          <button type="button" class="btn btn-outline" data-stage="toord">Create in To Order</button>
+          <p id="create-error" role="alert" hidden></p>
+        </div>
+        {% endif %}
         <div class="meta">
           <div class="meta-row"><i data-icon="calendar"></i><span>Delivery to <button class="link" id="zipLink">Enter zip code</button></span></div>
           <div class="meta-row"><i data-icon="badge"></i><button class="link" data-action="install">Installation Requirements</button></div>
@@ -116,6 +127,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+{% if designer_saved_state %}{{ designer_saved_state|json_script:"designer-saved-state" }}{% endif %}
 {{ designer_color_catalog|json_script:"designer-color-catalog" }}
 {% if designer_import %}{{ designer_import|json_script:"designer-import" }}{% endif %}
 <script type="module" src="{% static 'shed_designer/main.js' %}"></script>

@@ -1079,6 +1079,46 @@ $('#welcomeForm').addEventListener('submit', (e) => {
   $('#welcome').hidden = true;
 });
 
+const createPanel = $('#inventory-create');
+let lastCreate = null;
+let creating = false;
+createPanel?.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-stage]');
+  if (!button || creating) return;
+  const error = $('#create-error');
+  error.hidden = true;
+  const store = $('#create-store');
+  if (store && !store.value) {
+    error.textContent = 'Select the store for this shed.';
+    error.hidden = false;
+    store.focus();
+    return;
+  }
+  const configuration = structuredClone(state);
+  delete configuration.sourceImport;
+  const body = { stage: button.dataset.stage, store_id: store?.value || null, configuration };
+  const fingerprint = JSON.stringify(body);
+  if (lastCreate?.fingerprint !== fingerprint) lastCreate = { fingerprint, key: crypto.randomUUID() };
+  creating = true;
+  const buttons = createPanel.querySelectorAll('button');
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    const response = await fetch(createPanel.dataset.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': createPanel.querySelector('[name=csrfmiddlewaretoken]').value },
+      body: JSON.stringify({ ...body, request_id: lastCreate.key }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    window.location.assign(result.url);
+  } catch (err) {
+    error.textContent = err.message || 'Creation could not be confirmed. Retry this design.';
+    error.hidden = false;
+    creating = false;
+    buttons.forEach(b => { b.disabled = false; });
+  }
+});
+
 /* ---------- Viewer & toolbar ---------- */
 let viewer = null;
 function setViewToggle(mode) {
@@ -1144,7 +1184,11 @@ $('#logo').innerHTML = `<img src="${new URL('./logo.png', import.meta.url).href}
 hydrateIcons();
 async function boot() {
   await Promise.all([loadCatalog().catch(err => toast(err.message)), loadSettings()]);
-  if (importPayload) {
+  const savedState = $('#designer-saved-state');
+  if (savedState) {
+    state = loadFromHash() || normalize(JSON.parse(savedState.textContent));
+    $('#welcome').hidden = true;
+  } else if (importPayload) {
     state = prepareImport(importPayload, DEFAULT);
     $('#welcome').hidden = true;
     open.add('doors');
