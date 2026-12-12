@@ -1080,6 +1080,16 @@ $('#welcomeForm').addEventListener('submit', (e) => {
 });
 
 const createPanel = $('#inventory-create');
+function createRequestId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // randomUUID is restricted to secure contexts; retain UUID idempotency over HTTP.
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 let lastCreate = null;
 let creating = false;
 createPanel?.addEventListener('click', async event => {
@@ -1098,11 +1108,13 @@ createPanel?.addEventListener('click', async event => {
   delete configuration.sourceImport;
   const body = { stage: button.dataset.stage, store_id: store?.value || null, configuration };
   const fingerprint = JSON.stringify(body);
-  if (lastCreate?.fingerprint !== fingerprint) lastCreate = { fingerprint, key: crypto.randomUUID() };
   creating = true;
   const buttons = createPanel.querySelectorAll('button');
   buttons.forEach(b => { b.disabled = true; });
   try {
+    if (lastCreate?.fingerprint !== fingerprint) {
+      lastCreate = { fingerprint, key: createRequestId() };
+    }
     const response = await fetch(createPanel.dataset.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': createPanel.querySelector('[name=csrfmiddlewaretoken]').value },
