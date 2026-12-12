@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 17474)
-Total output lines: 1939
-
 # file: inventory/models.py
 """
 Refactor: dict-based choices → Django TextChoices / IntegerChoices
@@ -639,7 +636,590 @@ class Shed(LifecycleModelMixin, models.Model):
         blank=True,
         null=True,
         related_name="contained_items",
-        help_text="The bu…5474 tokens truncated…   decimal_places=2,
+        help_text="The built shed that contains this kit shed during shipping",
+    )
+
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        help_text="The store this shed belongs to.",
+    )
+
+    current_lot_zone = models.ForeignKey(
+        "lot.LotZone",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sheds",
+        help_text="The lot zone where this shed is currently located.",
+    )
+    current_lot_position = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Optional free-text position within the lot zone (e.g. row/slot).",
+    )
+
+    class Meta:
+        indexes = [
+            # Composite index for common ordering pattern (status, then serial)
+            models.Index(fields=["status", "serial"]),
+            # Composite index for lifecycle lists by status and pickup date
+            models.Index(fields=["status", "pickup_date"]),
+            # Composite index for review queues filtering by status and load
+            models.Index(fields=["status", "load"]),
+            # Composite index for location filters in inventory explorer
+            models.Index(fields=["status", "door_location"]),
+            # Index for customer code lookups
+            models.Index(fields=["customer_code"]),
+            # Index for load filtering (null checks, foreign key lookups)
+            models.Index(fields=["load"]),
+            # Index for roofing color filtering in inventory explorer
+            models.Index(fields=["roofing_color"]),
+            # Index for pickup date ordering in sold shed reports
+            models.Index(fields=["pickup_date"]),
+            # Index for order date queries
+            models.Index(fields=["order_date"]),
+        ]
+
+    @property
+    def reviewer_1_initials(self) -> str:
+        if self.reviewed_by_1:
+            name = self.reviewed_by_1.get_full_name() or self.reviewed_by_1.username
+            return "".join([part[0].upper() for part in name.split() if part])
+        return ""
+
+    @property
+    def reviewer_2_initials(self) -> str:
+        if self.reviewed_by_2:
+            name = self.reviewed_by_2.get_full_name() or self.reviewed_by_2.username
+            return "".join([part[0].upper() for part in name.split() if part])
+        return ""
+
+    def is_fully_reviewed(self) -> bool:
+        return bool(self.reviewed_by_1 and self.reviewed_by_2)
+
+    @property
+    def is_kit(self) -> bool:
+        """
+        Check if this shed is a kit shed.
+        A shed is considered a kit if it has a ShedOption whose name equals "kit"
+        (case-insensitive) or code="SOBOS".
+
+        When `options` have been prefetched (via `prefetch_related("options")`),
+        this property computes the result from the in-memory prefetched data to
+        avoid extra database queries. Otherwise, it falls back to a database
+        query on the related manager.
+        """
+        # Use prefetched options if available to avoid per-access database queries.
+        prefetched = getattr(self, "_prefetched_objects_cache", None)
+        if prefetched is not None and "options" in prefetched:
+            for option in prefetched["options"]:
+                name = getattr(option, "name", "") or ""
+                code = getattr(option, "code", "") or ""
+                if name.lower() == "kit" or code == "SOBOS":
+                    return True
+            return False
+
+        # Fallback: query the database via the related manager.
+        return self.options.filter(
+            models.Q(name__iexact="kit") | models.Q(code="SOBOS")
+        ).exists()
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: LS{YY}{STORE}{NNN}
+        Example: LS264021 (LS + year 26 + store 4 + shed 021)
+
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+
+        Returns:
+            The next available serial number
+
+        Note:
+            This method has a potential race condition if multiple sheds are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
+        """
+        if year is None:
+            year = datetime.now().year
+
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"LS{year_suffix}{store_number}"
+        prefix_len = len(prefix)
+
+        # Find all sheds for this year and store, then find the highest number
+        # Using startswith since serials are normalized to uppercase on save
+        existing_sheds = cls.objects.filter(
+            serial__startswith=prefix,
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Ensure exact format match
+        )
+
+        max_number = 0
+        for shed in existing_sheds:
+            try:
+                # Get the number after the prefix (should be 3 digits)
+                number_str = shed.serial[prefix_len:]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
+            except (ValueError, IndexError):
+                # Skip serials that don't match the expected format
+                continue
+
+        next_number = max_number + 1
+
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
+
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping shed creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
+        """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                Shed.objects.filter(pk=self.pk).values_list("serial", flat=True).first()
+            )
+
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
+            self.serial = self.generate_next_serial()
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
+
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
+
+        super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.serial}"
+
+    def get_style_display(self) -> str:
+        style_display = self._get_FIELD_display(self._meta.get_field("style"))
+        return f"Deluxe {style_display}" if self.NED else style_display
+
+    def display_abbreviation(self) -> str:
+        _styles = {
+            "M": "M",
+            "CC": "CC",
+            "AFram": "AF",
+            "Class": "C",
+            "Prov": "P",
+            "Quak": "Q",
+            "DBarn": "DHB",
+            "DBGar": "DHBG",
+            "MBarn": "MB",
+            "AGar": "AFG",
+            "CGar": "CCG",
+            "DWGar": "DWG",
+            "ClassGar": "CG",
+            "stu": "S",
+        }
+        return _styles.get(self.style, self.style)
+
+    def invoice_code(self) -> str:
+        """
+        Generate invoice-style shed code.
+        Format: S + (P|V) + StyleAbbr + Width + Length
+        Examples: SPAF1012 (Shed, Painted, A-Frame, 10x12)
+                  SVDHB1220 (Shed, Vinyl, Dutch Barn, 12x20)
+        """
+        # S = Shed
+        prefix = "S"
+        # P = Painted, V = Vinyl
+        siding_type = "P" if self.siding_painted else "V"
+        # Style abbreviation
+        style_abbr = self.display_abbreviation()
+        # Dimensions (width + length, no 'x')
+        dimensions = f"{self.width}{self.length}"
+
+        return f"{prefix}{siding_type}{style_abbr}{dimensions}"
+
+    def planning_code(self) -> str:
+        """Return compact style+dimension code for load-planning displays."""
+        ned_segment = "NED" if self.NED else ""
+        # Use kit dimensions for planning when available, to match planner/load UI.
+        if self.is_kit and self.kit_width and self.kit_length:
+            width, length = self.kit_width, self.kit_length
+        else:
+            width, length = self.width, self.length
+        return (
+            f"S{'P' if self.siding_painted else 'V'}"
+            f"{ned_segment}{self.display_abbreviation()}{width}{length}"
+        )
+
+    # -------------------------------------------------------------------------
+    # Hooks
+    # -------------------------------------------------------------------------
+
+    @hook(AFTER_UPDATE, when="status", has_changed=True)
+    def _log_status_change(self) -> None:
+        """
+        Record every status transition in ShedStatusLog.
+
+        Uses AFTER_UPDATE so the log entry is only created once the database
+        row has actually been updated (no phantom logs from failed saves).
+        initial_value() is safe here: it is not reset until on_commit, so it
+        still returns the pre-save status during the AFTER_UPDATE hook.
+        """
+        status_log = ShedStatusLog.objects.create(
+            shed=self,
+            changed_by=getattr(self, "_status_changed_by", None),
+            old_status=self.initial_value("status"),
+            new_status=self.status,
+        )
+        if self.status == self.Status.SOLD:
+            from inventory.services.operational_notifications import sold_shed_event_key
+
+            self._sale_notification_event_key = sold_shed_event_key(
+                self, status_log.pk
+            )
+
+    @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
+    def _maybe_close_load(self) -> None:
+        """
+        After a shed leaves ORDERED status, check whether it was the last
+        ordered shed on its load.  If so, mark the load as received today.
+
+        Safe for sequential multi-shed flows (e.g. receive_load):
+        - The DB query for outstanding ORDERED sheds runs after this shed is
+          saved, so it correctly excludes the current shed.
+        - If the load was already marked received (receive_load sets it first),
+          the ``received_date__isnull=True`` guard makes the update a no-op.
+        """
+        load_id = self.load_id
+        if not load_id and self.contained_in_shed_id:
+            load_id = (
+                Shed.objects.filter(pk=self.contained_in_shed_id)
+                .values_list("load_id", flat=True)
+                .first()
+            )
+        if not load_id:
+            return
+        outstanding = Shed.objects.filter(
+            Q(load_id=load_id) | Q(contained_in_shed__load_id=load_id),
+            status=Shed.Status.ORDERED,
+        ).exists()
+        if not outstanding:
+            load = TruckLoad.objects.filter(
+                pk=load_id, received_date__isnull=True
+            ).first()
+            if load:
+                today = timezone.now().date()
+                load.received_date = max(today, load.pickup_date or today)
+                load.save(update_fields=["received_date"])
+
+
+class DesignerCreation(models.Model):
+    """A versioned, editable working copy and its idempotent creation receipt."""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT)
+    request_id = models.UUIDField()
+    digest = models.CharField(max_length=64)
+    inventory_signature = models.CharField(max_length=64, blank=True)
+    version = models.PositiveSmallIntegerField(default=1)
+    configuration = models.JSONField()
+    shed = models.OneToOneField(
+        Shed, on_delete=models.CASCADE, related_name="designer_creation", null=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "request_id"], name="designer_create_user_request"
+            )
+        ]
+
+
+class ShedHeightProfile(models.Model):
+    """
+    Configurable base height used by load-planning validation.
+    Optional width-specific records can override a style default.
+    """
+
+    style = models.CharField(
+        max_length=10,
+        choices=Shed.Style.choices,
+        db_index=True,
+        help_text="Shed style this base-height profile applies to.",
+    )
+    width = models.CharField(
+        max_length=5,
+        choices=Shed.Width.choices,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text="Optional shed width override for this style.",
+    )
+    base_height_ft = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text="Base shed height in feet (before selected options).",
+    )
+
+    class Meta:
+        ordering = ["style", "width"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["style", "width"],
+                name="uniq_shed_height_profile_style_width",
+            ),
+            models.UniqueConstraint(
+                fields=["style"],
+                condition=Q(width__isnull=True),
+                name="uniq_shed_height_profile_style_default",
+            ),
+        ]
+        verbose_name = "Shed Height Profile"
+        verbose_name_plural = "Shed Height Profiles"
+
+    def __str__(self) -> str:
+        width_label = f", {self.width}' wide" if self.width else ", default width"
+        return f"{self.get_style_display()}{width_label} ({self.base_height_ft} ft)"
+
+
+class ShadeStructure(models.Model):
+    """
+    Shade structures are similar to sheds but with fewer attributes.
+    They don't use the Options system or many of the shed-specific fields.
+    """
+
+    # === Choices as enums ====================================================
+    class StructureStyle(models.TextChoices):
+        PAVILION = "PAV", _("Pavilion")
+        PERGOLA = "PERG", _("Pergola")
+        GAZEBO = "GAZ", _("Gazebo")
+        CUSTOM = "CUST", _("Custom")
+
+    class Shape(models.TextChoices):
+        DODECAGON = "DODEC", _("Dodecagon")
+        OCTAGON = "OCT", _("Octagon")
+        OVAL = "OVAL", _("Oval")
+        RECTANGLE = "RECT", _("Rectangle")
+
+    # === Fields ==============================================================
+    serial = models.CharField(max_length=10, db_index=True, blank=True)
+    customer_code = models.CharField(
+        null=True, blank=True, max_length=10, db_index=True
+    )
+    width = models.CharField(max_length=10, db_index=True)
+    length = models.CharField(max_length=10, db_index=True)
+    structure_style = models.CharField(
+        max_length=10, choices=StructureStyle.choices, db_index=True
+    )
+    shape = models.CharField(max_length=10, choices=Shape.choices, db_index=True)
+    order_date = models.DateField(blank=True, null=True)
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant for this shade structure.",
+    )
+
+    # Kit fields
+    kit = models.BooleanField(default=False, help_text="Is this a kit?")
+    kit_width = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit width (if different from structure width)",
+    )
+    kit_length = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Kit length (if different from structure length)",
+    )
+
+    # Container relationship - for when a shade structure is shipped inside a shed
+    contained_in_shed = models.ForeignKey(
+        "Shed",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="contained_shade_structures",
+        help_text="The built shed that contains this shade structure during shipping",
+    )
+
+    load = models.ForeignKey(
+        "TruckLoad",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="shade_structures",
+    )
+
+    manufacturer = models.ForeignKey(
+        "leadtime.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shade_structures",
+        help_text="Vendor that built this structure. Legacy records default to Country Lane on the logistics map.",
+    )
+
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        help_text="The store this shade structure belongs to.",
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["serial"]),
+            models.Index(fields=["customer_code"]),
+            models.Index(fields=["structure_style"]),
+            models.Index(fields=["shape"]),
+            models.Index(fields=["width", "length"]),
+            models.Index(fields=["order_date"]),
+        ]
+
+    @classmethod
+    def generate_next_serial(cls, year: int = None, store_number: str = "4") -> str:
+        """
+        Generate the next serial number in the format: CL{YY}{STORE}{NNN}
+        Example: CL264001 (CL + year 26 + store 4 + structure 001)
+
+        Args:
+            year: The year to use (defaults to current year)
+            store_number: The store number (defaults to "4")
+
+        Returns:
+            The next available serial number
+
+        Note:
+            This method has a potential race condition if multiple structures are created
+            concurrently. Consider adding a unique constraint on the serial field
+            and implementing retry logic if needed in high-concurrency scenarios.
+        """
+        if year is None:
+            year = datetime.now().year
+
+        year_suffix = str(year)[-2:]  # Last 2 digits of year
+        prefix = f"CL{year_suffix}{store_number}"
+        prefix_len = len(prefix)
+
+        # Find all structures for this year and store with exact format match
+        # The regex ensures we only match serials with exactly 3 digits after the prefix
+        existing_structures = cls.objects.filter(
+            serial__regex=rf"^{prefix}\d{{3}}$",  # Exact format: prefix + 3 digits
+        )
+
+        # Find the maximum sequential number
+        max_number = 0
+        for structure in existing_structures:
+            try:
+                # Get the number after the prefix (should be 3 digits)
+                number_str = structure.serial[prefix_len:]
+                number = int(number_str)
+                if number > max_number:
+                    max_number = number
+            except (ValueError, IndexError):
+                # Skip serials that don't match the expected format
+                continue
+
+        next_number = max_number + 1
+
+        # Format with leading zeros (3 digits)
+        return f"{prefix}{next_number:03d}"
+
+    def save(self, *args, **kwargs):
+        """
+        Override save to auto-generate serial number if not provided.
+        Also normalizes serial to uppercase.
+
+        Note:
+            If you need to ensure uniqueness in high-concurrency scenarios,
+            consider wrapping structure creation in a transaction with retry logic
+            to handle potential IntegrityErrors from duplicate serials.
+        """
+        previous_serial = None
+        if self.pk:
+            previous_serial = (
+                ShadeStructure.objects.filter(pk=self.pk)
+                .values_list("serial", flat=True)
+                .first()
+            )
+
+        # Only auto-generate if serial is empty or only whitespace
+        if not self.serial or not self.serial.strip():
+            # Use order_date year if available, otherwise current year
+            year = self.order_date.year if self.order_date else datetime.now().year
+            self.serial = self.generate_next_serial(year=year)
+        else:
+            # Normalize serial to uppercase
+            self.serial = self.serial.strip().upper()
+
+        if self.customer_code is not None:
+            normalized_customer_code = self.customer_code.strip().upper()
+            self.customer_code = normalized_customer_code or None
+
+        super().save(*args, **kwargs)
+
+        from inventory.services.duplicate_serials import (
+            sync_duplicate_serial_notifications,
+        )
+
+        sync_duplicate_serial_notifications(self, previous_serial=previous_serial)
+
+    def __str__(self) -> str:
+        kit_suffix = " (Kit)" if self.kit else ""
+        return f"{self.serial} - {self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
+
+
+class ExtraLoadItem(models.Model):
+    """General-purpose cargo item that can ship on a load or inside one/more sheds."""
+
+    class Category(models.TextChoices):
+        FURNITURE = "furniture", _("Furniture")
+        SHADE_COMPONENT = "shade_component", _("Shade Component")
+        MISC = "misc", _("Misc")
+
+    name = models.CharField(max_length=120)
+    category = models.CharField(
+        max_length=32,
+        choices=Category.choices,
+        default=Category.FURNITURE,
+        db_index=True,
+    )
+    checklist_type = models.CharField(
+        max_length=50,
+        choices=ChecklistVariant.choices,
+        default=ChecklistVariant.ORDERED_SHED,
+        db_index=True,
+        help_text="Checklist workflow variant for this extra load item.",
+    )
+    serial = models.CharField(max_length=30, blank=True, db_index=True)
+    customer_code = models.CharField(max_length=30, blank=True, db_index=True)
+    width = models.CharField(max_length=10, db_index=True, blank=True)
+    length = models.CharField(max_length=10, db_index=True, blank=True)
+    notes = models.TextField(blank=True, null=True)
+    received_quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
         null=True,
         blank=True,
         help_text=(
