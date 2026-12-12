@@ -257,7 +257,7 @@ def shed_preview(shed):
             "roof": roof,
             "colors": colors,
             "walls": walls,
-            "notes": shed.notes,
+            "notes": shed.notes or "",
         },
         "options": options,
         "exceptions": exceptions,
@@ -324,7 +324,7 @@ def designer_open(request, shed_id):
             saved_state={
                 **saved.configuration,
                 **(
-                    {"notes": shed.notes}
+                    {"notes": shed.notes or ""}
                     if shed.notes or "notes" in saved.configuration
                     else {}
                 ),

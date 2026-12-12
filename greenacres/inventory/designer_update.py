@@ -311,6 +311,9 @@ def designer_update(request, shed_id):
                             **position,
                         )
             saved = DesignerCreation.objects.filter(shed=shed).first()
+            # Form validation mutates unsaved fields (for example nullable notes).
+            # Fingerprint the record actually persisted, not the form instance.
+            shed.refresh_from_db()
             signature = inventory_signature(shed, shed_preview(shed))
             if saved:
                 saved.configuration = config

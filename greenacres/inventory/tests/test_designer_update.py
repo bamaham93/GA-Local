@@ -321,3 +321,20 @@ class DesignerUpdateTests(TestCase):
         windows = [o for o in options if o.get("designer_type") == "win18x27"]
         self.assertEqual(windows[0]["quantity"], 1)
         self.assertTrue(reopened.context["designer_source"]["token"])
+
+    def test_nullable_inventory_notes_reopen_as_text_without_changing_inventory(self):
+        shed = self.create_source()
+        Shed.objects.filter(pk=shed.pk).update(notes=None)
+        self.config["notes"] = ""
+        reopened = self.open(shed)
+        self.assertEqual(
+            reopened.context["designer_import"]["configuration"]["notes"], ""
+        )
+        self.assertEqual(
+            self.update(shed, reopened.context["designer_source"]["token"]).status_code,
+            200,
+        )
+        reopened = self.open(shed)
+        self.assertEqual(reopened.context["designer_saved_state"]["notes"], "")
+        shed.refresh_from_db()
+        self.assertIsNone(shed.notes)
