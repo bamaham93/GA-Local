@@ -30,11 +30,14 @@ def test_bookmark_opens_designer_and_saves_layout_on_ordered_shed(page, live_ser
 
     in_database(order_with_ramp)
 
-    # The legacy bookmark lands in the Designer for the same shed.
+    # The legacy bookmark lands in the Designer for the same shed. The
+    # Designer may rewrite its address to /designer/#d=..., so check the
+    # page's source shed rather than the exact path.
     page.goto(f"{live_server.url}/inventory/sheds/{pk}/floorplan/")
-    expect(page).to_have_url(
-        re.compile(rf"/inventory/sheds/{pk}/designer/"), timeout=10000
-    )
+    expect(page).to_have_url(re.compile(r"/designer/"), timeout=10000)
+    page.wait_for_function("location.hash.startsWith('#d=')")
+    state = page.evaluate("JSON.parse(atob(location.hash.slice(3)))")
+    assert state["sourceImport"]["source"]["shed_id"] == pk
     layout = page.get_by_role("button", name="Save layout")
     expect(layout).to_be_visible()
     expect(page.get_by_role("button", name="Update shed")).to_be_hidden()
