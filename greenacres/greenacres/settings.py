@@ -635,3 +635,7 @@ BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "8"))
 # Never point this at the CA's private key: the loader refuses any file that
 # contains one.  Unset disables the feature.  See docs/https.md.
 CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()
+
+# Inventory Forecast: days from a load's pickup until it lands in Marietta.
+# 0 matches receive_load(), which receives a load on its pickup date.
+INVENTORY_FORECAST_TRANSIT_DAYS = os.environ.get("INVENTORY_FORECAST_TRANSIT_DAYS", "0")
