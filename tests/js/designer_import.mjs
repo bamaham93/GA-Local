@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { prepareImport, suggestedPlacement, placementProblem, recheckImportedWalls } from '../../greenacres/static/shed_designer/import-placement.js';
+const walls = () => ({ front: [], back: [], left: [], right: [] });
+const defaults = { siding: 'panel', roof: 'metal', shutters: false, wallRaise: 0, porch: false, vents: { ridge: false }, interior: [], flooring: 'standard' };
+const option = (id, type, placements, preference = null) => ({ name: type, assignment_id: id, mapping: 'opening', designer_type: type, quantity: placements.length, occurrences: placements.map((placement, i) => ({ index: i + 1, placement, preferred_wall: preference })) });
+const payload = (options, config = {}) => ({ source: { shed_id: 1, serial: 'LS123456' }, configuration: { style: 'a-frame', width: 12, length: 20, trimLevel: 'signature', colors: { roof: 'roof:DBla' }, walls: walls(), ...config }, options, exceptions: [] });
+const setting = key => ({ name: key, mapping: 'setting', quantity: 1, setting: { key, value: true } });
+
+// Saved off-center positions take priority over missing occurrences, without standard duplicates.
+const source = payload([option(1, 'win18x27', [{ wall: 'front', x: -6 }, { wall: 'front', x: 5 }, null]), setting('shutters')]);
+const original = JSON.stringify(source);
+let s = prepareImport(source, defaults);
+assert.equal(JSON.stringify(source), original);
+assert.deepEqual(s.walls.front.map(o => o.x), [-6, 5]);
+assert(s.walls.front.every(o => o.shutters));
+assert.equal(s.unplaced.length, 1);
+assert.equal(s.unplaced[0].index, 3);
+let p = suggestedPlacement(s, s.unplaced[0]);
+assert.equal(p.wall, 'front');
+assert.equal(p.x, 0);
+s.walls[p.wall].push({ ...s.unplaced.pop().opening, x: p.x });
+s.walls.front[0].shutters = false;
+recheckImportedWalls(s);
+assert.equal(s.unplaced.length, 0);
+assert.equal(s.walls.front.filter(o => o.shutters).length, 2);
+
+// Saved gable positions are reserved before missing side features.
+s = prepareImport(payload([option(1, 'win18x27', [null]), option(2, 'single', [{ wall: 'left', x: 2 }])]), defaults);
+assert.equal(s.walls.left[0].x, 2);
+assert.equal(s.unplaced.length, 1);
+
+// Front/left adjacency, including exterior widths. A valid right gable is preferred.
+s = prepareImport(payload([],{ width: 8, length: 10 }), defaults);
+s.walls.front.push({ type: 'single', x: -2.65 }); // finished edge 0.642 feet from left corner
+assert.equal(placementProblem(s, 'front', s.walls.front[0], 0), '');
+const gableItem = { preferredWall: 'left', opening: { type: 'double6' } };
+assert.match(placementProblem(s, 'left', { ...gableItem.opening, x: 0 }), /adjacent corner/);
+assert.deepEqual(suggestedPlacement(s, gableItem), { wall: 'right', x: 0 });
+// Every corner uses wall-local orientation (opposite walls reverse their offsets).
+for (const [wall, x, other, otherX] of [['front', -2.65, 'left', 1.65], ['front', 2.65, 'right', -1.65], ['back', -2.65, 'right', 1.65], ['back', 2.65, 'left', -1.65]]) {
+  const t = prepareImport(payload([], { width: 8, length: 10 }), defaults);
+  t.walls[wall].push({ type: 'single', x });
+  assert.match(placementProblem(t, other, { type: 'single', x: otherX }), /adjacent corner/);
+}
+
+// A saved illegal Mini Barn side placement becomes pending, never disappears.
+s = prepareImport(payload([option(1, 'win18x27', [{ wall: 'front', x: 0 }])], { style: 'mini-barn', width: 6, length: 10 }), defaults);
+assert.equal(s.walls.front.length, 0);
+assert.equal(s.unplaced.length, 1);
+assert.match(s.unplaced[0].reason, /gable/);
+p = suggestedPlacement(s, s.unplaced[0]);
+assert(['left', 'right'].includes(p.wall));
+assert.equal(placementProblem(s, p.wall, { ...s.unplaced[0].opening, x: p.x }), '');
+assert.equal(placementProblem(s, 'left', { type: 'single', x: 0 }), '');
+assert.match(placementProblem(s, 'left', { type: 'garage', x: 0 }), /at least 11/);
+
+// Full shed: keep the complete feature pending, then retry after space is freed.
+s = prepareImport(payload([], { style: 'mini-barn', width: 6, length: 10 }), defaults);
+s.walls.left = [{ type: 'single', x: 0 }];
+s.walls.right = [{ type: 'single', x: 0 }];
+const pending = { name: 'Extra window', quantity: 1, index: 1, opening: { type: 'win18x27', assignment_id: 9, index: 1, shutters: true } };
+s.unplaced.push(pending);
+assert.equal(suggestedPlacement(s, pending), null);
+assert.equal(s.unplaced[0].opening.assignment_id, 9);
+s.walls.right = [];
+assert.equal(suggestedPlacement(s, pending).wall, 'right');
+
+// Applying new trim/shutters or reducing size retains displaced features and their identity.
+s = prepareImport(payload([option(5, 'win30x36', [{ wall: 'front', x: -6 }, { wall: 'front', x: 6 }])]), defaults);
+s.length = 10;
+recheckImportedWalls(s);
+assert.equal(s.unplaced.length, 2);
+assert(s.unplaced.every(i => i.opening.assignment_id === 5));
+assert.equal(s.sourceImport.options[0].quantity, 2);
+assert.match(placementProblem(s, 'front', { type: 'single', x: NaN }), /valid/);
+
+// Exterior casing and shutters can invalidate an otherwise valid saved location.
+s = prepareImport(payload([option(1, 'win30x36', [{ wall: 'front', x: -7.75 }]), setting('shutters')]), defaults);
+assert.equal(s.unplaced.length, 1);
+assert.equal(s.unplaced[0].opening.shutters, true);
+
+// Material, custom/unmatched metadata and non-catalog dimensions stay intact.
+const special = payload([{ name: 'Customer special shelf', mapping: 'text', quantity: 2 }, setting('vents.ridge')], { length: 19, roof: null, siding_material: 'vinyl', colors: { siding: null } });
+s = prepareImport(special, defaults);
+assert.equal(s.length, 19);
+assert.equal(s.roof, null);
+assert.equal(s.colors.siding, null);
+assert.equal(s.sidingMaterial, 'vinyl');
+assert(s.vents.ridge);
+assert.equal(s.sourceImport.options[0].name, 'Customer special shelf');
+console.log('Designer import placement checks passed');

@@ -70,6 +70,7 @@
                                         hx-target="#checklistModalBody"
                                         hx-trigger="click">Checklist</button>
                                 <a href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-primary btn-sm">Buildsheet</a>
+                                <a href="{% url 'designer_open' shed.id %}" class="btn btn-outline-primary btn-sm">Open in 3D</a>
                                 <a href="{% url 'ordered_shed' shed.id %}" class="btn btn-soft-info btn-sm">{% cc_icon "ordered" "brand" %} Ordered</a>
                                 <a href="{% url 'edit_shed' shed.id %}" class="btn btn-soft-warning btn-sm">Edit</a>
                                 <button class="btn btn-soft-danger btn-sm" onclick="openDeleteModal('{{ shed.id }}', '{{ shed.serial }}');">Delete</button>
