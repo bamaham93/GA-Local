@@ -3,6 +3,7 @@ from delivery import views as delivery_views
 from reports import views as report_views
 
 from . import views
+from .designer_import import designer_import_preview
 from . import set_tag_views
 from .views_search import search_sheds
 
@@ -15,6 +16,7 @@ urlpatterns = [
     path("search", search_sheds, name="search_sheds"),
     path("add_shed", views.add_shed, name="add_shed"),
     path("wishlist", views.wishlist, name="wishlist"),
+    path("sheds/<int:shed_id>/designer-preview/", designer_import_preview, name="designer_import_preview"),
     # Keep the old URL working while load contents is owned by the delivery app.
     path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
     path(
