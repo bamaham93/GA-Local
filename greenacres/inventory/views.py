@@ -8,7 +8,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.core.signing import BadSignature
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -29,11 +29,6 @@ from .buildsheet_native import (
 )
 from .buildsheet_text import dynamic_text_editor_fields
 from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
-from .calendar_utils import (
-    assign_load_calendar_dates,
-    build_google_calendar_event_link,
-    build_shed_calendar_details,
-)
 from .forms import (
     ExtraLoadItemForm,
     POShippingPdfImportForm,
@@ -171,8 +166,7 @@ def _po_report_line_notes(row):
 
 def _form_error_messages(form):
     return {
-        field: [str(error) for error in errors]
-        for field, errors in form.errors.items()
+        field: [str(error) for error in errors] for field, errors in form.errors.items()
     }
 
 
@@ -730,8 +724,7 @@ def wishlist(request):
         "audit_not_ordered_count": len(audit_not_ordered_sheds),
         "audit_not_loaded_sheds": audit_not_loaded_sheds,
         "audit_not_loaded_count": len(audit_not_loaded_sheds),
-        "load_audit_total": len(audit_not_ordered_sheds)
-        + len(audit_not_loaded_sheds),
+        "load_audit_total": len(audit_not_ordered_sheds) + len(audit_not_loaded_sheds),
     }
     return render(request, "inventory/wishlist.html", context=context)
 
@@ -740,9 +733,7 @@ def wishlist(request):
 @require_POST
 def update_to_order_load(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id, status=Shed.Status.TO_ORDER)
-    if POShippingShedLink.objects.filter(
-        shed=shed, received_quantity__gt=0
-    ).exists():
+    if POShippingShedLink.objects.filter(shed=shed, received_quantity__gt=0).exists():
         messages.error(
             request,
             "This shed has a received quantity on its PO and cannot be assigned to a load.",
@@ -788,6 +779,8 @@ def edit_shed(request, shed_id):
             form.save()
             formset.save()
             messages.success(request, "Saved shed and applied options.")
+            if request.POST.get("open_in_3d") == "1":
+                return redirect("designer_open", shed_id=shed_id)
             return redirect("edit_shed", shed_id=shed_id)
         else:
             # 🔍 DEBUG: log what went wrong
@@ -878,9 +871,7 @@ def copy_shed_to_order(request, shed_id):
     form = ShedCopyToOrderForm(request.POST)
 
     if form.is_valid():
-        new_shed = _copy_shed_to_order(
-            source_shed, form.cleaned_data["customer_code"]
-        )
+        new_shed = _copy_shed_to_order(source_shed, form.cleaned_data["customer_code"])
         messages.success(
             request,
             (
@@ -1702,9 +1693,11 @@ def po_shed_link_create(request):
             status=400,
         )
 
-    existing_for_po = POShippingShedLink.objects.filter(
-        normalized_po_number=normalized_po_number
-    ).select_related("shed").first()
+    existing_for_po = (
+        POShippingShedLink.objects.filter(normalized_po_number=normalized_po_number)
+        .select_related("shed")
+        .first()
+    )
     existing_for_shed = POShippingShedLink.objects.filter(shed=shed).first()
     received_quantity = parse_snapshot_received_quantity(payload)
     if existing_for_po and existing_for_po.shed_id == shed.id:
@@ -1720,7 +1713,10 @@ def po_shed_link_create(request):
             f"PO {existing_for_po.po_number} is already linked to shed {existing_for_po.shed.serial}.",
             status=409,
         )
-    if existing_for_shed and existing_for_shed.normalized_po_number != normalized_po_number:
+    if (
+        existing_for_shed
+        and existing_for_shed.normalized_po_number != normalized_po_number
+    ):
         return _po_shed_link_error(
             f"Shed {shed.serial} is already linked to PO {existing_for_shed.po_number}.",
             status=409,
@@ -1973,7 +1969,9 @@ def _validate_layout_option_selections(layout_data: dict) -> str | None:
         ShedOption.objects.filter(pk__in=referenced_ids).values_list("pk", flat=True)
     )
     if referenced_ids - existing_ids:
-        return "One or more selected shed options no longer exist. Refresh and try again."
+        return (
+            "One or more selected shed options no longer exist. Refresh and try again."
+        )
     return None
 
 
@@ -2092,7 +2090,9 @@ def buildsheet_layout_editor(request, pk):
                 "elements": layout.layout_data["elements"],
                 "dynamic_text_fields": dynamic_text_editor_fields(),
                 "rule_fields": rule_fields(),
-                "shed_options": list(ShedOption.objects.order_by("name").values("id", "name", "code")),
+                "shed_options": list(
+                    ShedOption.objects.order_by("name").values("id", "name", "code")
+                ),
             },
         )
 
@@ -2223,12 +2223,16 @@ def _save_native_buildsheet(request, layout, data, body):
         if type(make_default) is not bool:
             raise ValueError("Invalid default template setting.")
         if make_default and not data["elements"]:
-            raise ValueError("Add at least one element before using this layout as the default.")
+            raise ValueError(
+                "Add at least one element before using this layout as the default."
+            )
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
 
     if make_default:
-        BuildsheetLayout.objects.exclude(pk=layout.pk).filter(is_default=True).update(is_default=False)
+        BuildsheetLayout.objects.exclude(pk=layout.pk).filter(is_default=True).update(
+            is_default=False
+        )
     BuildsheetLayoutAuditLog.objects.create(
         layout=layout,
         layout_name=layout.name,
@@ -2259,13 +2263,21 @@ def native_buildsheet_preview(request, pk):
     try:
         data = validate_native(json.loads(request.POST.get("layout_data", "")))
     except (ValueError, TypeError) as error:
-        return HttpResponse(f"Could not preview buildsheet. {error}", status=400, content_type="text/plain")
+        return HttpResponse(
+            f"Could not preview buildsheet. {error}",
+            status=400,
+            content_type="text/plain",
+        )
 
     serial = request.POST.get("serial", "").strip()
     if serial:
         shed = Shed.objects.filter(serial__iexact=serial).first()
         if shed is None:
-            return HttpResponse("No shed found with that serial number.", status=404, content_type="text/plain")
+            return HttpResponse(
+                "No shed found with that serial number.",
+                status=404,
+                content_type="text/plain",
+            )
         layout.layout_data = data
         pdf = Buildsheet(shed, layout=layout).generate()
     else:
@@ -2276,9 +2288,15 @@ def native_buildsheet_preview(request, pk):
             value = request.POST.get("sample_" + field["name"], "")
             choices = {choice["value"]: choice["label"] for choice in field["choices"]}
             if value and value not in choices:
-                return HttpResponse("Invalid sample value.", status=400, content_type="text/plain")
+                return HttpResponse(
+                    "Invalid sample value.", status=400, content_type="text/plain"
+                )
             setattr(sample, field["name"], value)
-            setattr(sample, "get_" + field["name"] + "_display", lambda label=choices.get(value, ""): label)
+            setattr(
+                sample,
+                "get_" + field["name"] + "_display",
+                lambda label=choices.get(value, ""): label,
+            )
         pdf = BytesIO()
         canvas = Canvas(pdf, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
         draw_native_page(canvas, data, sample)
@@ -2286,7 +2304,9 @@ def native_buildsheet_preview(request, pk):
         canvas.save()
         pdf.seek(0)
 
-    return FileResponse(pdf, filename="buildsheet-preview.pdf", content_type="application/pdf")
+    return FileResponse(
+        pdf, filename="buildsheet-preview.pdf", content_type="application/pdf"
+    )
 
 
 @login_required

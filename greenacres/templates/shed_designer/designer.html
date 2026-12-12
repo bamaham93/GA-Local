@@ -10,6 +10,9 @@
 </head>
 <body data-colors-url="{% url 'designer-colors' %}" data-can-manage-colors="{{ user.is_staff|yesno:'true,false' }}">
 <div class="app" id="app">
+  {% if designer_import %}
+  <div class="import-notice" id="importNotice" role="status"></div>
+  {% endif %}
   <div class="topbar">
     <span class="tb-wide"><b>Questions?</b> Contact us at (770) 792-0156 or <a href="mailto:marietta-sales@greenacres.info">marietta-sales@greenacres.info</a></span>
     <span class="tb-narrow"><b>Questions?</b> Call us at <a href="tel:7707920156">(770) 792-0156</a></span>
@@ -114,6 +117,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 {{ designer_color_catalog|json_script:"designer-color-catalog" }}
+{% if designer_import %}{{ designer_import|json_script:"designer-import" }}{% endif %}
 <script type="module" src="{% static 'shed_designer/main.js' %}"></script>
 <script type="module" src="{% static 'shed_designer/auth.js' %}"></script>
 </body>

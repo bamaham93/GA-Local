@@ -340,3 +340,10 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .cm-drag { cursor: grab; touch-action: none; }
 .plan-options { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: white; border-radius: 20px; padding: 8px 14px; font-size: 14px; }
 .plan-options[hidden] { display: none; }
+/* Source context stays visible while a CrossCut working copy is edited. */
+.import-notice { padding: .55rem 1rem; background: #fff4cf; color: #26382a; font-size: .85rem; max-height: 25vh; overflow: auto; }
+.import-notice .mini, .import-notice a { margin-left: .7rem; }
+.import-notice details { margin-top: .3rem; }
+.import-notice details p { margin: .3rem 0; }
+#placementForm label { display: block; margin: .6rem 0; }
+#placementForm .field { display: block; width: 100%; }
