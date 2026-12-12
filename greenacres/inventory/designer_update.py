@@ -28,6 +28,7 @@ from .designer_import import (
     OPENING_ALIASES,
     SETTING_ALIASES,
     _normalized_name,
+    inventory_signature,
     shed_preview,
 )
 from .forms import ShedForm, ShedOptionFormSet
@@ -55,6 +56,7 @@ DESIGN_FIELDS = (
     "siding_color",
     "trim_color",
     "shutter_color",
+    "window_trim_color",
     "door_color",
     "roofing_color",
 )
@@ -285,9 +287,7 @@ def designer_update(request, shed_id):
                 )
             _validate_config(config)
             stores = list(get_user_stores(request.user))
-            design_form, _, rows = _forms(
-                config, shed.status, shed.store or stores[0]
-            )
+            design_form, _, rows = _forms(config, shed.status, shed.store or stores[0])
             design = {key: design_form.cleaned_data[key] for key in DESIGN_FIELDS}
             form, formset = _update_forms(shed, design, rows)
 
@@ -311,9 +311,14 @@ def designer_update(request, shed_id):
                             **position,
                         )
             saved = DesignerCreation.objects.filter(shed=shed).first()
+            # Form validation mutates unsaved fields (for example nullable notes).
+            # Fingerprint the record actually persisted, not the form instance.
+            shed.refresh_from_db()
+            signature = inventory_signature(shed, shed_preview(shed))
             if saved:
                 saved.configuration = config
-                saved.save(update_fields=["configuration"])
+                saved.inventory_signature = signature
+                saved.save(update_fields=["configuration", "inventory_signature"])
             else:
                 DesignerCreation.objects.create(
                     user=request.user,
@@ -322,6 +327,7 @@ def designer_update(request, shed_id):
                         json.dumps(config, sort_keys=True).encode()
                     ).hexdigest(),
                     configuration=config,
+                    inventory_signature=signature,
                     shed=shed,
                 )
             stamp = source_stamp(shed)

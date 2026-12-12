@@ -936,6 +936,7 @@ class DesignerCreation(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT)
     request_id = models.UUIDField()
     digest = models.CharField(max_length=64)
+    inventory_signature = models.CharField(max_length=64, blank=True)
     version = models.PositiveSmallIntegerField(default=1)
     configuration = models.JSONField()
     shed = models.OneToOneField(
