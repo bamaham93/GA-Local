@@ -74,8 +74,10 @@ def can_access_store(user, shed):
 
 
 def source_stamp(shed):
-    """Fingerprint of everything a Designer update reads or replaces."""
-    shed = Shed.objects.get(pk=shed.pk)
+    """Fingerprint of the shed record, its options, placements and saved design."""
+    # Shed has no modified timestamp, so fingerprint every stored field. Any
+    # colleague's save that changes the record changes the stamp.
+    record = Shed.objects.filter(pk=shed.pk).values().get()
     assignments = list(
         ShedOptionAssignment.objects.filter(shed=shed)
         .order_by("pk")
@@ -100,9 +102,7 @@ def source_stamp(shed):
     )
     raw = json.dumps(
         [
-            shed.updated_at.isoformat() if shed.updated_at else None,
-            [shed.status, shed.store_id],
-            [getattr(shed, field) for field in DESIGN_FIELDS],
+            record,
             assignments,
             placements,
             [[float(x), float(y)] for x, y in positions],
@@ -293,7 +293,7 @@ def designer_update(request, shed_id):
 
             for key in DESIGN_FIELDS:
                 setattr(shed, key, form.cleaned_data[key])
-            shed.save(update_fields=[*DESIGN_FIELDS, "updated_at"])
+            shed.save(update_fields=list(DESIGN_FIELDS))
             formset.save()
             design_options = _design_option_ids()
             for assignment in ShedOptionAssignment.objects.filter(

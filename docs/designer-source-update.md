@@ -7,9 +7,10 @@ from, or keep that shed and create a copy.
 
 `/inventory/sheds/<id>/designer/` renders a signed source token
 (`inventory/designer_update.py`, salt `inventory.designer-source`). It names the
-shed, the signed-in user and a fingerprint of the shed's design fields, option
-assignments, floorplan placements, saved Designer configuration, status, store
-and `updated_at`. The token is embedded in the page and kept in the tab's
+shed, the signed-in user and a fingerprint of every stored field on the shed
+record, its option assignments, floorplan placements and saved Designer
+configuration. (Shed has no modified timestamp, so the whole record is
+fingerprinted.) The token is embedded in the page and kept in the tab's
 `sessionStorage` (`static/shed_designer/source-save.js`); it is never put into a
 URL. A reload in the same tab keeps the binding. A shared `#d=` link opened in
 another browser or by someone else has no binding and offers only the copy
