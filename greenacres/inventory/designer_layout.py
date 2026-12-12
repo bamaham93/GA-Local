@@ -37,6 +37,7 @@ from .designer_import import (
     SETTING_ALIASES,
     STYLE_IDS,
     _normalized_name,
+    inventory_signature,
     shed_preview,
 )
 from .models import (
@@ -462,7 +463,10 @@ def designer_layout(request, shed_id):
                 configuration = dict(saved.configuration)
                 configuration["walls"] = config["walls"]
                 saved.configuration = configuration
-                saved.save(update_fields=["configuration"])
+                saved.inventory_signature = inventory_signature(
+                    shed, shed_preview(shed)
+                )
+                saved.save(update_fields=["configuration", "inventory_signature"])
             sync_notifications(shed, request.user)
             stamp = source_stamp(shed)
     except (
@@ -491,8 +495,6 @@ def designer_layout(request, shed_id):
 
 
 def can_open_in_designer(shed):
-    if DesignerCreation.objects.filter(shed=shed, version=1).exists():
-        return True
     try:
         config = shed_preview(shed)["configuration"]
     except (TypeError, ValueError, OverflowError):

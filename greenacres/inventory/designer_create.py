@@ -19,6 +19,8 @@ from .designer_import import (
     SETTING_ALIASES,
     STYLE_IDS,
     _normalized_name,
+    inventory_signature,
+    shed_preview,
 )
 from .forms import ShedForm, ShedOptionFormSet
 from .models import DesignerCreation, FloorplanPlacement, Shed, ShedOption
@@ -126,6 +128,46 @@ def _mapped_rows(config):
                 for field in ("shutters", "windowTrim"):
                     if opening.get(field):
                         add((field, True))
+    # CrossCut has no verified catalog mapping for these Designer specifications.
+    # Keep the working copy editable and identify the choices that need correction.
+    vents = config.get("vents", {})
+    unsupported = []
+    for key, default, label in [
+        ("wallRaise", 0, "raised walls"),
+        ("siding", "panel", "siding profile"),
+    ]:
+        if config.get(key, default) != default:
+            unsupported.append(label)
+    if vents.get("gable", "none") != "none":
+        unsupported.append("gable vents")
+    if vents.get("cupola", "none") != "none" or vents.get("copper"):
+        unsupported.append("cupola")
+    for opening in (o for wall in walls.values() for o in wall):
+        if any(
+            opening.get(key, value) != value
+            for key, value in (
+                ("finish", "wood"),
+                ("lite", "standard"),
+                ("hung", "slab"),
+            )
+        ):
+            unsupported.append("door finish, glazing or hanging")
+        if opening["type"] == "garage" and any(
+            config.get("garageDoor", {}).get(key, value) != value
+            for key, value in (
+                ("style", "standard"),
+                ("panel", "sp"),
+                ("windows", "none"),
+                ("color", "white"),
+            )
+        ):
+            unsupported.append("garage door details")
+    if unsupported:
+        raise ValueError(
+            "Inventory cannot map these choices yet: "
+            + ", ".join(dict.fromkeys(unsupported))
+            + ". Revise the design before creating the shed."
+        )
     for field, value in set(SETTING_ALIASES.values()):
         if field in {"shutters", "windowTrim"}:
             continue
@@ -146,9 +188,17 @@ def _forms(config, stage, store):
     def color(key):
         val = colors.get(key) or ""
         if val == "match":
-            val = colors.get("siding", "")
+            val = colors.get(
+                "trim" if config.get("trimLevel") == "newengland" else "siding", ""
+            )
         return val.partition(":")[2]
 
+    windows = [
+        opening
+        for wall in config["walls"].values()
+        for opening in wall
+        if opening["type"].startswith("win")
+    ]
     data = dict(
         width=config["width"],
         length=config["length"],
@@ -160,7 +210,12 @@ def _forms(config, stage, store):
         NED=config.get("trimLevel") == "newengland",
         siding_color=color("siding"),
         trim_color=color("trim"),
-        shutter_color=color("shutter"),
+        window_trim_color=(
+            color("trim") if any(o.get("windowTrim") for o in windows) else ""
+        ),
+        shutter_color=(
+            color("shutter") if any(o.get("shutters") for o in windows) else ""
+        ),
         door_color=color("door"),
         roofing_color=color("roof"),
         notes=config.get("notes", ""),
@@ -255,7 +310,10 @@ def designer_create(request):
                                 placed_by=request.user,
                                 **position,
                             )
-                record.save(update_fields=["shed"])
+                record.inventory_signature = inventory_signature(
+                    record.shed, shed_preview(record.shed)
+                )
+                record.save(update_fields=["shed", "inventory_signature"])
         return JsonResponse(
             {
                 "shed_id": record.shed_id,

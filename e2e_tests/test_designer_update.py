@@ -83,6 +83,14 @@ def test_update_stale_tab_and_shared_link(page, browser, live_server):
     expect(page.locator(f"tr#designer-shed-{pk}:target")).to_be_visible()
     rows = shed_row(pk)
     assert rows == [(pk, "toord")]
+    page.goto(f"{live_server.url}/inventory/sheds/{pk}/designer/")
+    expect(page.get_by_role("button", name="Update shed")).to_be_visible()
+    page.wait_for_function("location.hash.startsWith('#d=')")
+    state = page.evaluate("JSON.parse(atob(location.hash.slice(3)))")
+    assert [o["shutters"] for o in state["walls"]["front"]] == [True, False]
+    page.get_by_role("button", name="Create in Wishlist").click()
+    expect(page.locator("tr:target")).to_be_visible()
+    assert len(shed_row(pk)) == 2
 
     # A stale tab cannot overwrite a colleague's newer save.
     page.goto(f"{live_server.url}/inventory/sheds/{pk}/designer/")
