@@ -39,15 +39,12 @@ alone: new serial, no customer and no load.
 
 ## Reopening
 
-When a shed has a saved Designer configuration, opening it uses that
-configuration for per-feature settings (openings and positions, per-window trim
-and shutters, vents, door finishes) and applies the current CrossCut value for
-each shared field that maps cleanly: style, width, length, trim level, siding
-material, roof type and colors. A Standard ("match") door stays Standard while
-CrossCut's door color still equals the siding or trim color.
-
-Openings or options added in CrossCut after the design was saved are not yet
-merged into the saved walls.
+When the saved configuration's inventory signature matches, reopening preserves
+its per-feature settings and current inventory notes. Update saves refresh this
+signature after writing fields, options and placements. If inventory has changed,
+reopening imports current inventory, including added or removed openings and notes;
+saved window treatments are reused only for matching types at the same valid
+positions. Both paths carry the signed source binding.
 
 ## Stale tabs
 

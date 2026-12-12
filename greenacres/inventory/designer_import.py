@@ -4,6 +4,8 @@ No guessed replacement is inserted for an unknown catalog value. The preview
 reports such values so staff can reconcile them before an editable import.
 """
 
+import hashlib
+import json
 import re
 
 from django.contrib.auth.decorators import login_required
@@ -255,11 +257,25 @@ def shed_preview(shed):
             "roof": roof,
             "colors": colors,
             "walls": walls,
+            "notes": shed.notes,
         },
         "options": options,
         "exceptions": exceptions,
         "read_only": True,
     }
+
+
+def inventory_signature(shed, preview):
+    """Detect inventory edits affecting the Designer without treating a stage change as a design edit."""
+    options = sorted(preview["options"], key=lambda option: option["assignment_id"])
+    data = [
+        preview["configuration"],
+        options,
+        shed.notes,
+        shed.window_trim_color,
+        shed.lp_smart_siding,
+    ]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
 @login_required
@@ -279,32 +295,41 @@ def designer_import_preview(request, shed_id):
 @never_cache
 @require_GET
 def designer_open(request, shed_id):
-    """Open a working copy bound to its source shed.
+    """Open a browser-only working copy; importing never saves the source shed."""
+    from inventory.designer_update import source_binding
 
-    Opening never saves the source. Saving back goes through designer_update.
-    """
     from greenacres.designer import designer
 
     shed = get_object_or_404(Shed, pk=shed_id)
     saved = getattr(shed, "designer_creation", None)
-    if saved and saved.version == 1:
+    if saved:
         from django.core.exceptions import PermissionDenied
         from stores.helpers import get_user_stores
 
-        from inventory.designer_update import reopen_configuration, source_binding
-
         if not get_user_stores(request.user).filter(pk=shed.store_id).exists():
             raise PermissionDenied
-        return designer(
-            request,
-            saved_state=reopen_configuration(shed, saved.configuration),
-            source=source_binding(request, shed),
-        )
     try:
         payload = shed_preview(shed)
     except (TypeError, ValueError, OverflowError):
         return JsonResponse(
             {"error": "Correct the shed dimensions before opening in 3D."}, status=422
+        )
+    if (
+        saved
+        and saved.version == 1
+        and saved.inventory_signature == inventory_signature(shed, payload)
+    ):
+        return designer(
+            request,
+            saved_state={
+                **saved.configuration,
+                **(
+                    {"notes": shed.notes}
+                    if shed.notes or "notes" in saved.configuration
+                    else {}
+                ),
+            },
+            source=source_binding(request, shed),
         )
     config = payload["configuration"]
     if not config["style"] or not (
@@ -317,8 +342,10 @@ def designer_open(request, shed_id):
             },
             status=422,
         )
-    from inventory.designer_update import source_binding
-
+    if saved and saved.version == 1:
+        # Preserve original per-opening treatments only where the current
+        # inventory still has that same opening at that exact valid position.
+        payload["fallback_configuration"] = saved.configuration
     return designer(
         request, import_payload=payload, source=source_binding(request, shed)
     )

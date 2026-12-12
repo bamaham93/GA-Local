@@ -179,7 +179,9 @@ class DesignerUpdateTests(TestCase):
         for stage in (Shed.Status.WISH_LIST, Shed.Status.TO_ORDER):
             with self.subTest(stage=stage):
                 shed = self.create_source(stage)
-                self.assertTrue(self.open(shed).context["designer_source"]["can_update"])
+                self.assertTrue(
+                    self.open(shed).context["designer_source"]["can_update"]
+                )
 
     def test_stale_tab_cannot_overwrite_newer_changes(self):
         shed = self.create_source()
@@ -254,11 +256,17 @@ class DesignerUpdateTests(TestCase):
         self.assertEqual(self.update(shed, self.token(shed)).status_code, 200)
         Shed.objects.filter(pk=shed.pk).update(siding_color="LGray", length="16")
 
-        state = self.open(shed).context["designer_saved_state"]
-
+        reopened = self.open(shed)
+        self.assertIsNone(reopened.context["designer_saved_state"])
+        payload = reopened.context["designer_import"]
+        state = payload["configuration"]
         self.assertEqual(state["colors"]["siding"], "paint:LGray")
         self.assertEqual(state["length"], 16)
-        self.assertEqual(state["walls"], self.config["walls"])
+        self.assertEqual(
+            payload["fallback_configuration"]["walls"], self.config["walls"]
+        )
+        self.assertEqual(state["notes"], "Call before delivery")
+        self.assertTrue(reopened.context["designer_source"]["can_update"])
         # CrossCut still holds the old siding color for the door, so the door
         # no longer matches the siding and is shown as that explicit color.
         self.assertEqual(state["colors"]["door"], "paint:IrOre")
@@ -275,3 +283,41 @@ class DesignerUpdateTests(TestCase):
             json.dumps(list(shed.option_links.values_list("option_id", "quantity"))),
             before,
         )
+
+    def test_update_refreshes_signature_and_window_trim_for_both_record_paths(self):
+        from inventory.designer_import import inventory_signature, shed_preview
+
+        ShedOption.objects.create(name="Window Trim")
+        for existing in (True, False):
+            with self.subTest(existing=existing):
+                shed = self.create_source()
+                if not existing:
+                    DesignerCreation.objects.filter(shed=shed).delete()
+                self.config["walls"]["front"][0]["windowTrim"] = True
+                self.config["colors"]["trim"] = "paint:Black"
+                response = self.update(shed, self.token(shed))
+                self.assertEqual(response.status_code, 200, response.content)
+                shed.refresh_from_db()
+                self.assertEqual(shed.window_trim_color, "Black")
+                saved = DesignerCreation.objects.get(shed=shed)
+                self.assertEqual(
+                    saved.inventory_signature,
+                    inventory_signature(shed, shed_preview(shed)),
+                )
+                reopened = self.open(shed)
+                self.assertIsNone(reopened.context["designer_import"])
+                state = reopened.context["designer_saved_state"]
+                self.assertEqual(state["walls"], self.config["walls"])
+                self.assertEqual(state["notes"], shed.notes)
+                self.assertTrue(reopened.context["designer_source"]["can_update"])
+
+    def test_inventory_opening_edit_uses_current_options_and_bound_fallback(self):
+        shed = self.create_source()
+        self.assertEqual(self.update(shed, self.token(shed)).status_code, 200)
+        shed.option_links.filter(option=self.window).update(quantity=1)
+        reopened = self.open(shed)
+        self.assertIsNone(reopened.context["designer_saved_state"])
+        options = reopened.context["designer_import"]["options"]
+        windows = [o for o in options if o.get("designer_type") == "win18x27"]
+        self.assertEqual(windows[0]["quantity"], 1)
+        self.assertTrue(reopened.context["designer_source"]["token"])
