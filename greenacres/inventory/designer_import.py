@@ -4,6 +4,8 @@ No guessed replacement is inserted for an unknown catalog value. The preview
 reports such values so staff can reconcile them before an editable import.
 """
 
+import hashlib
+import json
 import re
 
 from django.contrib.auth.decorators import login_required
@@ -262,6 +264,19 @@ def shed_preview(shed):
     }
 
 
+def inventory_signature(shed, preview):
+    """Detect inventory edits affecting the Designer without treating a stage change as a design edit."""
+    options = sorted(preview["options"], key=lambda option: option["assignment_id"])
+    data = [
+        preview["configuration"],
+        options,
+        shed.notes,
+        shed.window_trim_color,
+        shed.lp_smart_siding,
+    ]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
 @login_required
 @never_cache
 @require_GET
@@ -284,19 +299,24 @@ def designer_open(request, shed_id):
 
     shed = get_object_or_404(Shed, pk=shed_id)
     saved = getattr(shed, "designer_creation", None)
-    if saved and saved.version == 1:
+    if saved:
         from django.core.exceptions import PermissionDenied
         from stores.helpers import get_user_stores
 
         if not get_user_stores(request.user).filter(pk=shed.store_id).exists():
             raise PermissionDenied
-        return designer(request, saved_state=saved.configuration)
     try:
         payload = shed_preview(shed)
     except (TypeError, ValueError, OverflowError):
         return JsonResponse(
             {"error": "Correct the shed dimensions before opening in 3D."}, status=422
         )
+    if (
+        saved
+        and saved.version == 1
+        and saved.inventory_signature == inventory_signature(shed, payload)
+    ):
+        return designer(request, saved_state=saved.configuration)
     config = payload["configuration"]
     if not config["style"] or not (
         0 < config["width"] <= 100 and 0 < config["length"] <= 100
