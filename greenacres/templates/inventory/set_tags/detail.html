@@ -11,6 +11,7 @@
 <dt class="col-5">Location</dt><dd class="col-7">{{ item.location|default:'—' }}</dd>
 <dt class="col-5">Email notifications</dt><dd class="col-7">{{ item.get_notification_mode_display }}</dd>
 {% if item.public_link %}<dt class="col-5">Website / shared link</dt><dd class="col-7"><a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a></dd>{% endif %}
+{% for label, url in item.resource_links %}<dt class="col-5">{{ label }}</dt><dd class="col-7"><a href="{{ url }}" target="_blank" rel="noopener noreferrer">Open {{ label|lower }}</a></dd>{% endfor %}
 </dl></div><div class="col-lg-6">
 {% if item.quantity_available and item.quantity_confirmed %}
 <h2 class="h4">Mark sold</h2>

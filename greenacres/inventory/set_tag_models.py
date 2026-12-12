@@ -3,7 +3,8 @@
 import uuid
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -43,6 +44,16 @@ class SetTagItem(models.Model):
         "EBMS invoice number", max_length=80, blank=True
     )
     marketing_link = models.URLField("Website / marketing link", blank=True)
+    product_url = models.URLField(
+        "Product page link",
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+    )
+    photos_url = models.URLField(
+        "Google Drive photos link",
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+    )
     quantity_available = models.PositiveIntegerField(default=1)
     quantity_confirmed = models.BooleanField(
         default=True, help_text="Clear when an imported stock count is unknown."
@@ -80,6 +91,21 @@ class SetTagItem(models.Model):
                 name="set_tag_valid_discount",
             ),
         ]
+
+    @property
+    def resource_links(self):
+        links = []
+        for label, value in (
+            ("Product page", self.product_url),
+            ("Google Drive photos", self.photos_url),
+        ):
+            if value:
+                try:
+                    URLValidator(schemes=["http", "https"])(value)
+                except ValidationError:
+                    continue
+                links.append((label, value))
+        return links
 
     @property
     def public_link(self):

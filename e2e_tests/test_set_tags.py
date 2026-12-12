@@ -74,3 +74,68 @@ def test_set_tag_sale_and_mobile_layout(
         page.screenshot(path=str(tmp_path / "set-tag-mobile.png"), full_page=True)
     finally:
         page.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_set_tag_item_links_entry(set_tag_browser, set_tag_data, live_server):
+    item, session_key = set_tag_data
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.get(username="testuser")
+    user.is_staff = True
+    user.save()
+    page = set_tag_browser.new_page()
+    page.context.add_cookies(
+        [
+            {
+                "name": settings.SESSION_COOKIE_NAME,
+                "value": session_key,
+                "url": live_server.url,
+            }
+        ]
+    )
+    try:
+        page.goto(live_server.url + "/inventory/set-tags/")
+        page.get_by_role("link", name="Add item").click()
+        page.get_by_label("Description:", exact=True).fill("Linked chair")
+        page.get_by_label("Product page link:", exact=True).fill(
+            "https://example.com/chair"
+        )
+        page.get_by_label("Google Drive photos link:", exact=True).fill(
+            "https://drive.google.com/drive/folders/chair"
+        )
+        page.get_by_role("button", name="Save item").click()
+        assert (
+            page.get_by_role("link", name="Open product page").get_attribute("href")
+            == "https://example.com/chair"
+        )
+        assert (
+            page.get_by_role("link", name="Open google drive photos").get_attribute(
+                "href"
+            )
+            == "https://drive.google.com/drive/folders/chair"
+        )
+        created = SetTagItem.objects.get(description="Linked chair")
+        assert created.photos_url == "https://drive.google.com/drive/folders/chair"
+        page.get_by_role("link", name="Edit item").click()
+        assert (
+            page.get_by_label("Product page link:", exact=True).input_value()
+            == created.product_url
+        )
+        page.get_by_label("Product page link:", exact=True).fill(
+            "ftp://example.com/unsafe"
+        )
+        page.get_by_role("button", name="Save item").click()
+        assert page.get_by_text("Enter a valid URL.", exact=True).is_visible()
+        created.refresh_from_db()
+        assert created.product_url == "https://example.com/chair"
+        page.get_by_label("Product page link:", exact=True).fill("")
+        page.get_by_label("Google Drive photos link:", exact=True).fill("")
+        page.get_by_role("button", name="Save item").click()
+        assert page.get_by_role("link", name="Open product page").count() == 0
+        created.refresh_from_db()
+        assert created.product_url == created.photos_url == ""
+        assert created.quantity_available == 1
+    finally:
+        page.close()

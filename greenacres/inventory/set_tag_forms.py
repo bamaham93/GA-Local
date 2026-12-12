@@ -55,6 +55,8 @@ class SetTagItemForm(forms.ModelForm):
             "ebms_po_number",
             "ebms_invoice_number",
             "marketing_link",
+            "product_url",
+            "photos_url",
             "quantity_available",
             "quantity_confirmed",
             "notification_mode",
