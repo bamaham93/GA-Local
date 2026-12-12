@@ -485,7 +485,11 @@ class StockRecommendationTests(McpTestCase):
         self.assertEqual(self.rec()["totals"]["stock_on_order"], 1)
 
     def test_store_target_warning(self):
-        Store.objects.create(name="Marietta", code="marietta", stock_shed_target=1)
+        # Migrations may seed stores, so set the targets explicitly.
+        Store.objects.update(stock_shed_target=0)
+        Store.objects.update_or_create(
+            code="marietta", defaults={"name": "Marietta", "stock_shed_target": 1}
+        )
         for days in (5, 25, 45, 65, 85):
             stock_sale(days)
         data = self.rec()
