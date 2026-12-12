@@ -458,3 +458,43 @@ class FloorplanRetirementTests(TestCase):
         call_command("check_floorplan_retirement", stdout=out)
         self.assertIn("No placement needs review.", out.getvalue())
         json.dumps(out.getvalue())
+
+    def test_layout_save_refreshes_signature_and_reopens_saved_positions(self):
+        from inventory.designer_import import inventory_signature
+
+        for stage in (Shed.Status.ORDERED, Shed.Status.INVENTORY, Shed.Status.SOLD):
+            with self.subTest(stage=stage):
+                shed = self.create(stage)
+                before = Shed.objects.filter(pk=shed.pk).values().get()
+                before_options = list(shed.option_links.order_by("pk").values())
+                config = copy.deepcopy(self.config)
+                config["walls"]["front"][0]["x"] = -3
+                token = self.binding(shed)["token"]
+                response = self.post(
+                    "designer_layout", shed, token, configuration=config, items=[]
+                )
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(Shed.objects.filter(pk=shed.pk).values().get(), before)
+                self.assertEqual(
+                    list(shed.option_links.order_by("pk").values()), before_options
+                )
+                saved = DesignerCreation.objects.get(shed=shed)
+                self.assertEqual(
+                    saved.inventory_signature,
+                    inventory_signature(shed, shed_preview(shed)),
+                )
+                reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+                self.assertIsNone(reopened.context["designer_import"])
+                self.assertEqual(
+                    reopened.context["designer_saved_state"]["walls"], config["walls"]
+                )
+                self.assertTrue(reopened.context["designer_source"]["can_layout"])
+                kept = self.placement(self.ramp_link, 1)
+                self.assertEqual((kept.wall, kept.pos_x, kept.pos_y), ("left", 0, 5))
+
+    def test_saved_shed_with_invalid_current_dimensions_uses_legacy_fallback(self):
+        shed = self.create(Shed.Status.ORDERED)
+        Shed.objects.filter(pk=shed.pk).update(length="120")
+        response = self.client.get(reverse("floorplan_editor", args=[shed.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "inventory/floorplan_editor.html")

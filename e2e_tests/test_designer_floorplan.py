@@ -58,6 +58,12 @@ def test_bookmark_opens_designer_and_saves_layout_on_ordered_shed(page, live_ser
 
     assert in_database(placements) == ("ordd", ["interior"])
 
+    page.goto(f"{live_server.url}/inventory/sheds/{pk}/designer/")
+    expect(page.get_by_role("button", name="Save layout")).to_be_visible()
+    expect(page.locator("#floorplan-items")).to_contain_text("1 of 1 placed")
+    page.get_by_role("button", name="Save layout").click()
+    expect(page.locator("#source-done")).to_have_text("Layout saved.")
+
     # The legacy editor is still there for rollback.
     page.goto(f"{live_server.url}/inventory/sheds/{pk}/floorplan/legacy/")
     expect(page.locator("[data-legacy-floorplan]")).to_be_visible()

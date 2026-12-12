@@ -22,10 +22,9 @@ store access.
 - Wishlist and To Order sources show **Update shed** as the primary action.
   The existing **Create in Wishlist** and **Create in To Order** buttons (#614)
   remain available and save a copy.
-- Ordered, Inventory and Sold sources show the copy actions and, since #616,
-  **Save layout**, which changes door, window and floorplan item positions only
-  (see `floorplan-editor-retirement.md`). The update endpoint refuses them with
-  409, so the source's design is never changed.
+- Ordered, Inventory and Sold sources offer **Save layout** (#616), which
+  changes positions only, and the copy actions. The update endpoint refuses
+  them with 409, so the source design is never changed.
 
 `POST /inventory/sheds/<id>/designer/update/` validates the design with the
 #614 mapping (`designer_create._forms`), then binds CrossCut's own `ShedForm`
@@ -41,15 +40,13 @@ alone: new serial, no customer and no load.
 
 ## Reopening
 
-When a shed has a saved Designer configuration, opening it uses that
-configuration for per-feature settings (openings and positions, per-window trim
-and shutters, vents, door finishes) and applies the current CrossCut value for
-each shared field that maps cleanly: style, width, length, trim level, siding
-material, roof type and colors. A Standard ("match") door stays Standard while
-CrossCut's door color still equals the siding or trim color.
-
-Openings or options added in CrossCut after the design was saved are not yet
-merged into the saved walls.
+When the saved configuration's inventory signature matches, reopening preserves
+its per-feature settings and current inventory notes. Update saves refresh this
+signature after writing fields, options and placements. Layout saves also refresh
+the signature after changing positions. If inventory has changed,
+reopening imports current inventory, including added or removed openings and notes;
+saved window treatments are reused only for matching types at the same valid
+positions. Both paths carry the signed source binding.
 
 ## Stale tabs
 
