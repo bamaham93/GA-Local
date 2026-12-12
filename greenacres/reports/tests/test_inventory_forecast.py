@@ -167,6 +167,22 @@ class IncomingTests(TestCase):
         self.assertEqual(_value_on(forecast, TODAY + timedelta(days=19)), 0)
         self.assertEqual(_value_on(forecast, TODAY + timedelta(days=20)), 1)
 
+    def test_split_shed_with_an_unassigned_part_is_unscheduled(self):
+        load = _load(pickup_date=TODAY + timedelta(days=5))
+        shed = _ordered()
+        ShedShipmentPart.objects.create(
+            shed=shed, part_name="A", width="10", length="6", load=load
+        )
+        ShedShipmentPart.objects.create(
+            shed=shed, part_name="B", width="10", length="6"
+        )
+
+        forecast = _forecast()
+
+        self.assertEqual(forecast.arrivals, [])
+        self.assertEqual([u.shed for u in forecast.unscheduled], [shed])
+        self.assertEqual(forecast.unscheduled[0].reason, "B is not on a load yet")
+
     def test_past_unreceived_pickup_counts_today_and_is_overdue(self):
         planned = TODAY - timedelta(days=3)
         _ordered(load=_load(pickup_date=planned))
