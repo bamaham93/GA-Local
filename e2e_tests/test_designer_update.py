@@ -60,7 +60,7 @@ def shed_row(pk):
     def read():
         from inventory.models import Shed
 
-        return list(Shed.objects.values_list("pk", "status", "updated_at"))
+        return list(Shed.objects.values_list("pk", "status"))
 
     return in_database(read)
 
@@ -82,7 +82,7 @@ def test_update_stale_tab_and_shared_link(page, browser, live_server):
     update.click()
     expect(page.locator(f"tr#designer-shed-{pk}:target")).to_be_visible()
     rows = shed_row(pk)
-    assert [(r[0], r[1]) for r in rows] == [(pk, "toord")]
+    assert rows == [(pk, "toord")]
 
     # A stale tab cannot overwrite a colleague's newer save.
     page.goto(f"{live_server.url}/inventory/sheds/{pk}/designer/")
@@ -91,7 +91,9 @@ def test_update_stale_tab_and_shared_link(page, browser, live_server):
     def colleague_saves():
         from inventory.models import Shed
 
-        Shed.objects.get(pk=pk).save()
+        shed = Shed.objects.get(pk=pk)
+        shed.notes = "Customer moved delivery to Friday"
+        shed.save()
 
     in_database(colleague_saves)
     page.get_by_role("button", name="Update shed").click()

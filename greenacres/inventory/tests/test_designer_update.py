@@ -184,7 +184,9 @@ class DesignerUpdateTests(TestCase):
     def test_stale_tab_cannot_overwrite_newer_changes(self):
         shed = self.create_source()
         token = self.token(shed)
-        Shed.objects.get(pk=shed.pk).save()  # a colleague saves the shed
+        colleague_copy = Shed.objects.get(pk=shed.pk)
+        colleague_copy.notes = "Customer moved delivery to Friday"
+        colleague_copy.save()
         self.config["colors"]["siding"] = "paint:LGray"
 
         response = self.update(shed, token)
