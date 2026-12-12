@@ -72,26 +72,6 @@ def test_create_from_customer_design(page, live_server, stage):
     row.get_by_role("link", name="Open in 3D").click()
     expect(page.locator("#welcome")).to_be_hidden()
     page.wait_for_function("location.hash.startsWith('#d=')")
-    saved = design_state(page)
-    assert saved["notes"] == "Original Designer note"
-    assert [item["x"] for item in saved["walls"]["front"]] == [-4, 4]
-    assert [item["shutters"] for item in saved["walls"]["front"]] == [True, False]
-    assert [item["windowTrim"] for item in saved["walls"]["front"]] == [True, False]
-
-    def edit_inventory_notes():
-        from inventory.models import Shed
-
-        Shed.objects.filter(pk=shed_id).update(notes="Updated CrossCut note")
-
-    in_database(edit_inventory_notes)
-    page.goto(f"{live_server.url}/inventory/sheds/{shed_id}/designer/")
-    expect(page.locator("#welcome")).to_be_hidden()
-    page.wait_for_function("location.hash.startsWith('#d=')")
-    imported = design_state(page)
-    assert imported["notes"] == "Updated CrossCut note"
-    assert [item["x"] for item in imported["walls"]["front"]] == [-4, 4]
-    assert [item["shutters"] for item in imported["walls"]["front"]] == [True, False]
-    assert [item["windowTrim"] for item in imported["walls"]["front"]] == [True, False]
     reopened = design_state(page)
     for field in ("style", "colors", "walls", "width", "length"):
         assert reopened[field] == original[field]
@@ -162,3 +142,23 @@ def test_authorized_staff_designer_create_works_without_secure_context_uuid(
     row.get_by_role("link", name="Open in 3D").click()
     expect(page.locator("#welcome")).to_be_hidden()
     page.wait_for_function("location.hash.startsWith('#d=')")
+    saved = design_state(page)
+    assert saved["notes"] == "Original Designer note"
+    assert [item["x"] for item in saved["walls"]["front"]] == [-4, 4]
+    assert [item["shutters"] for item in saved["walls"]["front"]] == [True, False]
+    assert [item["windowTrim"] for item in saved["walls"]["front"]] == [True, False]
+
+    def edit_inventory_notes():
+        from inventory.models import Shed
+
+        Shed.objects.filter(pk=shed_id).update(notes="Updated CrossCut note")
+
+    in_database(edit_inventory_notes)
+    page.goto(f"{live_server.url}/inventory/sheds/{shed_id}/designer/")
+    expect(page.locator("#welcome")).to_be_hidden()
+    page.wait_for_function("location.hash.startsWith('#d=')")
+    imported = design_state(page)
+    assert imported["notes"] == "Updated CrossCut note"
+    assert [item["x"] for item in imported["walls"]["front"]] == [-4, 4]
+    assert [item["shutters"] for item in imported["walls"]["front"]] == [True, False]
+    assert [item["windowTrim"] for item in imported["walls"]["front"]] == [True, False]
