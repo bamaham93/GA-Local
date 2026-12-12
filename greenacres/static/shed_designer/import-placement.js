@@ -80,8 +80,11 @@ export function suggestedPlacement(s, item) {
 export function prepareImport(payload, defaults) {
   const config = payload.configuration;
   if (!STYLES.some(st => st.id === config.style)) throw new Error('Review the source style before opening in 3D.');
+  const fallbackConfiguration = payload.fallback_configuration;
+  const importSource = structuredClone(payload);
+  delete importSource.fallback_configuration;
   const s = { ...structuredClone(defaults), ...config, walls: emptyWalls(), colors: { ...config.colors },
-    sourceImport: structuredClone(payload), unplaced: [], windowOptionsVersion: 2 };
+    sourceImport: importSource, unplaced: [], windowOptionsVersion: 2 };
   // The current renderer uses panel geometry for both materials; retain the material for its palette.
   s.sidingMaterial = config.siding_material;
   for (const option of payload.options) {
@@ -98,12 +101,22 @@ export function prepareImport(payload, defaults) {
     opening: normalizeDoor({ type: option.designer_type, assignment_id: option.assignment_id, index: occurrence.index,
       ...(isWindow(option.designer_type) ? { shutters: !!s.shutters, windowTrim: s.windowTrim ?? styleOf(s).windowTrimDefault !== false } : {}) }),
   })));
+  const fallbackWalls = Object.fromEntries(Object.entries(fallbackConfiguration?.walls || {}).map(([wall, openings]) => [wall, [...openings]]));
   // Reserve every usable saved location before suggesting anything missing. Side wins ties.
   all.sort((a, b) => Number(!['front', 'back'].includes(a.savedPlacement?.wall)) - Number(!['front', 'back'].includes(b.savedPlacement?.wall)));
   for (const item of all) {
     const p = item.savedPlacement;
-    if (p && !placementProblem(s, p.wall, { ...item.opening, x: p.x })) s.walls[p.wall].push({ ...item.opening, x: p.x });
-    else { item.reason = p ? placementProblem(s, p.wall, { ...item.opening, x: p.x }) : 'No saved location.'; s.unplaced.push(item); }
+    if (p && !placementProblem(s, p.wall, { ...item.opening, x: p.x })) {
+      const candidates = fallbackWalls[p.wall] || [];
+      const matchIndex = candidates.findIndex(saved => saved.type === item.opening.type && Math.abs(Number(saved.x) - Number(p.x)) < 0.0001);
+      if (matchIndex >= 0) {
+        const [saved] = candidates.splice(matchIndex, 1);
+        for (const key of ['shutters', 'windowTrim']) {
+          if (Object.hasOwn(saved, key)) item.opening[key] = saved[key];
+        }
+      }
+      s.walls[p.wall].push({ ...item.opening, x: p.x });
+    } else { item.reason = p ? placementProblem(s, p.wall, { ...item.opening, x: p.x }) : 'No saved location.'; s.unplaced.push(item); }
   }
   // Missing side features are placed before missing gable features, without displacing saved ones.
   s.unplaced.sort((a, b) => Number(['left', 'right'].includes(a.preferredWall) || a.opening.type === 'garage') - Number(['left', 'right'].includes(b.preferredWall) || b.opening.type === 'garage'));
