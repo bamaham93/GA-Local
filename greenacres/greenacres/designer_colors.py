@@ -13,6 +13,21 @@ PART_FIELDS = {
 }
 HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
 
+# Green Acres material/type assignments; these are persisted with each color.
+VINYL_COLOR_IDS = frozenset({
+    "Khaki", "Clay", "SStne", "aivory", "pwheat", "clinen", "slate",
+    "hgray", "Whi", "sblue", "sgreen",
+})
+PAINT_COLOR_IDS = frozenset({
+    "IrOre", "BuSla", "Blue", "Brown", "Avoc", "BSkin", "TGree", "Clay",
+    "LGray", "SStne", "DGray", "NWhi", "Black", "Whi",
+})
+SHINGLE_ROOF_IDS = frozenset({
+    "DBla", "CGray", "DGray", "Gree", "WWood", "DBro", "Cedar",
+})
+SIDING_MATERIALS = frozenset({"vinyl", "paint"})
+ROOF_TYPES = frozenset({"shingles", "metal"})
+
 
 def color_definitions():
     from inventory.models import Shed
@@ -24,6 +39,16 @@ def color_definitions():
             if not value:
                 continue
             key = f"{group}:{value}"
+            if group == "paint":
+                siding_materials = [
+                    material for material, values in (
+                        ("vinyl", VINYL_COLOR_IDS), ("paint", PAINT_COLOR_IDS)
+                    ) if value in values
+                ]
+                roof_types = []
+            else:
+                siding_materials = []
+                roof_types = ["shingles" if value in SHINGLE_ROOF_IDS else "metal"]
             row = colors.setdefault(
                 key,
                 {
@@ -31,6 +56,8 @@ def color_definitions():
                     "name": str(label).strip(),
                     "hex": None,
                     "use": dict.fromkeys(PART_FIELDS, "off"),
+                    "siding_materials": siding_materials,
+                    "roof_types": roof_types,
                 },
             )
             row["use"][part] = "all"
@@ -67,6 +94,15 @@ def _settings(definition, saved):
         for part, allowed in definition["use"].items():
             if allowed != "off" and uses.get(part) in ("all", "ned", "off"):
                 result["use"][part] = uses[part]
+    for field, allowed in (
+        ("siding_materials", SIDING_MATERIALS),
+        ("roof_types", ROOF_TYPES),
+    ):
+        values = saved.get(field)
+        if isinstance(values, list) and all(
+            isinstance(value, str) and value in allowed for value in values
+        ):
+            result[field] = list(dict.fromkeys(values))
     return result
 
 
@@ -147,6 +183,21 @@ def save_palette(payload):
                     "Choose colors from the Shed model; refresh the designer."
                 )
             seen.add(key)
+            for field, allowed in (
+                ("siding_materials", SIDING_MATERIALS),
+                ("roof_types", ROOF_TYPES),
+            ):
+                values = row.get(field)
+                if values is not None and (
+                    not isinstance(values, list)
+                    or any(not isinstance(value, str) or value not in allowed for value in values)
+                    or len(values) != len(set(values))
+                ):
+                    raise ValueError("Invalid color material/type availability.")
+            if key.startswith("paint:") and row.get("roof_types"):
+                raise ValueError("Paint colors cannot be assigned to a roof type.")
+            if key.startswith("roof:") and row.get("siding_materials"):
+                raise ValueError("Roof colors cannot be assigned to a siding material.")
             if any(
                 allowed == "off" and uses[p] != "off"
                 for p, allowed in definitions[key]["use"].items()
@@ -196,14 +247,24 @@ def save_palette(payload):
         else:
             order = [r["id"] for r in rows] + [key for key in order if key not in seen]
             for row in rows:
-                current[row["id"]] = _settings(definitions[row["id"]], row)
+                key = row["id"]
+                # Older clients omit material/type arrays; keep stored values.
+                current[key] = _settings(
+                    definitions[key], {**current[key], **row}
+                )
             archive = stored
         # Never discard retired model IDs or the original legacy entries on a normal save.
         retained = [
             r for r in archive if isinstance(r, dict) and r.get("id") not in definitions
         ]
         next_colors = [
-            {"id": key, "hex": current[key]["hex"], "use": current[key]["use"]}
+            {
+                "id": key,
+                "hex": current[key]["hex"],
+                "use": current[key]["use"],
+                "siding_materials": current[key]["siding_materials"],
+                "roof_types": current[key]["roof_types"],
+            }
             for key in order
         ] + retained
         if palette.colors != next_colors:

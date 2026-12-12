@@ -2,7 +2,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
-import { PARTS, AVAILABILITY, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
+import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
@@ -112,10 +112,11 @@ function fixChoices(s) {
   if (!ROOFS.some((r) => r.id === s.roof)) s.roof = ROOFS[0].id; // removed roof types fall back to shingles
   [s.width, s.length] = closestSize(styleOf(s.style), s.width, s.length); // only sizes offered for the style
   if (!sidingChoices(s).some((o) => o.id === s.siding)) s.siding = sidingChoices(s)[0].id;
+  const colorTypes = { siding: style.family === 'vinyl' ? 'vinyl' : 'paint', roof: s.roof };
   for (const [part] of PARTS) {
     if (part === 'door' && s.colors.door === 'match') continue;
     s.colors = { ...s.colors, [part]: colorIdOf(s.colors[part], part) };
-    const list = availableColors(part, s.trimLevel);
+    const list = availableColors(part, s.trimLevel, colorTypes);
     if (!list.length) continue;
     if (!list.some(([, id]) => id === s.colors[part]) && !/^#[0-9a-f]{6}$/i.test(s.colors[part])) {
       s.colors = { ...s.colors, [part]: part === 'door' ? 'match' : list[0][1] };
@@ -254,7 +255,7 @@ const radios = (key, list, cur, attr = 'set') =>
 const swatches = (key, list, cur) =>
   `<div class="swatches">${list.map((o) => `<button class="swatch${o.id === cur ? ' sel' : ''}" data-set="${key}" data-val='${JSON.stringify(o.id)}' aria-pressed="${o.id === cur}"><span class="sw-img" style="background:${o.swatch}"></span><span class="sw-name">${esc(o.name)}</span></button>`).join('')}</div>`;
 const colors = (key, list, cur) =>
-  `<div class="colors">${list.map(([n, c]) => `<button class="color${c === cur ? ' sel' : ''}" data-color="${key}" data-val="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c === 'match' ? 'linear-gradient(135deg,' + colorValueOf(state.colors.siding) + ' 50%,#fff 50%)' : colorValueOf(c)}"></button>`).join('')}</div>`;
+  `<div class="colors">${list.map(([n, c]) => `<button class="color${c === cur ? ' sel' : ''}" data-color="${key}" data-val="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c === 'match' ? 'linear-gradient(135deg,' + colorValueOf(state.colors.siding) + ' 50%,#fff 50%)' : colorValueOf(c)}"></button>`).join('')}</div><label class="custom-color-picker"><span>Custom</span><input type="color" data-custom-color="${key}" value="${colorValueOf(cur === 'match' ? state.colors.siding : cur)}" aria-label="Custom ${esc(key)} color"></label>`;
 const nameOf = (list, id) => (list.find((o) => o.id === id) || {}).name;
 const colorName = (key, c) => (key === 'door' && c === 'match' ? 'Standard' : colorNameOf(c));
 
@@ -313,7 +314,7 @@ function renderSections() {
 
   const colorTitles = { siding: 'Siding Color', trim: 'Trim Color', roof: 'Roof Color', door: 'Door Color', shutter: 'Shutter Color' };
   const colorBody = PARTS.map(([k]) => {
-    const list = availableColors(k, state.trimLevel);
+    const list = availableColors(k, state.trimLevel, { siding: st.family === 'vinyl' ? 'vinyl' : 'paint', roof: state.roof });
     const offered = k === 'door' ? [['Standard', 'match'], ...list] : list;
     if (!offered.length) return '';
     return `<div class="group">${label(`${colorTitles[k]}:`, colorName(k, state.colors[k]))}${colors(k, offered, state.colors[k])}</div>`;
@@ -512,6 +513,8 @@ function windowOptionPicker(o, i) {
 }
 
 $('#sections').addEventListener('change', (e) => {
+  const custom = e.target.closest('[data-custom-color]');
+  if (custom) { change({ colors: { ...state.colors, [custom.dataset.customColor]: custom.value } }); return; }
   const s = e.target.closest('[data-door-opt]');
   if (!s) return;
   const list = state.walls[selectedWall].map((o, k) => (k === +s.dataset.idx ? normalizeDoor({ ...o, [s.dataset.doorOpt]: s.value }) : o));
@@ -653,6 +656,8 @@ function openColorManager() {
     <input type="color" class="cm-hex" value="${c.hex || '#888888'}" data-unset="${!c.hex}" title="${c.hex || 'Preview value not set'}" aria-label="Color for ${esc(c.name)}">
     <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" readonly title="${c.hex ? 'Name from the Shed model' : 'Preview value not set; choose a color swatch'}">
     ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}"${c.parts?.includes(p) ? '' : ' disabled'}>${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+    <label class="cm-use"><span>Siding type</span><select data-category="siding_materials" aria-label="Siding type"${c.parts?.includes('siding') ? '' : ' disabled'}>${SIDING_MATERIAL_OPTIONS.map(([v, t]) => `<option value="${v}"${(c.siding_materials || []).join(',') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="cm-use"><span>Roof type</span><select data-category="roof_types" aria-label="Roof type"${c.parts?.includes('roof') ? '' : ' disabled'}>${ROOF_TYPE_OPTIONS.map(([v, t]) => `<option value="${v}"${(c.roof_types || []).join(',') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <span title="Shed model color">${c.hex ? '' : '—'}</span>
   </div>`;
   const draw = (body) => { $('.cm-list', body).innerHTML = rows.map(rowHtml).join(''); };
@@ -662,7 +667,8 @@ function openColorManager() {
       id: r.dataset.cmId,
       name: $('.cm-name', r).value,
       hex: $('.cm-hex', r).dataset.unset === 'true' ? null : $('.cm-hex', r).value,
-      use: Object.fromEntries([...r.querySelectorAll('select')].map((s) => [s.dataset.part, s.value])),
+      use: Object.fromEntries([...r.querySelectorAll('select[data-part]')].map((s) => [s.dataset.part, s.value])),
+      ...Object.fromEntries([...r.querySelectorAll('select[data-category]')].map((s) => [s.dataset.category, s.value.split(',').filter(Boolean)])),
     }));
   };
   const downloadList = (list) => {
@@ -674,7 +680,7 @@ function openColorManager() {
   };
   dialog('Manage Colors', `
     <p class="desc">Color names come from the Shed model. Set their preview values and order here. Unset previews appear gray until configured; saved settings persist across deployments.</p>
-    <div class="cm-head" aria-hidden="true"><span></span><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span></span></div>
+    <div class="cm-head" aria-hidden="true"><span></span><span>Color</span><span>Name</span>${PARTS.map(([, n]) => `<span>${n}</span>`).join('')}<span>Siding type</span><span>Roof type</span><span></span></div>
     <div class="cm-list"></div>
     <div class="cm-actions">
       <button class="mini" data-cm-export>Download list</button>

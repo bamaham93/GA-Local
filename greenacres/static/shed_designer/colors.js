@@ -1,6 +1,8 @@
 // Names and stable IDs come from Shed fields. Only preview values, availability and order are edited here.
 export const PARTS = [['siding', 'Siding'], ['trim', 'Trim'], ['roof', 'Roof'], ['door', 'Doors'], ['shutter', 'Shutters']];
 export const AVAILABILITY = [['off', '—'], ['all', 'All'], ['ned', 'NED only']];
+export const SIDING_MATERIAL_OPTIONS = [['', '—'], ['vinyl', 'Vinyl'], ['paint', 'Paint'], ['vinyl,paint', 'Both']];
+export const ROOF_TYPE_OPTIONS = [['', '—'], ['shingles', 'Shingles'], ['metal', 'Metal'], ['shingles,metal', 'Both']];
 const HEX = /^#[0-9a-f]{6}$/i;
 const endpoint = () => document.body.dataset.colorsUrl;
 let catalog = [], revision = null, legacy = [];
@@ -14,6 +16,8 @@ export function clean(list) {
     parts: Array.isArray(c.parts) ? [...c.parts] : PARTS.filter(([p]) => c.use?.[p] !== 'off').map(([p]) => p),
     hex: typeof c.hex === 'string' && HEX.test(c.hex) ? c.hex.toLowerCase() : null,
     use: Object.fromEntries(PARTS.map(([p]) => [p, ['all', 'ned'].includes(c.use?.[p]) ? c.use[p] : 'off'])),
+    ...(Array.isArray(c.siding_materials) ? { siding_materials: [...new Set(c.siding_materials.filter(v => ['vinyl', 'paint'].includes(v)))] } : {}),
+    ...(Array.isArray(c.roof_types) ? { roof_types: [...new Set(c.roof_types.filter(v => ['shingles', 'metal'].includes(v)))] } : {}),
   }));
 }
 function accept(payload) {
@@ -84,7 +88,7 @@ export async function loadCatalog() {
   }
 }
 export async function saveCatalog(list, expectedRevision = revision) {
-  await write({ revision: expectedRevision, colors: clean(list).map(({id, hex, use}) => ({id, hex, use})) });
+  await write({ revision: expectedRevision, colors: clean(list).map(({id, hex, use, siding_materials, roof_types}) => ({id, hex, use, siding_materials, roof_types})) });
 }
 export function colorValueOf(value) {
   if (typeof value === 'string' && HEX.test(value)) return value;
@@ -94,9 +98,15 @@ export function colorIdOf(value, part) {
   if (catalog.some(c => c.id === value && c.use[part] !== 'off')) return value;
   return catalog.find(c => c.hex && c.hex === value && c.use[part] !== 'off')?.id || value;
 }
-export function availableColors(part, trimLevel) {
-  return catalog.filter(c => c.use[part] === 'all' || (c.use[part] === 'ned' && trimLevel === 'newengland'))
-    .map(c => [c.name, c.id]);
+export function availableColors(part, trimLevel, type = {}) {
+  return catalog.filter(c => {
+    const available = c.use[part] === 'all' || (c.use[part] === 'ned' && trimLevel === 'newengland');
+    if (!available) return false;
+    if (part === 'siding' && type.siding && !c.siding_materials.includes(type.siding)) return false;
+    if (part === 'roof' && type.roof && !c.roof_types.includes(type.roof)) return false;
+    if (['trim', 'door', 'shutter'].includes(part) && !c.siding_materials.includes('paint')) return false;
+    return true;
+  }).map(c => [c.name, c.id]);
 }
 export function colorNameOf(value) {
   return catalog.find(c => c.id === value || (c.hex && c.hex === value))?.name || 'Custom';
