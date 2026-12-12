@@ -188,7 +188,7 @@ class DoorWindowLocatableTests(TestCase):
             floorplan_width_ft=6.0, floorplan_depth_ft=0.5,
         )
         ShedOptionAssignment.objects.create(shed=shed, option=opt, quantity=1)
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": shed.pk}))
         self.assertContains(resp, "6ft Double Door")
 
     def test_window_box_excluded_from_floorplan_editor(self):
@@ -203,7 +203,7 @@ class DoorWindowLocatableTests(TestCase):
             floorplan_width_ft=2.0, floorplan_depth_ft=0.5,
         )
         ShedOptionAssignment.objects.create(shed=shed, option=wb, quantity=1)
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": shed.pk}))
         # The option name must not appear in the options_json data sent to JS
         self.assertNotIn(b'"Window Box"', resp.content)
 
@@ -219,21 +219,21 @@ class FloorplanEditorViewTests(TestCase):
         self.shed = _make_shed()
 
     def test_editor_renders_for_shed(self):
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": self.shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": self.shed.pk}))
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b"LS000001", resp.content)
 
     def test_editor_requires_login(self):
         self.client.logout()
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": self.shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": self.shed.pk}))
         self.assertEqual(resp.status_code, 302)
 
     def test_editor_404_for_missing_shed(self):
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": 99999}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": 99999}))
         self.assertEqual(resp.status_code, 404)
 
     def test_editor_contains_shed_dimensions(self):
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": self.shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": self.shed.pk}))
         self.assertContains(resp, "SHED_W")  # JS constant injected
         self.assertIn(b"12", resp.content)
         self.assertIn(b"20", resp.content)
@@ -241,13 +241,13 @@ class FloorplanEditorViewTests(TestCase):
     def test_editor_contains_locatable_option_in_json(self):
         opt = _make_option("Test Door")
         ShedOptionAssignment.objects.create(shed=self.shed, option=opt, quantity=1)
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": self.shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": self.shed.pk}))
         self.assertIn(b"Test Door", resp.content)
 
     def test_editor_excludes_non_locatable_option(self):
         opt = _make_option("Ridge Vent (NL)", is_locatable=False)
         ShedOptionAssignment.objects.create(shed=self.shed, option=opt, quantity=1)
-        resp = self.client.get(reverse("floorplan_editor", kwargs={"shed_id": self.shed.pk}))
+        resp = self.client.get(reverse("floorplan_editor_legacy", kwargs={"shed_id": self.shed.pk}))
         self.assertNotIn(b"Ridge Vent (Nl)", resp.content)  # not in options_json
 
 
