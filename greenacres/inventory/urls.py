@@ -5,6 +5,7 @@ from reports import views as report_views
 from . import set_tag_views, views
 from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
+from .designer_layout import designer_layout, floorplan_route
 from .designer_update import designer_update
 from .views_search import search_sheds
 
@@ -28,6 +29,11 @@ urlpatterns = [
         "sheds/<int:shed_id>/designer/update/",
         designer_update,
         name="designer_update",
+    ),
+    path(
+        "sheds/<int:shed_id>/designer/layout/",
+        designer_layout,
+        name="designer_layout",
     ),
     # Keep the old URL working while load contents is owned by the delivery app.
     path("loads", delivery_views.load_contents, name="legacy_inventory_loads"),
@@ -190,11 +196,18 @@ urlpatterns = [
         views.buildsheet_layout_delete,
         name="buildsheet_layout_delete",
     ),
-    # Floorplan Editor URLs
+    # Floorplan Editor URLs. The 3D Designer replaces the editor (#616): old
+    # bookmarks open the Designer. The legacy editor stays reachable for
+    # rollback (FLOORPLAN_LEGACY_EDITOR) until deployed-data checks pass.
     path(
         "sheds/<int:shed_id>/floorplan/",
-        views.floorplan_editor,
+        floorplan_route,
         name="floorplan_editor",
+    ),
+    path(
+        "sheds/<int:shed_id>/floorplan/legacy/",
+        views.floorplan_editor,
+        name="floorplan_editor_legacy",
     ),
     path(
         "sheds/<int:shed_id>/floorplan/save/",

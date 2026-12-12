@@ -388,6 +388,11 @@ globals().update(_https_security_settings(CROSSCUT_HTTPS))
 # Staff-only workbench for validating configuration rules before wider rollout.
 ENABLE_CONFIG_VALIDATION_LAB = _env_bool("ENABLE_CONFIG_VALIDATION_LAB", default=True)
 
+# Issue #616: the 3D Designer replaces the Floorplan Editor. Set
+# FLOORPLAN_LEGACY_EDITOR=1 to send /inventory/sheds/<id>/floorplan/ back to the
+# legacy editor (rollback). The editor is also always at .../floorplan/legacy/.
+FLOORPLAN_LEGACY_EDITOR = _env_bool("FLOORPLAN_LEGACY_EDITOR", False)
+
 CROSSCUT_DISCOVERY_APP = os.environ.get("CROSSCUT_DISCOVERY_APP", "CrossCut")
 CROSSCUT_DISCOVERY_ENV = os.environ.get("CROSSCUT_DISCOVERY_ENV", "production")
 CROSSCUT_DISCOVERY_SERVICE_NAME = os.environ.get(

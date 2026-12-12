@@ -22,8 +22,9 @@ store access.
 - Wishlist and To Order sources show **Update shed** as the primary action.
   The existing **Create in Wishlist** and **Create in To Order** buttons (#614)
   remain available and save a copy.
-- Ordered, Inventory and Sold sources show only the copy actions. The update
-  endpoint refuses them with 409, so the source is never changed.
+- Ordered, Inventory and Sold sources offer **Save layout** (#616), which
+  changes positions only, and the copy actions. The update endpoint refuses
+  them with 409, so the source design is never changed.
 
 `POST /inventory/sheds/<id>/designer/update/` validates the design with the
 #614 mapping (`designer_create._forms`), then binds CrossCut's own `ShedForm`
@@ -41,7 +42,8 @@ alone: new serial, no customer and no load.
 
 When the saved configuration's inventory signature matches, reopening preserves
 its per-feature settings and current inventory notes. Update saves refresh this
-signature after writing fields, options and placements. If inventory has changed,
+signature after writing fields, options and placements. Layout saves also refresh
+the signature after changing positions. If inventory has changed,
 reopening imports current inventory, including added or removed openings and notes;
 saved window treatments are reused only for matching types at the same valid
 positions. Both paths carry the signed source binding.

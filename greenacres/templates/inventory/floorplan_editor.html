@@ -22,6 +22,11 @@
   </div>
 </div>
 
+<div class="alert alert-secondary py-2 small" data-legacy-floorplan>
+  This is the legacy Floorplan Editor, kept for rollback. The
+  <a href="{% url 'designer_open' shed.id %}">3D Designer</a> now places doors, windows and other floorplan items.
+</div>
+
 {# Unplaced warning banner #}
 <div id="unplaced-banner" class="alert alert-warning py-2 small" style="display:none;">
   <strong>⚠ Unplaced options:</strong> <span id="unplaced-list"></span>
