@@ -17,6 +17,13 @@ from reports.querying.inventory_explorer import (
     build_queryset,
     parse_params,
 )
+from reports.querying.inventory_forecast import (
+    DEFAULT_WINDOW_DAYS,
+    MAX_WINDOW_DAYS,
+    WINDOW_PRESETS,
+    build_inventory_forecast,
+    build_step_chart,
+)
 from reports.shed_signs import generate_shed_signs_pdf
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
@@ -319,6 +326,95 @@ def _pipeline_qs():
         .annotate(customer_code_normalized=Upper(Trim("customer_code")))
         .filter(customer_code_normalized="GAGA")
     )
+
+
+def _parse_iso_date(value):
+    try:
+        return date.fromisoformat(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _forecast_params(request):
+    """Validate the Inventory Forecast filters, falling back to defaults."""
+    from stores.helpers import get_default_store
+
+    today = timezone.localdate()
+    get = request.GET
+
+    store_param = (get.get("store") or "").strip()
+    if store_param == "all":
+        store = None
+    elif store_param:
+        store = Store.objects.filter(pk=_to_int(store_param, min_value=1)).first()
+        if store is None:
+            store = get_default_store(request.user)
+    else:
+        store = get_default_store(request.user)
+
+    end = _parse_iso_date(get.get("end"))
+    days = _to_int(get.get("days"), min_value=1, max_value=MAX_WINDOW_DAYS)
+    if end is not None and today <= end <= today + timedelta(days=MAX_WINDOW_DAYS):
+        days = (end - today).days
+    else:
+        end = None
+        days = days or DEFAULT_WINDOW_DAYS
+        end = today + timedelta(days=days)
+
+    width = (get.get("width") or "").strip()
+    if width not in Shed.Width.values:
+        width = ""
+    style = (get.get("style") or "").strip()
+    if style != GARAGE_STYLE_FILTER and style not in Shed.Style.values:
+        style = ""
+
+    group = "width" if get.get("group") == "width" else "total"
+    include_to_order = (get.get("to_order") or "").lower() in {"1", "on", "true"}
+    return {
+        "store": store,
+        "today": today,
+        "end": end,
+        "days": days,
+        "width": width,
+        "style": style,
+        "group": group,
+        "include_to_order": include_to_order,
+    }
+
+
+@login_required
+def inventory_forecast(request):
+    """Projected stock sheds from planned loads, assuming nothing else sells."""
+    params = _forecast_params(request)
+    forecast = build_inventory_forecast(
+        params["store"],
+        params["today"],
+        params["end"],
+        include_to_order=params["include_to_order"],
+        width=params["width"] or None,
+        style=params["style"] or None,
+        today=params["today"],
+    )
+    context = {
+        "forecast": forecast,
+        "chart": build_step_chart(forecast, by_width=params["group"] == "width"),
+        "params": params,
+        "window_presets": WINDOW_PRESETS,
+        "stores": Store.objects.filter(active=True).order_by("name"),
+        "width_choices": Shed.Width.choices,
+        "style_choices": [(GARAGE_STYLE_FILTER, "All Garages"), *Shed.Style.choices],
+        "filtered": bool(params["width"] or params["style"]),
+        "width_rows": [
+            {
+                "width": w,
+                "today": forecast.on_hand_by_width.get(w, 0),
+                "end": count,
+            }
+            for w, count in forecast.end_by_width.items()
+        ],
+        "title": "Inventory Forecast",
+    }
+    return render(request, "reports/inventory_forecast.html", context)
 
 
 @login_required

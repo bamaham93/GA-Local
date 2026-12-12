@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+  .fc-kpi-value { font-size: 2rem; line-height: 1; font-weight: 600; }
+  .fc-kpi-label { color: #6c757d; font-size: 0.9rem; }
+  .fc-chart { width: 100%; height: auto; }
+  .fc-chart .fc-axis { stroke: #adb5bd; stroke-width: 1; }
+  .fc-chart .fc-grid { stroke: rgba(0, 0, 0, 0.06); stroke-width: 1; }
+  .fc-chart .fc-tick { fill: #6c757d; font-size: 12px; }
+  .fc-chart .fc-line { fill: none; stroke: var(--bs-primary, #4b8b3b); stroke-width: 2.5; }
+  .fc-chart .fc-target { stroke: #b34a3c; stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .fc-chart .fc-target-label { fill: #b34a3c; font-size: 12px; }
+  .fc-chart .fc-step { fill: var(--bs-primary, #4b8b3b); }
+  .fc-chart .fc-step-overdue { fill: #c98a1b; }
+  .fc-chart .fc-step-label { fill: #343a40; font-size: 11px; font-weight: 600; }
+  .fc-legend { display: flex; flex-wrap: wrap; gap: 1rem; color: #6c757d; font-size: 0.9rem; }
+  .fc-swatch { width: 0.85rem; height: 0.85rem; border-radius: 0.2rem; display: inline-block; margin-right: 0.35rem; vertical-align: -0.1rem; }
+  @media print { .fc-filters, .navbar { display: none !important; } }
+</style>
+{% endblock %}
+
+{% block section1 %}
+<div class="container my-4">
+  <p class="text-muted">
+    Stock sheds on hand plus Ordered stock sheds arriving on planned loads, if nothing else sells.
+    {% if forecast.store %}Store: <strong>{{ forecast.store.name }}</strong>.{% else %}All stores.{% endif %}
+  </p>
+
+  <form method="get" class="fc-filters card card-body mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="fc-days">Window</label>
+        <select id="fc-days" name="days" class="form-select form-select-sm">
+          {% for preset in window_presets %}
+          <option value="{{ preset }}" {% if params.days == preset %}selected{% endif %}>{{ preset }} days</option>
+          {% endfor %}
+          {% if params.days not in window_presets %}
+          <option value="{{ params.days }}" selected>{{ params.days }} days</option>
+          {% endif %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="fc-end">Or end date</label>
+        <input id="fc-end" type="date" name="end" class="form-control form-control-sm" min="{{ params.today|date:'Y-m-d' }}">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="fc-store">Store</label>
+        <select id="fc-store" name="store" class="form-select form-select-sm">
+          <option value="all" {% if not forecast.store %}selected{% endif %}>All stores</option>
+          {% for store in stores %}
+          <option value="{{ store.pk }}" {% if forecast.store and forecast.store.pk == store.pk %}selected{% endif %}>{{ store.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label small mb-1" for="fc-width">Width</label>
+        <select id="fc-width" name="width" class="form-select form-select-sm">
+          <option value="">All</option>
+          {% for value, label in width_choices %}
+          <option value="{{ value }}" {% if params.width == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="fc-style">Style</label>
+        <select id="fc-style" name="style" class="form-select form-select-sm">
+          <option value="">All</option>
+          {% for value, label in style_choices %}
+          <option value="{{ value }}" {% if params.style == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label small mb-1" for="fc-group">Group</label>
+        <select id="fc-group" name="group" class="form-select form-select-sm">
+          <option value="total" {% if params.group == "total" %}selected{% endif %}>Total</option>
+          <option value="width" {% if params.group == "width" %}selected{% endif %}>By width</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" name="to_order" value="1" id="fc-to-order" {% if params.include_to_order %}checked{% endif %}>
+          <label class="form-check-label small" for="fc-to-order">Count To Order sheds on a load</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary">Update</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="card card-body h-100">
+        <div class="fc-kpi-value" data-testid="fc-on-hand">{{ forecast.on_hand }}</div>
+        <div class="fc-kpi-label">On hand today</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card card-body h-100">
+        <div class="fc-kpi-value" data-testid="fc-arriving">{{ forecast.arriving_in_window }}</div>
+        <div class="fc-kpi-label">Arriving by {{ forecast.end|date:"M j" }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card card-body h-100">
+        <div class="fc-kpi-value" data-testid="fc-end-total">{{ forecast.end_total }}</div>
+        <div class="fc-kpi-label">Projected on {{ forecast.end|date:"M j" }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card card-body h-100">
+        {% if forecast.target %}
+        <div class="fc-kpi-value {% if forecast.gap_to_target < 0 %}text-danger{% else %}text-success{% endif %}" data-testid="fc-gap">
+          {% if forecast.gap_to_target > 0 %}+{% endif %}{{ forecast.gap_to_target }}
+        </div>
+        <div class="fc-kpi-label">Against target of {{ forecast.target }}{% if filtered %} (target covers all sheds){% endif %}</div>
+        {% else %}
+        <div class="fc-kpi-value text-muted">—</div>
+        <div class="fc-kpi-label">No stock shed target set</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body">
+      <h2 class="h5 mb-3">Projected stock sheds, {{ forecast.start|date:"M j" }} to {{ forecast.end|date:"M j, Y" }}</h2>
+      <svg class="fc-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Projected stock shed count by day">
+        {% for tick in chart.y_ticks %}
+        <line class="fc-grid" x1="{{ chart.plot_left }}" x2="{{ chart.plot_right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"></line>
+        <text class="fc-tick" x="{{ chart.plot_left|add:'-8' }}" y="{{ tick.y }}" text-anchor="end" dominant-baseline="middle">{{ tick.value }}</text>
+        {% endfor %}
+        <line class="fc-axis" x1="{{ chart.plot_left }}" x2="{{ chart.plot_right }}" y1="{{ chart.plot_bottom }}" y2="{{ chart.plot_bottom }}"></line>
+        {% for tick in chart.x_ticks %}
+        <text class="fc-tick" x="{{ tick.x }}" y="{{ chart.plot_bottom|add:'18' }}" text-anchor="middle">{{ tick.label }}</text>
+        {% endfor %}
+        {% for band in chart.bands %}
+        <path d="{{ band.path }}" fill="{{ band.color }}" fill-opacity="0.55" stroke="{{ band.color }}" stroke-width="1"><title>{{ band.width }} wide: {{ band.end }} at end</title></path>
+        {% endfor %}
+        {% if chart.target_y is not None %}
+        <line class="fc-target" x1="{{ chart.plot_left }}" x2="{{ chart.plot_right }}" y1="{{ chart.target_y }}" y2="{{ chart.target_y }}"></line>
+        <text class="fc-target-label" x="{{ chart.plot_right }}" y="{{ chart.target_y }}" dy="-6" text-anchor="end">Target {{ chart.target }}</text>
+        {% endif %}
+        <path class="fc-line" d="{{ chart.line_path }}"></path>
+        {% for step in chart.steps %}
+        <g>
+          <title>{{ step.title }}{% if step.overdue %} (overdue){% endif %}</title>
+          <circle class="{% if step.overdue %}fc-step-overdue{% else %}fc-step{% endif %}" cx="{{ step.x }}" cy="{{ step.y }}" r="4"></circle>
+          <text class="fc-step-label" x="{{ step.x }}" y="{{ step.y }}" dy="-9" text-anchor="middle">{{ step.label }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+      <div class="fc-legend mt-2">
+        <span><span class="fc-swatch" style="background: var(--bs-primary, #4b8b3b);"></span>Projected total</span>
+        {% if chart.target_y is not None %}<span><span class="fc-swatch" style="background: #b34a3c;"></span>Stock shed target</span>{% endif %}
+        <span><span class="fc-swatch" style="background: #c98a1b;"></span>Overdue load, counted today</span>
+        {% for band in chart.bands %}
+        <span><span class="fc-swatch" style="background: {{ band.color }};"></span>{{ band.width }} wide</span>
+        {% endfor %}
+      </div>
+      <p class="small text-muted mt-2 mb-0">
+        Arrival is the load's pickup date{% if forecast.transit_days %} plus {{ forecast.transit_days }} day{{ forecast.transit_days|pluralize }}{% endif %}.
+        {% if forecast.include_to_order %}To Order sheds already on a load are counted.{% else %}To Order sheds are not counted.{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body">
+      <h2 class="h5 mb-3">Loads arriving in this window</h2>
+      {% if forecast.arrivals %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle" data-testid="fc-arrivals">
+          <thead>
+            <tr><th>Load</th><th>Expected</th><th>Status</th><th class="text-end">Sheds</th><th class="text-end">Running total</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for arrival in forecast.arrivals %}
+            <tr>
+              <td>
+                {% if arrival.load %}<a href="{% url 'review_load' arrival.load.pk %}">{{ arrival.label }}</a>{% else %}{{ arrival.label }}{% endif %}
+              </td>
+              <td>
+                {{ arrival.expected_date|date:"D M j" }}
+                {% if arrival.planned_date and arrival.planned_date != arrival.expected_date %}<div class="small text-muted">planned {{ arrival.planned_date|date:"M j" }}</div>{% endif %}
+                <div class="small text-muted">from {{ arrival.date_source }}</div>
+              </td>
+              <td>
+                {% if arrival.status == "overdue" %}<span class="badge text-bg-warning">Overdue</span>
+                {% elif arrival.status == "received" %}<span class="badge text-bg-secondary">Received</span>
+                {% else %}<span class="badge text-bg-success">Scheduled</span>{% endif %}
+              </td>
+              <td class="text-end">+{{ arrival.count }}</td>
+              <td class="text-end fw-semibold">{{ arrival.running_total }}</td>
+              <td>
+                <details>
+                  <summary class="small">Sheds</summary>
+                  <ul class="list-unstyled small mb-0">
+                    {% for shed in arrival.sheds %}
+                    <li><a href="{% url 'edit_shed' shed.pk %}">{{ shed.serial|default:"(no serial)" }}</a> {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}{% if shed.siding_color %}, {{ shed.get_siding_color_display }}/{{ shed.get_trim_color_display }}/{{ shed.get_roofing_color_display }}{% endif %}{% if shed.status == "toord" %} <span class="badge text-bg-light">To Order</span>{% endif %}</li>
+                    {% endfor %}
+                  </ul>
+                </details>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted mb-0" data-testid="fc-no-arrivals">No stock sheds are scheduled to arrive in this window.</p>
+      {% endif %}
+      {% if forecast.later_arrivals %}
+      <p class="small text-muted mt-2 mb-0">
+        {% with later=forecast.later_arrivals.0 %}Next load after this window: {{ later.label }} on {{ later.expected_date|date:"M j" }} (+{{ later.count }}).{% endwith %}
+      </p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body">
+      <h2 class="h5 mb-3">Not in the projection</h2>
+      <ul class="mb-0">
+        <li>
+          <strong data-testid="fc-unscheduled-count">{{ forecast.unscheduled|length }}</strong> unscheduled stock shed{{ forecast.unscheduled|length|pluralize }} with no arrival date.
+          {% if forecast.unscheduled %}
+          <details><summary class="small">Show</summary>
+            <ul class="small">
+              {% for item in forecast.unscheduled %}
+              <li><a href="{% url 'edit_shed' item.shed.pk %}">{{ item.shed.serial|default:"(no serial)" }}</a> {{ item.shed.width }}x{{ item.shed.length }} {{ item.shed.get_style_display }}: {{ item.reason }}</li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% endif %}
+        </li>
+        <li>
+          <strong data-testid="fc-received-on-po-count">{{ forecast.received_on_po|length }}</strong> received on the PO but not moved to Inventory in CrossCut.
+          {% if forecast.received_on_po %}
+          <details><summary class="small">Show</summary>
+            <ul class="small">
+              {% for shed in forecast.received_on_po %}
+              <li><a href="{% url 'edit_shed' shed.pk %}">{{ shed.serial|default:"(no serial)" }}</a> {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}</li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% endif %}
+        </li>
+        <li>
+          <strong data-testid="fc-customer-held-count">{{ forecast.customer_held_count }}</strong> Inventory shed{{ forecast.customer_held_count|pluralize }} held for a customer, not counted as stock.
+        </li>
+        {% if forecast.received_still_ordered %}
+        <li>
+          <strong>{{ forecast.received_still_ordered|length }}</strong> shed{{ forecast.received_still_ordered|length|pluralize }} on a received load still marked Ordered. They are counted, but should probably be moved to Inventory.
+          <details><summary class="small">Show</summary>
+            <ul class="small">
+              {% for shed in forecast.received_still_ordered %}
+              <li><a href="{% url 'edit_shed' shed.pk %}">{{ shed.serial|default:"(no serial)" }}</a> {{ shed.width }}x{{ shed.length }} {{ shed.get_style_display }}</li>
+              {% endfor %}
+            </ul>
+          </details>
+        </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+
+  {% if forecast.end_by_width %}
+  <div class="card mb-4">
+    <div class="card-body">
+      <h2 class="h5 mb-3">Projected on {{ forecast.end|date:"M j" }} by width</h2>
+      <table class="table table-sm w-auto mb-0">
+        <thead><tr><th>Width</th><th class="text-end">Today</th><th class="text-end">Projected</th></tr></thead>
+        <tbody>
+          {% for row in width_rows %}
+          <tr><td>{{ row.width }} ft</td><td class="text-end">{{ row.today }}</td><td class="text-end">{{ row.end }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
