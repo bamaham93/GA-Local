@@ -108,3 +108,41 @@ class DesignerCreateTests(TestCase):
         conflict = self.create(Shed.Status.WISH_LIST, request_id=key)
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(Shed.objects.count(), 1)
+
+    def test_unmapped_vent_cannot_create_an_incomplete_order(self):
+        self.config["vents"] = {"cupola": "large", "gable": "garden"}
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("cupola", response.json()["error"])
+        self.assertFalse(Shed.objects.exists())
+
+    def test_notes_edit_fallback_includes_current_notes_and_saved_opening_treatments(self):
+        self.config["notes"] = "Original Designer note"
+        response = self.create(Shed.Status.WISH_LIST)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        shed.notes = "Updated CrossCut note"
+        shed.save(update_fields=["notes"])
+
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertEqual(reopened.status_code, 200)
+        payload = reopened.context["designer_import"]
+        self.assertEqual(payload["configuration"]["notes"], "Updated CrossCut note")
+        self.assertEqual(payload["fallback_configuration"], self.config)
+
+    def test_deluxe_door_matches_trim_and_current_inventory_edits_take_precedence(self):
+        self.config["trimLevel"] = "newengland"
+        self.config["walls"]["front"][0]["windowTrim"] = True
+        ShedOption.objects.create(name="Window Trim")
+        response = self.create(Shed.Status.WISH_LIST)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        self.assertEqual(shed.door_color, shed.trim_color)
+        self.assertEqual(shed.window_trim_color, shed.trim_color)
+        shed.width = "10"
+        shed.save()
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertIsNone(reopened.context["designer_saved_state"])
+        self.assertEqual(
+            reopened.context["designer_import"]["configuration"]["width"], 10
+        )
