@@ -92,7 +92,15 @@ const gableTop = 8.625 / 12 + y1 + (y2 - y1) * (miniSpec.w / 2 - z1) / (z2 - z1)
 assert(miniGlass.position.y + miniSpec.h / 2 <= gableTop + 1e-6);
 const colors=await mod('colors.js');
 const uses={siding:'all',trim:'all',roof:'off',door:'all',shutter:'all'};
-const canonical=[{id:'paint:Whi',name:'White',hex:null,parts:['siding','trim','door','shutter'],use:uses},{id:'paint:Clay',name:'Clay',hex:null,parts:['siding','trim','door','shutter'],use:uses}];
+const roofUses={siding:'off',trim:'off',roof:'all',door:'off',shutter:'off'};
+const canonical=[
+ {id:'paint:Whi',name:'White',hex:null,parts:['siding','trim','door','shutter'],use:uses,siding_materials:['vinyl','paint'],roof_types:[]},
+ {id:'paint:Clay',name:'Clay',hex:null,parts:['siding','trim','door','shutter'],use:uses,siding_materials:['vinyl','paint'],roof_types:[]},
+ {id:'paint:Khaki',name:'Khaki',hex:null,parts:['siding','trim','door','shutter'],use:uses,siding_materials:['vinyl'],roof_types:[]},
+ {id:'paint:IrOre',name:'Iron Ore',hex:null,parts:['siding','trim','door','shutter'],use:uses,siding_materials:['paint'],roof_types:[]},
+ {id:'roof:DBla',name:'Dual Black',hex:null,parts:['roof'],use:roofUses,siding_materials:[],roof_types:['shingles']},
+ {id:'roof:dwood',name:'Drift Wood',hex:null,parts:['roof'],use:roofUses,siding_materials:[],roof_types:['metal']},
+];
 let server={colors:canonical,revision:null};
 globalThis.fetch=async (url,opts={})=>{
  if(opts.method==='POST') {
@@ -103,7 +111,14 @@ globalThis.fetch=async (url,opts={})=>{
  return {ok:true,json:async()=>server};
 };
 await colors.loadCatalog();
-assert.deepEqual(colors.availableColors('siding','signature'),[['White','paint:Whi'],['Clay','paint:Clay']]);
+const recoveredLegacy=colors.clean([{name:'White',hex:'#ffffff',use:uses}])[0];
+assert.equal(Object.hasOwn(recoveredLegacy,'siding_materials'),false);
+assert.equal(Object.hasOwn(recoveredLegacy,'roof_types'),false);
+assert.deepEqual(colors.availableColors('siding','signature',{siding:'paint'}).map(x=>x[1]),['paint:Whi','paint:Clay','paint:IrOre']);
+assert.deepEqual(colors.availableColors('siding','signature',{siding:'vinyl'}).map(x=>x[1]),['paint:Whi','paint:Clay','paint:Khaki']);
+assert.deepEqual(colors.availableColors('trim','signature').map(x=>x[1]),['paint:Whi','paint:Clay','paint:IrOre']);
+assert.deepEqual(colors.availableColors('roof','signature',{roof:'shingles'}).map(x=>x[1]),['roof:DBla']);
+assert.deepEqual(colors.availableColors('roof','signature',{roof:'metal'}).map(x=>x[1]),['roof:dwood']);
 assert.equal(colors.colorValueOf('paint:Whi'),'#888888');
 const editorRevision=colors.exportCatalog().revision;
 const configured=[{...canonical[1],hex:'#123456'},{...canonical[0],hex:'#123456'}];
