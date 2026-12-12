@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 18414)
-Total output lines: 1218
-
 import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
@@ -332,7 +329,427 @@ function renderSections() {
 
   const interior = `<div class="group">${label('Interior Options')}<div class="opts">${INTERIOR.map((o) => {
     const on = state.interior.includes(o.id);
-    return `<button class="opt${on ? ' sel' : ''}" data-interior="${o.id}" role="checkbox" aria-checked="${on}">${check(on)}<span>${esc(o.name)}</…6414 tokens truncated…eateElement('a');
+    return `<button class="opt${on ? ' sel' : ''}" data-interior="${o.id}" role="checkbox" aria-checked="${on}">${check(on)}<span>${esc(o.name)}</span></button>`;
+  }).join('')}</div></div>`;
+
+  const flooring = `<div class="group">${label('Flooring:', nameOf(FLOORING, state.flooring))}${radios('flooring', FLOORING, state.flooring)}</div>`;
+
+  const details = `<div class="group">${specList()}</div>
+    <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>`;
+
+  $('#sections').innerHTML =
+    section('size', 'Size', size) + section('style', 'Style', style) + section('doors', 'Doors &amp; Windows', doors) +
+    section('colors', 'Colors', colorBody) + section('interior', 'Interior', interior) + section('flooring', 'Flooring', flooring) +
+    section('details', 'Details', details);
+}
+
+function specRows() {
+  const st = styleOf(state.style);
+  return [
+    ['Style', st.name], ['Size', `${state.width}' × ${state.length}'`], ['Siding', nameOf(SIDING, state.siding)],
+    ['Siding Color', colorName('siding', state.colors.siding)], ['Trim Level', nameOf(TRIM_LEVELS, state.trimLevel)], ['Porch', nameOf(PORCH, state.porch)],
+    ['Wall Raise', nameOf(WALL_RAISES, state.wallRaise)], ['Wall Height', wallText(currentWalls())], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
+    ...WALLS.map((w) => [w.name, wallSummary(state.walls[w.id] || [])]),
+    ...(hasGarage(state.walls) ? [['Garage Door', garageSummary()]] : []),
+    ['Venting', ventSummary()],
+    ['Wall Framing', '2x4'],
+    ['Flooring', nameOf(FLOORING, state.flooring)], ['Interior', state.interior.map((i) => nameOf(INTERIOR, i)).join(', ') || 'None'],
+    ['Build on Site', state.buildOnSite ? 'Yes' : 'No'], ['Delivery ZIP', zip || 'Not entered'],
+    ...(state.sourceImport ? [['CrossCut Shed', state.sourceImport.source.serial], ['Unplaced Features', (state.unplaced || []).map(i => `${i.name} #${i.index}`).join(', ') || 'None'], ['Imported Options', state.sourceImport.options.map(o => `${o.name} × ${o.quantity}${o.note ? ` (${o.note})` : ''}`).join('; ')]] : []),
+  ];
+}
+/* Venting: gable vents (not on hip roofs), ridge vent and cupola (need a ridge: not on lean-to roofs) */
+function ventingOptions(st) {
+  const v = state.vents;
+  const hip = st.profile === 'hip', lean = st.profile === 'lean';
+  const pick = (key, list, cur) => `<div class="opts">${list.map((o) => `<button class="opt${o.id === cur ? ' sel' : ''}" data-vent="${key}" data-val="${o.id}" role="radio" aria-checked="${o.id === cur}">${radio(o.id === cur)}<span>${esc(o.name)}</span></button>`).join('')}</div>`;
+  const toggle = (key, text) => `<div class="opts"><button class="opt${v[key] ? ' sel' : ''}" data-vent="${key}" data-val="toggle" role="checkbox" aria-checked="${v[key]}">${check(v[key])}<span>${text}</span></button></div>`;
+  return `<div class="group">${label('Venting')}
+    ${hip ? '<p class="desc">Hip roofs have no gables, so gable vents aren’t available.</p>' : `${label('Gable Vents:', nameOf(GABLE_VENTS, v.gable))}${pick('gable', GABLE_VENTS, v.gable)}`}
+    ${lean ? '<p class="desc note">Ridge vents and cupolas need a roof ridge, so they aren’t available on this style.</p>' : `
+      <div class="vent-gap">${toggle('ridge', 'Ridge Vent')}</div>
+      ${label('Cupola:', nameOf(CUPOLAS, v.cupola))}${pick('cupola', CUPOLAS, v.cupola)}
+      ${v.cupola !== 'none' ? `<div class="vent-gap">${toggle('copper', 'Copper Cupola Roof')}</div>` : ''}`}
+  </div>`;
+}
+function ventSummary() {
+  const v = state.vents, st = styleOf(state.style);
+  const parts = [];
+  if (v.gable !== 'none' && st.profile !== 'hip') parts.push(nameOf(GABLE_VENTS, v.gable));
+  if (st.profile !== 'lean') {
+    if (v.ridge) parts.push('Ridge Vent');
+    if (v.cupola !== 'none') parts.push(nameOf(CUPOLAS, v.cupola) + (v.copper ? ', copper roof' : ''));
+  }
+  return parts.join('; ') || 'None';
+}
+
+/* Garage door choices, shown once the design has a garage door */
+const garageWindowsFor = (panel) => GARAGE_WINDOWS.filter((w) => w.panels.includes(panel));
+function garageSummary() {
+  const gd = state.garageDoor;
+  const parts = [nameOf(GARAGE_STYLES, gd.style), nameOf(GARAGE_PANELS, gd.panel)];
+  if (gd.style === 'homestead' && gd.windows !== 'none') parts.push(`${nameOf(GARAGE_WINDOWS, gd.windows)} windows`);
+  parts.push(nameOf(GARAGE_COLORS, gd.color));
+  return parts.join(', ');
+}
+function garageOptions() {
+  if (!hasGarage(state.walls)) return '';
+  const gd = state.garageDoor;
+  const pick = (key, list, cur) => `<div class="opts">${list.map((o) => `<button class="opt${o.id === cur ? ' sel' : ''}" data-garage="${key}" data-val="${o.id}" role="radio" aria-checked="${o.id === cur}">${radio(o.id === cur)}<span>${esc(o.name)}</span></button>`).join('')}</div>`;
+  const color = GARAGE_COLORS.find((c) => c.id === gd.color) || GARAGE_COLORS[0];
+  const colorRow = (tier) => `<p class="desc">${tier} colors</p><div class="colors">${GARAGE_COLORS.filter((c) => c.tier === tier).map((c) =>
+    `<button class="color${c.id === gd.color ? ' sel' : ''}" data-garage="color" data-val="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}" style="background:${c.hex}"></button>`).join('')}</div>`;
+  return `<div class="group">${label('Garage Door:', nameOf(GARAGE_STYLES, gd.style))}${pick('style', GARAGE_STYLES, gd.style)}
+      ${label('Panels:', nameOf(GARAGE_PANELS, gd.panel))}${pick('panel', GARAGE_PANELS, gd.panel)}
+      ${gd.style === 'homestead' ? `${label('Windows:', nameOf(GARAGE_WINDOWS, gd.windows))}<div class="chips">${garageWindowsFor(gd.panel).map((w) =>
+        `<button class="chip${w.id === gd.windows ? ' sel' : ''}" data-garage="windows" data-val="${w.id}" aria-pressed="${w.id === gd.windows}">${esc(w.name)}</button>`).join('')}</div>` : ''}
+      ${label('Garage Door Color:', `${color.name} (${color.tier})`)}${colorRow('Standard')}${colorRow('Premium')}
+      <p class="desc note">Garage doors are 9' × 7' for now; more sizes are coming.</p></div>`;
+}
+
+function wallSummary(list) {
+  if (!list.length) return 'Plain';
+  const counts = {};
+  for (const o of list) {
+    const d = doorDetails(o);
+    const windowOptions = isWindow(o.type) ? ` (${o.windowTrim ? 'Trim' : ''}${o.windowTrim && o.shutters ? ' + ' : ''}${o.shutters ? 'Shutters' : ''}${!o.windowTrim && !o.shutters ? 'No trim or shutters' : ''})` : '';
+    const label = OPENING_TYPES[o.type].name + (d ? ` (${d})` : '') + windowOptions;
+    counts[label] = (counts[label] || 0) + 1;
+  }
+  return Object.entries(counts).map(([t, n]) => `${n > 1 ? `${n} × ` : ''}${t}`).join(', ');
+}
+const specList = () => `<dl class="spec">${specRows().map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+
+let lastShapeKey = '';
+function renderImportNotice() {
+  let notice = $('#importNotice');
+  if (!state.sourceImport) { if (notice) notice.hidden = true; return; }
+  if (!notice) { notice = document.createElement('div'); notice.id = 'importNotice'; notice.className = 'import-notice'; $('#app').prepend(notice); }
+  notice.hidden = false;
+  const payload = state.sourceImport;
+  const count = state.unplaced?.length || 0;
+  notice.innerHTML = `<b>${esc(payload.source.serial)}</b> · Working copy. CrossCut is unchanged.
+    ${count ? `<button class="mini" data-action="placement">Place ${count} remaining feature${count === 1 ? '' : 's'}</button>` : ''}
+    <a href="/inventory/edit_shed/${Number(payload.source.shed_id)}">Back to shed</a>
+    <details><summary>Imported options${payload.exceptions.length ? ' · review needed' : ''}</summary>
+    <ul>${payload.options.map(o => `<li>${esc(o.name)} × ${esc(o.quantity)}${o.color ? ` · ${esc(o.color)}` : ''}${o.window_grid_color ? ` · grid ${esc(o.window_grid_color)}` : ''}${o.note ? ` · ${esc(o.note)}` : ''}</li>`).join('')}</ul>
+    ${payload.exceptions.map(e => `<p>${esc(e.value)}: ${esc(e.reason)}</p>`).join('')}
+    ${!state.roof ? '<p>Roof material needs review. The preview uses neutral placeholder geometry.</p>' : ''}
+    ${(state.unplaced || []).map(i => `<p>Unplaced: ${esc(i.name)} · ${i.index} of ${i.quantity}. ${esc(i.reason || '')}</p>`).join('')}</details>`;
+}
+
+function openPlacementGuide() {
+  const queue = [...(state.unplaced || [])];
+  let cursor = 0;
+  function next() {
+    const item = queue[cursor++];
+    if (!item) { closeDialog(); render(); return; }
+    const proposal = suggestedPlacement(state, item);
+    const proposedWall = proposal?.wall || item.preferredWall || (styleOf(state.style).sideOpenings === false ? 'left' : 'front');
+    const problem = proposal ? item.reason : 'No legal location is available. Free wall space, remove shutters/trim, choose a smaller opening or increase the shed size. This feature will stay in the design as unplaced.';
+    dialog(`${item.name} · ${item.index} of ${item.quantity}`, `
+      <p>${esc(problem || 'Confirm the proposed location or choose another.')}</p>
+      <form id="placementForm">
+        <label>Wall<select class="field" id="placementWall" aria-label="Placement wall">${WALLS.filter(w => styleOf(state.style).sideOpenings !== false || ['left', 'right'].includes(w.id)).map(w => `<option value="${w.id}"${w.id === proposedWall ? ' selected' : ''}>${w.name}</option>`).join('')}</select></label>
+        <label>Feet from center (negative = left, positive = right)<input class="field" id="placementOffset" aria-label="Placement offset" type="number" step="any" value="${proposal?.x ?? 0}" required></label>
+        <p id="placementProblem" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn-start" id="placementAccept">Accept placement</button>
+        <button type="button" class="mini" id="placementDefer">Keep unplaced</button>
+        <a href="/inventory/edit_shed/${Number(state.sourceImport.source.shed_id)}">Cancel import</a>
+      </form>`, body => {
+      const wall = $('#placementWall', body), offset = $('#placementOffset', body);
+      const validate = () => {
+        const opening = { ...item.opening, x: offset.value === '' ? NaN : Number(offset.value) };
+        const reason = placementProblem(state, wall.value, opening);
+        $('#placementProblem', body).textContent = reason || `${WALLS.find(w => w.id === wall.value).name} · ${positionText(opening.x)}`;
+        $('#placementAccept', body).disabled = !!reason;
+        return reason;
+      };
+      wall.addEventListener('change', () => {
+        const suggested = suggestedPlacement(state, { ...item, preferredWall: wall.value });
+        if (suggested?.wall === wall.value) offset.value = suggested.x;
+        validate();
+      });
+      offset.addEventListener('input', validate);
+      $('#placementForm', body).addEventListener('submit', event => {
+        event.preventDefault();
+        if (validate()) return;
+        undoStack.push(structuredClone(state));
+        state.walls[wall.value].push({ ...item.opening, x: Number(offset.value) });
+        state.unplaced = state.unplaced.filter(i => i !== item);
+        selectedWall = wall.value;
+        render(); next();
+      });
+      $('#placementDefer', body).addEventListener('click', () => { item.reason = problem; render(); next(); });
+      validate(); wall.focus();
+    });
+  }
+  next();
+}
+
+function render() {
+  renderImportNotice();
+  const st = styleOf(state.style);
+  const titleStyle = document.createElement('b');
+  titleStyle.textContent = st.name;
+  $('#title').replaceChildren(titleStyle, document.createTextNode(` (${state.width}x${state.length})`));
+  const panel = $('#panel'), top = panel.scrollTop;
+  renderSections();
+  panel.scrollTop = top;
+  $('#zipLink').textContent = zip || 'Enter zip code';
+  $('#favBtn').classList.toggle('on', isFavorite());
+  if (viewer) {
+    const key = `${state.style}|${state.width}|${state.length}|${state.porch}`;
+    viewer.setDesign(modelConfig());
+    if (key !== lastShapeKey) viewer.resetView();
+    lastShapeKey = key;
+  }
+  saveHash();
+}
+
+/* ---------- Panel events ---------- */
+$('#sections').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('manageColors' in d) { openColorManager(); return; }
+  if ('wallSettings' in d) { openWallSettings(); return; }
+  if (d.toggle) { open.has(d.toggle) ? open.delete(d.toggle) : open.add(d.toggle); refreshUI(); return; }
+  if (d.wall) { selectedWall = d.wall; refreshUI(); return; }
+  if (d.add) { addOpening(d.add); return; }
+  if (d.move) { moveOpening(+d.idx, +d.move); return; }
+  if (d.remove) {
+    const list = state.walls[selectedWall].filter((_, i) => i !== +d.remove);
+    change({ walls: { ...state.walls, [selectedWall]: list } });
+    return;
+  }
+  if (d.cat) {
+    const cat = CATEGORIES.find((c) => c.id === JSON.parse(d.val));
+    change({ category: cat.id, ...styleDefaults(cat.styles[0]) });
+    return;
+  }
+  if (d.style) { change(styleDefaults(styleOf(d.style))); return; }
+  if (d.set === 'trimLevel') {
+    // New England Deluxe comes without shutters, Signature with them (either can be changed after)
+    const level = JSON.parse(d.val);
+    if (level !== 'newengland' && styleOf(state.style).nedOnly) {
+      toast(`The ${styleOf(state.style).name} is only available with New England Deluxe trim`);
+      return;
+    }
+    if (level !== state.trimLevel) change({ trimLevel: level });
+    return;
+  }
+  if (d.windowOption) {
+    const [windowTrim, shutters] = ({ none: [false, false], trim: [true, false], shutters: [false, true], both: [true, true] })[d.val];
+    const list = (state.walls[selectedWall] || []).map((o, i) => i === +d.idx ? { ...o, windowTrim, shutters } : o);
+    change({ walls: { ...state.walls, [selectedWall]: list } }); return;
+  }
+  if (d.set) { change({ [d.set]: JSON.parse(d.val) }); return; }
+  if (d.flag) { change({ [d.flag]: !state[d.flag] }); return; }
+  if (d.color) { change({ colors: { ...state.colors, [d.color]: d.val } }); return; }
+  if (d.size) {
+    const [w, l] = d.size.split('x').map(Number);
+    const walls = styleOf(state.style).id === 'mini-barn' && isMiniBarnDefaultWalls(state.walls, state.width)
+      ? miniBarnWallsForSize(w, state.walls) : state.walls;
+    change({ width: w, length: l, walls }); return;
+  }
+  if (d.vent) {
+    const v = { ...state.vents };
+    if (d.val === 'toggle') v[d.vent] = !v[d.vent];
+    else v[d.vent] = d.val;
+    if (v.cupola === 'none') v.copper = false;
+    change({ vents: v });
+    return;
+  }
+  if (d.garage) {
+    const gd = { ...state.garageDoor, [d.garage]: d.val };
+    if (!garageWindowsFor(gd.panel).some((w) => w.id === gd.windows)) gd.windows = 'none';
+    change({ garageDoor: gd });
+    return;
+  }
+  if (d.interior) {
+    const has = state.interior.includes(d.interior);
+    change({ interior: has ? state.interior.filter((i) => i !== d.interior) : [...state.interior, d.interior] });
+  }
+});
+$('#sections').addEventListener('input', (e) => { if (e.target.id === 'notes') { state.notes = e.target.value; saveHash(); } });
+
+/* Per-door choices: wood or fiberglass, glass design, slab or pre-hung */
+function doorOptions(o, i) {
+  const sel = (opt, list, cur, aria) => `<select class="door-sel" data-door-opt="${opt}" data-idx="${i}" aria-label="${aria}">${list.map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
+  const fg = o.finish === 'fiberglass';
+  return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type), o.lite, 'Glass design') + sel('hung', hangOptions(o.type), o.hung, 'Slab or pre-hung') : ''}</span>`;
+}
+function windowOptionPicker(o, i) {
+  const current = o.windowTrim ? (o.shutters ? 'both' : 'trim') : (o.shutters ? 'shutters' : 'none');
+  const choices = [['none', 'None'], ['trim', 'Trim'], ['shutters', 'Shutters'], ['both', 'Both']];
+  return `<span class="window-options" role="radiogroup" aria-label="${esc(OPENING_TYPES[o.type].name)} options">${choices.map(([id, name]) =>
+    `<button class="window-option${current === id ? ' sel' : ''}" data-window-option="1" data-idx="${i}" data-val="${id}" role="radio" aria-checked="${current === id}">${name}</button>`).join('')}</span>`;
+}
+
+$('#sections').addEventListener('change', (e) => {
+  const custom = e.target.closest('[data-custom-color]');
+  if (custom) { change({ colors: { ...state.colors, [custom.dataset.customColor]: custom.value } }); return; }
+  const s = e.target.closest('[data-door-opt]');
+  if (!s) return;
+  const list = state.walls[selectedWall].map((o, k) => (k === +s.dataset.idx ? normalizeDoor({ ...o, [s.dataset.doorOpt]: s.value }) : o));
+  change({ walls: { ...state.walls, [selectedWall]: list } });
+});
+/* ---------- Doors & windows on the selected wall ---------- */
+const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
+
+function addOpening(type) {
+  if (styleOf(state.style).sideOpenings === false && ['front', 'back'].includes(selectedWall)) {
+    toast('Mini Barns do not allow doors or windows on the side walls. Use either gable end.');
+    return;
+  }
+  const list = state.walls[selectedWall] || [];
+  const len = wallLength(selectedWall, state.length, state.width);
+  const windowOptions = isWindow(type) ? { windowTrim: styleOf(state.style).windowTrimDefault !== false, shutters: false } : {};
+  const suggestion = state.sourceImport ? suggestedPlacement(state, { opening: { type, ...windowOptions }, preferredWall: selectedWall }) : null;
+  const x = state.sourceImport ? (suggestion?.wall === selectedWall ? suggestion.x : null) : findSpot(list, { type, ...windowOptions }, len, state.shutters);
+  if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
+  const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x, ...windowOptions })] } };
+  if (type === 'garage' && !hasGarage(state.walls)) {
+    const before = currentWalls();
+    const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });
+    if (after.front > before.front + 1e-6 || after.back > before.back + 1e-6) toast(`Walls raised to ${feetText(Math.min(after.front, after.back))} to fit the garage door`);
+  }
+  change(patch);
+}
+
+function moveOpening(i, dir) {
+  const list = state.walls[selectedWall];
+  const len = wallLength(selectedWall, state.length, state.width);
+  const o = list[i];
+  // Step 1 ft; hop over a neighbour if the next free spot is past it
+  for (let step = 1; step <= len; step += 0.5) {
+    const x = Math.round((o.x + dir * step) * 2) / 2;
+    if (Math.abs(x) > len / 2) break;
+    if (state.sourceImport ? !placementProblem(state, selectedWall, { ...o, x }, i) : fits(list, { ...o, x }, len, state.shutters, i)) {
+      const next = list.map((p, k) => (k === i ? { ...p, x } : p));
+      change({ walls: { ...state.walls, [selectedWall]: next } });
+      return;
+    }
+  }
+  toast(`It can't move any further ${dir < 0 ? 'left' : 'right'}`);
+}
+
+/** Re-draw the panel and the model without recording an undo step (selection and open sections only). */
+function refreshUI() {
+  const panel = $('#panel'), top = panel.scrollTop;
+  renderSections();
+  panel.scrollTop = top;
+  if (viewer) viewer.setDesign(modelConfig());
+}
+
+function selectWallFromModel(wall) {
+  selectedWall = wall;
+  open.add('doors');
+  refreshUI();
+  const sec = $('[data-acc="doors"]');
+  if (sec) $('#panel').scrollTo({ top: sec.offsetTop - $('#panel').offsetTop, behavior: 'smooth' });
+  toast(`${WALLS.find((w) => w.id === wall).name} selected`);
+}
+
+function styleDefaults(st) {
+  const patch = { style: st.id };
+  if (state.sourceImport) return patch;
+  if (st.nedOnly && state.trimLevel !== 'newengland') {
+    Object.assign(patch, { trimLevel: 'newengland', shutters: false });
+    toast(`The ${st.name} comes with New England Deluxe trim`);
+  } else if (st.nedUnavailable && state.trimLevel === 'newengland') {
+    Object.assign(patch, { trimLevel: 'signature' });
+  }
+  if (st.id === 'mini-barn') {
+    patch.walls = miniBarnDefaultWalls(state.width);
+    selectedWall = 'left';
+  } else if (st.sideOpenings === false) patch.walls = { ...state.walls, front: [], back: [] };
+  if (st.garage && !hasGarage(state.walls)) {
+    const len = wallLength('left', state.length, state.width);
+    const left = (state.walls.left || []).filter((o) => isWindow(o.type));
+    const x = findSpot(left, 'garage', len, state.shutters);
+    patch.walls = { ...state.walls, left: x === null ? [{ type: 'garage', x: 0 }] : [...left, { type: 'garage', x }] };
+  }
+  const vinylNow = styleOf(state.style).family === 'vinyl';
+  if (st.family === 'vinyl' && !vinylNow) Object.assign(patch, { siding: 'lap', colors: { ...state.colors, siding: 'paint:Clay', trim: 'paint:Whi' } });
+  if (st.family === 'painted' && vinylNow) Object.assign(patch, { siding: 'panel', colors: { ...state.colors, siding: DEFAULT.colors.siding, trim: DEFAULT.colors.trim } });
+  if (st.roof) patch.roof = st.roof;
+  const [w, l] = closestSize(st, state.width, state.length);
+  if (w !== state.width || l !== state.length) { patch.width = w; patch.length = l; }
+  return patch;
+}
+
+/** The offered size nearest to w x l for a style (same size when it's offered). */
+function closestSize(st, w, l) {
+  const list = sizesFor(st);
+  if (list.some(([a, b]) => a === w && b === l)) return [w, l];
+  let best = list[0], bestD = Infinity;
+  for (const [a, b] of list) {
+    const d = Math.abs(a - w) * 3 + Math.abs(b - l); // keep the width if possible
+    if (d < bestD) { bestD = d; best = [a, b]; }
+  }
+  return best;
+}
+
+/* ---------- Saved designs, favorites, sharing ---------- */
+const saved = () => JSON.parse(localStorage.getItem('shed.saved') || '[]');
+const putSaved = (list) => localStorage.setItem('shed.saved', JSON.stringify(list));
+const designKey = () => JSON.stringify({ ...state, notes: '' });
+const isFavorite = () => saved().some((s) => s.fav && s.key === designKey());
+
+function saveDesign(fav = false) {
+  const list = saved();
+  const key = designKey();
+  const existing = list.find((s) => s.key === key);
+  if (existing) { if (fav) existing.fav = !existing.fav; else existing.time = Date.now(); }
+  else list.unshift({ key, state: structuredClone(state), name: `${styleOf(state.style).name} (${state.width}×${state.length})`, time: Date.now(), fav });
+  putSaved(list);
+  $('#favBtn').classList.toggle('on', isFavorite());
+  toast(fav ? (isFavorite() ? 'Added to your favorites' : 'Removed from favorites') : 'Design saved on this device');
+}
+
+function saveHash() {
+  try { window.history.replaceState(null, '', (state.sourceImport ? '/designer/' : '') + '#d=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))))); } catch { /* ignore */ }
+}
+function loadFromHash() {
+  const m = location.hash.match(/#d=(.+)$/);
+  if (!m) return null;
+  try { return normalize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); } catch { return null; }
+}
+
+/* ---------- Dialogs ---------- */
+/* ---------- Manage Colors window ---------- */
+function openColorManager() {
+  if (document.body.dataset.canManageColors !== 'true') return;
+  let rows = getCatalog();
+  let editorRevision = exportCatalog().revision;
+  const previousBrowserColors = () => {
+    try { return clean(JSON.parse(localStorage.getItem('shed.colors.v1'))); }
+    catch { return []; }
+  };
+  const rowHtml = (c, i) => `<div class="cm-row" data-cm-index="${i}" data-cm-id="${esc(c.id)}">
+    <button class="cm-drag op-btn" draggable="true" aria-label="Move ${esc(c.name)}" title="Drag to reorder; use arrow keys to move">↕</button>
+    <input type="color" class="cm-hex" value="${c.hex || '#888888'}" data-unset="${!c.hex}" title="${c.hex || 'Preview value not set'}" aria-label="Color for ${esc(c.name)}">
+    <input class="field cm-name" value="${esc(c.name)}" aria-label="Color name" readonly title="${c.hex ? 'Name from the Shed model' : 'Preview value not set; choose a color swatch'}">
+    ${PARTS.map(([p, n]) => `<label class="cm-use"><span>${n}</span><select data-part="${p}" aria-label="${n}"${c.parts?.includes(p) ? '' : ' disabled'}>${AVAILABILITY.map(([v, t]) => `<option value="${v}"${c.use[p] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+    <label class="cm-use"><span>Siding type</span><select data-category="siding_materials" aria-label="Siding type"${c.parts?.includes('siding') ? '' : ' disabled'}>${SIDING_MATERIAL_OPTIONS.map(([v, t]) => `<option value="${v}"${(c.siding_materials || []).join(',') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="cm-use"><span>Roof type</span><select data-category="roof_types" aria-label="Roof type"${c.parts?.includes('roof') ? '' : ' disabled'}>${ROOF_TYPE_OPTIONS.map(([v, t]) => `<option value="${v}"${(c.roof_types || []).join(',') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <span title="Shed model color">${c.hex ? '' : '—'}</span>
+  </div>`;
+  const draw = (body) => { $('.cm-list', body).innerHTML = rows.map(rowHtml).join(''); };
+  const read = (body) => {
+    rows = [...body.querySelectorAll('.cm-row')].map((r) => ({
+      ...getCatalog().find(c => c.id === r.dataset.cmId),
+      id: r.dataset.cmId,
+      name: $('.cm-name', r).value,
+      hex: $('.cm-hex', r).dataset.unset === 'true' ? null : $('.cm-hex', r).value,
+      use: Object.fromEntries([...r.querySelectorAll('select[data-part]')].map((s) => [s.dataset.part, s.value])),
+      ...Object.fromEntries([...r.querySelectorAll('select[data-category]')].map((s) => [s.dataset.category, s.value.split(',').filter(Boolean)])),
+    }));
+  };
+  const downloadList = (list) => {
+    const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }));
     a.download = 'shed-color-settings.json';
     a.click();
@@ -663,11 +1080,9 @@ $('#welcomeForm').addEventListener('submit', (e) => {
 });
 
 const createPanel = $('#inventory-create');
-let lastCreate = null;
 function createRequestId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  // randomUUID is restricted to secure contexts. getRandomValues remains
-  // available on the HTTP LAN host used by some CrossCut installs.
+  // randomUUID is restricted to secure contexts; retain UUID idempotency over HTTP.
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -675,6 +1090,7 @@ function createRequestId() {
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+let lastCreate = null;
 let creating = false;
 createPanel?.addEventListener('click', async event => {
   const button = event.target.closest('button[data-stage]');
