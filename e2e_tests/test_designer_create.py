@@ -75,3 +75,44 @@ def test_create_from_customer_design(page, live_server, stage):
     reopened = design_state(page)
     for field in ("style", "colors", "walls", "width", "length"):
         assert reopened[field] == original[field]
+
+@pytest.mark.parametrize("stage", ["Wishlist", "To Order"])
+def test_authorized_staff_designer_create_works_without_secure_context_uuid(
+    page, live_server, stage
+):
+    """Staff use the same Designer page on HTTP hosts without crypto.randomUUID."""
+    cookie = designer_session_cookie("crosscut-staff-create", staff=True)
+
+    def setup():
+        from django.contrib.auth.models import Group, User
+        from inventory.models import ShedOption
+        from stores.models import Store
+
+        store = Store.objects.create(name="Staff Designer Store", code="staff-designer")
+        user = User.objects.get(username="crosscut-staff-create")
+        user.groups.add(Group.objects.create(name=f"Store: {store.name}"))
+        for name in ("5ft Double Door", "24x36 Window", "Window Trim"):
+            ShedOption.objects.create(name=name)
+
+    in_database(setup)
+    page.context.add_cookies(
+        [{"name": "sessionid", "value": cookie, "url": live_server.url}]
+    )
+    # `randomUUID` is a secure-context-only API in the browser. The local
+    # dev server is also commonly opened over HTTP through a LAN hostname.
+    page.add_init_script(
+        "Object.defineProperty(Crypto.prototype, 'randomUUID', {value: undefined});"
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"{live_server.url}/designer/")
+    page.get_by_role("button", name="Start Designing").click()
+    create = page.get_by_role("button", name=f"Create in {stage}")
+    expect(create).to_be_visible()
+    create.click()
+    assert not errors, errors
+    row = page.locator("tr:target")
+    expect(row).to_be_visible(timeout=10_000)
+    row.get_by_role("link", name="Open in 3D").click()
+    expect(page.locator("#welcome")).to_be_hidden()
+    page.wait_for_function("location.hash.startsWith('#d=')")
