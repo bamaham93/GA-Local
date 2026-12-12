@@ -217,11 +217,15 @@ def _place_shed(shed: Shed, today: date, transit_days: int):
     Returns ``("arrival", load, expected, status, source)`` or
     ``("unscheduled", reason)``.
     """
-    parts = [p for p in shed.shipment_parts.all() if p.load_id]
+    parts = list(shed.shipment_parts.all())
     if parts:
-        # Split shed: sellable only once its last part lands.
+        # Split shed: sellable only once its last part lands, so every part
+        # needs a dated load before the shed can be placed.
         best = None
         for part in parts:
+            if not part.load_id:
+                name = part.part_name or "A part"
+                return ("unscheduled", f"{name} is not on a load yet")
             expectation = _load_expectation(part.load, today, transit_days)
             if expectation is None:
                 return (
