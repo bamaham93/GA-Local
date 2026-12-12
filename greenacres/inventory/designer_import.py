@@ -257,7 +257,7 @@ def shed_preview(shed):
             "roof": roof,
             "colors": colors,
             "walls": walls,
-            "notes": shed.notes,
+            "notes": shed.notes or "",
         },
         "options": options,
         "exceptions": exceptions,
@@ -296,6 +296,8 @@ def designer_import_preview(request, shed_id):
 @require_GET
 def designer_open(request, shed_id):
     """Open a browser-only working copy; importing never saves the source shed."""
+    from inventory.designer_update import source_binding
+
     from greenacres.designer import designer
 
     shed = get_object_or_404(Shed, pk=shed_id)
@@ -317,7 +319,18 @@ def designer_open(request, shed_id):
         and saved.version == 1
         and saved.inventory_signature == inventory_signature(shed, payload)
     ):
-        return designer(request, saved_state=saved.configuration)
+        return designer(
+            request,
+            saved_state={
+                **saved.configuration,
+                **(
+                    {"notes": shed.notes or ""}
+                    if shed.notes or "notes" in saved.configuration
+                    else {}
+                ),
+            },
+            source=source_binding(request, shed),
+        )
     config = payload["configuration"]
     if not config["style"] or not (
         0 < config["width"] <= 100 and 0 < config["length"] <= 100
@@ -333,4 +346,6 @@ def designer_open(request, shed_id):
         # Preserve original per-opening treatments only where the current
         # inventory still has that same opening at that exact valid position.
         payload["fallback_configuration"] = saved.configuration
-    return designer(request, import_payload=payload)
+    return designer(
+        request, import_payload=payload, source=source_binding(request, shed)
+    )

@@ -72,6 +72,14 @@
           <button class="btn btn-solid" id="quoteBtn">Submit For Quote</button>
           <button class="fav" id="favBtn" aria-label="Add to favorites" data-icon="heart"></button>
         </div>
+        <div id="inventory-source" hidden>
+          {% csrf_token %}
+          <p id="source-summary"></p>
+          <button type="button" class="btn btn-solid" id="source-update" hidden>Update shed</button>
+          <p id="source-copy-note"></p>
+          <p id="source-error" role="alert" hidden></p>
+          <button type="button" class="btn btn-outline" id="source-reload" hidden>Reload shed</button>
+        </div>
         {% if designer_stores %}
         <div id="inventory-create" data-url="{% url 'designer_create' %}">
           {% csrf_token %}
@@ -127,6 +135,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+{% if designer_source %}{{ designer_source|json_script:"designer-source" }}{% endif %}
 {% if designer_saved_state %}{{ designer_saved_state|json_script:"designer-saved-state" }}{% endif %}
 {{ designer_color_catalog|json_script:"designer-color-catalog" }}
 {% if designer_import %}{{ designer_import|json_script:"designer-import" }}{% endif %}
