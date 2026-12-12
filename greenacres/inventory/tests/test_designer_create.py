@@ -116,6 +116,20 @@ class DesignerCreateTests(TestCase):
         self.assertIn("cupola", response.json()["error"])
         self.assertFalse(Shed.objects.exists())
 
+    def test_notes_edit_fallback_includes_current_notes_and_saved_opening_treatments(self):
+        self.config["notes"] = "Original Designer note"
+        response = self.create(Shed.Status.WISH_LIST)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        shed.notes = "Updated CrossCut note"
+        shed.save(update_fields=["notes"])
+
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertEqual(reopened.status_code, 200)
+        payload = reopened.context["designer_import"]
+        self.assertEqual(payload["configuration"]["notes"], "Updated CrossCut note")
+        self.assertEqual(payload["fallback_configuration"], self.config)
+
     def test_deluxe_door_matches_trim_and_current_inventory_edits_take_precedence(self):
         self.config["trimLevel"] = "newengland"
         self.config["walls"]["front"][0]["windowTrim"] = True
