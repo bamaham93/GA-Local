@@ -31,6 +31,7 @@ from .designer_import import (
     inventory_signature,
     shed_preview,
 )
+from .designer_layout import apply_floorplan_items, floorplan_items, sync_notifications
 from .forms import ShedForm, ShedOptionFormSet
 from .models import (
     DesignerCreation,
@@ -132,6 +133,10 @@ def source_binding(request, shed):
         "can_update": shed.status in UPDATABLE_STAGES,
         "token": token,
         "update_url": reverse("designer_update", args=[shed.pk]),
+        # Issue #616: later-stage sheds can still correct their layout.
+        "can_layout": shed.status not in UPDATABLE_STAGES,
+        "layout_url": reverse("designer_layout", args=[shed.pk]),
+        "floorplan_items": floorplan_items(shed),
     }
 
 
@@ -251,6 +256,7 @@ def designer_update(request, shed_id):
         payload = json.loads(request.body)
         token = payload["source_token"]
         config = payload["configuration"]
+        items = payload.get("floorplan_items")
         if not isinstance(token, str):
             raise ValueError("Reopen this shed from CrossCut to update it.")
     except (ValueError, TypeError, KeyError) as exc:
@@ -298,7 +304,11 @@ def designer_update(request, shed_id):
             design_options = _design_option_ids()
             for assignment in ShedOptionAssignment.objects.filter(
                 shed=shed, option_id__in=design_options
-            ):
+            ).select_related("option"):
+                if _normalized_name(assignment.option.name) not in OPENING_ALIASES:
+                    # Settings such as a workbench have no 3D position; the
+                    # floorplan items list places them (#616).
+                    continue
                 FloorplanPlacement.objects.filter(option_assignment=assignment).delete()
                 positions = rows.get(assignment.option_id, [])
                 for index, position in enumerate(positions, 1):
@@ -310,6 +320,8 @@ def designer_update(request, shed_id):
                             placed_by=request.user,
                             **position,
                         )
+            apply_floorplan_items(shed, items, request.user)
+            sync_notifications(shed, request.user)
             saved = DesignerCreation.objects.filter(shed=shed).first()
             # Form validation mutates unsaved fields (for example nullable notes).
             # Fingerprint the record actually persisted, not the form instance.

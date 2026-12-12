@@ -347,3 +347,13 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .import-notice details p { margin: .3rem 0; }
 #placementForm label { display: block; margin: .6rem 0; }
 #placementForm .field { display: block; width: 100%; }
+
+/* Floorplan items without a 3D model (#616) */
+#floorplan-items { margin: .5rem 0; font-size: .85rem; }
+#floorplan-items summary { cursor: pointer; font-weight: 600; }
+#floorplan-items .fp-note { margin: .3rem 0; color: #4b5a4e; }
+#floorplan-items .fp-row { padding: .35rem 0; border-top: 1px solid #e3e7e1; }
+#floorplan-items label { display: inline-flex; gap: .3rem; align-items: center; margin: .2rem .6rem .2rem 0; }
+#floorplan-items input { width: 5.5rem; }
+#floorplan-items .fp-problem { margin: .2rem 0 0; color: #9a3412; }
+#floorplan-items .fp-problem:empty { display: none; }

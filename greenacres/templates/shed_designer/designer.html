@@ -76,8 +76,11 @@
           {% csrf_token %}
           <p id="source-summary"></p>
           <button type="button" class="btn btn-solid" id="source-update" hidden>Update shed</button>
+          <button type="button" class="btn btn-solid" id="source-layout" hidden>Save layout</button>
           <p id="source-copy-note"></p>
+          <div id="floorplan-items" hidden></div>
           <p id="source-error" role="alert" hidden></p>
+          <p id="source-done" role="status" hidden></p>
           <button type="button" class="btn btn-outline" id="source-reload" hidden>Reload shed</button>
         </div>
         {% if designer_stores %}
