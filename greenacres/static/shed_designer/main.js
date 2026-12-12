@@ -2,6 +2,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
+import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
@@ -45,7 +46,7 @@ function normalize(s) {
       out[dimension] = DEFAULT[dimension];
     }
   }
-  [out.width, out.length] = closestSize(styleOf(out.style), out.width, out.length);
+  if (!out.sourceImport) [out.width, out.length] = closestSize(styleOf(out.style), out.width, out.length);
   if (!out.walls) out.walls = styleOf(out.style).id === 'mini-barn'
     ? miniBarnDefaultWalls(out.width)
     : defaultWalls(out.length, out.width, !!styleOf(out.style).garage, out.shutters, styleOf(out.style).windowTrimDefault !== false);
@@ -66,7 +67,7 @@ function normalize(s) {
   if (!TRIM_LEVELS.some((t) => t.id === out.trimLevel)) out.trimLevel = 'signature';
   const style = styleOf(out.style);
   if (style.nedUnavailable && out.trimLevel === 'newengland') out.trimLevel = 'signature';
-  if (style.sideOpenings === false) out.walls = { ...out.walls, front: [], back: [] };
+  if (!out.sourceImport && style.sideOpenings === false) out.walls = { ...out.walls, front: [], back: [] };
   if (!WALL_RAISES.some((r) => r.id === out.wallRaise)) out.wallRaise = 0;
   // Garage door choices, and options that are no longer offered
   const gd = { ...DEFAULT.garageDoor, ...(s.garageDoor || {}) };
@@ -88,6 +89,7 @@ function normalize(s) {
 }
 
 let state = loadFromHash() || structuredClone(DEFAULT);
+const importPayload = $('#designer-import') ? JSON.parse($('#designer-import').textContent) : null;
 const undoStack = [];
 const open = new Set(['style']);
 let zip = localStorage.getItem('shed.zip') || '';
@@ -106,6 +108,8 @@ const sidingChoices = (s = state) => SIDING.filter((o) => !o.nedOnly || s.trimLe
 /** Keep the design within what's offered: lap siding only on NED, colours from the catalogue. */
 function fixChoices(s) {
   const style = styleOf(s.style);
+  // Imported values are source facts. Keep unrecognized colors/sizes visible for review.
+  if (s.sourceImport) return '';
   if (style.nedOnly && s.trimLevel !== 'newengland') s.trimLevel = 'newengland';
   if (style.nedUnavailable && s.trimLevel === 'newengland') s.trimLevel = 'signature';
   if (style.sideOpenings === false) s.walls = { ...s.walls, front: [], back: [] };
@@ -164,9 +168,12 @@ function change(patch, quiet = false) {
   const note = fixChoices(state);
   if (note && !quiet) toast(note);
   if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch || 'walls' in patch) {
-    const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
-    state.walls = walls;
-    if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
+    if (state.sourceImport) recheckImportedWalls(state);
+    else {
+      const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
+      state.walls = walls;
+      if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
+    }
   }
   render();
 }
@@ -314,7 +321,7 @@ function renderSections() {
 
   const colorTitles = { siding: 'Siding Color', trim: 'Trim Color', roof: 'Roof Color', door: 'Door Color', shutter: 'Shutter Color' };
   const colorBody = PARTS.map(([k]) => {
-    const list = availableColors(k, state.trimLevel, { siding: st.family === 'vinyl' ? 'vinyl' : 'paint', roof: state.roof });
+    const list = availableColors(k, state.trimLevel, { siding: state.sidingMaterial || (st.family === 'vinyl' ? 'vinyl' : 'paint'), roof: state.roof });
     const offered = k === 'door' ? [['Standard', 'match'], ...list] : list;
     if (!offered.length) return '';
     return `<div class="group">${label(`${colorTitles[k]}:`, colorName(k, state.colors[k]))}${colors(k, offered, state.colors[k])}</div>`;
@@ -348,6 +355,7 @@ function specRows() {
     ['Wall Framing', '2x4'],
     ['Flooring', nameOf(FLOORING, state.flooring)], ['Interior', state.interior.map((i) => nameOf(INTERIOR, i)).join(', ') || 'None'],
     ['Build on Site', state.buildOnSite ? 'Yes' : 'No'], ['Delivery ZIP', zip || 'Not entered'],
+    ...(state.sourceImport ? [['CrossCut Shed', state.sourceImport.source.serial], ['Unplaced Features', (state.unplaced || []).map(i => `${i.name} #${i.index}`).join(', ') || 'None'], ['Imported Options', state.sourceImport.options.map(o => `${o.name} × ${o.quantity}${o.note ? ` (${o.note})` : ''}`).join('; ')]] : []),
   ];
 }
 /* Venting: gable vents (not on hip roofs), ridge vent and cupola (need a ridge: not on lean-to roofs) */
@@ -413,7 +421,74 @@ function wallSummary(list) {
 const specList = () => `<dl class="spec">${specRows().map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 
 let lastShapeKey = '';
+function renderImportNotice() {
+  let notice = $('#importNotice');
+  if (!state.sourceImport) { if (notice) notice.hidden = true; return; }
+  if (!notice) { notice = document.createElement('div'); notice.id = 'importNotice'; notice.className = 'import-notice'; $('#app').prepend(notice); }
+  notice.hidden = false;
+  const payload = state.sourceImport;
+  const count = state.unplaced?.length || 0;
+  notice.innerHTML = `<b>${esc(payload.source.serial)}</b> · Working copy. CrossCut is unchanged.
+    ${count ? `<button class="mini" data-action="placement">Place ${count} remaining feature${count === 1 ? '' : 's'}</button>` : ''}
+    <a href="/inventory/edit_shed/${Number(payload.source.shed_id)}">Back to shed</a>
+    <details><summary>Imported options${payload.exceptions.length ? ' · review needed' : ''}</summary>
+    <ul>${payload.options.map(o => `<li>${esc(o.name)} × ${esc(o.quantity)}${o.color ? ` · ${esc(o.color)}` : ''}${o.window_grid_color ? ` · grid ${esc(o.window_grid_color)}` : ''}${o.note ? ` · ${esc(o.note)}` : ''}</li>`).join('')}</ul>
+    ${payload.exceptions.map(e => `<p>${esc(e.value)}: ${esc(e.reason)}</p>`).join('')}
+    ${!state.roof ? '<p>Roof material needs review. The preview uses neutral placeholder geometry.</p>' : ''}
+    ${(state.unplaced || []).map(i => `<p>Unplaced: ${esc(i.name)} · ${i.index} of ${i.quantity}. ${esc(i.reason || '')}</p>`).join('')}</details>`;
+}
+
+function openPlacementGuide() {
+  const queue = [...(state.unplaced || [])];
+  let cursor = 0;
+  function next() {
+    const item = queue[cursor++];
+    if (!item) { closeDialog(); render(); return; }
+    const proposal = suggestedPlacement(state, item);
+    const proposedWall = proposal?.wall || item.preferredWall || (styleOf(state.style).sideOpenings === false ? 'left' : 'front');
+    const problem = proposal ? item.reason : 'No legal location is available. Free wall space, remove shutters/trim, choose a smaller opening or increase the shed size. This feature will stay in the design as unplaced.';
+    dialog(`${item.name} · ${item.index} of ${item.quantity}`, `
+      <p>${esc(problem || 'Confirm the proposed location or choose another.')}</p>
+      <form id="placementForm">
+        <label>Wall<select class="field" id="placementWall" aria-label="Placement wall">${WALLS.filter(w => styleOf(state.style).sideOpenings !== false || ['left', 'right'].includes(w.id)).map(w => `<option value="${w.id}"${w.id === proposedWall ? ' selected' : ''}>${w.name}</option>`).join('')}</select></label>
+        <label>Feet from center (negative = left, positive = right)<input class="field" id="placementOffset" aria-label="Placement offset" type="number" step="any" value="${proposal?.x ?? 0}" required></label>
+        <p id="placementProblem" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn-start" id="placementAccept">Accept placement</button>
+        <button type="button" class="mini" id="placementDefer">Keep unplaced</button>
+        <a href="/inventory/edit_shed/${Number(state.sourceImport.source.shed_id)}">Cancel import</a>
+      </form>`, body => {
+      const wall = $('#placementWall', body), offset = $('#placementOffset', body);
+      const validate = () => {
+        const opening = { ...item.opening, x: offset.value === '' ? NaN : Number(offset.value) };
+        const reason = placementProblem(state, wall.value, opening);
+        $('#placementProblem', body).textContent = reason || `${WALLS.find(w => w.id === wall.value).name} · ${positionText(opening.x)}`;
+        $('#placementAccept', body).disabled = !!reason;
+        return reason;
+      };
+      wall.addEventListener('change', () => {
+        const suggested = suggestedPlacement(state, { ...item, preferredWall: wall.value });
+        if (suggested?.wall === wall.value) offset.value = suggested.x;
+        validate();
+      });
+      offset.addEventListener('input', validate);
+      $('#placementForm', body).addEventListener('submit', event => {
+        event.preventDefault();
+        if (validate()) return;
+        undoStack.push(structuredClone(state));
+        state.walls[wall.value].push({ ...item.opening, x: Number(offset.value) });
+        state.unplaced = state.unplaced.filter(i => i !== item);
+        selectedWall = wall.value;
+        render(); next();
+      });
+      $('#placementDefer', body).addEventListener('click', () => { item.reason = problem; render(); next(); });
+      validate(); wall.focus();
+    });
+  }
+  next();
+}
+
 function render() {
+  renderImportNotice();
   const st = styleOf(state.style);
   const titleStyle = document.createElement('b');
   titleStyle.textContent = st.name;
@@ -531,7 +606,8 @@ function addOpening(type) {
   const list = state.walls[selectedWall] || [];
   const len = wallLength(selectedWall, state.length, state.width);
   const windowOptions = isWindow(type) ? { windowTrim: styleOf(state.style).windowTrimDefault !== false, shutters: false } : {};
-  const x = findSpot(list, { type, ...windowOptions }, len, state.shutters);
+  const suggestion = state.sourceImport ? suggestedPlacement(state, { opening: { type, ...windowOptions }, preferredWall: selectedWall }) : null;
+  const x = state.sourceImport ? (suggestion?.wall === selectedWall ? suggestion.x : null) : findSpot(list, { type, ...windowOptions }, len, state.shutters);
   if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
   const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x, ...windowOptions })] } };
   if (type === 'garage' && !hasGarage(state.walls)) {
@@ -550,7 +626,7 @@ function moveOpening(i, dir) {
   for (let step = 1; step <= len; step += 0.5) {
     const x = Math.round((o.x + dir * step) * 2) / 2;
     if (Math.abs(x) > len / 2) break;
-    if (fits(list, { ...o, x }, len, state.shutters, i)) {
+    if (state.sourceImport ? !placementProblem(state, selectedWall, { ...o, x }, i) : fits(list, { ...o, x }, len, state.shutters, i)) {
       const next = list.map((p, k) => (k === i ? { ...p, x } : p));
       change({ walls: { ...state.walls, [selectedWall]: next } });
       return;
@@ -578,6 +654,7 @@ function selectWallFromModel(wall) {
 
 function styleDefaults(st) {
   const patch = { style: st.id };
+  if (state.sourceImport) return patch;
   if (st.nedOnly && state.trimLevel !== 'newengland') {
     Object.assign(patch, { trimLevel: 'newengland', shutters: false });
     toast(`The ${st.name} comes with New England Deluxe trim`);
@@ -633,7 +710,7 @@ function saveDesign(fav = false) {
 }
 
 function saveHash() {
-  try { window.history.replaceState(null, '', '#d=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))))); } catch { /* ignore */ }
+  try { window.history.replaceState(null, '', (state.sourceImport ? '/designer/' : '') + '#d=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))))); } catch { /* ignore */ }
 }
 function loadFromHash() {
   const m = location.hash.match(/#d=(.+)$/);
@@ -944,6 +1021,7 @@ function openDesignSubmission(action) {
 }
 
 const ACTIONS = {
+  placement: () => openPlacementGuide(),
   help: () => dialog('How can we help?', `<p>Rotate the building by dragging it, and zoom with the scroll wheel or the buttons under the picture.</p><p>Click any wall of the building to select it, then add, move or remove its doors and windows under “Doors &amp; Windows”.</p><p>Choose a style, size, colors and options on the right. Your design updates as you go.</p><p>Questions? Call <a href="tel:6108103380">(610) 810-3380</a> or email <a href="mailto:sheds@greenacres.info">sheds@greenacres.info</a>.</p>`),
   details: () => dialog('Design Details', specList()),
   saved: () => {
@@ -1064,9 +1142,20 @@ async function startViewer() {
 /* ---------- Boot ---------- */
 $('#logo').innerHTML = `<img src="${new URL('./logo.png', import.meta.url).href}" alt="Green Acres Outdoor Living" width="174" height="59">`;
 hydrateIcons();
-render();
-startViewer();
-loadCatalog().then(afterCatalogChange).catch((err) => toast(err.message));
-loadSettings().then(render);
+async function boot() {
+  await Promise.all([loadCatalog().catch(err => toast(err.message)), loadSettings()]);
+  if (importPayload) {
+    state = prepareImport(importPayload, DEFAULT);
+    $('#welcome').hidden = true;
+    open.add('doors');
+  } else {
+    fixChoices(state);
+    if (state.sourceImport) $('#welcome').hidden = true;
+  }
+  render();
+  startViewer();
+  if (importPayload && state.unplaced.length) openPlacementGuide();
+}
+boot().catch(err => { toast(err.message); console.error(err); });
 
 

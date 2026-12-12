@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block section1 %}
 <style>
@@ -99,7 +100,7 @@
     </div>
   </div>
 
-  <form method="post">
+  <form method="post" id="shedEditForm" data-has-errors="{{ shed_form.is_bound|yesno:'true,false' }}">
     {% csrf_token %}
     <div class="xp-panel mb-3">
       <div class="xp-panel-hdr xp-hdr-edit">
@@ -249,6 +250,7 @@
         <a href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-primary">
           Buildsheet
         </a>
+        <a href="{% url 'designer_open' shed.id %}" class="btn btn-outline-primary" id="openIn3D">Open in 3D</a>
         {% if shed.website_url %}
           <a href="{{ shed.website_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-info">
             Website
@@ -264,6 +266,14 @@
       </div>
     </div>
   </form>
+  <dialog id="designerSavePrompt" aria-labelledby="designerSaveTitle">
+    <h3 id="designerSaveTitle">Save changes before opening in 3D?</h3>
+    <p>The Designer imports the saved shed.</p>
+    <button type="button" data-designer-save>Save and open in 3D</button>
+    <a href="{% url 'designer_open' shed.id %}" target="_blank" rel="noopener" data-designer-saved>Open saved version</a>
+    <button type="button" data-designer-cancel>Cancel</button>
+  </dialog>
+  <script src="{% static 'inventory/designer_launch.js' %}" defer></script>
 
   {% include 'inventory/partials/copy_shed_to_order_modal.html' %}
 

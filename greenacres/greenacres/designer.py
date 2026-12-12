@@ -28,13 +28,14 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 @never_cache
 @ensure_csrf_cookie
-def designer(request):
+def designer(request, *, import_payload=None):
     from .designer_colors import palette_payload
 
     return render(
         request,
         "shed_designer/designer.html",
         {
+            "designer_import": import_payload,
             "designer_crosscut_access": (
                 request.user.is_authenticated and request.user.groups.exists()
             ),
@@ -206,5 +207,5 @@ def color_catalog(request):
         return JsonResponse(save_palette(json.loads(request.body)))
     except PaletteConflict as exc:
         return _error(str(exc), 409)
-    except (ValueError, TypeError, UnicodeDecodeError) as exc:
+    except (ValueError, TypeError) as exc:
         return _error(str(exc) or "Invalid color settings.", 400)
