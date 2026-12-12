@@ -46,7 +46,7 @@ and shared working-copy URLs retain the pending features and source context.
 Unrecognized/custom colors stay unresolved and visible; they use a neutral
 preview swatch. An unresolved roof material is explicitly marked for review.
 
-No source update action is introduced in this phase; that belongs to #614.
+Saving back to the source shed was added in #615; see `designer-source-update.md`.
 The existing Save Design/email action retains its existing meaning.
 
 ## Verification
