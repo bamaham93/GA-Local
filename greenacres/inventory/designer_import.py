@@ -11,9 +11,13 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
-
-from greenacres.designer_colors import PAINT_COLOR_IDS, SHINGLE_ROOF_IDS, VINYL_COLOR_IDS
 from inventory.models import Shed
+
+from greenacres.designer_colors import (
+    PAINT_COLOR_IDS,
+    SHINGLE_ROOF_IDS,
+    VINYL_COLOR_IDS,
+)
 
 STYLE_IDS = {
     Shed.Style.MONTEREY: "monterey",
@@ -74,17 +78,41 @@ def _color(shed, field, material, exceptions):
     if not value:
         return None
     if value == "custom":
-        exceptions.append({"field": field, "value": shed.get_roofing_color_display() if field == "roofing_color" else value, "reason": "Custom color requires review"})
+        exceptions.append(
+            {
+                "field": field,
+                "value": (
+                    shed.get_roofing_color_display()
+                    if field == "roofing_color"
+                    else value
+                ),
+                "reason": "Custom color requires review",
+            }
+        )
         return None
     if field == "roofing_color":
         roof_values = {code for code, _ in Shed.RoofingColor.choices}
-        allowed = value in roof_values and (value in SHINGLE_ROOF_IDS if material == "shingles" else value not in SHINGLE_ROOF_IDS)
+        allowed = value in roof_values and (
+            value in SHINGLE_ROOF_IDS
+            if material == "shingles"
+            else value not in SHINGLE_ROOF_IDS
+        )
         key = "roof"
     else:
-        allowed = value in (VINYL_COLOR_IDS if field == "siding_color" and material == "vinyl" else PAINT_COLOR_IDS | VINYL_COLOR_IDS)
+        allowed = value in (
+            VINYL_COLOR_IDS
+            if field == "siding_color" and material == "vinyl"
+            else PAINT_COLOR_IDS | VINYL_COLOR_IDS
+        )
         key = "paint"
     if not allowed:
-        exceptions.append({"field": field, "value": value, "reason": "Color is unavailable for this material"})
+        exceptions.append(
+            {
+                "field": field,
+                "value": value,
+                "reason": "Color is unavailable for this material",
+            }
+        )
         return None
     return f"{key}:{value}"
 
@@ -113,7 +141,13 @@ def shed_preview(shed):
     exceptions = []
     style = STYLE_IDS.get(shed.style)
     if not style:
-        exceptions.append({"field": "style", "value": shed.get_style_display(), "reason": "No matching Designer style"})
+        exceptions.append(
+            {
+                "field": "style",
+                "value": shed.get_style_display(),
+                "reason": "No matching Designer style",
+            }
+        )
     siding = "paint" if shed.siding_painted else "vinyl"
     # CrossCut has a roofing color but no separate roof-material field.
     roof = "shingles" if shed.roofing_color in SHINGLE_ROOF_IDS else "metal"
@@ -127,10 +161,18 @@ def shed_preview(shed):
         "shutter": _color(shed, "shutter_color", siding, exceptions),
     }
     if not roof:
-        exceptions.append({"field": "roof", "value": shed.get_roofing_color_display(), "reason": "Roof material cannot be inferred from a custom color"})
+        exceptions.append(
+            {
+                "field": "roof",
+                "value": shed.get_roofing_color_display(),
+                "reason": "Roof material cannot be inferred from a custom color",
+            }
+        )
     walls = {wall: [] for wall in ("front", "back", "left", "right")}
     options = []
-    assignments = shed.option_links.select_related("option").prefetch_related("floorplan_placements")
+    assignments = shed.option_links.select_related("option").prefetch_related(
+        "floorplan_placements"
+    )
     for assignment in assignments:
         option = assignment.option
         name = _normalized_name(option.name)
@@ -151,24 +193,67 @@ def shed_preview(shed):
             "setting": {"key": setting[0], "value": setting[1]} if setting else None,
             "occurrences": [],
         }
-        placements = {p.placement_index: p for p in assignment.floorplan_placements.all()}
+        placements = {
+            p.placement_index: p for p in assignment.floorplan_placements.all()
+        }
         for index in range(1, assignment.quantity + 1):
-            position = convert_placement(placements[index], width, length) if index in placements else None
-            occurrence = {"index": index, "placement": position}
+            position = (
+                convert_placement(placements[index], width, length)
+                if index in placements
+                else None
+            )
+            occurrence = {
+                "index": index,
+                "placement": position,
+                "preferred_wall": (
+                    {
+                        "front": "left",
+                        "back": "right",
+                        "left": "front",
+                        "right": "back",
+                    }.get(placements[index].wall)
+                    if index in placements
+                    else None
+                ),
+            }
             entry["occurrences"].append(occurrence)
             if opening and position:
-                walls[position["wall"]].append({"type": opening, "x": position["x"], "assignment_id": assignment.pk, "index": index})
+                walls[position["wall"]].append(
+                    {
+                        "type": opening,
+                        "x": position["x"],
+                        "assignment_id": assignment.pk,
+                        "index": index,
+                    }
+                )
             if index in placements and not position:
-                exceptions.append({"field": "placement", "value": f"{option.name} #{index}", "reason": "Invalid or interior legacy position; review placement"})
+                exceptions.append(
+                    {
+                        "field": "placement",
+                        "value": f"{option.name} #{index}",
+                        "reason": "Invalid or interior legacy position; review placement",
+                    }
+                )
         if mapping == "text":
-            exceptions.append({"field": "option", "value": option.name, "reason": "No verified Designer mapping; retained as text"})
+            exceptions.append(
+                {
+                    "field": "option",
+                    "value": option.name,
+                    "reason": "No verified Designer mapping; retained as text",
+                }
+            )
         options.append(entry)
     return {
         "source": {"shed_id": shed.pk, "serial": shed.serial, "status": shed.status},
         "configuration": {
-            "style": style, "source_style": shed.get_style_display(),
-            "width": width, "length": length, "trimLevel": "newengland" if shed.NED else "signature",
-            "siding_material": siding, "roof": roof, "colors": colors,
+            "style": style,
+            "source_style": shed.get_style_display(),
+            "width": width,
+            "length": length,
+            "trimLevel": "newengland" if shed.NED else "signature",
+            "siding_material": siding,
+            "roof": roof,
+            "colors": colors,
             "walls": walls,
         },
         "options": options,
@@ -188,3 +273,31 @@ def designer_import_preview(request, shed_id):
     except (TypeError, ValueError):
         return JsonResponse({"error": "Shed dimensions are invalid."}, status=422)
     return JsonResponse(payload)
+
+
+@login_required
+@never_cache
+@require_GET
+def designer_open(request, shed_id):
+    """Open a browser-only working copy; importing never saves the source shed."""
+    from greenacres.designer import designer
+
+    shed = get_object_or_404(Shed, pk=shed_id)
+    try:
+        payload = shed_preview(shed)
+    except (TypeError, ValueError, OverflowError):
+        return JsonResponse(
+            {"error": "Correct the shed dimensions before opening in 3D."}, status=422
+        )
+    config = payload["configuration"]
+    if not config["style"] or not (
+        0 < config["width"] <= 100 and 0 < config["length"] <= 100
+    ):
+        return JsonResponse(
+            {
+                "error": "Review this shed's style and dimensions before opening in 3D.",
+                "preview": payload,
+            },
+            status=422,
+        )
+    return designer(request, import_payload=payload)

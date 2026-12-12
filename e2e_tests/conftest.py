@@ -3,6 +3,7 @@ Pytest configuration for E2E tests.
 
 Provides fixtures and setup for Playwright-based end-to-end tests.
 """
+
 import importlib.util
 
 import pytest
@@ -35,9 +36,7 @@ def test_user():
 
     User = get_user_model()
     user = User.objects.create_user(
-        username="testuser",
-        password="testpass123",
-        email="test@example.com"
+        username="testuser", password="testpass123", email="test@example.com"
     )
     return user
 
@@ -65,9 +64,9 @@ def browser():
 
 
 @pytest.fixture(scope="function")
-def page(browser):
+def page(browser, tmp_path):
     """Provide a Playwright page instance."""
     page = browser.new_page()
     yield page
-    page.screenshot(path="/tmp/test_final.png")  # Always capture final state
+    page.screenshot(path=str(tmp_path / "test_final.png"))
     page.close()
