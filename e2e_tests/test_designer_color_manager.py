@@ -127,3 +127,26 @@ def test_previous_browser_colors_are_recovered_without_retyping_or_overwriting(
     assert (
         page.evaluate('JSON.parse(localStorage.getItem("shed.colors.v1"))') == previous
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_color_categories_persist_and_custom_swatch_updates_design(page, live_server):
+    login_staff(page, live_server)
+    page.goto(live_server.url + "/designer/")
+    page.get_by_role("button", name="Start Designing").click()
+    open_manager(page)
+    expect(page.locator('[data-cm-id="paint:Khaki"] select[data-category="siding_materials"]')).to_have_value("vinyl")
+    expect(page.locator('[data-cm-id="paint:Clay"] select[data-category="siding_materials"]')).to_have_value("vinyl,paint")
+    expect(page.locator('[data-cm-id="roof:DBla"] select[data-category="roof_types"]')).to_have_value("shingles")
+    expect(page.locator('[data-cm-id="roof:dwood"] select[data-category="roof_types"]')).to_have_value("metal")
+    page.locator('[data-cm-id="paint:Khaki"] select[data-category="siding_materials"]').select_option("vinyl,paint")
+    page.locator("[data-cm-save]").click()
+    expect(page.locator("#dlgBody")).not_to_be_visible()
+    saved = page.context.request.get(live_server.url + "/designer/colors/").json()
+    assert next(c for c in saved["colors"] if c["id"] == "paint:Khaki")["siding_materials"] == ["vinyl", "paint"]
+    page.locator('[data-custom-color="siding"]').fill("#123456")
+    design = page.evaluate(
+        "JSON.parse(decodeURIComponent(escape(atob(location.hash.match(/#d=(.+)$/)[1]))))"
+    )
+    assert design["colors"]["siding"] == "#123456"

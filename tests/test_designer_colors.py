@@ -270,3 +270,33 @@ def test_recovery_fills_unset_hex_without_changing_explicit_availability(
     white = next(c for c in result.json()["colors"] if c["id"] == "paint:Whi")
     assert white["hex"] == "#123456"
     assert white["use"] == data["colors"][0]["use"]
+    assert white["siding_materials"] == ["vinyl", "paint"]
+
+
+@pytest.mark.django_db
+def test_material_and_roof_type_assignments_are_saved(django_user_model):
+    client = staff_client(django_user_model)
+    data = payload(client, "paint:Khaki", "paint:Clay", "roof:DBla", "roof:dwood")
+    data["colors"][0]["siding_materials"] = ["vinyl", "paint"]
+    url = reverse("designer-colors")
+    response = client.post(url, data, content_type="application/json")
+    assert response.status_code == 200
+    saved = {
+        row["id"]: row for row in response.json()["colors"]
+    }
+    assert saved["paint:Khaki"]["siding_materials"] == ["vinyl", "paint"]
+    assert saved["paint:Clay"]["siding_materials"] == ["vinyl", "paint"]
+    assert saved["roof:DBla"]["roof_types"] == ["shingles"]
+    assert saved["roof:dwood"]["roof_types"] == ["metal"]
+    stored = {row["id"]: row for row in DesignerColorCatalog.objects.get(pk=1).colors}
+    assert stored["paint:Khaki"]["siding_materials"] == ["vinyl", "paint"]
+
+
+def test_model_color_material_type_assignments():
+    definitions = color_definitions()
+    assert definitions["paint:Khaki"]["siding_materials"] == ["vinyl"]
+    assert definitions["paint:Clay"]["siding_materials"] == ["vinyl", "paint"]
+    assert definitions["paint:SStne"]["siding_materials"] == ["vinyl", "paint"]
+    assert definitions["paint:BRed"]["siding_materials"] == []
+    assert definitions["roof:DBla"]["roof_types"] == ["shingles"]
+    assert definitions["roof:dwood"]["roof_types"] == ["metal"]
