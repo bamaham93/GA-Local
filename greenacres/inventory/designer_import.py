@@ -283,6 +283,14 @@ def designer_open(request, shed_id):
     from greenacres.designer import designer
 
     shed = get_object_or_404(Shed, pk=shed_id)
+    saved = getattr(shed, "designer_creation", None)
+    if saved and saved.version == 1:
+        from django.core.exceptions import PermissionDenied
+        from stores.helpers import get_user_stores
+
+        if not get_user_stores(request.user).filter(pk=shed.store_id).exists():
+            raise PermissionDenied
+        return designer(request, saved_state=saved.configuration)
     try:
         payload = shed_preview(shed)
     except (TypeError, ValueError, OverflowError):

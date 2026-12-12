@@ -930,6 +930,26 @@ class Shed(LifecycleModelMixin, models.Model):
                 load.save(update_fields=["received_date"])
 
 
+class DesignerCreation(models.Model):
+    """A versioned, editable working copy and its idempotent creation receipt."""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT)
+    request_id = models.UUIDField()
+    digest = models.CharField(max_length=64)
+    version = models.PositiveSmallIntegerField(default=1)
+    configuration = models.JSONField()
+    shed = models.OneToOneField(
+        Shed, on_delete=models.CASCADE, related_name="designer_creation", null=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "request_id"], name="designer_create_user_request"
+            )
+        ]
+
+
 class ShedHeightProfile(models.Model):
     """
     Configurable base height used by load-planning validation.
