@@ -106,15 +106,18 @@ export function prepareImport(payload, defaults) {
   all.sort((a, b) => Number(!['front', 'back'].includes(a.savedPlacement?.wall)) - Number(!['front', 'back'].includes(b.savedPlacement?.wall)));
   for (const item of all) {
     const p = item.savedPlacement;
-    if (p && !placementProblem(s, p.wall, { ...item.opening, x: p.x })) {
+    let savedOpening = null;
+    if (p) {
       const candidates = fallbackWalls[p.wall] || [];
       const matchIndex = candidates.findIndex(saved => saved.type === item.opening.type && Math.abs(Number(saved.x) - Number(p.x)) < 0.0001);
-      if (matchIndex >= 0) {
-        const [saved] = candidates.splice(matchIndex, 1);
+      if (matchIndex >= 0) [savedOpening] = candidates.splice(matchIndex, 1);
+      if (savedOpening) {
         for (const key of ['shutters', 'windowTrim']) {
-          if (Object.hasOwn(saved, key)) item.opening[key] = saved[key];
+          if (Object.hasOwn(savedOpening, key)) item.opening[key] = savedOpening[key];
         }
       }
+    }
+    if (p && !placementProblem(s, p.wall, { ...item.opening, x: p.x })) {
       s.walls[p.wall].push({ ...item.opening, x: p.x });
     } else { item.reason = p ? placementProblem(s, p.wall, { ...item.opening, x: p.x }) : 'No saved location.'; s.unplaced.push(item); }
   }
