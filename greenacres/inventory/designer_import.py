@@ -257,6 +257,7 @@ def shed_preview(shed):
             "roof": roof,
             "colors": colors,
             "walls": walls,
+            "notes": shed.notes,
         },
         "options": options,
         "exceptions": exceptions,
@@ -328,4 +329,8 @@ def designer_open(request, shed_id):
             },
             status=422,
         )
+    if saved and saved.version == 1:
+        # Preserve original per-opening treatments only where the current
+        # inventory still has that same opening at that exact valid position.
+        payload["fallback_configuration"] = saved.configuration
     return designer(request, import_payload=payload)
