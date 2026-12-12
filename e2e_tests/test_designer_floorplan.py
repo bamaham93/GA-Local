@@ -56,7 +56,7 @@ def test_bookmark_opens_designer_and_saves_layout_on_ordered_shed(page, live_ser
             ).values_list("wall", flat=True)
         )
 
-    assert placements() == ("ordd", ["interior"])
+    assert in_database(placements) == ("ordd", ["interior"])
 
     # The legacy editor is still there for rollback.
     page.goto(f"{live_server.url}/inventory/sheds/{pk}/floorplan/legacy/")
