@@ -3,6 +3,7 @@ from django.urls import path
 from reports import views as report_views
 
 from . import set_tag_views, views
+from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
 from .views_search import search_sheds
 
@@ -14,6 +15,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("search", search_sheds, name="search_sheds"),
     path("add_shed", views.add_shed, name="add_shed"),
+    path("designer/create/", designer_create, name="designer_create"),
     path("wishlist", views.wishlist, name="wishlist"),
     path(
         "sheds/<int:shed_id>/designer-preview/",

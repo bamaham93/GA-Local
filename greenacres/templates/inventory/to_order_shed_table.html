@@ -38,7 +38,7 @@
             </thead>
             <tbody>
                 {% for shed in sheds_to_order %}
-                    <tr{% if shed.is_kit %} class="kit-shed-row"{% endif %}>
+                    <tr id="designer-shed-{{ shed.pk }}"{% if shed.is_kit %} class="kit-shed-row"{% endif %}>
                         <td>
                             {{ shed }}
                             {% include 'inventory/partials/duplicate_serial_badge.html' with conflicts=shed.duplicate_serial_conflicts %}
