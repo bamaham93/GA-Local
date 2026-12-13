@@ -646,3 +646,7 @@ ZCTA_BOUNDARY_FILE = os.environ.get("ZCTA_BOUNDARY_FILE", "")
 # Optional explicit native GEOS DLL/shared-library path (e.g. Windows OSGeo4W).
 if os.environ.get("GEOS_LIBRARY_PATH"):
     GEOS_LIBRARY_PATH = os.environ["GEOS_LIBRARY_PATH"]
+
+# GeoDjango imports GDAL and uses OGR for GeoJSON parsing/serialization.
+if os.environ.get("GDAL_LIBRARY_PATH"):
+    GDAL_LIBRARY_PATH = os.environ["GDAL_LIBRARY_PATH"]

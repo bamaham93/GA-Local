@@ -55,27 +55,31 @@ and for offline smoke tests only, not a real regional dataset.
 
 ## Native GIS and release checks
 
-Only GEOS is required (not GDAL, PROJ, SpatiaLite or PostGIS). GIS imports are lazy;
-missing GEOS/data produces a map-layer message with working list selection. POS
+GEOS and GDAL (including its OS-packaged dependencies) are required: Django imports
+GDAL from its GEOS module and uses OGR for GeoJSON parsing/serialization. SpatiaLite
+and PostGIS are not required. GIS imports are lazy;
+missing native GIS libraries/data produces a map-layer message with working list selection. POS
 lookup/calculation and the editor remain available without the layer. Invalid
 geometry, non-polygons, projected CRS, duplicate/non-text ZIPs and missing release
 metadata are rejected. `pos.zcta.intersect` is a reusable read-only viewport query;
 it never chooses or assigns a price group. GeoJSON uses WGS84 longitude/latitude
 and preserves multipart areas.
 
-- **CI (Ubuntu/Python 3.14):** the workflow explicitly installs `libgeos-dev`.
+- **CI (Ubuntu/Python 3.14):** the workflow explicitly installs `libgeos-dev libgdal-dev`.
   Fixture parse, multipart, intersection/non-intersection, unmatched ZIP, malformed
   data and missing-native-library fallback tests run in the ordinary suite. Browser
   coverage uses test data and enters through the Web Tools menu.
-- **Windows dev:** install matching-architecture GEOS (e.g. OSGeo4W), ensure its
+- **Windows dev:** install matching-architecture GEOS and GDAL (e.g. OSGeo4W), ensure its
   dependent DLL directory is on the service process PATH, and optionally set
-  `GEOS_LIBRARY_PATH` to the full `geos_c.dll` path before starting Django. Use the
+  `GEOS_LIBRARY_PATH` to the full `geos_c.dll` path and `GDAL_LIBRARY_PATH` to
+  the installed GDAL DLL (its versioned filename varies) before starting Django. Use the
   same Python architecture as the DLL. Run the offline command above using the
   fixture into a temporary output file and the targeted test below. This Linux
   task does not establish Windows native-library availability.
-- **Raspberry Pi/Debian:** install `libgeos-dev` through the normal provisioning
+- **Raspberry Pi/Debian:** install `libgeos-dev libgdal-dev` through the normal provisioning
   process. If discovery requires it, set `GEOS_LIBRARY_PATH` to the actual installed
-  `libgeos_c.so` path (check the OS/architecture; do not copy a Linux x86 path).
+  `libgeos_c.so` path and `GDAL_LIBRARY_PATH` to the installed `libgdal.so` path
+  (check the OS/architecture; do not copy Linux x86 paths).
   Run the same offline fixture command and targeted test on the Pi. The release
   must report Pi verification separately; a Linux cloud pass does not verify it.
 
