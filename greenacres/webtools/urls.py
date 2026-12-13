@@ -1,10 +1,24 @@
 from django.urls import path
 
-from . import views
+from . import views, zip_delivery_map
 
 urlpatterns = [
-    path("email/received/", views.staff_email_subjects, name="webtools_staff_email_subjects"),
-    path("email/compose/", views.staff_email_compose, name="webtools_staff_email_compose"),
+    path(
+        "zip-delivery-map/", zip_delivery_map.editor, name="webtools_zip_delivery_map"
+    ),
+    path(
+        "zip-delivery-map/boundaries/",
+        zip_delivery_map.boundaries,
+        name="webtools_zip_delivery_boundaries",
+    ),
+    path(
+        "email/received/",
+        views.staff_email_subjects,
+        name="webtools_staff_email_subjects",
+    ),
+    path(
+        "email/compose/", views.staff_email_compose, name="webtools_staff_email_compose"
+    ),
     path("", views.webtools_index, name="webtools_index"),
     path(
         "inventory-count-explainer/",

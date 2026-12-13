@@ -82,6 +82,9 @@
             Web Tools
           </a>
           <ul class="dropdown-menu">
+            {% if user.is_staff and perms.pos.change_zipdeliveryrate %}
+              <li><a class="dropdown-item" href="{% url 'webtools_zip_delivery_map' %}">ZIP Delivery Groups</a></li>
+            {% endif %}
             {% if user.is_staff %}
               <li><a class="dropdown-item" href="{% url 'webtools_email_test' %}">SMTP Email Test</a></li>
               <li><a class="dropdown-item" href="{% url 'webtools_email_credentials' %}">SMTP Credentials</a></li>
