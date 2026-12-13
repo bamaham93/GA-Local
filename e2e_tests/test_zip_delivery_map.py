@@ -55,13 +55,16 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
     )
     with override_settings(ZCTA_BOUNDARY_FILE=str(fixture)):
         page.goto(live_server.url + "/pos/")
-        page.get_by_role("link", name="Web Tools", exact=True).click()
+        page.get_by_role("button", name="Web Tools", exact=True).click()
         page.get_by_role("link", name="ZIP Delivery Groups", exact=True).click()
         expect(page.locator("#boundary-status")).to_contain_text(
             "offline-fixture-v1", timeout=30000
         )
         expect(page.locator(".leaflet-marker-icon")).to_have_count(1)
         shape = page.locator("path.leaflet-interactive").first
+        old_fill = shape.get_attribute("fill")
+        expect(page.locator("#zip-legend")).to_contain_text("Browser Old")
+        expect(page.locator("#zip-legend")).to_contain_text("Browser New")
         shape.hover(position={"x": 10, "y": 10})
         expect(page.locator(".leaflet-tooltip")).to_contain_text("ZIP 30064")
         shape.click(position={"x": 10, "y": 10})
@@ -91,6 +94,7 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         )
         expect(page.locator("#boundary-status")).to_contain_text("offline-fixture-v1")
         shape = page.locator("path.leaflet-interactive").first
+        assert shape.get_attribute("fill") != old_fill
         shape.hover(position={"x": 10, "y": 10})
         expect(page.locator(".leaflet-tooltip")).to_contain_text("Browser New")
         page.goto(live_server.url + "/pos/delivery-calculator/lookup/?zip=28903")
