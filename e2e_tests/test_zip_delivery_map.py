@@ -1,33 +1,54 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
+from django.db import connections
 from django.test import Client, override_settings
 from playwright.sync_api import expect
 from pos.models import DeliveryPriceGroup, ZipDeliveryRate
 
 
+def database(callback):
+    """Keep ORM work outside Playwright's event-loop thread, as other E2E helpers do."""
+
+    def run():
+        try:
+            return callback()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(run).result()
+
+
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
 def test_webtools_map_click_search_preview_save_reload(page, live_server):
-    user = User.objects.create_user("zip-map-browser", is_staff=True)
-    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
-    client = Client()
-    client.force_login(user)
+    def setup_data():
+        user = User.objects.create_user("zip-map-browser", is_staff=True)
+        user.user_permissions.add(
+            Permission.objects.get(codename="change_zipdeliveryrate")
+        )
+        client = Client()
+        client.force_login(user)
+        old = DeliveryPriceGroup.objects.create(name="Browser Old", wide_10_12=97)
+        new = DeliveryPriceGroup.objects.create(name="Browser New", wide_10_12=123)
+        for code in ["30064", "28903", "00501"]:
+            ZipDeliveryRate.objects.create(zip_code=code, delivery_price_group=old)
+        return old.pk, new.pk, client.cookies[settings.SESSION_COOKIE_NAME].value
+
+    old_id, new_id, session = database(setup_data)
     page.context.add_cookies(
         [
             {
                 "name": settings.SESSION_COOKIE_NAME,
-                "value": client.cookies[settings.SESSION_COOKIE_NAME].value,
+                "value": session,
                 "url": live_server.url,
             }
         ]
     )
-    old = DeliveryPriceGroup.objects.create(name="Browser Old", wide_10_12=97)
-    new = DeliveryPriceGroup.objects.create(name="Browser New", wide_10_12=123)
-    for code in ["30064", "28903", "00501"]:
-        ZipDeliveryRate.objects.create(zip_code=code, delivery_price_group=old)
     fixture = (
         Path(__file__).resolve().parents[1]
         / "greenacres/pos/fixtures/zcta_test.geojson"
@@ -49,12 +70,16 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         expect(page.locator('input[value="30064"]')).not_to_be_visible()
         page.locator('input[value="28903"]').check()
         expect(page.locator("#selected-count")).to_have_text("2 ZIPs selected")
-        page.get_by_label("Existing delivery group").select_option(str(new.pk))
+        page.get_by_label("Existing delivery group").select_option(str(new_id))
         page.get_by_role("button", name="Preview changes", exact=True).click()
         expect(page.get_by_role("region", name="Assignment preview")).to_contain_text(
             "Browser Old"
         )
-        assert not ZipDeliveryRate.objects.exclude(delivery_price_group=old).exists()
+        assert not database(
+            lambda: ZipDeliveryRate.objects.exclude(
+                delivery_price_group_id=old_id
+            ).exists()
+        )
         page.get_by_role("button", name="Save assignments", exact=True).click()
         expect(page.get_by_text("Saved 2 ZIP delivery assignments.")).to_be_visible()
         page.reload()
@@ -70,4 +95,11 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         expect(page.locator(".leaflet-tooltip")).to_contain_text("Browser New")
         page.goto(live_server.url + "/pos/delivery-calculator/lookup/?zip=28903")
         expect(page.locator("body")).to_contain_text("123.00")
-    assert ZipDeliveryRate.objects.get(zip_code="28903").site_prep_price_group == old
+    assert (
+        database(
+            lambda: ZipDeliveryRate.objects.values_list(
+                "site_prep_price_group_id", flat=True
+            ).get(zip_code="28903")
+        )
+        == old_id
+    )

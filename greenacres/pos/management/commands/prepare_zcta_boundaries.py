@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from django.core.management.base import BaseCommand, CommandError
-from pos.zcta import geojson, validate
+from pos.zcta import geojson, geometry, validate
 
 SOURCE = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/2"
 BBOX = "-91,24,-75,40"
@@ -24,6 +24,42 @@ def fetch(url, params):
     return result
 
 
+def polygon_parts(shape):
+    if shape.geom_type == "Polygon":
+        return [shape.clone()]
+    if shape.geom_type in {"MultiPolygon", "GeometryCollection"}:
+        return [part for child in shape for part in polygon_parts(child)]
+    return []
+
+
+def repair_polygons(document):
+    """Explicit preparation only: retain all polygonal parts of invalid Census areas."""
+    from django.contrib.gis.geos import GEOSGeometry, MultiPolygon
+
+    repaired = []
+    for feature in document["features"]:
+        shape = GEOSGeometry(json.dumps(feature["geometry"]), srid=4326)
+        if shape.geom_type not in {"Polygon", "MultiPolygon"}:
+            raise ValueError("Repair accepts only Polygon/MultiPolygon source areas.")
+        if shape.valid:
+            continue
+        reason = shape.valid_reason
+        fixed = shape.make_valid()
+        parts = polygon_parts(fixed)
+        if not parts:
+            raise ValueError("Repair produced no polygonal area.")
+        result = parts[0] if len(parts) == 1 else MultiPolygon(*parts, srid=4326)
+        value = json.loads(result.geojson)
+        geometry(value)  # Recheck type, validity and WGS84 extent before accepting.
+        feature["geometry"] = value
+        repaired.append({"zip": feature["properties"]["zip"], "reason": reason})
+    if repaired:
+        metadata = document["metadata"]
+        metadata["repair_method"] = "GEOS make_valid; retain all polygonal components"
+        metadata["repairs"] = repaired
+    return document
+
+
 class Command(BaseCommand):
     help = (
         "Prepare/validate WGS84 Southeast ZCTAs outside request handling. No DB writes."
@@ -31,6 +67,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--output", required=True)
+        parser.add_argument(
+            "--repair-invalid",
+            action="store_true",
+            help="Explicitly repair invalid source polygon topology with GEOS; record ZIPs in metadata",
+        )
         parser.add_argument(
             "--input", help="Revalidate an existing versioned local artifact offline"
         )
@@ -102,6 +143,15 @@ class Command(BaseCommand):
                         "retrieved_at": datetime.now(timezone.utc).isoformat(),
                     },
                 }
+            if options["repair_invalid"]:
+                if options["input"]:
+                    metadata = document["metadata"]
+                    digest = hashlib.sha256()
+                    with Path(options["input"]).open("rb") as source_file:
+                        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                            digest.update(chunk)
+                    metadata["repair_input_sha256"] = digest.hexdigest()
+                document = repair_polygons(document)
             metadata, rows = validate(document)
             # Simplify with topology preserved once at preparation; retain multipart areas.
             artifact = geojson(rows)
