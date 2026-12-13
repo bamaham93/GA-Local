@@ -1,0 +1,230 @@
+import copy
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth.models import Permission, User
+from django.core.management import call_command
+from django.test import override_settings
+from django.urls import reverse
+from pos import zcta
+from pos.models import (
+    DeliveryPriceGroup,
+    SitePrepType,
+    ZipDeliveryRate,
+    ZipSitePrepSurcharge,
+)
+
+FIXTURE = Path(__file__).resolve().parents[2] / "pos/fixtures/zcta_test.geojson"
+pytestmark = [pytest.mark.django_db, pytest.mark.fast]
+
+
+@pytest.fixture
+def editor(client):
+    user = User.objects.create_user("zip-editor", is_staff=True)
+    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    client.force_login(user)
+    old = DeliveryPriceGroup.objects.create(name="Old", wide_10_12="97.00")
+    new = DeliveryPriceGroup.objects.create(name="New", wide_10_12="123.00")
+    for zip_code in ("30064", "28903", "00501"):
+        ZipDeliveryRate.objects.create(zip_code=zip_code, delivery_price_group=old)
+    return client, user, old, new
+
+
+def preview(client, group, zips):
+    return client.post(
+        reverse("webtools_zip_delivery_map"),
+        {"action": "preview", "zips": zips, "group": group.pk},
+    )
+
+
+def save(client, response):
+    return client.post(
+        reverse("webtools_zip_delivery_map"),
+        {"action": "save", "token": response.context["token"]},
+    )
+
+
+def test_save_batch_only_changes_delivery_and_pos_uses_existing_price(editor):
+    client, _, old, new = editor
+    prep = SitePrepType.objects.create(
+        code="gravel-test", name="Test", base_price=1, price_per_square_foot=1
+    )
+    rate = ZipDeliveryRate.objects.get(zip_code="28903")
+    override = ZipSitePrepSurcharge.objects.create(
+        zip_delivery_rate=rate, site_prep_type=prep, surcharge=11, is_override=True
+    )
+    before_groups = list(DeliveryPriceGroup.objects.values())
+    before_override = list(ZipSitePrepSurcharge.objects.values())
+    response = preview(client, new, ["30064", "28903"])
+    assert response.status_code == 200
+    assert (
+        list(ZipDeliveryRate.objects.values_list("delivery_price_group_id", flat=True))
+        == [old.pk] * 3
+    )
+    assert save(client, response).status_code == 302
+    assert list(
+        ZipDeliveryRate.objects.filter(delivery_price_group=new).values_list(
+            "zip_code", flat=True
+        )
+    ) == ["28903", "30064"]
+    assert set(
+        ZipDeliveryRate.objects.values_list("site_prep_price_group_id", flat=True)
+    ) == {old.pk}
+    assert list(DeliveryPriceGroup.objects.values()) == before_groups
+    assert list(ZipSitePrepSurcharge.objects.values()) == before_override
+    override.refresh_from_db()
+    assert override.surcharge == 11
+    assert b"123.00" in client.get(reverse("pos:zip_lookup"), {"zip": "28903"}).content
+    page = client.get(reverse("webtools_zip_delivery_map"))
+    assert (
+        next(r for r in page.context["map_rows"] if r["zip"] == "28903")["group"]
+        == new.pk
+    )
+    assert b"ZIP Delivery Groups" in client.get(reverse("pos:dashboard")).content
+
+
+def test_single_leading_zero_and_cancel(editor):
+    client, _, old, new = editor
+    response = preview(client, new, ["00501"])
+    client.get(reverse("webtools_zip_delivery_map"))  # Cancel/reload performs no write.
+    assert ZipDeliveryRate.objects.get(zip_code="00501").delivery_price_group == old
+    assert save(client, response).status_code == 302
+    assert ZipDeliveryRate.objects.get(zip_code="00501").delivery_price_group == new
+
+
+@pytest.mark.parametrize("zips", [[], ["30064", "99999"], ["30064", "30064"]])
+def test_invalid_batch_is_atomic(editor, zips):
+    client, _, old, new = editor
+    assert preview(client, new, zips).status_code == 400
+    assert not ZipDeliveryRate.objects.exclude(delivery_price_group=old).exists()
+
+
+def test_stale_batch_rolls_back_first_write(editor):
+    client, _, old, new = editor
+    response = preview(client, new, ["00501", "30064"])
+    ZipDeliveryRate.objects.filter(zip_code="30064").update(delivery_price_group=new)
+    assert save(client, response).status_code == 400
+    assert ZipDeliveryRate.objects.get(zip_code="00501").delivery_price_group == old
+
+
+def test_invalid_group_and_tampered_token(editor):
+    client, _, old, _ = editor
+    assert (
+        client.post(
+            reverse("webtools_zip_delivery_map"),
+            {"action": "preview", "zips": ["30064"], "group": "-1"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            reverse("webtools_zip_delivery_map"),
+            {"action": "save", "token": "tampered"},
+        ).status_code
+        == 400
+    )
+    assert not ZipDeliveryRate.objects.exclude(delivery_price_group=old).exists()
+
+
+def test_permissions_all_endpoints(editor):
+    client, user, _, new = editor
+    urls = [
+        reverse("webtools_zip_delivery_map"),
+        reverse("webtools_zip_delivery_boundaries"),
+    ]
+    user.user_permissions.clear()
+    for url in urls:
+        assert client.get(url).status_code == 403
+    assert preview(client, new, ["30064"]).status_code == 403
+    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    user.is_staff = False
+    user.save()
+    for url in urls:
+        assert client.get(url).status_code == 403
+    client.logout()
+    for url in urls:
+        assert client.get(url).status_code == 302
+
+
+def test_geometry_multipart_intersections_and_unmatched():
+    metadata, rows = zcta.validate(json.loads(FIXTURE.read_text()))
+    assert rows["30064"].num_geom == 2
+    assert set(zcta.intersect(rows, (-84.51, 33.89, -84.44, 33.96))) == {"30064"}
+    assert not zcta.intersect(rows, (0, 0, 1, 1))
+    assert "28903" not in rows
+    assert "00501" in rows
+    assert zcta.geojson(rows)["features"][0]["geometry"]["type"] == "MultiPolygon"
+    assert metadata["release"] == "offline-fixture-v1"
+
+
+@pytest.mark.parametrize(
+    "change", ["numeric", "duplicate", "invalid", "line", "projected", "metadata"]
+)
+def test_reject_invalid_geometry_and_metadata(change):
+    data = json.loads(FIXTURE.read_text())
+    if change == "numeric":
+        data["features"][0]["properties"]["zip"] = 30064
+    if change == "duplicate":
+        data["features"].append(copy.deepcopy(data["features"][0]))
+    if change == "invalid":
+        data["features"][0]["geometry"] = {
+            "type": "Polygon",
+            "coordinates": [[[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]]],
+        }
+    if change == "line":
+        data["features"][0]["geometry"] = {
+            "type": "LineString",
+            "coordinates": [[0, 0], [1, 1]],
+        }
+    if change == "projected":
+        data["crs"] = {"type": "name", "properties": {"name": "EPSG:3857"}}
+    if change == "metadata":
+        data.pop("metadata")
+    with pytest.raises(ValueError):
+        zcta.validate(data)
+
+
+def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
+    editor, tmp_path
+):
+    client, _, old, _ = editor
+    before = list(ZipDeliveryRate.objects.values())
+    with override_settings(ZCTA_BOUNDARY_FILE=""):
+        assert (
+            client.get(reverse("webtools_zip_delivery_boundaries")).status_code == 503
+        )
+        assert client.get(reverse("webtools_zip_delivery_map")).status_code == 200
+        assert (
+            client.get(reverse("pos:zip_lookup"), {"zip": "28903"}).status_code == 200
+        )
+    with override_settings(ZCTA_BOUNDARY_FILE=str(FIXTURE)):
+        response = client.get(
+            reverse("webtools_zip_delivery_boundaries"), {"bbox": "-85,33,-84,35"}
+        )
+        assert response.status_code == 200
+        assert response.json()["features"][0]["properties"]["zip"] == "30064"
+        assert (
+            client.get(
+                reverse("webtools_zip_delivery_boundaries"), {"bbox": "nan,0,1,1"}
+            ).status_code
+            == 400
+        )
+    artifact = tmp_path / "boundaries.geojson"
+    call_command("prepare_zcta_boundaries", input=str(FIXTURE), output=str(artifact))
+    with override_settings(ZCTA_BOUNDARY_FILE=str(artifact)):
+        assert (
+            client.get(reverse("webtools_zip_delivery_boundaries")).status_code == 200
+        )
+        artifact.write_text("invalid")
+        assert (
+            client.get(reverse("webtools_zip_delivery_boundaries")).status_code == 503
+        )
+    with patch.dict("sys.modules", {"django.contrib.gis.geos": None}):
+        with pytest.raises(zcta.BoundaryUnavailable):
+            zcta.geometry({"type": "Polygon", "coordinates": []})
+        assert (
+            client.get(reverse("pos:zip_lookup"), {"zip": "28903"}).status_code == 200
+        )
+    assert list(ZipDeliveryRate.objects.values()) == before

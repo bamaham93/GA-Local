@@ -123,6 +123,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-pip-
 
+      - name: Install native GEOS for Census boundary smoke tests
+        run: sudo apt-get update && sudo apt-get install -y libgeos-dev
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
