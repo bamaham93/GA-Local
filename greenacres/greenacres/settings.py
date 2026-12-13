@@ -639,3 +639,14 @@ CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()
 # Inventory Forecast: days from a load's pickup until it lands in Marietta.
 # 0 matches receive_load(), which receives a load on its pickup date.
 INVENTORY_FORECAST_TRANSIT_DAYS = os.environ.get("INVENTORY_FORECAST_TRANSIT_DAYS", "0")
+
+# Optional local WGS84 Census boundary file; never fetched during requests.
+ZCTA_BOUNDARY_FILE = os.environ.get("ZCTA_BOUNDARY_FILE", "")
+
+# Optional explicit native GEOS DLL/shared-library path (e.g. Windows OSGeo4W).
+if os.environ.get("GEOS_LIBRARY_PATH"):
+    GEOS_LIBRARY_PATH = os.environ["GEOS_LIBRARY_PATH"]
+
+# GeoDjango imports GDAL and uses OGR for GeoJSON parsing/serialization.
+if os.environ.get("GDAL_LIBRARY_PATH"):
+    GDAL_LIBRARY_PATH = os.environ["GDAL_LIBRARY_PATH"]
