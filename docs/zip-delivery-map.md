@@ -25,7 +25,7 @@ not a state-filtered Georgia dataset). Complete intersecting shapes are retained
 From the repo root with the repo Python environment:
 
 ```sh
-python manage.py prepare_zcta_boundaries --release census2020-tigerweb-20261213 --output /path/to/data/zcta-southeast-20261213.geojson
+python manage.py prepare_zcta_boundaries --repair-invalid --release census2020-tigerweb-20261213 --output /path/to/data/zcta-southeast-20261213.geojson
 ```
 
 This is an operator preparation command, never a request-time download. It queries
@@ -33,6 +33,14 @@ regional object IDs, downloads bounded batches, requests WGS84 (`outSR=4326`),
 checks completeness and the source's five-character `ZCTA5` schema, validates every
 Polygon/MultiPolygon with GeoDjango GEOS, simplifies with topology preservation,
 then validates again and atomically replaces the output only after success.
+The official regional data includes invalid self-intersections. `--repair-invalid`
+explicitly applies GEOS `make_valid`, retaining all polygonal components (degenerate
+non-area line remnants are excluded). Repaired ZIPs and original validity reasons
+are recorded in metadata; offline repaired input also records its SHA-256. Review
+that audit list with the artifact. Without this flag invalid topology is rejected
+and an existing output file remains unchanged. Runtime loading always rejects
+invalid topology; it never repairs data or assignments. GEOS 3.8+ is required for
+`make_valid`.
 Metadata includes the release, source, source vintage description, region and
 retrieval time. Record the printed SHA-256 with the immutable release artifact.
 Keep/version that artifact outside Git; do not vendor the full US dataset.
@@ -45,6 +53,7 @@ Offline validation/installation of an archived artifact uses the same command:
 python manage.py prepare_zcta_boundaries --input /archive/zcta-southeast-20261213.geojson --output /path/to/data/zcta-southeast-20261213.geojson
 ```
 
+Give the application service read access to the prepared artifact.
 Configure `ZCTA_BOUNDARY_FILE` to that absolute local filename using the normal
 environment/configuration process, then restart through the normal deployment
 process. Do not point it at a URL. A new versioned path is preferred for refresh;

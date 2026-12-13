@@ -228,3 +228,43 @@ def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
             client.get(reverse("pos:zip_lookup"), {"zip": "28903"}).status_code == 200
         )
     assert list(ZipDeliveryRate.objects.values()) == before
+
+
+def test_preparation_explicit_repair_records_provenance_and_keeps_multipart(tmp_path):
+    data = json.loads(FIXTURE.read_text())
+    data["features"][0]["geometry"] = {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]]],
+    }
+    source = tmp_path / "invalid.geojson"
+    source.write_text(json.dumps(data))
+    output = tmp_path / "prepared.geojson"
+    from django.core.management.base import CommandError
+
+    with pytest.raises(CommandError):
+        call_command("prepare_zcta_boundaries", input=str(source), output=str(output))
+    assert not output.exists()
+    call_command(
+        "prepare_zcta_boundaries",
+        input=str(source),
+        output=str(output),
+        repair_invalid=True,
+    )
+    artifact = json.loads(output.read_text())
+    metadata, rows = zcta.validate(artifact)
+    assert rows["30064"].geom_type == "MultiPolygon"
+    assert rows["30064"].num_geom == 2
+    assert metadata["repairs"][0]["zip"] == "30064"
+    assert len(metadata["repair_input_sha256"]) == 64
+
+
+def test_failed_preparation_preserves_existing_artifact(tmp_path):
+    source = tmp_path / "bad.geojson"
+    source.write_text('{"type":"FeatureCollection","features":[]}')
+    output = tmp_path / "existing.geojson"
+    output.write_text("keep existing release")
+    from django.core.management.base import CommandError
+
+    with pytest.raises(CommandError):
+        call_command("prepare_zcta_boundaries", input=str(source), output=str(output))
+    assert output.read_text() == "keep existing release"
