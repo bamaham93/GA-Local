@@ -311,6 +311,64 @@ class SetTagTests(TestCase):
         )
         self.assertEqual(item.marketing_link, "")
 
+    def test_item_resource_links_create_edit_clear_and_validate(self):
+        self.user.is_staff = True
+        self.user.save()
+        add_url = reverse("set_tag_add")
+        data = self.item_edit_data("")
+        data.update(
+            product_url="https://example.com/product?a=1&b=2",
+            photos_url="https://drive.google.com/drive/folders/photos",
+        )
+        response = self.client.post(add_url, data)
+        self.assertEqual(response.status_code, 302)
+        item = SetTagItem.objects.get(description=data["description"])
+        self.assertEqual(item.product_url, data["product_url"])
+        self.assertEqual(item.photos_url, data["photos_url"])
+        detail = self.client.get(response.url)
+        self.assertContains(detail, 'href="https://example.com/product?a=1&amp;b=2"')
+        self.assertContains(detail, "Open google drive photos")
+        edit_url = reverse("set_tag_edit", args=[item.pk])
+        edit = self.client.get(edit_url)
+        self.assertEqual(edit.context["form"].initial["photos_url"], data["photos_url"])
+        data["edit_version"] = edit.context["form"].initial["edit_version"]
+        for field in ("product_url", "photos_url"):
+            for invalid in (
+                "javascript:alert(1)",
+                "data:text/html,hello",
+                "ftp://example.com/a",
+                "https://",
+                "not a url",
+            ):
+                bad = dict(data, **{field: invalid})
+                response = self.client.post(edit_url, bad)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["form"].errors)
+                item.refresh_from_db()
+                self.assertEqual(item.product_url, data["product_url"])
+                self.assertEqual(item.photos_url, data["photos_url"])
+        data.update(product_url="http://example.com/new", photos_url="")
+        self.assertEqual(self.client.post(edit_url, data).status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.product_url, data["product_url"])
+        self.assertEqual(item.photos_url, "")
+        self.assertEqual(item.quantity_available, 5)
+        self.assertFalse(item.sales.exists())
+        data.update(edit_version=item.updated_at.isoformat(), product_url="")
+        self.assertEqual(self.client.post(edit_url, data).status_code, 302)
+        self.assertNotContains(
+            self.client.get(reverse("set_tag_detail", args=[item.pk])),
+            "Open product page",
+        )
+
+    def test_unsafe_programmatic_resource_links_are_not_rendered(self):
+        self.item.product_url = "javascript:alert(1)"
+        self.item.photos_url = "ftp://example.com/photos"
+        self.item.save()
+        response = self.client.get(reverse("set_tag_detail", args=[self.item.pk]))
+        self.assertNotContains(response, "javascript:")
+        self.assertNotContains(response, "ftp://")
+
     def item_edit_data(self, version):
         return {
             "description": "Updated pillow description",
