@@ -114,7 +114,7 @@ class AuditTests(TestCase):
         self.item("CrossCut only")
         data = snapshots(
             [
-                listing("sold", signals=["sold"]),
+                listing("sold", signals=["sold"], sold_corroborated=True),
                 listing("active"),
                 listing("website-only"),
             ]
@@ -412,12 +412,12 @@ def test_drive_empty_page_continuation_incomplete_and_nested_roots():
     assert next(r for r in rows if r["id"] == "product")["state"] == "empty"
 
 
-def test_parser_furniture_scope_conflict_variable_and_failure():
-    html = """<ul><li class="product product_cat-poly-furniture" data-product_sku="0001+0002"><a href="https://www.greenacresoutdoor.com/product/bristol-counter/"><h2 class="woocommerce-loop-product__title">Bristol Counter</h2></a>SOLD 2 in stock</li><li class="product product_cat-sheds"><a href="https://www.greenacresoutdoor.com/product/shed/">Shed</a></li><li class="product product_cat-furniture product-type-variable" data-product_sku="0099"><a href="https://www.greenacresoutdoor.com/product/comfo-back-single-glider/">Comfo-Back Single Glider</a>Sale 20% off</li></ul>"""
+def test_parser_furniture_scope_variable_and_failure():
+    html = """<ul><li class="product product_cat-poly-furniture" data-product_sku="0001+0002"><a href="https://www.greenacresoutdoor.com/product/bristol-counter/"><h2 class="woocommerce-loop-product__title">Bristol Counter</h2></a>SOLD</li><li class="product product_cat-sheds"><a href="https://www.greenacresoutdoor.com/product/shed/">Shed</a></li><li class="product product_cat-furniture product-type-variable" data-product_sku="0099"><a href="https://www.greenacresoutdoor.com/product/comfo-back-single-glider/">Comfo-Back Single Glider</a>Sale 20% off</li></ul>"""
     rows = parse_cards(html, "sale")
     assert len(rows) == 2
     assert rows[0]["skus"] == ["0001+0002"]
-    assert rows[0]["signals"] == ["sold", "stock"]
+    assert rows[0]["signals"] == ["sold"]
     assert rows[1]["skus"] == [] and rows[1]["signals"] == []
     with pytest.raises(ValueError):
         parse_cards("<p>blocked</p>", "stock")

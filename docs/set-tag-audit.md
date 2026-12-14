@@ -25,7 +25,15 @@ Snapshots persist in the database and become stale after 24 hours. Failures reta
 last-known rows and last-success timestamps, mark the source incomplete, and
 suppress absence findings. An empty/unrecognized website layout or unknown
 product category is incomplete, not proof of empty stock. Sale is a subset.
-The scanner refuses redirects and only fetches the two fixed storefront pages.
+The scanner refuses redirects. It reads the two fixed storefront pages and,
+only during explicit refresh, corroborates explicitly SOLD simple furniture
+cards against their canonical product detail URLs on the same trusted host.
+At most 25 unique product details are read per refresh (10-second timeout each),
+deduplicated across both pages; there are no retries. Missing, failed, redirected,
+ambiguous or limit-skipped details leave the row in Needs review and suppress
+sold-status disagreement findings. Standalone IN STOCK badges count as card
+evidence. Parent badges never establish variant availability. Card and detail
+text, URL, check time and read state remain separate evidence in the report/PDF.
 
 Set `CROSSCUT_AUDIT_DRIVE_TOKEN_PROVIDER` to an operator-installed Python callable
 in CrossCut's runtime. It returns `{"access_token": ..., "scopes": [...]}` using
@@ -48,7 +56,7 @@ remain distinct. No automatic link writes occur.
 ## Verification and release limits
 
 Fixtures cover exact identifiers, Bristol Counter vs Dining, conflicting Bristol
-Bar Chat SOLD/numeric stock evidence, and a Comfo-Back Single Glider requiring a
+Bar Chat SOLD cards versus separate SOLD/numeric-stock product detail evidence, and a Comfo-Back Single Glider requiring a
 variant. Variable parent SKUs are excluded from identity. No title matching or
 inferred stock from discounts/made-to-order text is used.
 

@@ -7,10 +7,106 @@ from bs4 import BeautifulSoup
 from django.conf import settings
 from django.utils import timezone
 from django.utils.module_loading import import_string
-from inventory.set_tag_audit import PAGES, product_key
+from inventory.set_tag_audit import PAGES, SITE, product_key
 
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly"
 FOLDER = "application/vnd.google-apps.folder"
+MAX_PRODUCT_DETAIL_READS = 25
+
+
+def stock_signals(node):
+    text = node.get_text(" ", strip=True)
+    signals = []
+    badges = {" ".join(str(t).split()).casefold() for t in node.find_all(string=True)}
+    if badges.intersection(
+        {"sold", "sold out", "out of stock"}
+    ) or "outofstock" in node.get("class", []):
+        signals.append("sold")
+    # A standalone positive badge is evidence; backorder/orderability text is not.
+    positive_badge = "in stock" in badges
+    if positive_badge or re.search(r"\b[1-9][0-9]*\s+in stock\b", text, re.I):
+        signals.append("stock")
+    return signals
+
+
+def detail_url(url):
+    # Only one canonical product slug: no query, credentials, traversal or other host.
+    return (
+        url
+        if re.fullmatch(
+            r"https://" + re.escape(SITE) + r"/product/[A-Za-z0-9][A-Za-z0-9_-]*/", url
+        )
+        else ""
+    )
+
+
+def parse_product_detail(html, url):
+    soup = BeautifulSoup(html, "html.parser")
+    canonical = soup.select_one('link[rel="canonical"][href]')
+    products = soup.select("div.product.product-type-simple")
+    if not canonical or product_key(canonical["href"]) != url or len(products) != 1:
+        raise ValueError("Canonical simple product detail unverified")
+    product = products[0]
+    if (
+        "product-type-variable" in product.get("class", [])
+        or len(product.select(".summary")) != 1
+    ):
+        raise ValueError("Simple product detail ambiguous")
+    for unrelated in product.select(
+        ".related, .upsells, .cross-sells, .woocommerce-tabs, script, style"
+    ):
+        unrelated.decompose()
+    return {
+        "signals": stock_signals(product),
+        "text": product.get_text(" ", strip=True)[:1500],
+    }
+
+
+def corroborate_sold(rows, cache):
+    for row in rows:
+        listing_signals = row["listing_signals"]
+        if "sold" not in listing_signals:
+            continue
+        row["status_review"] = True
+        row["sold_corroborated"] = False
+        url = detail_url(row["url"])
+        # Never use parent badges to infer a variant's availability.
+        if row["variant_required"] or not row["simple_product"] or not url:
+            continue
+        if url not in cache:
+            checked_at = timezone.now().isoformat()
+            result = {
+                "url": url,
+                "checked_at": checked_at,
+                "state": "not checked",
+                "signals": [],
+                "text": "Product detail read limit reached",
+            }
+            if len(cache) < MAX_PRODUCT_DETAIL_READS:
+                try:
+                    response = requests.get(url, timeout=10, allow_redirects=False)
+                    response.raise_for_status()
+                    if response.status_code != 200:
+                        raise ValueError("Unexpected product detail response")
+                    result.update(
+                        parse_product_detail(response.text, url), state="checked"
+                    )
+                except Exception as exc:
+                    result.update(
+                        state="unavailable/ambiguous",
+                        text=type(exc).__name__ + ": product detail unverified",
+                    )
+            cache[url] = result
+        detail = cache[url]
+        row["product_detail"] = detail
+        row["signals"] = sorted(set(row["signals"] + detail["signals"]))
+        row["sold_corroborated"] = (
+            detail["state"] == "checked"
+            and set(detail["signals"]) == {"sold"}
+            and set(listing_signals) == {"sold"}
+        )
+        row["status_review"] = not row["sold_corroborated"]
+    return rows
 
 
 def parse_cards(html, source):
@@ -42,14 +138,7 @@ def parse_cards(html, source):
             continue
         title = card.select_one(".woocommerce-loop-product__title")
         text = card.get_text(" ", strip=True)
-        signals = []
-        if re.search(
-            r"\bsold(?:\s+out)?\b|\bout of stock\b", text, re.I
-        ) or "outofstock" in card.get("class", []):
-            signals.append("sold")
-        # Only numeric stock evidence counts; discounts and orderability do not.
-        if re.search(r"\b[1-9][0-9]*\s+in stock\b", text, re.I):
-            signals.append("stock")
+        signals = stock_signals(card)
         sku_node = card.select_one("[data-product_sku]")
         sku = card.get("data-product_sku", "") or (
             sku_node.get("data-product_sku", "") if sku_node else ""
@@ -64,7 +153,11 @@ def parse_cards(html, source):
                     else link.get_text(" ", strip=True)
                 ),
                 "sources": [source],
-                "signals": signals,
+                "signals": [] if variable else signals,
+                "listing_signals": signals,
+                "simple_product": "product-type-simple" in card.get("class", []),
+                "status_review": "sold" in signals,
+                "sold_corroborated": False,
                 "skus": [sku] if sku and not variable else [],
                 "variant_required": variable,
                 "parent_sku": sku if variable else "",
@@ -80,12 +173,13 @@ def parse_cards(html, source):
     return rows
 
 
-def fetch_page(source):
+def fetch_page(source, *, detail_cache=None):
     response = requests.get(PAGES[source], timeout=30, allow_redirects=False)
     response.raise_for_status()
     if response.status_code != 200:
         raise ValueError("Unexpected storefront response")
-    return parse_cards(response.text, source)
+    rows = parse_cards(response.text, source)
+    return corroborate_sold(rows, detail_cache if detail_cache is not None else {})
 
 
 class DriveMetadata:
@@ -254,8 +348,12 @@ def refresh():
             snapshot.data["root_scope"] = [list(r) for r in root_scope()]
         snapshot.save(update_fields=["data"])
 
+    detail_cache = {}
     for source in PAGES:
-        save(source, lambda source=source: (fetch_page(source), []))
+        save(
+            source,
+            lambda source=source: (fetch_page(source, detail_cache=detail_cache), []),
+        )
 
     def photos():
         roots = list(SetTagPhotoRoot.objects.filter(active=True).order_by("pk"))

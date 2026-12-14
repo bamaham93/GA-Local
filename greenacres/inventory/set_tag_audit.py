@@ -80,10 +80,27 @@ def deduplicate(listings):
                 "signals": [],
                 "skus": [],
                 "evidence_by_source": [],
+                "sold_corroborated": True,
+                "status_review": False,
             },
         )
         row["evidence_by_source"].append(
             {"sources": listing.get("sources", []), "text": listing.get("evidence", "")}
+        )
+        detail = listing.get("product_detail")
+        if detail:
+            evidence = {
+                "sources": ["product detail"],
+                "text": f"{detail['url']} at {detail['checked_at']} ({detail['state']}): {detail['text']}",
+            }
+            if evidence not in row["evidence_by_source"]:
+                row["evidence_by_source"].append(evidence)
+        row["sold_corroborated"] = row["sold_corroborated"] and (
+            "sold" not in listing.get("signals", [])
+            or listing.get("sold_corroborated", False)
+        )
+        row["status_review"] = row["status_review"] or listing.get(
+            "status_review", False
         )
         row["sources"] = sorted(set(row["sources"] + listing.get("sources", [])))
         row["signals"] = sorted(set(row["signals"] + listing.get("signals", [])))
@@ -202,11 +219,21 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
             if not identity_verified:
                 flags.append("Shared product or missing variant; confirm item link")
             signals = set(web["signals"])
+            status_verified = (
+                not web.get("variant_required")
+                and not web.get("status_review")
+                and (signals != {"sold"} or web.get("sold_corroborated"))
+            )
+            if not status_verified:
+                flags.append(
+                    "Product detail unavailable or ambiguous; sold status unverified"
+                )
             if signals not in ({"sold"}, {"stock"}):
                 flags.append("Unknown or conflicting website stock evidence")
             elif (
                 web_ok
                 and identity_verified
+                and status_verified
                 and item.quantity_confirmed
                 and ((item.quantity_available == 0) != (signals == {"sold"}))
             ):
@@ -342,6 +369,11 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
                             if not web_ok
                             or set(listing["signals"]) not in ({"stock"}, {"sold"})
                             or listing.get("variant_required")
+                            or listing.get("status_review")
+                            or (
+                                set(listing["signals"]) == {"sold"}
+                                and not listing.get("sold_corroborated")
+                            )
                             else []
                         ),
                         sales=[],
