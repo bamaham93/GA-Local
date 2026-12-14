@@ -183,6 +183,23 @@ CROSSCUT_HEALTHCHECK_RETRIES=10
 Alerting never fails a deploy. If ntfy is unreachable the script prints a notice
 and carries on.
 
+## Shed Designer email (Save Design / Submit for Quote)
+
+With Django's SMTP backend and `smtp.gmail.com`, Designer uses a complete
+`EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` pair from the service environment if
+present. `DEFAULT_FROM_EMAIL` may specify an authorized Send As alias; otherwise
+use the authenticated mailbox. If the pair is incomplete, Designer uses the
+enabled **global SMTP fallback user** and that user's saved Google App Password
+in Django Admin under **Accounts → User email credential settings**. It never
+uses the submitting user's SMTP credential or a customer address as From.
+
+Gmail `530 5.7.0 Authentication Required` with `webmaster@localhost` indicates
+that the previous delivery path reached Gmail without authenticating. Verify the
+shared mailbox configuration, not the customer address. If authentication is
+refused after the change, check the configured shared mailbox's App Password and
+Send As alias. Confirm delivery only with an explicitly approved test address and
+test submission. Do not paste credentials into logs, Sentry, or tickets.
+
 ## Weekly database backup
 
 A compressed copy of the SQLite database is emailed every Sunday at 03:00 by
