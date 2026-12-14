@@ -165,3 +165,22 @@ class SetTagEmailRecipient(models.Model):
 
     def __str__(self):
         return self.email
+
+
+class SetTagPhotoRoot(models.Model):
+    """Admin-approved scope; credentials remain in runtime configuration."""
+
+    name = models.CharField(max_length=160)
+    folder_id = models.CharField(max_length=160, unique=True)
+    collection = models.ForeignKey(
+        SetTagCollection, null=True, blank=True, on_delete=models.PROTECT
+    )
+    active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
+
+class SetTagAuditSnapshot(models.Model):
+    source = models.CharField(max_length=20, unique=True)
+    data = models.JSONField(default=dict)
