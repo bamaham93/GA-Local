@@ -3,12 +3,13 @@
 import hashlib
 import json
 import logging
+import smtplib
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.core.validators import EmailValidator
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -30,6 +31,7 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 @ensure_csrf_cookie
 def designer(request, *, import_payload=None, saved_state=None, source=None):
     from inventory.designer_create import store_choices
+
     from .designer_colors import palette_payload
 
     stores, selected = store_choices(request.user)
@@ -95,6 +97,58 @@ def _check_submission_rate(request):
         return False
     cache.set(cache_key, submissions + 1, timeout=60 * 60)
     return True
+
+
+def _send_designer_email(message, action):
+    """Use a shared sender for Designer; never use the submitter's credential."""
+    try:
+        if (
+            settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend"
+            and settings.EMAIL_HOST.strip().lower().rstrip(".") == "smtp.gmail.com"
+        ):
+            if not (settings.EMAIL_USE_TLS or settings.EMAIL_USE_SSL):
+                logger.error("Shed Designer %s email requires TLS for Gmail", action)
+                return False
+            username = settings.EMAIL_HOST_USER.strip()
+            if username and settings.EMAIL_HOST_PASSWORD.strip():
+                if message.from_email == "webmaster@localhost":
+                    message.from_email = username
+            else:
+                from accounts.services import resolve_operational_smtp_sender
+
+                sender = resolve_operational_smtp_sender(None)
+                if not sender["configured"]:
+                    logger.error(
+                        "Shed Designer %s email has no shared SMTP credential. "
+                        "Configure the global SMTP fallback in Django Admin "
+                        "or set EMAIL_HOST_USER and EMAIL_HOST_PASSWORD.",
+                        action,
+                    )
+                    return False
+
+                message.from_email = sender["from_email"]
+                message.connection = get_connection(
+                    username=sender["smtp_username"],
+                    password=sender["smtp_password"],
+                    fail_silently=False,
+                )
+
+        if message.send(fail_silently=False) == 1:
+            return True
+        logger.error("Shed Designer %s email was not accepted by the backend", action)
+    except smtplib.SMTPResponseException as exc:
+        # A provider reply can include addresses, and a traceback can capture
+        # credentials in locals. Report only the SMTP code and exception type.
+        logger.error(
+            "Shed Designer %s email failed: SMTP %s (%s)",
+            action,
+            exc.smtp_code,
+            type(exc).__name__,
+        )
+    except Exception as exc:
+        logger.error("Shed Designer %s email failed (%s)", action, type(exc).__name__)
+
+    return False
 
 
 @never_cache
@@ -177,10 +231,7 @@ def submit_design(request):
     )
     message.attach("shed-design.png", image_data, "image/png")
 
-    try:
-        message.send(fail_silently=False)
-    except Exception:
-        logger.exception("Unable to send shed designer %s email", action)
+    if not _send_designer_email(message, action):
         return _error("Email could not be sent right now. Please try again later.", 503)
 
     return JsonResponse(
