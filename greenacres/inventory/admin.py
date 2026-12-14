@@ -37,6 +37,7 @@ from .models import (
     SetTagEmailRecipient,
     SetTagItem,
     SetTagSale,
+    SetTagPhotoRoot,
     Shed,
     ShedHeightProfile,
     ShedOption,
@@ -935,3 +936,9 @@ class FloorplanPlacementAdmin(admin.ModelAdmin):
     list_filter = ("wall",)
     search_fields = ("shed__serial", "option_assignment__option__name")
     readonly_fields = ("placed_at", "updated_at")
+
+
+@admin.register(SetTagPhotoRoot)
+class SetTagPhotoRootAdmin(admin.ModelAdmin):
+    list_display = ("name", "folder_id", "collection", "active")
+    list_filter = ("active", "collection")

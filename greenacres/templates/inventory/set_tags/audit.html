@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<p>Marietta · Saved snapshots only. Refreshing is a separate management command. Correct an identity using the item's existing links; confirm stock before recording a sale.</p>
+<div class="d-flex gap-2 mb-3"><a href="{% url 'set_tag_list' %}">Set Tags / Set Invoices</a><a href="{% url 'set_tag_audit_pdf' %}?{{ query }}">Print PDF</a><a href="{% url 'admin:inventory_settagphotoroot_changelist' %}">Approved photo roots</a></div>
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+<label>Filter <select name="state"><option value="current" {% if state == 'current' %}selected{% endif %}>Current stock</option><option value="sold" {% if state == 'sold' %}selected{% endif %}>All sold-out</option><option value="recent" {% if state == 'recent' %}selected{% endif %}>Sold within the past</option></select></label>
+<label>Number <input type="number" name="n" min="1" max="120" value="{{ n }}"></label><label>Period <select name="unit"><option value="weeks" {% if unit == 'weeks' %}selected{% endif %}>weeks</option><option value="months" {% if unit == 'months' %}selected{% endif %}>months</option></select></label><button type="submit">Apply filters</button>
+</form>
+<p>As of {{ as_of|date:'c' }}. Counts can overlap when a row has several discrepancies.</p>
+<ul>{% for source, snapshot in sources %}<li>{{ source }}: <strong>{% if snapshot.fresh %}Fresh{% else %}Stale / not checked{% endif %}</strong> · Last success {{ snapshot.checked_at|default:'never' }} · Attempt {{ snapshot.attempted_at|default:'never' }} {{ snapshot.error }}</li>{% endfor %}</ul>
+<p>{% for bucket, count in counts %}{{ bucket }}: {{ count }} · {% endfor %}</p>
+<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Item / status</th><th>CrossCut</th><th>Website</th><th>Photos</th><th>Match / review</th></tr></thead><tbody>
+{% for row in rows %}<tr><td><strong>{{ row.title }}</strong><div>{{ row.buckets|join:', ' }}</div>{% for label, url in row.links %}<div><a href="{{ url }}">{{ label }}</a></div>{% endfor %}</td>
+<td>{{ row.stock }}{% if row.item %}<div>{{ row.item.item_number }} · {{ row.item.color }}</div>{% if row.item.quantity_confirmed and row.item.quantity_available %}<a href="{% url 'set_tag_detail' row.item.pk %}">Mark sold</a>{% endif %}{% endif %}{% for sale in row.sales %}<div>{{ sale }}</div>{% endfor %}</td>
+<td>{% if row.web %}{{ row.web.sources|join:', ' }} · {{ row.web.signals|join:', ' }}{% for evidence in row.web.evidence_by_source %}<div>{{ evidence.sources|join:", " }}: {{ evidence.text }}</div>{% endfor %}{% else %}No confirmed listing{% endif %}{% for candidate in row.review_listings %}<div>Unconfirmed: {{ candidate.title }} · {{ candidate.sources|join:", " }} · {{ candidate.signals|join:", " }}</div>{% endfor %}</td><td>{{ row.photo_state }}</td><td>{{ row.reasons|join:'; ' }}{% for flag in row.flags %}<div>{{ flag }}</div>{% endfor %}</td></tr>{% empty %}<tr><td colspan="5">No rows in this filter.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}
