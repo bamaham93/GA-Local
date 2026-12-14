@@ -1,0 +1,109 @@
+# ZIP delivery group map
+
+Staff with the existing `pos.change_zipdeliveryrate` permission open **Web Tools →
+ZIP Delivery Groups**. Click outlines or use the searchable checkbox list; selection
+works without a polygon (including 28903) and retains text ZIPs/leading zeroes.
+Select up to 500 ZIPs, choose an existing group, Preview, then explicitly Save.
+Cancel/reload before Save makes no changes. A signed, user-bound preview expires
+in 30 minutes. A stale assignment rejects the entire batch, including earlier
+updates in that transaction. Only `ZipDeliveryRate.delivery_price_group` is updated.
+Site-prep zones, ZIP overrides, group prices, and unselected rows are untouched.
+
+The initial view is Marietta (33.9526, -84.5499), zoom 11, with a Marietta marker,
+ZIP/group hover tooltips, current-group fills and a legend. This reuses the Logistics
+Flow Map's Leaflet 1.9.4 and OpenStreetMap tile source. Selection has no drawing,
+lasso, overlap assignment, address collection, geocoding or routing.
+
+## Prepare the real regional dataset
+
+The source is the [official Census TIGERweb 2020 ZCTA layer](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/2).
+It describes the January 1, 2020 vintage. ZCTAs approximate ZIP areas and do not
+include every delivery ZIP. The regional selection is the explicit Southeast
+longitude/latitude envelope **-91,24,-75,40** (including adjacent border areas,
+not a state-filtered Georgia dataset). Complete intersecting shapes are retained.
+
+From the repo root with the repo Python environment:
+
+```sh
+python manage.py prepare_zcta_boundaries --repair-invalid --release census2020-tigerweb-20261213 --output /path/to/data/zcta-southeast-20261213.geojson
+```
+
+This is an operator preparation command, never a request-time download. It queries
+regional object IDs, downloads bounded batches, requests WGS84 (`outSR=4326`),
+checks completeness and the source's five-character `ZCTA5` schema, validates every
+Polygon/MultiPolygon with GeoDjango GEOS, simplifies with topology preservation,
+then validates again and atomically replaces the output only after success.
+The official regional data includes invalid self-intersections. `--repair-invalid`
+explicitly applies GEOS `make_valid`, retaining all polygonal components (degenerate
+non-area line remnants are excluded). Repaired ZIPs and original validity reasons
+are recorded in metadata; offline repaired input also records its SHA-256. Review
+that audit list with the artifact. Without this flag invalid topology is rejected
+and an existing output file remains unchanged. Runtime loading always rejects
+invalid topology; it never repairs data or assignments. GEOS 3.8+ is required for
+`make_valid`.
+Metadata includes the release, source, source vintage description, region and
+retrieval time. Record the printed SHA-256 with the immutable release artifact.
+Keep/version that artifact outside Git; do not vendor the full US dataset.
+The `Current` endpoint can change: archive each artifact and its checksum rather
+than assuming a later rerun produces identical bytes.
+
+Offline validation/installation of an archived artifact uses the same command:
+
+```sh
+python manage.py prepare_zcta_boundaries --input /archive/zcta-southeast-20261213.geojson --output /path/to/data/zcta-southeast-20261213.geojson
+```
+
+Give the application service read access to the prepared artifact.
+Configure `ZCTA_BOUNDARY_FILE` to that absolute local filename using the normal
+environment/configuration process, then restart through the normal deployment
+process. Do not point it at a URL. A new versioned path is preferred for refresh;
+mtime/size changes also invalidate the process cache. Disabling/removing/replacing
+boundary data never writes a database row. No SQLite spatial extension or schema
+migration is needed. The small `pos/fixtures/zcta_test.geojson` file is synthetic
+and for offline smoke tests only, not a real regional dataset.
+
+## Native GIS and release checks
+
+GEOS and GDAL (including its OS-packaged dependencies) are required: Django imports
+GDAL from its GEOS module and uses OGR for GeoJSON parsing/serialization. SpatiaLite
+and PostGIS are not required. GIS imports are lazy;
+missing native GIS libraries/data produces a map-layer message with working list selection. POS
+lookup/calculation and the editor remain available without the layer. Invalid
+geometry, non-polygons, projected CRS, duplicate/non-text ZIPs and missing release
+metadata are rejected. `pos.zcta.intersect` is a reusable read-only viewport query;
+it never chooses or assigns a price group. GeoJSON uses WGS84 longitude/latitude
+and preserves multipart areas.
+
+- **CI (Ubuntu/Python 3.14):** the workflow explicitly installs `libgeos-dev libgdal-dev`.
+  Fixture parse, multipart, intersection/non-intersection, unmatched ZIP, malformed
+  data and missing-native-library fallback tests run in the ordinary suite. Browser
+  coverage uses test data and enters through the Web Tools menu.
+- **Windows dev:** install matching-architecture GEOS and GDAL (e.g. OSGeo4W), ensure its
+  dependent DLL directory is on the service process PATH, and optionally set
+  `GEOS_LIBRARY_PATH` to the full `geos_c.dll` path and `GDAL_LIBRARY_PATH` to
+  the installed GDAL DLL (its versioned filename varies) before starting Django. Use the
+  same Python architecture as the DLL. Run the offline command above using the
+  fixture into a temporary output file and the targeted test below. This Linux
+  task does not establish Windows native-library availability.
+- **Raspberry Pi/Debian:** install `libgeos-dev libgdal-dev` through the normal provisioning
+  process. If discovery requires it, set `GEOS_LIBRARY_PATH` to the actual installed
+  `libgeos_c.so` path and `GDAL_LIBRARY_PATH` to the installed `libgdal.so` path
+  (check the OS/architecture; do not copy Linux x86 paths).
+  Run the same offline fixture command and targeted test on the Pi. The release
+  must report Pi verification separately; a Linux cloud pass does not verify it.
+
+```sh
+python -m pytest -q greenacres/webtools/tests/test_zip_delivery_map.py greenacres/pos/tests.py
+python -m pytest -q -m 'ultra_fast or fast'
+python -m pytest -q e2e_tests/test_zip_delivery_map.py
+```
+
+Before production promotion, verify the **actual deployed dev app** at the current
+candidate: local regional data loads, Marietta outlines/tooltip/legend appear,
+select one ZIP and a batch (include a polygonless ZIP), Preview then Save, reload
+and confirm map/list/POS prices agree. Check cancel, invalid batch, denied user,
+unselected rows, rates and site-prep settings. Use designated test data; do not
+modify live assignments just to test. A successful dev CI/deployment job alone
+does not establish this GIS load/save/reload gate. Hold main when it cannot be
+verified. Use standard deployment workflows; no manual live deployment/settings
+writes are part of this change.
