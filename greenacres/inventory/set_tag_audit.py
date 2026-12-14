@@ -122,10 +122,12 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
     links = Counter(
         product_key(i.product_url) for i in items if product_key(i.product_url)
     )
-    used_web, used_photos, rows = set(), set(), []
+    used_web, used_photos, rows, claims = set(), set(), [], {}
     for item in items:
         reasons, flags, review_listings = [], [], []
         explicit = product_key(item.product_url)
+        if item.product_url and not explicit:
+            flags.append("Unsupported product link; unverified")
         candidates = [r for r in listings if explicit and r["url"] == explicit]
         reason = "Explicit product/variant link"
         if explicit and not candidates:
@@ -165,6 +167,16 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
                 and not r.get("variant_required")
             ]
             reason = "Unique exact set SKU"
+            invoice_candidates = [
+                r
+                for r in listings
+                if item.ebms_invoice_number
+                and r.get("verified_invoice") == item.ebms_invoice_number
+            ]
+            if invoice_candidates and invoice_counts[item.ebms_invoice_number] > 1:
+                flags.append("Ambiguous invoice; confirm product/variant link")
+                review_listings = invoice_candidates
+                used_web.update(r["url"] for r in invoice_candidates)
             if (
                 not candidates
                 and item.ebms_invoice_number
@@ -179,17 +191,22 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
                 reason = "Verified invoice"
         web = candidates[0] if len(candidates) == 1 else None
         used_web.update(r["url"] for r in candidates)
+        for candidate in candidates + review_listings:
+            claims.setdefault(candidate["url"], set()).add(item.pk)
         if web:
             reasons.append(reason)
-            if links[explicit] > 1 or (
-                web.get("variant_required") and not urlsplit(explicit).query
-            ):
+            identity_verified = not (
+                links[explicit] > 1
+                or (web.get("variant_required") and not urlsplit(explicit).query)
+            )
+            if not identity_verified:
                 flags.append("Shared product or missing variant; confirm item link")
             signals = set(web["signals"])
             if signals not in ({"sold"}, {"stock"}):
                 flags.append("Unknown or conflicting website stock evidence")
             elif (
                 web_ok
+                and identity_verified
                 and item.quantity_confirmed
                 and ((item.quantity_available == 0) != (signals == {"sold"}))
             ):
@@ -203,8 +220,6 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
             flags.append("Missing from website")
         if not web_ok:
             flags.append("Website stale/not checked; absence suppressed")
-        if item.product_url and not explicit:
-            flags.append("Unsupported product link; unverified")
         fid = folder_id(item.photos_url)
         folder = folders.get(fid) if fid else None
         photo_state = "unverified" if item.photos_url else "missing link"
@@ -347,6 +362,19 @@ def report(items, snapshots, *, state="current", n=4, unit="weeks", now=None):
                         sales=[],
                     )
                 )
+    # Resolve ownership across every item, before display-filter consequences.
+    # Explicit URL, exact SKU and invoice claims all count equally here.
+    for row in rows:
+        if row["item"] and row["web"] and len(claims.get(row["web"]["url"], ())) > 1:
+            row["flags"] = [f for f in row["flags"] if f != "Sold-status mismatch"]
+            row["flags"].append(
+                "Listing claimed by multiple CrossCut items; confirm identity"
+            )
+            row["buckets"] = [
+                b
+                for b in row["buckets"]
+                if b not in ("Matched", "Sold-status mismatch", "Needs review")
+            ] + ["Needs review"]
     rows.sort(key=lambda r: (r["title"].casefold(), r["item"].pk if r["item"] else 0))
     return {
         "rows": rows,

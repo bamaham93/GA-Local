@@ -308,6 +308,36 @@ class AuditTests(TestCase):
             self.assertNotIn("Missing from website", rows[title]["buckets"])
         self.assertEqual(rows["Verified invoice"]["reasons"], ["Verified invoice"])
 
+    def test_unsupported_link_and_duplicate_invoice_suppress_absence(self):
+        self.item("Unsupported", product_url="https://example.com/product/x")
+        self.item("Invoice one", ebms_invoice_number="0009")
+        self.item("Invoice two", ebms_invoice_number="0009")
+        data = self.run_report(snapshots([listing("invoice", verified_invoice="0009")]))
+        for row in data["rows"]:
+            self.assertIn("Needs review", row["buckets"])
+            self.assertNotIn("Missing from website", row["buckets"])
+            self.assertNotIn("Missing from CrossCut", row["buckets"])
+
+    def test_cross_method_listing_collision_includes_hidden_inventory(self):
+        self.item("Explicit sold", product_url=BASE + "shared/", quantity_available=0)
+        self.item("SKU current", item_number="001")
+        data = snapshots([listing("shared", "001")])
+        for state in ("current", "sold"):
+            result = self.run_report(data, state=state)
+            row = next(r for r in result["rows"] if r["item"])
+            self.assertIn("Needs review", row["buckets"])
+            self.assertNotIn("Matched", row["buckets"])
+            self.assertNotIn("Sold-status mismatch", row["buckets"])
+            self.assertTrue(any("multiple CrossCut" in f for f in row["flags"]))
+
+    def test_parent_variant_stock_cannot_prove_sold_mismatch(self):
+        self.item("Glider blue", quantity_available=0, product_url=BASE + "glider/")
+        data = self.run_report(
+            snapshots([listing("glider", variant_required=True)]), state="sold"
+        )
+        self.assertIn("Needs review", data["rows"][0]["buckets"])
+        self.assertNotIn("Sold-status mismatch", data["rows"][0]["buckets"])
+
     def test_calendar_month_boundary_excludes_legacy_and_future(self):
         from datetime import datetime
         from datetime import timezone as tz
