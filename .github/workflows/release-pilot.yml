@@ -1,0 +1,60 @@
+name: CrossCut release pilot
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: crosscut-release-pilot
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify the selected main revision
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+      ci_url: ${{ steps.verify.outputs.ci_url }}
+    steps:
+      - name: Require successful main push CI for this exact commit
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_url=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -f status=success \
+            | jq -er --arg sha "$GITHUB_SHA" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success")][0].html_url')
+          printf 'sha=%s\nci_url=%s\n' "$GITHUB_SHA" "$run_url" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    name: Isolated ${{ matrix.target }} smoke check
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows Dev
+            label: crosscut-pilot-windows
+          - target: Pi production
+            label: crosscut-pilot-pi
+    runs-on: [self-hosted, "${{ matrix.label }}"]
+    timeout-minutes: 12
+    steps:
+      - name: Check out only the verified revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          path: pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          persist-credentials: false
+      - name: Migrate a disposable database and check the app
+        working-directory: pilot-${{ github.run_id }}-${{ github.run_attempt }}
+        env:
+          PILOT_SHA: ${{ needs.verify.outputs.sha }}
+          PILOT_CI_URL: ${{ needs.verify.outputs.ci_url }}
+        run: python scripts/release_pilot_smoke.py
