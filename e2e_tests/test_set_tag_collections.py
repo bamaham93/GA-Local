@@ -61,8 +61,8 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
     from playwright.sync_api import expect
 
     item_id, primary_id, secondary_id, session = collection_browser_data
-    page = collection_browser.new_page(viewport={"width": 1440, "height": 1000})
-    page.context.add_cookies(
+    context = collection_browser.new_context(viewport={"width": 1440, "height": 1000})
+    context.add_cookies(
         [
             {
                 "name": settings.SESSION_COOKIE_NAME,
@@ -71,6 +71,7 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
             }
         ]
     )
+    page = context.new_page()
     list_url = live_server.url + "/inventory/set-tags/"
     edit_url = list_url + f"{item_id}/edit/"
     colors_url = live_server.url + "/admin/inventory/settagcollection/"
@@ -147,10 +148,11 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
 
         assert database_check(state) == (primary_id, 7, [secondary_id], 0)
         # An old edit must not silently clear memberships after a newer edit.
-        old = page.context.new_page()
+        old = context.new_page()
         old.goto(edit_url)
         page.get_by_label("Description:", exact=True).fill("Shared chair revised")
         page.get_by_role("button", name="Save item", exact=True).click()
+        expect(page.get_by_role("link", name="Edit item", exact=True)).to_be_visible()
         old.get_by_label("Additional sale collections:", exact=True).select_option([])
         old.get_by_role("button", name="Save item", exact=True).click()
         expect(
@@ -198,4 +200,4 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         expect(page.get_by_role("link", name="Edit item", exact=True)).to_be_visible()
         assert database_check(state) == (primary_id, 7, [], 0)
     finally:
-        page.close()
+        context.close()
