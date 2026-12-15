@@ -1,7 +1,26 @@
 from django import forms
+from django.db import transaction
 from django.utils import timezone
+from django.utils.html import format_html
 from inventory.services.set_tags import external_link
-from inventory.set_tag_models import SetTagItem
+from inventory.set_tag_models import SetTagCollection, SetTagItem
+
+
+class CollectionColorWidget(forms.TextInput):
+    def render(self, name, value, attrs=None, renderer=None):
+        return format_html(
+            '{} <input type="color" value="{}" aria-label="Choose collection highlight color" '
+            'onchange="this.previousElementSibling.value = this.value">',
+            super().render(name, value, attrs, renderer),
+            value or "#4b8b3b",
+        )
+
+
+class SetTagCollectionForm(forms.ModelForm):
+    class Meta:
+        model = SetTagCollection
+        fields = "__all__"
+        widgets = {"highlight_color": CollectionColorWidget()}
 
 
 class SetTagSaleForm(forms.Form):
@@ -49,6 +68,7 @@ class SetTagItemForm(forms.ModelForm):
         model = SetTagItem
         fields = [
             "collection",
+            "additional_collections",
             "item_number",
             "description",
             "color",
@@ -78,6 +98,15 @@ class SetTagItemForm(forms.ModelForm):
             raise forms.ValidationError(self.stale_edit_message)
         return cleaned
 
+    def _save_m2m(self):
+        # The primary sale is already represented by collection.
+        if "additional_collections" in self.cleaned_data:
+            self.cleaned_data["additional_collections"] = self.cleaned_data[
+                "additional_collections"
+            ].exclude(pk=self.instance.collection_id)
+        super()._save_m2m()
+
+    @transaction.atomic
     def save(self, commit=True):
         if self.errors or not commit or not self.instance.pk:
             return super().save(commit=commit)
@@ -95,6 +124,7 @@ class SetTagItemForm(forms.ModelForm):
         ).update(**values):
             raise forms.ValidationError(self.stale_edit_message)
         self.instance.refresh_from_db()
+        self._save_m2m()
         return self.instance
 
     def clean_marketing_link(self):

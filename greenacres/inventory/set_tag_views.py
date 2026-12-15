@@ -15,7 +15,9 @@ from inventory.set_tag_models import SetTagCollection, SetTagItem
 
 @login_required
 def set_tag_list(request):
-    items = SetTagItem.objects.select_related("collection")
+    items = SetTagItem.objects.select_related("collection").prefetch_related(
+        "additional_collections"
+    )
     query = request.GET.get("q", "").strip()
     if query:
         items = items.filter(
@@ -27,19 +29,49 @@ def set_tag_list(request):
         )
     collection = request.GET.get("collection", "")
     if collection.isdigit():
-        items = items.filter(collection_id=int(collection))
+        items = items.filter(
+            Q(collection_id=int(collection))
+            | Q(additional_collections__pk=int(collection))
+        )
     state = request.GET.get("state", "available")
     if state == "available":
         items = items.filter(quantity_confirmed=True, quantity_available__gt=0)
         if not collection.isdigit():
             items = items.filter(
-                Q(collection__isnull=True) | Q(collection__active=True)
+                Q(collection__isnull=True, additional_collections__isnull=True)
+                | Q(collection__active=True)
+                | Q(additional_collections__active=True)
             )
     elif state == "sold":
         items = items.filter(quantity_confirmed=True, quantity_available=0)
     elif state == "unknown":
         items = items.filter(quantity_confirmed=False)
-    page = Paginator(items, 50).get_page(request.GET.get("page"))
+    page = Paginator(items.distinct(), 50).get_page(request.GET.get("page"))
+    for item in page:
+        memberships = {c.pk: c for c in item.additional_collections.all()}
+        if item.collection_id:
+            memberships[item.collection_id] = item.collection
+        item.sale_collections = sorted(
+            memberships.values(), key=lambda c: (c.name, c.pk)
+        )
+        if collection.isdigit():
+            selected = memberships.get(int(collection))
+            item.sale_tint = selected.highlight_color if selected else ""
+        elif (
+            item.collection_id
+            and item.collection.active
+            and item.collection.highlight_color
+        ):
+            item.sale_tint = item.collection.highlight_color
+        else:
+            item.sale_tint = next(
+                (
+                    c.highlight_color
+                    for c in item.sale_collections
+                    if c.active and c.highlight_color
+                ),
+                "",
+            )
     params = request.GET.copy()
     params.pop("page", None)
     return render(
