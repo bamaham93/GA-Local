@@ -58,6 +58,8 @@ def collection_browser(live_server, collection_browser_data):
 def test_collection_colors_membership_and_stale_edit_in_browser(
     collection_browser, collection_browser_data, live_server, tmp_path
 ):
+    from playwright.sync_api import expect
+
     item_id, primary_id, secondary_id, session = collection_browser_data
     page = collection_browser.new_page(viewport={"width": 1440, "height": 1000})
     page.context.add_cookies(
@@ -71,9 +73,21 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
     )
     list_url = live_server.url + "/inventory/set-tags/"
     edit_url = list_url + f"{item_id}/edit/"
-    color_url = (
-        live_server.url + f"/admin/inventory/settagcollection/{primary_id}/change/"
-    )
+    colors_url = live_server.url + "/admin/inventory/settagcollection/"
+    color_url = colors_url + f"{primary_id}/change/"
+
+    def save_collection():
+        with page.expect_response(
+            lambda response: response.url == color_url
+            and response.request.method == "POST"
+        ) as saved:
+            page.get_by_role("button", name="Save", exact=True).click()
+        return saved.value
+
+    def expect_collection_saved():
+        assert save_collection().status == 302
+        page.wait_for_url(colors_url)
+
     try:
         page.goto(list_url)
         page.get_by_role("link", name="Set Tag Collections", exact=True).click()
@@ -82,7 +96,7 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         picker.fill("#448844")
         picker.dispatch_event("change")
         assert page.locator("#id_highlight_color").input_value() == "#448844"
-        page.get_by_role("button", name="Save", exact=True).click()
+        expect_collection_saved()
         assert (
             database_check(
                 lambda: SetTagCollection.objects.get(pk=primary_id).highlight_color
@@ -91,10 +105,10 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         )
         page.goto(color_url)
         page.locator("#id_highlight_color").fill("invalid")
-        page.get_by_role("button", name="Save", exact=True).click()
-        assert page.get_by_text(
-            "Use a six-digit hex color, e.g. #4B8B3B.", exact=True
-        ).is_visible()
+        assert save_collection().status == 200
+        expect(
+            page.get_by_text("Use a six-digit hex color, e.g. #4B8B3B.", exact=True)
+        ).to_be_visible()
         assert (
             database_check(
                 lambda: SetTagCollection.objects.get(pk=primary_id).highlight_color
@@ -102,7 +116,7 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
             == "#448844"
         )
         page.locator("#id_highlight_color").fill("")
-        page.get_by_role("button", name="Save", exact=True).click()
+        expect_collection_saved()
         assert (
             database_check(
                 lambda: SetTagCollection.objects.get(pk=primary_id).highlight_color
@@ -111,7 +125,7 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         )
         page.goto(color_url)
         page.locator("#id_highlight_color").fill("#112233")
-        page.get_by_role("button", name="Save", exact=True).click()
+        expect_collection_saved()
         page.goto(edit_url)
         page.get_by_label("Additional sale collections:", exact=True).select_option(
             [str(secondary_id), str(primary_id)]
@@ -139,9 +153,9 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         page.get_by_role("button", name="Save item", exact=True).click()
         old.get_by_label("Additional sale collections:", exact=True).select_option([])
         old.get_by_role("button", name="Save item", exact=True).click()
-        assert old.get_by_text(
-            "This item changed while you were editing it.", exact=False
-        ).is_visible()
+        expect(
+            old.get_by_text("This item changed while you were editing it.", exact=False)
+        ).to_be_visible()
         assert database_check(state) == (primary_id, 7, [secondary_id], 0)
         old.close()
         backgrounds = []
@@ -181,6 +195,7 @@ def test_collection_colors_membership_and_stale_edit_in_browser(
         page.goto(edit_url)
         page.get_by_label("Additional sale collections:", exact=True).select_option([])
         page.get_by_role("button", name="Save item", exact=True).click()
+        expect(page.get_by_role("link", name="Edit item", exact=True)).to_be_visible()
         assert database_check(state) == (primary_id, 7, [], 0)
     finally:
         page.close()
