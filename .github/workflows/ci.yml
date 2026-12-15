@@ -174,22 +174,24 @@ jobs:
           path: /tmp/*.png
           retention-days: 7
 
-  record:
-    name: Record tested tree
-    needs: [check, test]
-    # Only prod-version runs count as "tested" for skipping purposes.
-    if: ${{ needs.test.result == 'success' && github.event_name != 'schedule' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Write marker
+      # The production-version test job owns the attestation. A separate runner
+      # must not be required to record a successful test result.
+      - name: Write tested-tree marker
+        if: ${{ success() && github.event_name != 'schedule' }}
+        env:
+          TREE: ${{ needs.check.outputs.tree }}
         run: |
-          echo "tree=${{ needs.check.outputs.tree }}" > tested-tree.txt
-          echo "sha=${{ github.sha }}" >> tested-tree.txt
-          echo "event=${{ github.event_name }}" >> tested-tree.txt
+          test -n "$TREE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+          echo "tree=$TREE" > tested-tree.txt
+          echo "sha=$GITHUB_SHA" >> tested-tree.txt
+          echo "event=$GITHUB_EVENT_NAME" >> tested-tree.txt
 
-      - name: Upload marker
+      - name: Upload tested-tree marker
+        if: ${{ success() && github.event_name != 'schedule' }}
         uses: actions/upload-artifact@v4
         with:
           name: tested-tree-${{ needs.check.outputs.tree }}
           path: tested-tree.txt
+          if-no-files-found: error
           retention-days: 30
