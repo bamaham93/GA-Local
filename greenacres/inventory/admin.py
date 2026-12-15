@@ -15,7 +15,7 @@ from inventory.services.operational_notifications import (
     send_sold_shed_ntfy_test,
     shed_for_sold_email_attempt,
 )
-from inventory.set_tag_forms import SetTagItemForm
+from inventory.set_tag_forms import SetTagCollectionForm, SetTagItemForm
 
 from .models import (
     BuildsheetLayout,
@@ -416,7 +416,8 @@ class SetTagEmailRecipientAdmin(admin.ModelAdmin):
 
 @admin.register(SetTagCollection)
 class SetTagCollectionAdmin(admin.ModelAdmin):
-    list_display = ("name", "active", "source_link")
+    form = SetTagCollectionForm
+    list_display = ("name", "active", "highlight_color", "source_link")
     search_fields = ("name",)
 
 

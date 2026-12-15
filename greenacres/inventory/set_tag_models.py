@@ -4,7 +4,12 @@ import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+    URLValidator,
+)
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -13,6 +18,16 @@ class SetTagCollection(models.Model):
     name = models.CharField(max_length=160, unique=True)
     source_link = models.URLField(
         blank=True, help_text="Optional shared sheet or folder."
+    )
+    highlight_color = models.CharField(
+        max_length=7,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r"\A#[0-9a-fA-F]{6}\Z", "Use a six-digit hex color, e.g. #4B8B3B."
+            )
+        ],
+        help_text="Optional sale highlight; clear for no tint.",
     )
     active = models.BooleanField(default=True)
 
@@ -35,6 +50,12 @@ class SetTagItem(models.Model):
         related_name="items",
         blank=True,
         null=True,
+    )
+    additional_collections = models.ManyToManyField(
+        SetTagCollection,
+        blank=True,
+        related_name="additional_items",
+        verbose_name="Additional sale collections",
     )
     item_number = models.CharField("SKU / item number", max_length=120, blank=True)
     description = models.CharField(max_length=255)
