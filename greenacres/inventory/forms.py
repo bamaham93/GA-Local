@@ -198,15 +198,23 @@ class ShedOptionAssignmentForm(ModelForm):
         quantity = cleaned.get("quantity")
         note = cleaned.get("note")
 
-        # If the row is completely empty, let the formset ignore it.
-        if not option and not quantity and not note:
-            # Mark as "to be ignored"
-            self.cleaned_data["DELETE"] = True
+        if cleaned.get("DELETE"):
+            return cleaned
+
+        if option is None:
+            if "option" not in self.errors and (
+                self.instance.pk
+                or quantity is not None
+                or note
+                or cleaned.get("color")
+                or cleaned.get("window_grid_color")
+            ):
+                self.add_error("option", "Choose an option for this row.")
             return cleaned
 
         # Only color-specific option rows retain a color. This also clears a
         # stale value if someone changes Window Box to a different option.
-        if not option or option.name.casefold() != "window box":
+        if option.name.casefold() != "window box":
             cleaned["color"] = ""
             cleaned["window_grid_color"] = ""
 
@@ -223,8 +231,7 @@ class ShedOptionAssignmentForm(ModelForm):
 class BaseShedOptionFormSet(BaseInlineFormSet):
     """
     Custom formset to:
-    - Treat rows with no option as empty (deleted/ignored)
-    - Never create a ShedOptionAssignment with a null option
+    - Check selected options against the shed configuration
     """
 
     def __init__(self, *args, parent_form: forms.Form | None = None, **kwargs):
