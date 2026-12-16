@@ -160,3 +160,58 @@ class SaveWebsiteUrlTests(TestCase):
         shed.refresh_from_db()
         self.assertIsNone(shed.website_url)
         self.assertIsNone(shed.website_image_url)
+
+
+@override_settings(CACHES=TEST_CACHES)
+class SaveWebsitePriceFromWebsiteToolsTests(TestCase):
+    """Opening Website Tools saves the prices it scraped, for mid-day price changes."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="pricer", password="pw")
+        self.rf = RequestFactory()
+
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    @patch("webtools.views.render", side_effect=_render_stub)
+    def test_website_tools_saves_prices(self, _render, mock_listings, mock_inventory):
+        from decimal import Decimal
+
+        shed = _make_shed(serial="LS500001")
+        mock_listings.return_value = {
+            "standard": [
+                {
+                    "serial": "LS500001",
+                    "url": "https://example.com/shed/ls500001/",
+                    "regular_price": Decimal("6795.00"),
+                    "sale_price": Decimal("5096.25"),
+                }
+            ],
+            "clearance": [],
+        }
+        mock_inventory.return_value = [shed]
+
+        req = self.rf.get("/webtools/")
+        req.user = self.user
+        views.webtools_index(req)
+
+        shed.refresh_from_db()
+        self.assertEqual(shed.website_regular_price, Decimal("6795.00"))
+        self.assertEqual(shed.website_sale_price, Decimal("5096.25"))
+
+    @patch("webtools.views.save_shed_listing_prices", side_effect=RuntimeError("boom"))
+    @patch("webtools.views.get_inventory")
+    @patch("webtools.views.get_website_listings")
+    @patch("webtools.views.render", side_effect=_render_stub)
+    def test_price_failure_does_not_break_the_page(
+        self, _render, mock_listings, mock_inventory, _save
+    ):
+        shed = _make_shed(serial="LS500002")
+        mock_listings.return_value = {"standard": [], "clearance": []}
+        mock_inventory.return_value = [shed]
+
+        req = self.rf.get("/webtools/")
+        req.user = self.user
+        response = views.webtools_index(req)
+
+        self.assertEqual(response.status_code, 200)

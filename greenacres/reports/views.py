@@ -233,6 +233,11 @@ def inventory_explorer(request):
     return render(request, "reports/inventory_explorer.html", context)
 
 
+def _price_or_none(value):
+    """JSON-friendly price: a number with cents, or ``None``."""
+    return float(value) if value is not None else None
+
+
 @login_required
 def inventory_explorer_data(request):
     """Return all explorer-eligible sheds as JSON for client-side filtering."""
@@ -283,6 +288,9 @@ def inventory_explorer_data(request):
                 "door_location_display": shed.get_door_location_display() or "",
                 "notes": shed.notes or "",
                 "website_url": shed.website_url or "",
+                "website_regular_price": _price_or_none(shed.website_regular_price),
+                "website_sale_price": _price_or_none(shed.website_sale_price),
+                "website_price": _price_or_none(shed.website_price),
                 "pickup_date": (
                     shed.pickup_date.isoformat() if shed.pickup_date else None
                 ),

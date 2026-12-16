@@ -1,10 +1,20 @@
 from django.conf import settings
 from django.contrib import messages
-from django.shortcuts import redirect
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
-
+from django_celery_beat.models import PeriodicTask
 from maintenance.forms import ManagementDatabaseBackupForm
+from maintenance.jobs import (
+    APPROVED_JOBS,
+    JobRefused,
+    active_run,
+    recent_runs,
+    run_job_now,
+    runs_in_page,
+)
 from maintenance.services import send_sqlite_backup_email
 from stores.decorators import management_required
 
@@ -63,3 +73,78 @@ def email_database_backup(request):
         messages.error(request, f"Database backup email failed: {error_message}")
 
     return redirect(dashboard_url)
+
+
+def _superuser_only(request):
+    """Return a response to send instead, or None when the user may continue."""
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    return None
+
+
+def scheduled_jobs(request):
+    """List the approved background jobs with their schedules and last runs.
+
+    Superusers only: running a job can send email to people outside the
+    store, so a Management login is not enough.
+    """
+    denied = _superuser_only(request)
+    if denied is not None:
+        return denied
+
+    schedules = {}
+    for periodic_task in PeriodicTask.objects.filter(
+        task__in=list(APPROVED_JOBS)
+    ).select_related("crontab", "interval"):
+        schedules.setdefault(periodic_task.task, []).append(periodic_task)
+
+    jobs = [
+        {
+            "job": job,
+            "schedules": schedules.get(job.task, []),
+            "runs": list(recent_runs(job.task)),
+            "active": active_run(job.task),
+        }
+        for job in APPROVED_JOBS.values()
+    ]
+    return render(
+        request,
+        "maintenance/scheduled_jobs.html",
+        {"jobs": jobs, "runs_in_page": runs_in_page()},
+    )
+
+
+@require_POST
+def run_scheduled_job(request):
+    denied = _superuser_only(request)
+    if denied is not None:
+        return denied
+
+    task_name = request.POST.get("task", "")
+    job = APPROVED_JOBS.get(task_name)
+    if job is None:
+        messages.error(request, "That is not an approved job, so nothing ran.")
+        return redirect("maintenance:scheduled_jobs")
+
+    try:
+        row = run_job_now(task_name, user=request.user, source="staff page")
+    except JobRefused as exc:
+        messages.error(request, str(exc))
+        return redirect("maintenance:scheduled_jobs")
+
+    if runs_in_page():
+        if row is not None and row.status == "SUCCESS":
+            messages.success(request, f"{job.label} finished.")
+        else:
+            messages.error(
+                request, f"{job.label} failed. The error is in its run history below."
+            )
+    else:
+        messages.success(
+            request,
+            f"{job.label} is queued and usually starts within a few seconds. "
+            "Refresh this page to see the result.",
+        )
+    return redirect("maintenance:scheduled_jobs")

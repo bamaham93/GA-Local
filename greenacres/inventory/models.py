@@ -42,6 +42,8 @@ from django_lifecycle import (
 logger = logging.getLogger(__name__)
 
 from .set_tag_models import (  # noqa: E402,F401
+    SetTagAuditSnapshot,
+    SetTagPhotoRoot,
     SetTagCollection,
     SetTagEmailRecipient,
     SetTagItem,
@@ -614,6 +616,25 @@ class Shed(LifecycleModelMixin, models.Model):
         null=True,
         help_text="Thumbnail image URL for this shed on the Green Acres website, populated when matched during a web comparison.",
     )
+    website_regular_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        help_text="Retail price shown struck through on the website listing (or the only price when not on sale).",
+    )
+    website_sale_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        help_text="Sale price shown on the website listing; empty when the shed is not on sale.",
+    )
+    website_price_checked_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        help_text="When the website prices were last read for this shed.",
+    )
 
     # Kit fields
     kit_width = models.CharField(
@@ -699,6 +720,13 @@ class Shed(LifecycleModelMixin, models.Model):
 
     def is_fully_reviewed(self) -> bool:
         return bool(self.reviewed_by_1 and self.reviewed_by_2)
+
+    @property
+    def website_price(self):
+        """The price a customer pays on the website: the sale price when there is one."""
+        if self.website_sale_price is not None:
+            return self.website_sale_price
+        return self.website_regular_price
 
     @property
     def is_kit(self) -> bool:

@@ -343,8 +343,9 @@ These are real behaviours of the current setup, not hypotheticals.
 - **Hard-coded paths and account.** `/home/bamaham93/Documents/GA-Local`.
 - **No automatic migration rollback**, and the dev deploy has no rollback at all.
 - **SD card.** Database and local backups share one card.
-- **No Celery.** The `ga-celery-*.service` files and Celery sections in
-  `background-jobs.md` describe something never installed.
+- **One Celery worker and one Beat on the Pi.** Scheduled jobs stop if Redis
+  or either unit is down; a failed unit sends an ntfy alert. See
+  `background-jobs.md`.
 - **LAN-only.** There is no remote access path. A fix needs someone on site or
   someone with a VPN, which is not set up.
 

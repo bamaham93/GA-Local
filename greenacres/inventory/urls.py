@@ -2,7 +2,7 @@ from delivery import views as delivery_views
 from django.urls import path
 from reports import views as report_views
 
-from . import set_tag_views, views
+from . import set_tag_audit_views, set_tag_views, views
 from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
 from .designer_layout import designer_layout, floorplan_route
@@ -10,6 +10,8 @@ from .designer_update import designer_update
 from .views_search import search_sheds
 
 urlpatterns = [
+    path("set-tags/audit/", set_tag_audit_views.audit, name="set_tag_audit"),
+    path("set-tags/audit/pdf/", set_tag_audit_views.audit_pdf, name="set_tag_audit_pdf"),
     path("set-tags/", set_tag_views.set_tag_list, name="set_tag_list"),
     path("set-tags/add/", set_tag_views.set_tag_edit, name="set_tag_add"),
     path("set-tags/<int:pk>/", set_tag_views.set_tag_detail, name="set_tag_detail"),

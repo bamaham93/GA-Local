@@ -1,24 +1,26 @@
 [Unit]
-Description=GA-Local Celery Beat Scheduler
-After=network.target redis.service
-Requires=redis.service
-# Ensure only one Beat process runs at a time.
-# If you run multiple app servers, only enable this unit on one of them.
+Description=CrossCut Celery Beat scheduler
+# Exactly one Beat may run for the database; never start another elsewhere.
+ConditionPathExists=!/etc/ga-local/disable-scheduled-jobs
+After=network-online.target redis-server.service ga-celery-worker.service
+Wants=network-online.target redis-server.service ga-celery-worker.service
+
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=crosscut-alert@%n.service
 
 [Service]
 Type=simple
-User=ga-local
-Group=ga-local
-WorkingDirectory=/opt/ga-local/greenacres
-EnvironmentFile=/etc/ga-local/env
-ExecStart=/opt/ga-local/.venv/bin/celery \
-    -A greenacres beat \
-    --loglevel=info \
-    --logfile=/var/log/ga-local/celery-beat.log
-Restart=on-failure
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+WorkingDirectory=__PROJECT_DIR__
+EnvironmentFile=__ENV_FILE__
+# Schedules come from Django admin; maintenance.scheduler ignores any that do
+# not point at an approved job.
+ExecStart=__VENV_BIN__/python -m celery -A greenacres beat --scheduler maintenance.scheduler:ApprovedJobScheduler --loglevel info
+Restart=always
 RestartSec=10
-KillSignal=SIGTERM
-TimeoutStopSec=10
+TimeoutStopSec=60
 
 [Install]
 WantedBy=multi-user.target

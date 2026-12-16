@@ -267,12 +267,33 @@ Coverage comes from the SDK's automatic integrations — no per-view wiring:
   `logging` integrations.
 - any `logger.error` / `logger.exception` record anywhere in the app
 
-The Celery integration loads, but note that no Celery worker or beat runs in
-production — `deploy.sh` installs only `crosscut` and `crosscut-twenty-sync`.
-The `ga-celery-*.service` files in `deploy/systemd/` are not installed by any
-automation and reference a `/opt/ga-local` layout this host does not use. Until
-that changes, `maintenance.tasks.backup_sqlite_db` never executes and Sentry has
-no Celery failures to report.
+### Scheduled jobs (Celery)
+
+Production deploy installs and starts one Celery worker
+(`ga-celery-worker`) and one Beat service (`ga-celery-beat`) on the Pi. Do not
+start another Beat process anywhere else. Full details are in
+`docs/background-jobs.md`.
+
+- **Redis.** Before anything changes, deploy pings Redis at
+  `CROSSCUT_REDIS_HOST:CROSSCUT_REDIS_PORT` (default `127.0.0.1:6379`). If it
+  answers, deploy carries on. If Redis is installed but stopped, deploy starts
+  it. If it is not installed, deploy runs `deploy/install-redis.sh` (apt-get
+  `redis-server`, then `systemctl enable --now`). If Redis still does not
+  answer, deploy aborts before `git reset`, so nothing has changed.
+- **Off switch.** Create `/etc/ga-local/disable-scheduled-jobs` to keep both
+  units stopped and disabled; deploy then also skips the Redis check. Remove the
+  file and redeploy to turn them back on.
+- **Alerts.** Both units use `OnFailure=crosscut-alert@%n.service`, and a job
+  that fails on the worker posts to `NTFY_ALERT_TOPIC`.
+- **Listings cache.** Set `LISTINGS_CACHE_URL=redis://127.0.0.1:6379/1` in
+  `/etc/ga-local/env` so the web app sees listings the worker refreshed.
+- **Nothing is armed.** No schedules or recipients are seeded. Create schedules
+  in Django Admin, Periodic tasks; Beat ignores any task that is not on the
+  approved list in `maintenance/jobs.py`.
+
+The weekly `crosscut-db-backup.timer` stays the only backup schedule. If a
+deploy rolls back, the job services stay stopped until the next successful
+deploy, so a job never runs against half-updated code.
 
 ### Smoke test
 

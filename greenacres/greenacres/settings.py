@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -156,6 +157,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "django_filters",
     "django_celery_beat",
+    "django_celery_results",
     "mptt",
     "sekizai",
     "django_nyt",
@@ -272,6 +274,19 @@ CACHES = {
         "LOCATION": "greenacres-cache",
     }
 }
+
+# Scraped website listings are shared between the web app and the Celery
+# worker only when this points at a shared store (production: the local Redis,
+# e.g. redis://127.0.0.1:6379/1).  Unset, listings use the default cache above.
+# See webtools/listings_cache.py.
+LISTINGS_CACHE_URL = os.environ.get("LISTINGS_CACHE_URL", "").strip()
+if LISTINGS_CACHE_URL:
+    CACHES["listings"] = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": LISTINGS_CACHE_URL,
+        "KEY_PREFIX": "crosscut-listings",
+        "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},
+    }
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
@@ -589,8 +604,27 @@ if SENTRY_DSN:
 # Override via environment variable in production.
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 
-# Store task results in Redis as well (optional but handy for monitoring).
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
+# Run history: every job run is stored in the database by
+# django-celery-results and shown in Django admin (Task results) and on the
+# staff Scheduled jobs page.
+# Not read from the environment on purpose: an older env file may still set
+# CELERY_RESULT_BACKEND to Redis, which would hide the history.
+CELERY_RESULT_BACKEND = "django-db"
+CELERY_RESULT_EXTENDED = True
+# Record "started" too, so a job that is running shows as running and the
+# "Run now" button refuses to start a second copy.
+CELERY_TASK_TRACK_STARTED = True
+# Keep run history for 90 days; Celery's daily cleanup removes older rows.
+CELERY_RESULT_EXPIRES = timedelta(days=90)
+
+# Windows Dev has no Redis or worker, so jobs started with "Run now" run inside
+# the web request instead, and are still recorded in the run history.  This is
+# for quick local feedback only: it does not prove Redis, Beat and the worker
+# work together.  Override with CELERY_TASK_ALWAYS_EAGER=0/1.
+CELERY_TASK_ALWAYS_EAGER = os.environ.get(
+    "CELERY_TASK_ALWAYS_EAGER", "1" if os.name == "nt" else "0"
+).strip().lower() in {"1", "true", "yes", "on"}
+CELERY_TASK_STORE_EAGER_RESULT = True
 
 # Always use the project timezone for scheduled tasks.
 CELERY_TIMEZONE = TIME_ZONE
@@ -602,7 +636,16 @@ CELERY_ACCEPT_CONTENT = ["json"]
 
 # django-celery-beat stores schedules in the database so they can be
 # managed via Django admin without redeploying.
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# maintenance.scheduler only runs schedules for approved jobs
+# (maintenance/jobs.py); others in the admin are ignored with a warning.
+CELERY_BEAT_SCHEDULER = "maintenance.scheduler:ApprovedJobScheduler"
+
+# Failed jobs send an ntfy alert to the operator topic shared with deploy and
+# service-failure alerts (see deploy/notify-unit-failure.sh).
+NTFY_ALERT_TOPIC = os.environ.get(
+    "NTFY_ALERT_TOPIC",
+    os.environ.get("NTFY_DEPLOY_TOPIC", "crosscut_shed_notify_deploy"),
+)
 
 # ---------------------------------------------------------------------------
 # Backup settings
@@ -650,3 +693,10 @@ if os.environ.get("GEOS_LIBRARY_PATH"):
 # GeoDjango imports GDAL and uses OGR for GeoJSON parsing/serialization.
 if os.environ.get("GDAL_LIBRARY_PATH"):
     GDAL_LIBRARY_PATH = os.environ["GDAL_LIBRARY_PATH"]
+
+
+# Optional CrossCut runtime adapter. It must return access_token and granted scopes;
+# only drive.metadata.readonly is accepted. No assistant/interactive Drive credentials.
+CROSSCUT_AUDIT_DRIVE_TOKEN_PROVIDER = os.environ.get(
+    "CROSSCUT_AUDIT_DRIVE_TOKEN_PROVIDER", ""
+)

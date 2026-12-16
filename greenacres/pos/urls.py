@@ -7,6 +7,7 @@ app_name = "pos"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("calculator/", views.calculator, name="calculator"),
+    path("sale-calculator/", views.sale_calculator, name="sale_calculator"),
     path(
         "lead-time-calculator/",
         views.lead_time_calculator,

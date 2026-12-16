@@ -12,6 +12,7 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_http_methods
 
 from stores.helpers import is_admin, is_management
 
@@ -31,6 +32,7 @@ from .models import (
     ZipDeliveryRate,
     ZipSitePrepSurcharge,
 )
+from .sale_calculator import MODES, SaleCalculatorForm
 from .site_prep_pricing import calculate_site_prep_price
 
 
@@ -150,6 +152,25 @@ def dashboard(request):
 def calculator(request):
     return render(request, "pos/calculator.html", {"title": "Calculator"})
 
+
+@require_http_methods(["GET", "POST"])
+def sale_calculator(request):
+    mode = request.GET.get("mode", "sale")
+    if mode not in MODES:
+        mode = "sale"
+    form = SaleCalculatorForm(request.POST if request.method == "POST" else None, mode=mode)
+    result = form.result() if form.is_bound and form.is_valid() else None
+    return render(
+        request,
+        "pos/sale_calculator.html",
+        {
+            "title": "Sale Price Calculator",
+            "modes": [(key, config[0]) for key, config in MODES.items()],
+            "mode": mode,
+            "form": form,
+            "result": result,
+        },
+    )
 
 
 CATEGORY_DEFINITIONS = (

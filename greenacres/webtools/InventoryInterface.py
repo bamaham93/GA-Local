@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from inventory.models import Shed
 
 from . import webtools_colab
+from .listing_prices import parse_card_prices
 
 
 def _serial_key(value: Any) -> str:
@@ -188,6 +189,8 @@ def get_clearance_sheds():
         if "shed" not in title.lower():
             continue
 
+        regular_price, sale_price = parse_card_prices(card)
+
         clearance_sheds.append(
             {
                 "title": title,
@@ -196,6 +199,8 @@ def get_clearance_sheds():
                 "url": link,
                 "image": image,  # (Different key than standard; used by your clearance template)
                 "is_clearance": True,
+                "regular_price": regular_price,
+                "sale_price": sale_price,
             }
         )
 

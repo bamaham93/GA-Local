@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block section1 %}
-<div class="d-flex gap-2 mb-3"><a href="{% url 'set_tag_list' %}" class="btn btn-outline-secondary">All Set Tags / Set Invoices</a>{% if user.is_staff %}<a href="{% url 'set_tag_edit' item.pk %}" class="btn btn-outline-primary">Edit item</a>{% endif %}</div>
+<div class="d-flex gap-2 mb-3"><a href="{% url 'set_tag_list' %}" class="btn btn-outline-secondary">All Set Tags / Set Invoices</a>{% if user.is_staff %}<a href="{% url 'set_tag_audit' %}" class="btn btn-outline-secondary">Website &amp; photo audit</a><a href="{% url 'set_tag_edit' item.pk %}" class="btn btn-outline-primary">Edit item</a>{% endif %}</div>
 <div class="row g-4 mb-4"><div class="col-lg-6">
 <dl class="row">
 <dt class="col-5">SKU / item number</dt><dd class="col-7">{{ item.item_number|default:'Not assigned' }}</dd>
@@ -8,6 +8,7 @@
 <dt class="col-5">EBMS invoice</dt><dd class="col-7">{{ item.ebms_invoice_number|default:'Not assigned' }}</dd>
 <dt class="col-5">Color</dt><dd class="col-7">{{ item.color|default:'—' }}</dd>
 <dt class="col-5">Available</dt><dd class="col-7">{% if item.quantity_confirmed %}{{ item.quantity_available }}{% else %}Needs stock count{% endif %}</dd>
+{% if item.website_regular_price is not None %}<dt class="col-5">Website price</dt><dd class="col-7">{% if item.website_sale_price is not None %}<del>${{ item.website_regular_price|floatformat:"2g" }}</del> <span class="text-danger fw-semibold">${{ item.website_sale_price|floatformat:"2g" }}</span>{% else %}${{ item.website_regular_price|floatformat:"2g" }}{% endif %}{% if item.website_price_checked_at %}<div class="small text-muted">Checked {{ item.website_price_checked_at|date:"M j, Y g:i A" }}</div>{% endif %}</dd>{% endif %}
 <dt class="col-5">Location</dt><dd class="col-7">{{ item.location|default:'—' }}</dd>
 <dt class="col-5">Email notifications</dt><dd class="col-7">{{ item.get_notification_mode_display }}</dd>
 {% if item.public_link %}<dt class="col-5">Website / shared link</dt><dd class="col-7"><a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a></dd>{% endif %}

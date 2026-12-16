@@ -2,6 +2,7 @@
 {% block section1 %}
 <div class="d-flex gap-2 mb-3">
   {% if user.is_staff %}<a class="btn btn-primary" href="{% url 'set_tag_add' %}">Add item</a>
+  <a class="btn btn-outline-primary" href="{% url 'set_tag_audit' %}">Website &amp; photo audit</a>
   <a class="btn btn-outline-secondary" href="{% url 'admin:inventory_settagemailrecipient_changelist' %}">Email recipients</a>{% endif %}
 </div>
 <form method="get" class="row g-2 mb-3">
@@ -13,16 +14,25 @@
     <option value="unknown" {% if state == 'unknown' %}selected{% endif %}>Needs stock count</option>
     <option value="all" {% if state == 'all' %}selected{% endif %}>All items</option>
   </select></div><div class="col-md-2"><button class="btn btn-outline-primary" type="submit">Filter</button></div>
+  <div class="col-md-2"><label class="visually-hidden" for="tag-price-min">Website price from ($)</label><input class="form-control" id="tag-price-min" name="min_price" value="{{ min_price }}" inputmode="decimal" placeholder="Price from ($)"></div>
+  <div class="col-md-2"><label class="visually-hidden" for="tag-price-max">Website price to ($)</label><input class="form-control" id="tag-price-max" name="max_price" value="{{ max_price }}" inputmode="decimal" placeholder="Price to ($)"></div>
+  <div class="col-md-3"><label class="visually-hidden" for="tag-sort">Sort by</label><select class="form-select" id="tag-sort" name="sort">
+    <option value="" {% if not sort %}selected{% endif %}>Sort by name</option>
+    {% for value, label in price_sorts %}<option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></div>
+  <div class="col-12 form-text mt-0">Website price is the sale price when there is one, otherwise retail. Prices update when the website and photo audit refreshes; items without a confirmed website match have none.</div>
 </form>
 <div class="table-responsive"><table class="table table-striped align-middle">
-<thead><tr><th>Item</th><th>EBMS PO</th><th>EBMS invoice</th><th>Available</th><th>Website / shared link</th><th></th></tr></thead>
+<thead><tr><th>Item</th><th>EBMS PO</th><th>EBMS invoice</th><th>Available</th><th>Retail</th><th>Sale</th><th>Website / shared link</th><th></th></tr></thead>
 <tbody>{% for item in page_obj %}<tr>
   <td><a href="{% url 'set_tag_detail' item.pk %}">{{ item.description }}</a><div class="small text-muted">{{ item.item_number }}{% if item.color %} · {{ item.color }}{% endif %}</div>{% if item.collection %}<div class="small">{{ item.collection }}</div>{% endif %}</td>
   <td>{{ item.ebms_po_number|default:'—' }}</td><td>{{ item.ebms_invoice_number|default:'—' }}</td>
   <td>{% if not item.quantity_confirmed %}<span class="badge text-bg-warning">Needs count</span>{% elif item.quantity_available %}{{ item.quantity_available }}{% else %}<span class="badge text-bg-secondary">Sold out</span>{% endif %}</td>
+  <td class="text-nowrap">{% if item.website_regular_price is not None %}${{ item.website_regular_price|floatformat:"2g" }}{% else %}—{% endif %}</td>
+  <td class="text-nowrap">{% if item.website_sale_price is not None %}<span class="text-danger fw-semibold">${{ item.website_sale_price|floatformat:"2g" }}</span>{% else %}—{% endif %}</td>
   <td>{% if item.public_link %}<a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a>{% else %}—{% endif %}</td>
   <td>{% if item.quantity_available and item.quantity_confirmed %}<a class="btn btn-sm btn-success" href="{% url 'set_tag_detail' item.pk %}">Mark sold</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'set_tag_detail' item.pk %}">History</a>{% endif %}</td>
-</tr>{% empty %}<tr><td colspan="6">No items match these filters.</td></tr>{% endfor %}</tbody>
+</tr>{% empty %}<tr><td colspan="8">No items match these filters.</td></tr>{% endfor %}</tbody>
 </table></div>
 <nav aria-label="Items pages" class="d-flex gap-3 mb-3">
 {% if page_obj.has_previous %}<a href="?{{ page_query }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}

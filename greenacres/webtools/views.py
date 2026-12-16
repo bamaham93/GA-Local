@@ -3,20 +3,6 @@ from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote_plus, urlencode
 
-from django.conf import settings
-from django.contrib import messages
-from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
-from django.core.cache import cache
-from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.core.validators import validate_email
-from django.db.utils import OperationalError, ProgrammingError
-from django.http import HttpResponse
-from django.shortcuts import redirect, render
-from django.template.loader import render_to_string
-from django.utils import timezone as django_timezone
-from django.views.decorators.cache import cache_page
 from accounts.forms import EmailCredentialTestForm, StaffUserEmailCredentialForm
 from accounts.models import UserEmailCredential
 from accounts.services import (
@@ -25,6 +11,21 @@ from accounts.services import (
     resolve_operational_smtp_sender,
     send_user_email_credential_test,
 )
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import validate_email
+from django.db.utils import OperationalError, ProgrammingError
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
+from django.utils import timezone as django_timezone
+from django.views.decorators.cache import cache_page
+from inventory.models import ChecklistItemState, Shed
+from inventory.services.checklist_summaries import annotate_shed_checklist_summaries
 from inventory.services.operational_email import (
     record_operational_email_attempt,
     send_operational_email,
@@ -34,25 +35,18 @@ from inventory.services.operational_notifications import (
     send_sold_shed_ntfy_test,
     send_sold_shed_workflow_test_email,
 )
-from inventory.services.checklist_summaries import annotate_shed_checklist_summaries
-from inventory.models import ChecklistItemState, Shed
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from .InventoryInterface import (
-    _normalize_alias_map,
-    _resolve_serial,
-    _serial_key,
-    compare_shed_lists,
-    get_inventory,
-    get_website_listings,
-)
-from .models import SerialAlias
 from .email_poc import fetch_recent_subjects, html_to_plain_text
-from .forms import StaffEmailComposeForm, InventoryCountImportForm, InventoryCountManualForm
+from .forms import (
+    InventoryCountImportForm,
+    InventoryCountManualForm,
+    StaffEmailComposeForm,
+)
 from .inventory_count_explainer import (
     check_inventory_count_row,
     flow_caption,
@@ -62,12 +56,24 @@ from .inventory_count_explainer import (
     plain_text_explanation,
     summarize_findings,
 )
+from .InventoryInterface import (
+    _normalize_alias_map,
+    _resolve_serial,
+    _serial_key,
+    compare_shed_lists,
+    get_inventory,
+    get_website_listings,
+)
+from .listing_prices import save_shed_listing_prices
+from .listings_cache import get_listings, store_listings
+from .models import SerialAlias
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
 GMAIL_COMPOSE_URL = "https://mail.google.com/mail/u/0/"
 DISCREPANCY_EMAIL_RECIPIENT = "mperr@greenacres.info"
+
 
 def _count_finding_context(finding):
     return {
@@ -516,8 +522,8 @@ def email_credentials(request):
                     "SMTP credential was not saved. Check the highlighted fields.",
                 )
 
-    credentials = (
-        UserEmailCredential.objects.select_related("user").order_by("user__username")
+    credentials = UserEmailCredential.objects.select_related("user").order_by(
+        "user__username"
     )
     return render(
         request,
@@ -861,11 +867,13 @@ def _build_shed_listing_comparison(
         inventory,
         alias_map,
     )
-    inventory_only, _clearance_inventory_serials = _remove_inventory_listed_on_clearance(
-        inventory_only,
-        clearance_matches,
-        alias_map,
-        inventory_serials,
+    inventory_only, _clearance_inventory_serials = (
+        _remove_inventory_listed_on_clearance(
+            inventory_only,
+            clearance_matches,
+            alias_map,
+            inventory_serials,
+        )
     )
     web_only = [*web_only, *clearance_unmatched]
     inventory_and_web = _dedupe_listings_by_resolved_serial(
@@ -905,21 +913,17 @@ def _build_shed_listing_comparison(
 @login_required
 def webtools_index(request):
     # 1) Website data (from cache, populated by management command)
-    website_data = cache.get("website_data")
+    website_data, fetched_at = get_listings()
     if not website_data:
-        # Fallback: scrape in real-time if cache is empty
-        # NOTE: Consider scheduling 'python manage.py update_website_listings'
-        # to avoid blocking HTTP requests
+        # Fallback: scrape in real-time if cache is empty.  Schedule the
+        # "Refresh website listings" job to avoid blocking HTTP requests.
         logger.warning(
             "Website data cache empty, falling back to real-time scraping. "
-            "Schedule 'update_website_listings' command to avoid this."
+            "Schedule the 'Refresh website listings' job to avoid this."
         )
         website_data = get_website_listings()
         fetched_at = datetime.now(timezone.utc)
-        cache.set("website_data", website_data, timeout=60 * 5)  # 5 minutes
-        cache.set("website_data_fetched_at", fetched_at, timeout=60 * 5)
-    else:
-        fetched_at = cache.get("website_data_fetched_at")
+        store_listings(website_data, fetched_at, timeout=60 * 5)  # 5 minutes
 
     # 2) Inventory from DB — evaluate queryset to a list once so we can use
     # len() for the integrity check and avoid re-querying for clearance serials.
@@ -949,6 +953,7 @@ def webtools_index(request):
         ],
         alias_map,
     )
+    _save_listing_prices_safely(website_data)
 
     sold_in_cc_active_on_web = _annotate_discrepancy_cards(
         comparison["sold_in_cc_active_on_web"],
@@ -988,6 +993,14 @@ def webtools_index(request):
         "sold_on_web_active_in_cc": sold_on_web_active_in_cc,
     }
     return render(request, "webtools/webtools_index.html", context)
+
+
+def _save_listing_prices_safely(website_data):
+    """Store the latest website prices; a failure must not break the page."""
+    try:
+        save_shed_listing_prices(website_data)
+    except Exception:
+        logger.exception("Could not save website prices on sheds")
 
 
 def _save_website_urls(matched_web_items, alias_map):
@@ -1048,9 +1061,10 @@ def webtools_comparison_pdf(request):
     Sections: Web Only, Inventory Only, Web & Inventory.
     No images — just serial, size, colors, and general info.
     """
-    website_data = cache.get("website_data")
+    website_data, fetched_at = get_listings()
     if not website_data:
         website_data = get_website_listings()
+        fetched_at = None
 
     inventory = get_inventory()
 
@@ -1067,8 +1081,6 @@ def webtools_comparison_pdf(request):
     sold_in_cc_active_on_web = comparison["sold_in_cc_active_on_web"]
     sold_on_web_active_in_cc = comparison["sold_on_web_active_in_cc"]
     photo_checked_serials = comparison["photo_checked_serials"]
-
-    fetched_at = cache.get("website_data_fetched_at")
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(
@@ -1146,9 +1158,11 @@ def webtools_comparison_pdf(request):
                     shed.get_trim_color_display(),
                     shed.get_roofing_color_display(),
                     shed.get_status_display(),
-                    "\u2713"
-                    if _serial_key(shed.serial) in photo_checked_serials
-                    else "",
+                    (
+                        "\u2713"
+                        if _serial_key(shed.serial) in photo_checked_serials
+                        else ""
+                    ),
                 ]
             )
         inv_table = Table(
