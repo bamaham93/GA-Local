@@ -154,3 +154,28 @@ def filter_by_website_price(queryset, *, minimum=None, maximum=None, regular_fie
     if maximum is not None:
         queryset = queryset.filter(_website_price__lte=maximum)
     return queryset
+
+
+PRICE_SORTS = {
+    "price_asc": "Website price: low to high",
+    "price_desc": "Website price: high to low",
+}
+
+
+def order_by_website_price(queryset, sort, *, regular_field, sale_field, then=("pk",)):
+    """Sort by customer price (sale if any, else retail); rows with no price go last.
+
+    ``sort`` is a key of ``PRICE_SORTS``; anything else leaves the order alone.
+    """
+    from django.db.models import F
+    from django.db.models.functions import Coalesce
+
+    if sort not in PRICE_SORTS:
+        return queryset
+    price = Coalesce(sale_field, regular_field)
+    key = (
+        F("_sort_price").asc(nulls_last=True)
+        if sort == "price_asc"
+        else F("_sort_price").desc(nulls_last=True)
+    )
+    return queryset.annotate(_sort_price=price).order_by(key, *then)

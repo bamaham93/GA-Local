@@ -53,6 +53,10 @@ A 404 can conceal permissions and is never proof of deletion. Unsupported hosts
 are not fetched. Existing unlinked, empty, inaccessible and unverified folders
 remain distinct. No automatic link writes occur.
 
+## Website prices
+
+Each refresh also reads the retail price (struck through) and sale price (red) from every furniture card and saves them on Set Tag items that the audit matched to exactly one listing with a confirmed identity: an explicit product link, a unique exact SKU or a verified invoice. Shared products, missing variants, listings claimed by two items and variable products (a price range or "from" price) get no price. A listing that shows no price leaves the saved prices alone. The Set Tags list shows Retail and Sale columns and can filter and sort by website price (the sale price when there is one, otherwise retail). Prices only change when `refresh_set_tag_audit` runs, so schedule it nightly alongside the shed listings refresh.
+
 ## Verification and release limits
 
 Fixtures cover exact identifiers, Bristol Counter vs Dining, conflicting Bristol

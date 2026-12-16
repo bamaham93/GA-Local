@@ -8,6 +8,7 @@
 <dt class="col-5">EBMS invoice</dt><dd class="col-7">{{ item.ebms_invoice_number|default:'Not assigned' }}</dd>
 <dt class="col-5">Color</dt><dd class="col-7">{{ item.color|default:'—' }}</dd>
 <dt class="col-5">Available</dt><dd class="col-7">{% if item.quantity_confirmed %}{{ item.quantity_available }}{% else %}Needs stock count{% endif %}</dd>
+{% if item.website_regular_price is not None %}<dt class="col-5">Website price</dt><dd class="col-7">{% if item.website_sale_price is not None %}<del>${{ item.website_regular_price|floatformat:"2g" }}</del> <span class="text-danger fw-semibold">${{ item.website_sale_price|floatformat:"2g" }}</span>{% else %}${{ item.website_regular_price|floatformat:"2g" }}{% endif %}{% if item.website_price_checked_at %}<div class="small text-muted">Checked {{ item.website_price_checked_at|date:"M j, Y g:i A" }}</div>{% endif %}</dd>{% endif %}
 <dt class="col-5">Location</dt><dd class="col-7">{{ item.location|default:'—' }}</dd>
 <dt class="col-5">Email notifications</dt><dd class="col-7">{{ item.get_notification_mode_display }}</dd>
 {% if item.public_link %}<dt class="col-5">Website / shared link</dt><dd class="col-7"><a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a></dd>{% endif %}

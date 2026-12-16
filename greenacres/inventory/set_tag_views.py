@@ -11,6 +11,12 @@ from inventory.models import NotificationDelivery
 from inventory.services.set_tags import record_sale
 from inventory.set_tag_forms import SetTagItemForm, SetTagSaleForm
 from inventory.set_tag_models import SetTagCollection, SetTagItem
+from webtools.listing_prices import (
+    PRICE_SORTS,
+    filter_by_website_price,
+    order_by_website_price,
+    parse_price_filter,
+)
 
 
 @login_required
@@ -39,6 +45,25 @@ def set_tag_list(request):
         items = items.filter(quantity_confirmed=True, quantity_available=0)
     elif state == "unknown":
         items = items.filter(quantity_confirmed=False)
+    min_price = parse_price_filter(request.GET.get("min_price"))
+    max_price = parse_price_filter(request.GET.get("max_price"))
+    items = filter_by_website_price(
+        items,
+        minimum=min_price,
+        maximum=max_price,
+        regular_field="website_regular_price",
+        sale_field="website_sale_price",
+    )
+    sort = request.GET.get("sort", "")
+    if sort not in PRICE_SORTS:
+        sort = ""
+    items = order_by_website_price(
+        items,
+        sort,
+        regular_field="website_regular_price",
+        sale_field="website_sale_price",
+        then=("description", "pk"),
+    )
     page = Paginator(items, 50).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
@@ -52,6 +77,10 @@ def set_tag_list(request):
             "state": state,
             "collection": collection,
             "collections": SetTagCollection.objects.all(),
+            "min_price": "" if min_price is None else min_price,
+            "max_price": "" if max_price is None else max_price,
+            "sort": sort,
+            "price_sorts": PRICE_SORTS.items(),
             "page_query": params.urlencode(),
         },
     )

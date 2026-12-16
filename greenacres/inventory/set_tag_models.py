@@ -65,6 +65,26 @@ class SetTagItem(models.Model):
         null=True,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
+    # Latest prices read from the matched website listing by the Set Tag audit.
+    website_regular_price = models.DecimalField(
+        "Website retail price",
+        max_digits=10,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        editable=False,
+    )
+    website_sale_price = models.DecimalField(
+        "Website sale price",
+        max_digits=10,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        editable=False,
+    )
+    website_price_checked_at = models.DateTimeField(
+        blank=True, null=True, editable=False
+    )
     location = models.CharField(max_length=160, blank=True)
     vendor = models.CharField(max_length=160, blank=True)
     notification_mode = models.CharField(
@@ -106,6 +126,13 @@ class SetTagItem(models.Model):
                     continue
                 links.append((label, value))
         return links
+
+    @property
+    def website_price(self):
+        """The price a customer pays on the website: sale if any, else retail."""
+        if self.website_sale_price is not None:
+            return self.website_sale_price
+        return self.website_regular_price
 
     @property
     def public_link(self):

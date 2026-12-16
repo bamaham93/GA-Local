@@ -3,15 +3,15 @@ from xml.sax.saxutils import escape
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 from inventory.models import NotificationDelivery
 from inventory.services.set_tag_audit_refresh import root_scope
+from inventory.services.set_tag_prices import audit_items
 from inventory.set_tag_audit import report
-from inventory.set_tag_models import SetTagAuditSnapshot, SetTagItem
+from inventory.set_tag_models import SetTagAuditSnapshot
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
@@ -28,15 +28,7 @@ def build_report(request):
     except ValueError:
         n = 4
     unit = "months" if request.GET.get("unit") == "months" else "weeks"
-    # CSV source rows come from the existing Stock - Marietta importer.
-    # Location text can be a rack, blank, or Previously Sold on those rows.
-    items = (
-        SetTagItem.objects.filter(
-            Q(location__iexact="Marietta") | Q(source_row__isnull=False)
-        )
-        .select_related("collection")
-        .prefetch_related("sales")
-    )
+    items = audit_items()
     snapshots = {s.source: s.data for s in SetTagAuditSnapshot.objects.all()}
     photos = snapshots.get("photos", {})
     if photos.get("root_scope") != [list(r) for r in root_scope()]:

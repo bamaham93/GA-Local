@@ -102,6 +102,10 @@ def deduplicate(listings):
         row["status_review"] = row["status_review"] or listing.get(
             "status_review", False
         )
+        if row.get("regular_price") is None and listing.get("regular_price"):
+            # Keep a price from whichever page showed one.
+            row["regular_price"] = listing["regular_price"]
+            row["sale_price"] = listing.get("sale_price")
         row["sources"] = sorted(set(row["sources"] + listing.get("sources", [])))
         row["signals"] = sorted(set(row["signals"] + listing.get("signals", [])))
         row["skus"] = sorted(set(row["skus"] + listing.get("skus", [])))

@@ -1,5 +1,6 @@
 """Explicit refresh only. Fixed storefront URLs and scoped Drive metadata reads."""
 
+import logging
 import re
 
 import requests
@@ -8,6 +9,9 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.module_loading import import_string
 from inventory.set_tag_audit import PAGES, SITE, product_key
+from webtools.listing_prices import parse_card_prices
+
+logger = logging.getLogger(__name__)
 
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly"
 FOLDER = "application/vnd.google-apps.folder"
@@ -144,6 +148,9 @@ def parse_cards(html, source):
             sku_node.get("data-product_sku", "") if sku_node else ""
         )
         variable = "product-type-variable" in card.get("class", [])
+        # A variable product's card price is a range or a "from" price, not the
+        # price of any one set, so it is never stored.
+        regular, sale = (None, None) if variable else parse_card_prices(card)
         rows.append(
             {
                 "url": product_key(link["href"]),
@@ -162,6 +169,9 @@ def parse_cards(html, source):
                 "variant_required": variable,
                 "parent_sku": sku if variable else "",
                 "evidence": text[:1500],
+                # Strings, because snapshots are stored as JSON.
+                "regular_price": str(regular) if regular is not None else None,
+                "sale_price": str(sale) if sale is not None else None,
             }
         )
     if not rows:
@@ -355,6 +365,15 @@ def refresh():
             lambda source=source: (fetch_page(source, detail_cache=detail_cache), []),
         )
 
+    from inventory.services.set_tag_prices import save_set_tag_prices
+
+    try:
+        priced = save_set_tag_prices()
+    except Exception:
+        # The snapshots are still good; prices wait for the next refresh.
+        logger.exception("Could not save website prices on Set Tag items")
+        priced = None
+
     def photos():
         roots = list(SetTagPhotoRoot.objects.filter(active=True).order_by("pk"))
         if not roots:
@@ -362,3 +381,4 @@ def refresh():
         return scan_roots(roots, DriveMetadata())
 
     save("photos", photos)
+    return priced
