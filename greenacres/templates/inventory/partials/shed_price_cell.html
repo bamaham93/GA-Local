@@ -1,0 +1,14 @@
+{% comment %}Website price for an inventory shed: the sale price in red when there is one, else the retail price.{% endcomment %}
+{% if shed.website_sale_price is not None %}
+<td data-label="Price" data-sort="{{ shed.website_sale_price }}">
+    <span class="text-danger fw-semibold" data-bs-toggle="tooltip" title="Sale price from the website{% if shed.website_regular_price is not None %} (retail ${{ shed.website_regular_price|floatformat:'-2g' }}){% endif %}">${{ shed.website_sale_price|floatformat:"-2g" }}</span>
+</td>
+{% elif shed.website_regular_price is not None %}
+<td data-label="Price" data-sort="{{ shed.website_regular_price }}">
+    <span data-bs-toggle="tooltip" title="Retail price from the website (no sale price)">${{ shed.website_regular_price|floatformat:"-2g" }}</span>
+</td>
+{% else %}
+<td data-label="Price" data-sort="-1">
+    <span class="text-muted" data-bs-toggle="tooltip" title="No website price saved for this shed yet">&mdash;</span>
+</td>
+{% endif %}

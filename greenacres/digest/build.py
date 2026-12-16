@@ -101,9 +101,18 @@ def _pipeline_sheds(store):
         Shed.objects.filter(
             store=store, status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED]
         )
-        .select_related("load")
+        .select_related("load", "contained_in_shed__load")
         .order_by("serial", "pk")
     )
+
+
+def _shed_load(shed):
+    """The load a shed travels on; a kit inside another shed uses that shed's."""
+    if shed.load_id:
+        return shed.load
+    if shed.contained_in_shed_id and shed.contained_in_shed.load_id:
+        return shed.contained_in_shed.load
+    return None
 
 
 def _pipeline_furniture(store):
@@ -160,12 +169,11 @@ def build_pipeline(store, *, today, **_):
     loads = {}
     unassigned = []
     for shed in sheds:
-        if shed.load_id is None:
+        load = _shed_load(shed)
+        if load is None:
             unassigned.append(shed)
             continue
-        entry = loads.setdefault(
-            shed.load_id, {"load": shed.load, "sheds": [], "furniture": []}
-        )
+        entry = loads.setdefault(load.pk, {"load": load, "sheds": [], "furniture": []})
         entry["sheds"].append(shed)
     for item in furniture:
         entry = loads.setdefault(
@@ -379,7 +387,11 @@ def build_website_mismatches(*, stores, **_):
     compare and the section is left out.
     """
     from inventory.models import Shed
-    from webtools.InventoryInterface import _serial_key, compare_shed_lists
+    from webtools.InventoryInterface import (
+        _resolve_serial,
+        _serial_key,
+        compare_shed_lists,
+    )
     from webtools.listings_cache import get_listings
     from webtools.models import SerialAlias
 
@@ -406,11 +418,15 @@ def build_website_mismatches(*, stores, **_):
             if shed.store_id in store_ids and shed.serial
         ),
     )
-    web_serials = {
-        _serial_key(item.get("serial")): item.get("serial")
-        for item in web_only
-        if item.get("serial")
-    }
+    # A listing may use a photo serial; look the sold shed up by the serial
+    # it stands for.
+    web_serials = {}
+    for item in web_only:
+        if not item.get("serial"):
+            continue
+        serial = _resolve_serial(item["serial"], aliases)
+        if serial:
+            web_serials[_serial_key(serial)] = serial
     known = {
         _serial_key(shed.serial): shed
         for shed in Shed.objects.exclude(serial="").filter(
