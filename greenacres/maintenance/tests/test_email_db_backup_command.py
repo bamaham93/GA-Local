@@ -5,14 +5,13 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-
 User = get_user_model()
 
 COMMAND_PATH = "maintenance.management.commands.email_db_backup"
 
 
 class EmailDbBackupCommandTests(TestCase):
-    """The unattended path behind the weekly systemd timer."""
+    """The unattended path behind the weekly database backup job."""
 
     def setUp(self):
         self.sender = User.objects.create_user(

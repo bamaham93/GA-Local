@@ -2,14 +2,13 @@
 Maintenance jobs, and the backup primitives they share.
 
 ``create_sqlite_backup_artifact`` is the primitive: it is called by the
-admin-triggered backup email, by the ``email_db_backup`` management command
-that the weekly systemd timer runs, and by the ``backup_sqlite_db`` Celery
-task below.
+admin-triggered backup email and by the ``email_db_backup`` management
+command, which the approved ``email_db_backup`` Celery job below runs on its
+schedule (Django admin, Periodic tasks).  The old ``crosscut-db-backup``
+systemd timer is retired; ``deploy.sh`` removes it.
 
-Note that no Celery worker or beat runs in production -- ``deploy.sh``
-installs only the ``crosscut`` and ``crosscut-twenty-sync`` units -- so the
-task is currently dormant. Scheduled backups go through the systemd timer
-instead; see ``docs/background-jobs.md``.
+``backup_sqlite_db`` makes a backup without sending it anywhere.  It is not an
+approved job, so it cannot be scheduled.
 """
 
 import gzip
@@ -63,9 +62,7 @@ def prune_backup_artifacts(keep: int | None = None) -> list[Path]:
         removed.append(stale)
 
     if removed:
-        logger.info(
-            "Pruned %s old backup artifact(s), keeping %s", len(removed), keep
-        )
+        logger.info("Pruned %s old backup artifact(s), keeping %s", len(removed), keep)
     return removed
 
 
@@ -180,3 +177,21 @@ def backup_sqlite_db(self):
     metadata = create_sqlite_backup_artifact()
     deliver_backup(Path(metadata["path"]), metadata)
     return metadata
+
+
+@shared_task(name="maintenance.tasks.email_db_backup", time_limit=900)
+def email_db_backup(recipient=""):
+    """Email a compressed copy of the database to ``BACKUP_EMAIL_RECIPIENT``.
+
+    Runs the ``email_db_backup`` command, so the scheduled job and the command
+    behave the same.  Any failure (no recipient, no SMTP fallback user, an
+    attachment over the size limit, a refused send) fails the run, which posts
+    the ntfy job-failure alert.
+    """
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    out = StringIO()
+    call_command("email_db_backup", recipient=recipient or "", stdout=out)
+    return out.getvalue().strip()

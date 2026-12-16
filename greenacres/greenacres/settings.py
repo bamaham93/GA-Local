@@ -136,6 +136,7 @@ INSTALLED_APPS = [
     "integrations",
     "notifications",  # New notification system
     "maintenance",  # Background / maintenance tasks
+    "digest",  # Scheduled store digest email
     "pos",
     "lot",  # Lot move requests
     "maplayers",

@@ -11,6 +11,7 @@ NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 ENV_FILE="${CROSSCUT_ENV_FILE:-/etc/ga-local/env}"
 CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
+# Retired: the backup email is a Celery job now.  Kept so deploy can remove it.
 DB_BACKUP_UNIT="crosscut-db-backup"
 ALERT_UNIT="crosscut-alert@.service"
 SCHEDULED_JOBS_OFF_MARKER="/etc/ga-local/disable-scheduled-jobs"
@@ -364,23 +365,28 @@ stop_periodic_services() {
   done
 }
 
-install_db_backup_timer() {
-  local service_user service_group
-
-  service_user="$(stat -c '%U' "$APP_DIR")"
-  service_group="$(stat -c '%G' "$APP_DIR")"
-
+retire_db_backup_timer() {
+  # The weekly database backup email is now the Celery job
+  # maintenance.tasks.email_db_backup (Django admin, Periodic tasks), so every
+  # scheduled job goes through Celery.  Remove the old systemd timer and its
+  # oneshot service if an earlier deploy installed them.
   local unit
-  for unit in service timer; do
-    sed       -e "s|__SERVICE_USER__|$service_user|g"       -e "s|__SERVICE_GROUP__|$service_group|g"       -e "s|__PROJECT_DIR__|$PROJECT_DIR|g"       -e "s|__VENV_BIN__|$VENV_BIN|g"       -e "s|__ENV_FILE__|$ENV_FILE|g"       "$APP_DIR/deploy/systemd/$DB_BACKUP_UNIT.$unit"       | sudo tee "/etc/systemd/system/$DB_BACKUP_UNIT.$unit" >/dev/null
-  done
+  local removed=0
 
-  sudo systemctl daemon-reload
-  # Only the timer is enabled.  The .service is oneshot and is started by the
-  # timer, so enabling it would run a backup on every boot.
-  sudo systemctl enable "$DB_BACKUP_UNIT.timer"
-  sudo systemctl restart "$DB_BACKUP_UNIT.timer"
-  sudo systemctl is-active --quiet "$DB_BACKUP_UNIT.timer"
+  if sudo test -f "/etc/systemd/system/$DB_BACKUP_UNIT.timer"; then
+    sudo systemctl disable --now "$DB_BACKUP_UNIT.timer" || true
+  fi
+  for unit in timer service; do
+    if sudo test -f "/etc/systemd/system/$DB_BACKUP_UNIT.$unit"; then
+      sudo rm -f "/etc/systemd/system/$DB_BACKUP_UNIT.$unit"
+      removed=1
+    fi
+  done
+  if [ "$removed" -eq 1 ]; then
+    sudo systemctl daemon-reload
+    sudo systemctl reset-failed "$DB_BACKUP_UNIT.service" "$DB_BACKUP_UNIT.timer" 2>/dev/null || true
+    echo "Removed the old $DB_BACKUP_UNIT systemd timer; the backup email runs on Celery now."
+  fi
 }
 
 resolve_nginx_bin() {
@@ -537,9 +543,9 @@ DEPLOY_STAGE="twenty sync worker"
 echo "Install/restart Twenty sync worker"
 install_twenty_sync_service
 
-DEPLOY_STAGE="db backup timer"
-echo "Install/restart weekly database backup timer"
-install_db_backup_timer
+DEPLOY_STAGE="retire db backup timer"
+echo "Remove the old database backup timer (the backup email runs on Celery)"
+retire_db_backup_timer
 
 DEPLOY_STAGE="nginx reload"
 echo "Test and reload NGINX"
@@ -553,7 +559,6 @@ DEPLOY_STAGE="status"
 echo "Status"
 sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
-sudo systemctl status "$DB_BACKUP_UNIT.timer" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 
 DEPLOY_STAGE="scheduled job services"

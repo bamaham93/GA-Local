@@ -1,0 +1,134 @@
+{% load humanize %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store digest</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f5f2;font-family:Arial,Helvetica,sans-serif;color:#1f2a1f;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f2;">
+<tr><td align="center" style="padding:16px 8px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;border:1px solid #dde3d8;">
+<tr><td style="background:#2f5d34;color:#ffffff;padding:16px 20px;">
+  <a name="top" id="top"></a>
+  <div style="font-size:20px;font-weight:bold;">Store digest</div>
+  <div style="font-size:14px;margin-top:4px;">{{ digest.period_label }}</div>
+</td></tr>
+
+<tr><td style="padding:12px 20px;border-bottom:1px solid #dde3d8;font-size:14px;line-height:1.6;">
+{% for block in digest.store_blocks %}
+  <div><a href="#{{ block.anchor }}" style="color:#2f5d34;font-weight:bold;">{{ block.store.name }}</a>{% for section, data in block.sections %} &middot; <a href="#{{ block.anchor }}-{{ section.key }}" style="color:#2f5d34;">{{ section.label }}</a>{% endfor %}</div>
+{% endfor %}
+{% if digest.global_sections %}
+  <div>{% for section, data in digest.global_sections %}{% if not forloop.first %} &middot; {% endif %}<a href="#{{ section.key }}" style="color:#2f5d34;">{{ section.label }}</a>{% endfor %}</div>
+{% endif %}
+</td></tr>
+
+{% for block in digest.store_blocks %}
+<tr><td style="padding:16px 20px 4px 20px;">
+  <a name="{{ block.anchor }}" id="{{ block.anchor }}"></a>
+  <div style="font-size:19px;font-weight:bold;color:#2f5d34;border-bottom:2px solid #2f5d34;padding-bottom:4px;">{{ block.store.name }}</div>
+</td></tr>
+{% for section, data in block.sections %}
+<tr><td style="padding:8px 20px 12px 20px;">
+  <a name="{{ block.anchor }}-{{ section.key }}" id="{{ block.anchor }}-{{ section.key }}"></a>
+  <div style="font-size:16px;font-weight:bold;margin-bottom:6px;">{{ block.store.name }}: {{ section.label }}</div>
+
+  {% if section.key == "bottom_line" %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+    <tr>
+      <td style="width:33%;padding:8px;background:#eef3ea;border:1px solid #dde3d8;text-align:center;">
+        <div style="font-size:12px;color:#5b665b;">Sheds in stock</div>
+        <div style="font-size:24px;font-weight:bold;">{{ data.in_stock }}</div>
+      </td>
+      <td style="width:33%;padding:8px;background:#eef3ea;border:1px solid #dde3d8;text-align:center;">
+        <div style="font-size:12px;color:#5b665b;">Target</div>
+        <div style="font-size:24px;font-weight:bold;">{% if data.target %}{{ data.target }}{% else %}Not set{% endif %}</div>
+      </td>
+      <td style="width:34%;padding:8px;background:#eef3ea;border:1px solid #dde3d8;text-align:center;">
+        <div style="font-size:12px;color:#5b665b;">Against target</div>
+        <div style="font-size:24px;font-weight:bold;color:{% if data.gap < 0 %}#a33b20{% else %}#2f5d34{% endif %};">{{ data.gap_text }}</div>
+      </td>
+    </tr>
+  </table>
+  {% if data.target %}<div style="font-size:14px;margin-top:6px;">With {{ data.stock_coming }} stock shed{{ data.stock_coming|pluralize }} in the pipeline: {{ data.after_pipeline_text }}.</div>{% endif %}
+
+  {% elif section.key == "pipeline" %}
+  <div style="font-size:14px;font-weight:bold;background:#eef3ea;padding:8px;border:1px solid #dde3d8;">{{ data.stock_sheds }} stock shed{{ data.stock_sheds|pluralize }} (GAGA) &middot; {{ data.customer_sheds }} customer shed{{ data.customer_sheds|pluralize }} &middot; {{ data.total_sheds }} total shed{{ data.total_sheds|pluralize }} &middot; {{ data.furniture_pos }} furniture PO{{ data.furniture_pos|pluralize }}</div>
+  {% if data.scheduled %}<div style="font-size:14px;font-weight:bold;margin:12px 0 4px 0;">Scheduled loads</div>{% endif %}
+  {% for load in data.scheduled %}{% include "digest/_load.html" %}{% endfor %}
+  {% if data.planned %}<div style="font-size:14px;font-weight:bold;margin:12px 0 4px 0;">Planned loads, not scheduled</div>{% endif %}
+  {% for load in data.planned %}{% include "digest/_load.html" %}{% endfor %}
+  {% if data.unassigned %}
+  <div style="font-size:14px;font-weight:bold;margin:12px 0 4px 0;">Not on a load yet</div>
+  {% include "digest/_sheds.html" with sheds=data.unassigned %}
+  {% endif %}
+
+  {% elif section.key == "sheds_sold" %}
+  <div style="font-size:14px;margin-bottom:6px;">{{ data.total }} sold: {{ data.stock }} stock sale{{ data.stock|pluralize }}, {{ data.customer_orders }} customer order{{ data.customer_orders|pluralize }}{% if data.unknown %}, {{ data.unknown }} not recorded{% endif %}.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
+    <tr style="background:#eef3ea;">
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Serial</th>
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Size</th>
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Style</th>
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Sale</th>
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Sold</th>
+    </tr>
+    {% for row in data.rows %}
+    <tr>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.serial }}</td>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.size }}</td>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.style }}</td>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.sale_type }}</td>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.sold }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if data.more %}<div style="font-size:13px;margin-top:4px;">And {{ data.more }} more.</div>{% endif %}
+  {% endif %}
+  <div style="font-size:12px;margin-top:6px;"><a href="#top" style="color:#5b665b;">Back to top</a></div>
+</td></tr>
+{% endfor %}
+{% endfor %}
+
+{% for section, data in digest.global_sections %}
+<tr><td style="padding:12px 20px;border-top:1px solid #dde3d8;">
+  <a name="{{ section.key }}" id="{{ section.key }}"></a>
+  <div style="font-size:16px;font-weight:bold;margin-bottom:6px;">{% if section.key == "set_tags_sold" %}{{ section.label }}, all stores{% else %}{{ section.label }}{% endif %}</div>
+
+  {% if section.key == "set_tags_sold" %}
+  <div style="font-size:14px;margin-bottom:6px;">{{ data.pieces }} piece{{ data.pieces|pluralize }} across {{ data.items }} item{{ data.items|pluralize }}.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
+    <tr style="background:#eef3ea;">
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Item</th>
+      <th align="right" style="padding:4px 6px;border:1px solid #dde3d8;">Sold</th>
+      <th align="right" style="padding:4px 6px;border:1px solid #dde3d8;">Left</th>
+    </tr>
+    {% for row in data.rows %}
+    <tr>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.item }}</td>
+      <td align="right" style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.sold }}</td>
+      <td align="right" style="padding:4px 6px;border:1px solid #dde3d8;">{{ row.left }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if data.more_items %}<div style="font-size:13px;margin-top:4px;">And {{ data.more_items }} more item{{ data.more_items|pluralize }} ({{ data.more_pieces }} piece{{ data.more_pieces|pluralize }}).</div>{% endif %}
+
+  {% elif section.key == "price_changes" %}
+  {% for line in data.lines %}<div style="font-size:14px;">{{ line }}</div>{% endfor %}
+
+  {% elif section.key == "website_mismatches" %}
+  {% if data.fetched_at %}<div style="font-size:12px;color:#5b665b;margin-bottom:4px;">Website read {{ data.fetched_at }}</div>{% endif %}
+  {% if data.not_listed %}<div style="font-size:14px;margin-bottom:4px;"><strong>In stock, not on the website:</strong> {{ data.not_listed|join:", " }}{% if data.not_listed_more %} and {{ data.not_listed_more }} more{% endif %}</div>{% endif %}
+  {% if data.listed_sold %}<div style="font-size:14px;margin-bottom:4px;"><strong>On the website, but sold:</strong> {{ data.listed_sold|join:", " }}{% if data.listed_sold_more %} and {{ data.listed_sold_more }} more{% endif %}</div>{% endif %}
+  {% if data.unmatched %}<div style="font-size:14px;"><strong>On the website, no matching shed:</strong> {{ data.unmatched }}</div>{% endif %}
+  {% endif %}
+  <div style="font-size:12px;margin-top:6px;"><a href="#top" style="color:#5b665b;">Back to top</a></div>
+</td></tr>
+{% endfor %}
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

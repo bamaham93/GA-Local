@@ -90,6 +90,7 @@ def save_shed_listing_prices(website_data, *, now=None):
         for shed in Shed.objects.filter(status=Shed.Status.INVENTORY).only(
             "id",
             "serial",
+            "store_id",
             "website_regular_price",
             "website_sale_price",
             "website_price_checked_at",
@@ -107,11 +108,22 @@ def save_shed_listing_prices(website_data, *, now=None):
     checked_at = now or timezone.now()
 
     changed = {}
+    price_changes = {}
     for item in priced:
         serial = _resolve_serial(item.get("serial"), alias_map, inventory_serials)
         shed = sheds.get((serial or "").strip().upper())
         if shed is None:
             continue
+        price_changes.setdefault(
+            shed.pk,
+            {
+                "object_id": shed.pk,
+                "label": shed.serial,
+                "store_id": shed.store_id,
+                "old_regular": shed.website_regular_price,
+                "old_sale": shed.website_sale_price,
+            },
+        ).update(new_regular=item["regular_price"], new_sale=item.get("sale_price"))
         shed.website_regular_price = item["regular_price"]
         shed.website_sale_price = item.get("sale_price")
         shed.website_price_checked_at = checked_at
@@ -122,6 +134,9 @@ def save_shed_listing_prices(website_data, *, now=None):
             list(changed.values()),
             ["website_regular_price", "website_sale_price", "website_price_checked_at"],
         )
+        from digest.price_log import record_price_changes
+
+        record_price_changes("shed", price_changes.values(), changed_at=checked_at)
     return len(changed)
 
 
@@ -137,7 +152,9 @@ def parse_price_filter(value):
     return amount if amount >= 0 else None
 
 
-def filter_by_website_price(queryset, *, minimum=None, maximum=None, regular_field, sale_field):
+def filter_by_website_price(
+    queryset, *, minimum=None, maximum=None, regular_field, sale_field
+):
     """Keep rows whose customer price (sale if any, else retail) is within the range.
 
     Rows with no website price are left out once either bound is set. Shared by

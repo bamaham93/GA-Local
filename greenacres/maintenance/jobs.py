@@ -10,9 +10,9 @@ list of jobs CrossCut actually supports, so that:
 To add a job: write a ``@shared_task`` that does the work, then add one entry
 to ``APPROVED_JOBS``.  Nothing else needs to change.
 
-The weekly database backup is deliberately not here.  It runs from its own
-systemd timer (``crosscut-db-backup.timer``) so that it keeps working even if
-Redis or the Celery worker is down.
+The weekly database backup email is here too.  It used to run from its own
+systemd timer; every scheduled job now goes through Celery, and a failed run
+posts the usual ntfy job-failure alert.
 """
 
 from __future__ import annotations
@@ -75,6 +75,28 @@ APPROVED_JOBS: dict[str, ApprovedJob] = {
                 "scraping the site themselves. It also saves each listed "
                 "shed's retail and sale price."
             ),
+        ),
+        ApprovedJob(
+            task="digest.tasks.send_store_digest",
+            label="Send store digest",
+            description=(
+                "Emails each active digest recipient the sections they picked "
+                "for their stores: stock against target, the load pipeline, "
+                "sheds and Set Tags sold since their last digest, website price "
+                "changes and website mismatches. Recipients are set up under "
+                "Digest recipients in the Django admin."
+            ),
+            sends_messages=True,
+        ),
+        ApprovedJob(
+            task="maintenance.tasks.email_db_backup",
+            label="Database backup email",
+            description=(
+                "Makes a compressed copy of the database and emails it to "
+                "BACKUP_EMAIL_RECIPIENT. The run fails, and the failure alert "
+                "goes out, if the email is not sent."
+            ),
+            sends_messages=True,
         ),
         ApprovedJob(
             task="inventory.tasks.refresh_set_tag_audit",

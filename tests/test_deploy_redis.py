@@ -19,16 +19,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = REPO_ROOT / "deploy.sh"
 BASH = shutil.which("bash")
 
-PONG_SERVER = textwrap.dedent(
-    """
+PONG_SERVER = textwrap.dedent("""
     import socket, sys
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(5)
     while True:
         c, _ = s.accept()
         c.recv(64); c.sendall(b"+PONG\\r\\n"); c.close()
-    """
-)
+    """)
 
 
 def _free_port():
@@ -40,7 +38,7 @@ def _free_port():
 def _deploy_functions():
     text = DEPLOY.read_text(encoding="utf-8")
     start = text.index("scheduled_jobs_disabled() {")
-    end = text.index("install_db_backup_timer() {")
+    end = text.index("retire_db_backup_timer() {")
     return text[start:end]
 
 
@@ -105,16 +103,14 @@ class EnsureRedisReadyTests(unittest.TestCase):
         path.chmod(0o755)
 
     def _run(self):
-        script = _deploy_functions() + textwrap.dedent(
-            f"""
+        script = _deploy_functions() + textwrap.dedent(f"""
                 SCHEDULED_JOBS_OFF_MARKER="{self.tmp}/off"
                 REDIS_HOST=127.0.0.1
                 REDIS_PORT={self.port}
                 BRANCH=main
                 sleep() {{ command sleep 0.2; }}
                 ensure_redis_ready
-                """
-        )
+                """)
         # Only the stubs and the basic tools: the host's own redis-server and
         # systemctl must not be found.
         tools = self.tmp / "tools"
@@ -199,6 +195,17 @@ class DeployRedisOrderingTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("maintenance.scheduler:ApprovedJobScheduler", beat)
+
+    def test_old_backup_timer_is_retired(self):
+        script = DEPLOY.read_text(encoding="utf-8")
+        self.assertIn("\nretire_db_backup_timer\n", script)
+        self.assertIn('systemctl disable --now "$DB_BACKUP_UNIT.timer"', script)
+        for suffix in ("service", "timer"):
+            self.assertFalse(
+                (
+                    REPO_ROOT / "deploy" / "systemd" / f"crosscut-db-backup.{suffix}"
+                ).exists()
+            )
 
 
 if __name__ == "__main__":

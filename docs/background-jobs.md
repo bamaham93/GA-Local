@@ -1,31 +1,30 @@
 # Background Jobs
 
-> **What runs in production:** the weekly database backup, via the
-> `crosscut-db-backup` systemd timer; the `crosscut-twenty-sync` service; and
-> one Celery worker plus one Celery Beat for scheduled jobs managed in Django
-> Admin. All are installed by `deploy.sh`.
+> **What runs in production:** the `crosscut-twenty-sync` service, and one
+> Celery worker plus one Celery Beat for every scheduled job, including the
+> weekly database backup and the store digest. All are installed by
+> `deploy.sh`. The old `crosscut-db-backup` systemd timer is retired: `deploy.sh`
+> disables it and removes its unit files.
 
-## Weekly database backup (deployed)
+## Weekly database backup
 
-A compressed copy of the SQLite database is emailed every Sunday at 03:00.
+A compressed copy of the SQLite database is emailed every Sunday at 03:00
+Eastern by the approved Celery job **Database backup email**.
 
 | Piece | Where |
 |---|---|
-| Command | `manage.py email_db_backup` |
-| Units | `deploy/systemd/crosscut-db-backup.{service,timer}` |
-| Installed by | `deploy.sh`, stage `db backup timer` |
+| Job | `maintenance.tasks.email_db_backup` (runs `manage.py email_db_backup`) |
+| Schedule | Periodic task "Weekly database backup email", seeded enabled by a migration |
 | Recipient | `BACKUP_EMAIL_RECIPIENT` in `/etc/ga-local/env` |
+| Sender | The global SMTP fallback account in Django admin |
 
-The timer uses `Persistent=true`, so a backup missed while the Pi was off runs
-at the next boot rather than being skipped for the week.
+A failure (no recipient, no global SMTP fallback, artifact too large, SMTP
+refused) raises, so the run is recorded as failed in **Celery Results** and
+posts to `NTFY_ALERT_TOPIC`. The old systemd timer had no failure alert, so a
+backup that stopped arriving was silent; that is the main reason it moved.
 
-The command exits nonzero on failure, which is what makes systemd record the
-run as failed instead of quietly succeeding. Check it with:
-
-```bash
-systemctl list-timers crosscut-db-backup.timer
-journalctl -u crosscut-db-backup.service -n 50
-```
+Celery Beat does not catch up a run missed while the Pi was off; the next
+Sunday's run, or **Run now**, covers it.
 
 Managers can also send one on demand from the management dashboard card, or a
 superuser from the Django admin Operational Email Attempts page. Both always
@@ -74,9 +73,10 @@ send work anywhere else.
 | Listings report email | `webtools.tasks.email_listings_report` | Sends email to `CROSSCUT_LISTINGS_REPORT_RECIPIENT` |
 | Refresh website listings | `webtools.tasks.refresh_website_listings` | Stores listings in the shared listings cache for 26 hours and saves each listed shed's retail and sale price |
 | Refresh Set Tag audit | `inventory.tasks.refresh_set_tag_audit` | Refreshes the Set Tag website and photo snapshots and saves website prices on confirmed Set Tag matches; schedule nightly |
+| Send store digest | `digest.tasks.send_store_digest` | Emails each active digest recipient their sections; see "Store digest" below |
+| Database backup email | `maintenance.tasks.email_db_backup` | Emails the SQLite backup to `BACKUP_EMAIL_RECIPIENT` |
 
-The database backup is deliberately not on this list; it stays on its systemd
-timer. The old `maintenance.tasks.backup_sqlite_db` task is not approved.
+The old `maintenance.tasks.backup_sqlite_db` task is not approved.
 
 To add a job: write a `@shared_task` with an explicit `name=`, add an
 `ApprovedJob` entry (set `sends_messages=True` if it emails or messages
@@ -90,7 +90,9 @@ anyone), and add a test.
 3. Leave arguments empty and do not set queue or routing; Beat overrides them.
 4. Save it disabled, test with **Run now**, then enable it.
 
-No schedules are seeded. The weekly listings report is not scheduled until
+Two schedules are seeded by migrations: "Weekly database backup email"
+(Sunday 03:00, enabled) and "Weekly store digest" (Monday 07:00, disabled until
+recipients are set up). The weekly listings report is not scheduled until
 someone creates one.
 
 ## Running a job now
@@ -162,3 +164,49 @@ journalctl -u ga-celery-worker -n 100
 | Run stays Pending | Worker is down, or listening to another queue |
 | Schedule never fires | Beat is running; the task is approved and enabled; crontab timezone |
 | Website listings look stale | `LISTINGS_CACHE_URL` is set and the refresh job is scheduled |
+
+## Store digest
+
+One scheduled email, built per person. Each recipient gets only the sections
+and stores picked for them, in this order:
+
+1. **Bottom line** (per store): sheds in stock, the store's stock target, the
+   gap, and where stock lands once the stock pipeline arrives.
+2. **Pipeline** (per store): a header with stock sheds (`GAGA`), customer
+   sheds, total sheds and furniture POs, then scheduled loads from the soonest
+   pickup to the furthest, then planned loads with no pickup date, then sheds
+   not on a load. Sheds show serial, size and style; furniture shows the PO and
+   the manufacturer code. A load whose pickup date has passed without being
+   received is flagged.
+3. **Sheds sold** (per store) since the last digest.
+4. **Furniture and Set Tags sold** (all stores; Set Tags have no store): pieces
+   and items, top 15 items.
+5. **Website price changes**: one line per store and one for Set Tags. Changes
+   are recorded when the listings and Set Tag price jobs save a different price.
+6. **Website mismatches**: in-stock sheds not on the website, and sold sheds
+   still listed. Uses the stored website read only, so schedule **Refresh
+   website listings** shortly before the digest.
+
+A recipient with several stores gets the per-store sections once per store,
+under a header naming the store. The email opens with links that jump to each
+section. Empty sections are left out, and a recipient with nothing to show gets
+no email that run.
+
+**Window.** Each recipient's digest covers the time since their last digest, or
+the last 7 days (the `period_days` argument on the schedule) if they have none
+recent.
+
+**Setting it up.**
+
+1. Django Admin, **Store digest email, Digest recipients**, **Add**. Give a
+   name and an email, or link a CrossCut user instead of typing an email.
+   Recipients do not need a login.
+2. Pick stores. Leave stores empty on a linked user to follow their store
+   assignment. Tick the sections they should get.
+3. Use **Preview their next digest** on the recipient page to see the email without
+   sending it.
+4. Periodic Tasks, enable **Weekly store digest** (Monday 07:00 Eastern), or use
+   **Run now** first.
+
+Sending uses the global SMTP fallback account. A send that fails fails the run
+(after trying everyone else), which posts to `NTFY_ALERT_TOPIC`.

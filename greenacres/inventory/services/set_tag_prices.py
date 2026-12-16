@@ -61,6 +61,7 @@ def save_set_tag_prices(*, now=None):
         return 0
     result = report(audit_items(), snapshots, state="current", now=now)
     changed = []
+    price_changes = []
     for row in result["rows"]:
         item, web = row["item"], row["web"]
         if not item or not web or web.get("variant_required"):
@@ -71,6 +72,17 @@ def save_set_tag_prices(*, now=None):
         if regular is None:
             continue
         sale = _price(web.get("sale_price"))
+        price_changes.append(
+            {
+                "object_id": item.pk,
+                "label": str(item),
+                "store_id": None,
+                "old_regular": item.website_regular_price,
+                "old_sale": item.website_sale_price,
+                "new_regular": regular,
+                "new_sale": sale,
+            }
+        )
         item.website_regular_price = regular
         item.website_sale_price = sale
         item.website_price_checked_at = now
@@ -80,4 +92,7 @@ def save_set_tag_prices(*, now=None):
             changed,
             ["website_regular_price", "website_sale_price", "website_price_checked_at"],
         )
+        from digest.price_log import record_price_changes
+
+        record_price_changes("set_tag", price_changes, changed_at=now)
     return len(changed)
