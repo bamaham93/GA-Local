@@ -62,6 +62,20 @@
           {% endif %}
         </div>
       </div>
+
+      {% if user.is_superuser %}
+        <div class="card mb-4">
+          <div class="card-body">
+            <h5 class="card-title">Scheduled jobs</h5>
+            <p class="card-text text-muted">
+              See when background jobs like the listings report run, what
+              happened last time, and run one now.
+            </p>
+            <a class="btn btn-outline-primary"
+               href="{% url 'maintenance:scheduled_jobs' %}">Open scheduled jobs</a>
+          </div>
+        </div>
+      {% endif %}
     </div>
   </div>
 </div>

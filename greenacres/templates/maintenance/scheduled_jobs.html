@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="mb-0">Scheduled jobs</h2>
+      <div class="text-muted">Superusers only</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary btn-sm"
+         href="{% url 'admin:django_celery_beat_periodictask_changelist' %}">Edit schedules</a>
+      <a class="btn btn-outline-secondary btn-sm"
+         href="{% url 'admin:django_celery_results_taskresult_changelist' %}">All run history</a>
+    </div>
+  </div>
+
+  {% if runs_in_page %}
+    <div class="alert alert-secondary">
+      This server has no job worker, so <strong>Run now</strong> runs the job
+      inside this page and nothing runs on a schedule here.
+    </div>
+  {% endif %}
+
+  {% for item in jobs %}
+    <div class="card mb-4">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <h5 class="card-title mb-1">{{ item.job.label }}</h5>
+            <p class="card-text text-muted mb-2">{{ item.job.description }}</p>
+          </div>
+          <form method="post" action="{% url 'maintenance:run_scheduled_job' %}"
+                {% if item.job.sends_messages %}onsubmit="return confirm('Run {{ item.job.label|escapejs }} now? It sends email.');"{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="task" value="{{ item.job.task }}">
+            <button type="submit" class="btn btn-primary btn-sm"
+                    {% if item.active %}disabled title="Already queued or running"{% endif %}>
+              Run now
+            </button>
+          </form>
+        </div>
+
+        <h6 class="mt-2">Schedule</h6>
+        {% if item.schedules %}
+          <ul class="mb-3">
+            {% for schedule in item.schedules %}
+              <li>
+                {{ schedule.name }}:
+                {% if schedule.crontab %}{{ schedule.crontab }}{% elif schedule.interval %}{{ schedule.interval }}{% else %}one-off{% endif %}
+                {% if not schedule.enabled %}<span class="badge bg-secondary">off</span>{% endif %}
+                {% if schedule.last_run_at %}<span class="text-muted">· last run {{ schedule.last_run_at }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-muted">Not scheduled. Add a Periodic task for <code>{{ item.job.task }}</code> in the admin to run it automatically.</p>
+        {% endif %}
+
+        <h6>Recent runs</h6>
+        {% if item.runs %}
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Started</th><th>Finished</th><th>Status</th><th>Started by</th><th>Result</th></tr></thead>
+            <tbody>
+              {% for run in item.runs %}
+                <tr>
+                  <td>{{ run.date_created }}</td>
+                  <td>{{ run.date_done|default:"" }}</td>
+                  <td>
+                    <span class="badge {% if run.status == 'SUCCESS' %}bg-success{% elif run.status == 'FAILURE' %}bg-danger{% else %}bg-info{% endif %}">{{ run.status }}</span>
+                  </td>
+                  <td>{{ run.periodic_task_name|default:"schedule" }}</td>
+                  <td class="text-break"><small>{{ run.result|default:""|truncatechars:200 }}</small></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="text-muted mb-0">No runs yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

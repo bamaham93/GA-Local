@@ -1,24 +1,29 @@
 [Unit]
-Description=GA-Local Celery Worker
-After=network.target redis.service
-Requires=redis.service
+Description=CrossCut Celery job worker
+# On by default.  Creating this file turns scheduled jobs off on this host
+# (deploy.sh then stops and disables both Celery units).
+ConditionPathExists=!/etc/ga-local/disable-scheduled-jobs
+After=network-online.target redis-server.service
+Wants=network-online.target redis-server.service
+
+# Same crash-loop limits as the other CrossCut units: give up after 5
+# failures in 5 minutes and send an ntfy alert, instead of restarting
+# silently forever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=crosscut-alert@%n.service
 
 [Service]
 Type=simple
-User=ga-local
-Group=ga-local
-WorkingDirectory=/opt/ga-local/greenacres
-EnvironmentFile=/etc/ga-local/env
-ExecStart=/opt/ga-local/.venv/bin/celery \
-    -A greenacres worker \
-    -Q default,maintenance \
-    --concurrency=2 \
-    --loglevel=info \
-    --logfile=/var/log/ga-local/celery-worker.log
-Restart=on-failure
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+WorkingDirectory=__PROJECT_DIR__
+EnvironmentFile=__ENV_FILE__
+# One job at a time: this is a Pi, and the jobs are small.
+ExecStart=__VENV_BIN__/python -m celery -A greenacres worker --queues crosscut-jobs --concurrency 1 --loglevel info
+Restart=always
 RestartSec=10
-KillSignal=SIGTERM
-TimeoutStopSec=30
+TimeoutStopSec=180
 
 [Install]
 WantedBy=multi-user.target

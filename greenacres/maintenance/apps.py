@@ -5,3 +5,7 @@ class MaintenanceConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "maintenance"
     verbose_name = "Maintenance"
+
+    def ready(self):
+        # Connects the ntfy alert for failed background jobs.
+        from maintenance import alerts  # noqa: F401

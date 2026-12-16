@@ -5,13 +5,13 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.management.base import BaseCommand
 from webtools.InventoryInterface import (
     compare_shed_lists,
     get_inventory,
     get_website_listings,
 )
+from webtools.listings_cache import get_listings
 from webtools.models import SerialAlias
 
 logger = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ class Command(BaseCommand):
 
         try:
             # Try to get from cache first, otherwise scrape
-            website_data = cache.get("website_data")
+            website_data, _fetched_at = get_listings()
             if not website_data:
                 self.stdout.write("Cache empty, scraping website...")
                 website_data = get_website_listings()
