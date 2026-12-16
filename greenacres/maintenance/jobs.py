@@ -76,6 +76,16 @@ APPROVED_JOBS: dict[str, ApprovedJob] = {
                 "shed's retail and sale price."
             ),
         ),
+        ApprovedJob(
+            task="inventory.tasks.refresh_set_tag_audit",
+            label="Refresh Set Tag audit",
+            description=(
+                "Reads the furniture pages on the website and the approved "
+                "Drive photo folders for the Set Tag audit, and saves the "
+                "website retail and sale price of each confirmed Set Tag "
+                "match. Never changes stock, sales or item links."
+            ),
+        ),
     )
 }
 

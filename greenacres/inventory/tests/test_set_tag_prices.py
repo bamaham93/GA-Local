@@ -270,3 +270,44 @@ class SetTagListPriceTests(TestCase):
             self.listed(sort="nonsense", min_price="abc"),
             ["A cheap", "B on sale", "C dear", "D unpriced"],
         )
+
+
+class RefreshSetTagAuditJobTests(TestCase):
+    def test_job_is_approved_and_reports_prices(self):
+        from inventory import tasks
+        from maintenance.jobs import APPROVED_JOBS
+
+        self.assertIn("inventory.tasks.refresh_set_tag_audit", APPROVED_JOBS)
+        with patch(
+            "inventory.services.set_tag_audit_refresh.refresh", return_value=3
+        ):
+            for name in (*PAGES, "photos"):
+                SetTagAuditSnapshot.objects.create(source=name, data={"complete": True})
+            message = tasks.refresh_set_tag_audit.run()
+        self.assertIn("saved website prices on 3 Set Tag items", message)
+
+    def test_job_fails_when_a_website_page_was_not_checked(self):
+        from inventory import tasks
+
+        SetTagAuditSnapshot.objects.create(
+            source="stock", data={"complete": False, "error": "Website timed out"}
+        )
+        with (
+            patch("inventory.services.set_tag_audit_refresh.refresh", return_value=0),
+            pytest.raises(RuntimeError, match="Website timed out"),
+        ):
+            tasks.refresh_set_tag_audit.run()
+
+    def test_photo_problem_is_reported_without_failing(self):
+        from inventory import tasks
+
+        for name in PAGES:
+            SetTagAuditSnapshot.objects.create(source=name, data={"complete": True})
+        SetTagAuditSnapshot.objects.create(
+            source="photos", data={"complete": False, "error": "No approved Drive roots"}
+        )
+        with patch("inventory.services.set_tag_audit_refresh.refresh", return_value=2):
+            message = tasks.refresh_set_tag_audit.run()
+        self.assertIn("saved website prices on 2 Set Tag items", message)
+        self.assertIn("No approved Drive roots", message)
+

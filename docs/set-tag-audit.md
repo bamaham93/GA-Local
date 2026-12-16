@@ -55,7 +55,7 @@ remain distinct. No automatic link writes occur.
 
 ## Website prices
 
-Each refresh also reads the retail price (struck through) and sale price (red) from every furniture card and saves them on Set Tag items that the audit matched to exactly one listing with a confirmed identity: an explicit product link, a unique exact SKU or a verified invoice. Shared products, missing variants, listings claimed by two items and variable products (a price range or "from" price) get no price. A listing that shows no price leaves the saved prices alone. The Set Tags list shows Retail and Sale columns and can filter and sort by website price (the sale price when there is one, otherwise retail). Prices only change when `refresh_set_tag_audit` runs, so schedule it nightly alongside the shed listings refresh.
+Each refresh also reads the retail price (struck through) and sale price (red) from every furniture card and saves them on Set Tag items that the audit matched to exactly one listing with a confirmed identity: an explicit product link, a unique exact SKU or a verified invoice. Shared products, missing variants, listings claimed by two items and variable products (a price range or "from" price) get no price. A listing that shows no price leaves the saved prices alone. The Set Tags list shows Retail and Sale columns and can filter and sort by website price (the sale price when there is one, otherwise retail). Prices only change when the audit refreshes: the `refresh_set_tag_audit` command, or the "Refresh Set Tag audit" scheduled job, which can be scheduled nightly from the Django admin.
 
 ## Verification and release limits
 
