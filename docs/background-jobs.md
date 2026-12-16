@@ -72,7 +72,7 @@ send work anywhere else.
 | Job | Task | Notes |
 |---|---|---|
 | Listings report email | `webtools.tasks.email_listings_report` | Sends email to `CROSSCUT_LISTINGS_REPORT_RECIPIENT` |
-| Refresh website listings | `webtools.tasks.refresh_website_listings` | Stores listings in the shared listings cache for 26 hours |
+| Refresh website listings | `webtools.tasks.refresh_website_listings` | Stores listings in the shared listings cache for 26 hours and saves each listed shed's retail and sale price |
 
 The database backup is deliberately not on this list; it stays on its systemd
 timer. The old `maintenance.tasks.backup_sqlite_db` task is not approved.

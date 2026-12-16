@@ -72,7 +72,8 @@ APPROVED_JOBS: dict[str, ApprovedJob] = {
             description=(
                 "Reads the shed listings from the website and stores them for "
                 "the Website Tools pages, so those pages load without "
-                "scraping the site themselves."
+                "scraping the site themselves. It also saves each listed "
+                "shed's retail and sale price."
             ),
         ),
     )
