@@ -127,9 +127,16 @@ class KitLoadReviewBrowserTests(KitCargoMixin, StaticLiveServerTestCase):
                     self.assertEqual(block.locator("text").last.text_content(), "KIT")
                     self.assertIn(", KIT", block.get_attribute("aria-label"))
                     self.assertEqual(block.locator('rect[fill="#fff3cd"]').count(), 1)
-                    specs = block.locator("tspan").last.bounding_box()
-                    badge = block.locator("text").last.bounding_box()
-                    self.assertGreater(badge["y"], specs["y"] + specs["height"])
+                    # Read both rendered bounds atomically in SVG coordinates;
+                    # asynchronous panels may shift the page between screen reads.
+                    bounds = block.evaluate(
+                        """element => {
+                        const specs = element.querySelector('tspan:last-child').getBBox();
+                        const badge = element.querySelector('text:last-child').getBBox();
+                        return {specsBottom: specs.y + specs.height, badgeTop: badge.y};
+                    }"""
+                    )
+                    self.assertGreater(bounds["badgeTop"], bounds["specsBottom"])
                 regular = blocks.filter(
                     has=page.locator("tspan", has_text="REGULAR-KIT-TEXT")
                 )
