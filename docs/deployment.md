@@ -267,32 +267,33 @@ Coverage comes from the SDK's automatic integrations — no per-view wiring:
   `logging` integrations.
 - any `logger.error` / `logger.exception` record anywhere in the app
 
-### Opt-in scheduled reports
+### Scheduled jobs (Celery)
 
-Production deploy installs one supervised Celery worker and one Beat service on
-the Pi, but starts neither unless `/etc/ga-local/enable-scheduled-reports`
-exists. Do not start another Beat process elsewhere. The worker consumes only
-the `crosscut-reports` queue and Beat reads only approved report tasks from
-Django Admin's Periodic tasks. No report schedules or recipients are seeded.
+Production deploy installs and starts one Celery worker
+(`ga-celery-worker`) and one Beat service (`ga-celery-beat`) on the Pi. Do not
+start another Beat process anywhere else. Full details are in
+`docs/background-jobs.md`.
 
-Before opting in, provision Redis (the default is local `redis-server`), verify
-the global SMTP fallback in Django Admin, and set
-`CROSSCUT_LISTINGS_REPORT_RECIPIENT` in the production environment file to a
-single approved address (use a test inbox first). In Django Admin create a
-disabled Periodic task for `webtools.tasks.email_listings_report` with the
-desired crontab timezone, no arguments, and no routing overrides. Create the
-opt-in marker, use the normal production deployment, check both units in
-systemd, and enable the test schedule only when ready. Confirm the worker
-completed the job and the message arrived before changing the recipient or
-setting a recurring production schedule.
+- **Redis.** Before anything changes, deploy pings Redis at
+  `CROSSCUT_REDIS_HOST:CROSSCUT_REDIS_PORT` (default `127.0.0.1:6379`). If it
+  answers, deploy carries on. If Redis is installed but stopped, deploy starts
+  it. If it is not installed, deploy runs `deploy/install-redis.sh` (apt-get
+  `redis-server`, then `systemctl enable --now`). If Redis still does not
+  answer, deploy aborts before `git reset`, so nothing has changed.
+- **Off switch.** Create `/etc/ga-local/disable-scheduled-jobs` to keep both
+  units stopped and disabled; deploy then also skips the Redis check. Remove the
+  file and redeploy to turn them back on.
+- **Alerts.** Both units use `OnFailure=crosscut-alert@%n.service`, and a job
+  that fails on the worker posts to `NTFY_ALERT_TOPIC`.
+- **Listings cache.** Set `LISTINGS_CACHE_URL=redis://127.0.0.1:6379/1` in
+  `/etc/ga-local/env` so the web app sees listings the worker refreshed.
+- **Nothing is armed.** No schedules or recipients are seeded. Create schedules
+  in Django Admin, Periodic tasks; Beat ignores any task that is not on the
+  approved list in `maintenance/jobs.py`.
 
-The job fetches fresh listings itself rather than depending on a worker-local
-cache. The manual Gmail draft command is unchanged. The existing weekly
-`crosscut-db-backup.timer` remains the only backup schedule; do not add the
-legacy Celery backup task. If deployment rolls back, the report services stay
-stopped until a successful deploy or operator verification. To turn periodic
-reports off, disable the Admin schedule, remove the marker, and stop/disable
-both units. No change to the web service or Windows Dev is required.
+The weekly `crosscut-db-backup.timer` stays the only backup schedule. If a
+deploy rolls back, the job services stay stopped until the next successful
+deploy, so a job never runs against half-updated code.
 
 ### Smoke test
 

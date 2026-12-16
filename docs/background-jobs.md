@@ -1,13 +1,9 @@
 # Background Jobs
 
-> **What actually runs in production today:** the weekly database backup, via
-> the `crosscut-db-backup` systemd timer, plus the `crosscut-twenty-sync`
-> service. **No Celery worker or beat is deployed.** `deploy.sh` installs only
-> `crosscut`, `crosscut-twenty-sync` and `crosscut-db-backup.timer`. The Celery
-> sections below describe an intended setup that was never installed, and the
-> `ga-celery-*.service` files point at a `/opt/ga-local` layout the production
-> host does not use. Treat them as a proposal, not as documentation of the
-> running system.
+> **What runs in production:** the weekly database backup, via the
+> `crosscut-db-backup` systemd timer; the `crosscut-twenty-sync` service; and
+> one Celery worker plus one Celery Beat for scheduled jobs managed in Django
+> Admin. All are installed by `deploy.sh`.
 
 ## Weekly database backup (deployed)
 
@@ -52,175 +48,116 @@ row and is visible in the Django admin.
 
 ---
 
-# Celery (configured, not deployed)
+# Scheduled jobs (Celery)
 
-GA-Local uses **Celery** for background and scheduled jobs, with **Redis** as the
-message broker and **django-celery-beat** for admin-managed schedules.
-
----
-
-## Architecture
+Scheduled jobs run on **Celery**, with **Redis** as the broker,
+**django-celery-beat** for schedules kept in the database and edited in Django
+Admin, and **django-celery-results** for run history.
 
 | Component | Role |
 |---|---|
-| **Redis** | Message broker + result backend |
-| **Celery worker** | Executes tasks (runs on the same Pi as the app) |
-| **Celery Beat** | Scheduler — enqueues tasks at the configured time |
-| **django-celery-beat** | Stores schedules in the SQLite DB; managed via Django admin |
+| **Redis** | Message broker only (`CELERY_BROKER_URL`, default `redis://localhost:6379/0`) |
+| **`ga-celery-worker`** | Runs jobs from the `crosscut-jobs` queue, one at a time |
+| **`ga-celery-beat`** | Sends due jobs to the worker; the only Beat anywhere |
+| **django-celery-beat** | Periodic tasks and crontab schedules, in Django Admin |
+| **django-celery-results** | Run history (`TaskResult`), kept 90 days |
 
----
+## Approved jobs
 
-## Installing Redis on Raspberry Pi
+Only jobs listed in `APPROVED_JOBS` in `greenacres/maintenance/jobs.py` can be
+scheduled or run on demand. Beat drops any other periodic task with a warning,
+and forces approved ones onto the `crosscut-jobs` queue, so an Admin edit cannot
+send work anywhere else.
+
+| Job | Task | Notes |
+|---|---|---|
+| Listings report email | `webtools.tasks.email_listings_report` | Sends email to `CROSSCUT_LISTINGS_REPORT_RECIPIENT` |
+| Refresh website listings | `webtools.tasks.refresh_website_listings` | Stores listings in the shared listings cache for 26 hours |
+
+The database backup is deliberately not on this list; it stays on its systemd
+timer. The old `maintenance.tasks.backup_sqlite_db` task is not approved.
+
+To add a job: write a `@shared_task` with an explicit `name=`, add an
+`ApprovedJob` entry (set `sends_messages=True` if it emails or messages
+anyone), and add a test.
+
+## Scheduling a job
+
+1. Django Admin, **Periodic Tasks**, **Add**.
+2. Pick an approved task, and create a **Crontab** schedule. Set the crontab's
+   timezone to `America/New_York` so it follows Eastern time.
+3. Leave arguments empty and do not set queue or routing; Beat overrides them.
+4. Save it disabled, test with **Run now**, then enable it.
+
+No schedules are seeded. The weekly listings report is not scheduled until
+someone creates one.
+
+## Running a job now
+
+Superusers only:
+
+- **Staff UI:** Management dashboard, **Scheduled jobs** card
+  (`/management/maintenance/jobs/`). Each job has a **Run now** button, its
+  schedules, and its recent runs with who started them. Jobs that send email
+  ask for confirmation first. A job already running (started in the last 15
+  minutes) cannot be started again.
+- **Django Admin:** Periodic Tasks, select rows, action **Run selected jobs
+  now**.
+
+Every run, scheduled or on demand, is listed in Django Admin under **Celery
+Results, Task results**. On-demand runs record "Run now by <user> (ui/admin)".
+
+## Windows Dev
+
+Windows Dev runs no worker or Beat. `CELERY_TASK_ALWAYS_EAGER` defaults to on
+when the OS is Windows, so **Run now** runs the job inside the request and the
+page shows the result when it finishes. Schedules can be edited there but do not
+fire. Set `CELERY_TASK_ALWAYS_EAGER=0` to use a real worker.
+
+## Running locally with a worker
 
 ```bash
-sudo apt update
-sudo apt install -y redis-server
-
-# Enable and start the service
-sudo systemctl enable redis-server
-sudo systemctl start redis-server
-
-# Verify
-redis-cli ping   # should reply PONG
+cd greenacres
+celery -A greenacres worker -Q crosscut-jobs -c 1 --loglevel=info
+celery -A greenacres beat --scheduler maintenance.scheduler:ApprovedJobScheduler --loglevel=info
 ```
 
-Redis listens on `127.0.0.1:6379` by default — no external access needed.
+## Production (Raspberry Pi)
 
----
+`deploy.sh` makes sure Redis answers before it changes anything, installing it
+with `deploy/install-redis.sh` if needed, and installs and restarts both units
+from `deploy/systemd/`. Create `/etc/ga-local/disable-scheduled-jobs` to keep
+them off. See `docs/deployment.md`, "Scheduled jobs (Celery)".
 
-## Required Environment Variables
-
-Add these to the environment file used by your systemd units (e.g.
-`/etc/ga-local/env`):
+Set in `/etc/ga-local/env`:
 
 ```ini
-# Broker / backend — default matches the Redis install above
 CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_RESULT_BACKEND=redis://localhost:6379/0
-
-# Where backup files are written — the process user must have write access
-BACKUP_DIR=/var/lib/ga-local/backups
+LISTINGS_CACHE_URL=redis://127.0.0.1:6379/1
+CROSSCUT_LISTINGS_REPORT_RECIPIENT=someone@example.com
 ```
 
-See `.env.example` at the repository root for a full reference.
-For ntfy-specific production setup and smoke testing, see
-`docs/ntfy-notifications.md`.
+Without `LISTINGS_CACHE_URL`, each gunicorn process keeps its own in-memory
+cache and never sees what the worker refreshed.
 
-The production web process also loads `/etc/ga-local/env` through
-`run_prod.sh`. After adding or changing values in that file, restart the web
-service:
+## Failure alerts
 
-```bash
-sudo systemctl restart crosscut
-```
-
----
-
-## Running Locally (development)
-
-Activate the virtual environment, then open two extra terminal windows:
-
-```bash
-# Window 1 – worker
-celery -A greenacres worker -Q default,maintenance -c 2 --loglevel=info
-
-# Window 2 – beat scheduler
-celery -A greenacres beat --loglevel=info
-```
-
-> The `-A greenacres` flag tells Celery which app to use.  The working
-> directory must be `greenacres/` (where `manage.py` lives) **or** the
-> `DJANGO_SETTINGS_MODULE` env var must point to `greenacres.settings`.
-
----
-
-## Scheduling Tasks via Django Admin
-
-1. Ensure migrations are applied (`python manage.py migrate`).
-2. Open Django admin → **Periodic Tasks** → **Add Periodic Task**.
-3. Fill in:
-   - **Name**: e.g. `Daily SQLite backup`
-   - **Task (registered)**: `maintenance.tasks.backup_sqlite_db`
-   - **Schedule**: create a Crontab schedule, e.g. `0 3 * * *` (03:00 UTC daily)
-4. Enable the task and click **Save**.
-
-Beat will pick up the new schedule within one scheduler tick (default: 5 s).
-
----
-
-## Manually Triggering a Task
-
-```bash
-# From the Django shell
-cd greenacres
-python manage.py shell -c "from maintenance.tasks import backup_sqlite_db; print(backup_sqlite_db.delay())"
-
-# Or directly via the Celery CLI (worker must be running)
-celery -A greenacres call maintenance.tasks.backup_sqlite_db
-```
-
----
-
-## Deployment on Raspberry Pi (systemd)
-
-> **Not installed.** These steps were never run on the production host, and the
-> unit files still reference `/opt/ga-local` and a `ga-local` user that do not
-> exist there. Fix the paths before using them.
-
-Sample unit files are provided in `deploy/systemd/`.  Copy them to
-`/etc/systemd/system/` and adjust paths / user as needed.
-
-```bash
-sudo cp deploy/systemd/ga-celery-worker.service /etc/systemd/system/
-sudo cp deploy/systemd/ga-celery-beat.service   /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable ga-celery-worker ga-celery-beat
-sudo systemctl start  ga-celery-worker ga-celery-beat
-```
+- A job that raises on the worker posts "CrossCut job failed: <job>" to
+  `NTFY_ALERT_TOPIC` (falls back to the deploy topic).
+- If a unit keeps failing, systemd runs `crosscut-alert@<unit>`.
 
 Check status:
 
 ```bash
-sudo systemctl status ga-celery-worker
-sudo systemctl status ga-celery-beat
-journalctl -u ga-celery-worker -f
+systemctl status ga-celery-worker ga-celery-beat redis-server
+journalctl -u ga-celery-worker -n 100
 ```
-
----
-
-## Adding New Tasks
-
-1. Create a `tasks.py` in the relevant Django app (or add to
-   `maintenance/tasks.py` for general maintenance work).
-2. Decorate with `@shared_task`:
-
-   ```python
-   from celery import shared_task
-
-   @shared_task(name="myapp.tasks.do_something", queue="default")
-   def do_something():
-       ...
-   ```
-
-3. Run migrations if you added new models.
-4. Register a schedule in Django admin as described above.
-
----
-
-## Delivery Stub (backup task)
-
-`maintenance/tasks.py` still contains a `deliver_backup()` stub, called only by
-the dormant `backup_sqlite_db` Celery task. Delivery for the path that actually
-runs lives in `maintenance/services.py` (`send_sqlite_backup_email`), which the
-`email_db_backup` command and both on-demand buttons use.
-
----
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| Worker cannot connect | `redis-cli ping`; check `CELERY_BROKER_URL` |
-| Tasks not enqueued | Beat is running; `CELERY_BEAT_SCHEDULER` is `DatabaseScheduler`; periodic task is enabled in admin |
-| `ModuleNotFoundError: maintenance` | Worker cwd must be `greenacres/`; or set `PYTHONPATH` |
-| Backup file not created | Check `BACKUP_DIR` is writable by the service user |
+| Run now says the job could not be queued | Redis is down: `systemctl status redis-server` |
+| Run stays Pending | Worker is down, or listening to another queue |
+| Schedule never fires | Beat is running; the task is approved and enabled; crontab timezone |
+| Website listings look stale | `LISTINGS_CACHE_URL` is set and the refresh job is scheduled |

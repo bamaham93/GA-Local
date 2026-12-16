@@ -1,9 +1,13 @@
 [Unit]
 Description=CrossCut Celery Beat scheduler
-ConditionPathExists=/etc/ga-local/enable-scheduled-reports
-After=network.target redis-server.service ga-celery-worker.service
-Wants=redis-server.service
-Requires=ga-celery-worker.service
+# Exactly one Beat may run for the database; never start another elsewhere.
+ConditionPathExists=!/etc/ga-local/disable-scheduled-jobs
+After=network-online.target redis-server.service ga-celery-worker.service
+Wants=network-online.target redis-server.service ga-celery-worker.service
+
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=crosscut-alert@%n.service
 
 [Service]
 Type=simple
@@ -11,10 +15,12 @@ User=__SERVICE_USER__
 Group=__SERVICE_GROUP__
 WorkingDirectory=__PROJECT_DIR__
 EnvironmentFile=__ENV_FILE__
-ExecStart=__VENV_BIN__/python -m celery -A greenacres beat --scheduler webtools.periodic_scheduler:ReportDatabaseScheduler --loglevel info
-Restart=on-failure
+# Schedules come from Django admin; maintenance.scheduler ignores any that do
+# not point at an approved job.
+ExecStart=__VENV_BIN__/python -m celery -A greenacres beat --scheduler maintenance.scheduler:ApprovedJobScheduler --loglevel info
+Restart=always
 RestartSec=10
-TimeoutStopSec=180
+TimeoutStopSec=60
 
 [Install]
 WantedBy=multi-user.target

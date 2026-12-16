@@ -52,18 +52,58 @@ def test_scheduled_report_requires_explicit_recipient(monkeypatch):
 
 
 @pytest.mark.fast
-def test_scheduler_ignores_legacy_tasks_and_forces_report_queue():
-    from webtools.periodic_scheduler import DatabaseScheduler, ReportDatabaseScheduler
+def test_refresh_stores_listings_where_the_web_app_reads_them(settings):
+    from django.core.cache import cache
+    from webtools.listings_cache import get_listings
 
-    report = Mock(task="webtools.tasks.email_listings_report")
-    report.options = {"queue": "other"}
-    backup = Mock(task="maintenance.tasks.backup_sqlite_db")
-    with patch.object(
-        DatabaseScheduler,
-        "all_as_schedule",
-        return_value={"report": report, "backup": backup},
+    cache.clear()
+    data = {"standard": [{"serial": "A1"}], "clearance": []}
+    with patch.object(tasks, "get_website_listings", return_value=data):
+        message = tasks.refresh_website_listings.run()
+    stored, fetched_at = get_listings()
+    assert stored == data
+    assert fetched_at is not None
+    assert "1 standard" in message
+
+
+@pytest.mark.fast
+def test_refresh_refuses_to_store_an_empty_scrape():
+    with (
+        patch.object(
+            tasks,
+            "get_website_listings",
+            return_value={"standard": [], "clearance": []},
+        ),
+        patch.object(tasks, "store_listings") as store,
+        pytest.raises(RuntimeError, match="No website listings"),
     ):
-        assert ReportDatabaseScheduler.all_as_schedule(
-            object.__new__(ReportDatabaseScheduler)
-        ) == {"report": report}
-    assert report.options["queue"] == "crosscut-reports"
+        tasks.refresh_website_listings.run()
+    store.assert_not_called()
+
+
+@pytest.mark.fast
+def test_listings_cache_outage_reads_as_empty_and_never_raises():
+    from webtools import listings_cache
+
+    broken = Mock()
+    broken.get.side_effect = ConnectionError("redis down")
+    broken.set.side_effect = ConnectionError("redis down")
+    with patch.object(listings_cache, "listings_cache", return_value=broken):
+        assert listings_cache.get_listings() == (None, None)
+        assert listings_cache.store_listings({}, None, 60) is False
+
+
+@pytest.mark.fast
+def test_listings_cache_uses_shared_cache_when_configured(settings):
+    from django.core.cache import cache
+    from webtools import listings_cache
+
+    assert listings_cache.listings_cache() is cache
+    settings.CACHES = {
+        **settings.CACHES,
+        "listings": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "shared-listings-test",
+        },
+    }
+    assert listings_cache.listings_cache() is not cache

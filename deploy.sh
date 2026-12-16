@@ -13,6 +13,11 @@ CROSSCUT_SERVICE="crosscut"
 TWENTY_SYNC_SERVICE="crosscut-twenty-sync"
 DB_BACKUP_UNIT="crosscut-db-backup"
 ALERT_UNIT="crosscut-alert@.service"
+SCHEDULED_JOBS_OFF_MARKER="/etc/ga-local/disable-scheduled-jobs"
+# Local Redis used by the Celery worker and Beat.  The defaults match the
+# distro package and the CELERY_BROKER_URL default in settings.py.
+REDIS_HOST="${CROSSCUT_REDIS_HOST:-127.0.0.1}"
+REDIS_PORT="${CROSSCUT_REDIS_PORT:-6379}"
 
 # Post-restart health gate.  A deploy that leaves the site down is a failed
 # deploy even when every command exited 0.
@@ -89,7 +94,7 @@ on_error() {
 
   local outcome="no rollback needed -- working tree was never modified"
   if [ "$TREE_MUTATED" -eq 1 ] && [ -n "$PREV_COMMIT" ]; then
-    stop_periodic_services || echo "Could not stop scheduled reports; check their units."
+    stop_periodic_services || echo "Could not stop the scheduled-job services; check their units."
     echo "Rolling back source to $PREV_COMMIT and reinstalling its dependencies"
     if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && stamp_release       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
       if wait_for_healthy; then
@@ -225,6 +230,13 @@ install_crosscut_service() {
   sudo systemctl is-active --quiet "$CROSSCUT_SERVICE"
 }
 
+# Scheduled jobs (Celery worker + Beat) are on by default.  Creating
+# $SCHEDULED_JOBS_OFF_MARKER on the host turns them off: deploy then stops and
+# disables both units, and their ConditionPathExists keeps them from starting.
+scheduled_jobs_disabled() {
+  sudo test -f "$SCHEDULED_JOBS_OFF_MARKER"
+}
+
 install_periodic_services() {
   local service_user service_group unit
   service_user="$(stat -c '%U' "$APP_DIR")"
@@ -239,15 +251,108 @@ install_periodic_services() {
       | sudo tee "/etc/systemd/system/$unit" >/dev/null
   done
   sudo systemctl daemon-reload
-  if sudo test -f /etc/ga-local/enable-scheduled-reports; then
+  if scheduled_jobs_disabled; then
+    stop_periodic_services
+    sudo systemctl disable ga-celery-worker.service ga-celery-beat.service || true
+    echo "Scheduled jobs are turned off ($SCHEDULED_JOBS_OFF_MARKER exists)."
+  else
     sudo systemctl enable ga-celery-worker.service ga-celery-beat.service
     sudo systemctl restart ga-celery-worker.service ga-celery-beat.service
     sudo systemctl is-active --quiet ga-celery-worker.service
     sudo systemctl is-active --quiet ga-celery-beat.service
-  else
-    stop_periodic_services
-    echo "Scheduled reports are not enabled."
   fi
+}
+
+# --- Redis -----------------------------------------------------------------
+# Try Redis.  If it answers, carry on.  If it is not installed, run the
+# separate deploy/install-redis.sh (taken from the commit being deployed),
+# then check again.  If it is installed but stopped, start it and check again.
+# Runs before the working tree changes, so a failure here leaves the running
+# deployment untouched.
+
+redis_ping() {
+  # Speaks the Redis protocol over bash's /dev/tcp, so the check does not
+  # depend on redis-cli being installed.
+  local reply=""
+  if ! { exec 3<>"/dev/tcp/$REDIS_HOST/$REDIS_PORT"; } 2>/dev/null; then
+    return 1
+  fi
+  printf 'PING\r\n' >&3
+  IFS= read -r -t 3 reply <&3 || true
+  exec 3<&- 3>&-
+  [ "${reply%$'\r'}" = "+PONG" ]
+}
+
+redis_unit() {
+  local candidate
+  for candidate in redis-server redis; do
+    if grep -q "^$candidate\.service" \
+        < <(systemctl list-unit-files "$candidate.service" --no-legend 2>/dev/null); then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+redis_installed() {
+  command -v redis-server >/dev/null 2>&1 || redis_unit >/dev/null
+}
+
+wait_for_redis() {
+  local attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if redis_ping; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+ensure_redis_ready() {
+  if scheduled_jobs_disabled; then
+    echo "Scheduled jobs are turned off; skipping the Redis check."
+    return 0
+  fi
+
+  if redis_ping; then
+    echo "Redis is running at $REDIS_HOST:$REDIS_PORT."
+    return 0
+  fi
+
+  local unit installer
+  if ! redis_installed; then
+    echo "Redis is not installed. Running deploy/install-redis.sh..."
+    installer="$(mktemp)"
+    if ! git show "origin/$BRANCH:deploy/install-redis.sh" >"$installer"; then
+      rm -f "$installer"
+      echo "Could not read deploy/install-redis.sh from origin/$BRANCH."
+      exit 1
+    fi
+    if ! bash "$installer"; then
+      rm -f "$installer"
+      echo "Redis install FAILED -- deploy aborted, nothing was changed."
+      exit 1
+    fi
+    rm -f "$installer"
+  else
+    unit="$(redis_unit || true)"
+    if [ -z "$unit" ]; then
+      echo "Redis is installed but has no systemd unit to start, and it is not"
+      echo "answering at $REDIS_HOST:$REDIS_PORT. Deploy aborted, nothing was changed."
+      exit 1
+    fi
+    echo "Redis is installed but not answering. Starting $unit.service..."
+    sudo systemctl enable --now "$unit.service"
+  fi
+
+  if ! wait_for_redis; then
+    echo "Redis still is not answering at $REDIS_HOST:$REDIS_PORT."
+    echo "Deploy aborted, nothing was changed."
+    exit 1
+  fi
+  echo "Redis is running at $REDIS_HOST:$REDIS_PORT."
 }
 
 stop_periodic_services() {
@@ -373,6 +478,9 @@ if ! "$VENV_BIN/pip" install --dry-run --quiet -r "$PREFLIGHT_REQ"; then
   exit 1
 fi
 
+DEPLOY_STAGE="preflight: redis"
+ensure_redis_ready
+
 # Everything past this point is recoverable: on_error() restores PREV_COMMIT,
 # reinstalls its dependencies and restarts the service.
 PREV_COMMIT="$(git rev-parse HEAD)"
@@ -448,7 +556,7 @@ sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
 sudo systemctl status "$DB_BACKUP_UNIT.timer" --no-pager -l
 sudo systemctl status nginx --no-pager -l
 
-DEPLOY_STAGE="periodic services"
+DEPLOY_STAGE="scheduled job services"
 install_periodic_services
 
 # Deploy succeeded: stand the error trap down so the success alert cannot be

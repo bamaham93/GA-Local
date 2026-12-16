@@ -1,6 +1,12 @@
-"""Explicit opt-in, database-scheduled reports."""
+"""Background jobs for Website Tools.
+
+Both are approved in ``maintenance.jobs.APPROVED_JOBS``, so they can be
+scheduled in the Django admin and run from the staff "Scheduled jobs" page.
+"""
 
 import os
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
 from accounts.services import resolve_operational_smtp_sender
 from celery import shared_task
@@ -9,11 +15,12 @@ from django.utils import timezone
 from inventory.services.operational_email import send_operational_email
 
 from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
+from .listings_cache import LISTINGS_REFRESH_TIMEOUT, store_listings
 from .management.commands.send_listings_report import _build_listings_report_text
 from .models import SerialAlias
 
 
-@shared_task(queue="crosscut-reports", ignore_result=True, time_limit=120)
+@shared_task(time_limit=120)
 def email_listings_report():
     """Send a fresh inventory comparison; never use a process-local cache."""
     recipient = os.getenv("CROSSCUT_LISTINGS_REPORT_RECIPIENT", "").strip()
@@ -51,3 +58,21 @@ def email_listings_report():
     )
     if not ok or not sent_count:
         raise RuntimeError("Scheduled listings report email was not sent.")
+    return f"Sent to {recipient}: {len(web_only)} web only, {len(inventory_only)} inventory only."
+
+
+@shared_task(time_limit=300)
+def refresh_website_listings():
+    """Scrape the website listings and store them for the web app.
+
+    Only useful when the listings cache is shared with the web app (Redis on
+    production, see ``LISTINGS_CACHE_URL``).  With the default per-process
+    cache the stored copy is invisible to the web app.
+    """
+    data = get_website_listings()
+    standard = len(data.get("standard", []))
+    clearance = len(data.get("clearance", []))
+    if not standard and not clearance:
+        raise RuntimeError("No website listings were found; nothing was stored.")
+    store_listings(data, datetime.now(dt_timezone.utc), LISTINGS_REFRESH_TIMEOUT)
+    return f"Stored {standard} standard and {clearance} clearance listings."
