@@ -11,8 +11,8 @@ Run history is django-celery-results' Task results list.
 
 The "Run selected tasks" action is replaced so that it only runs approved
 jobs, only for superusers, refuses a job that is already running, and records
-who pressed it.  The weekly database backup is not a Celery job; it runs from
-the ``crosscut-db-backup`` systemd timer.
+who pressed it.  The weekly database backup email is an approved job like
+the others.
 """
 
 from django.contrib import admin, messages

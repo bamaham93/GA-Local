@@ -203,8 +203,9 @@ test submission. Do not paste credentials into logs, Sentry, or tickets.
 ## Weekly database backup
 
 A compressed copy of the SQLite database is emailed every Sunday at 03:00 by
-the `crosscut-db-backup` timer, which `deploy.sh` installs and enables. Set the
-recipient in `/etc/ga-local/env`:
+the Celery job **Database backup email** (periodic task "Weekly database backup
+email", seeded by a migration). `deploy.sh` disables and removes the old
+`crosscut-db-backup` timer. Set the recipient in `/etc/ga-local/env`:
 
 ```ini
 BACKUP_EMAIL_RECIPIENT=jacob@greenacres.info
@@ -212,12 +213,7 @@ BACKUP_EMAIL_RECIPIENT=jacob@greenacres.info
 
 Sending uses the global SMTP fallback account configured in Django admin, since
 an unattended run has no logged-in user to borrow credentials from. Without one
-the command exits nonzero and systemd records the run as failed.
-
-```bash
-systemctl list-timers crosscut-db-backup.timer
-journalctl -u crosscut-db-backup.service -n 50
-```
+the job fails, which shows in Celery Results and posts to `NTFY_ALERT_TOPIC`.
 
 Managers can send one on demand from the management dashboard, which always
 copies `BACKUP_EMAIL_RECIPIENT` and optionally one more address. See
@@ -287,12 +283,12 @@ start another Beat process anywhere else. Full details are in
   that fails on the worker posts to `NTFY_ALERT_TOPIC`.
 - **Listings cache.** Set `LISTINGS_CACHE_URL=redis://127.0.0.1:6379/1` in
   `/etc/ga-local/env` so the web app sees listings the worker refreshed.
-- **Nothing is armed.** No schedules or recipients are seeded. Create schedules
-  in Django Admin, Periodic tasks; Beat ignores any task that is not on the
-  approved list in `maintenance/jobs.py`.
+- **Seeded schedules.** Migrations seed "Weekly database backup email"
+  (enabled) and "Weekly store digest" (disabled; no recipients are seeded).
+  Create other schedules in Django Admin, Periodic tasks; Beat ignores any task
+  that is not on the approved list in `maintenance/jobs.py`.
 
-The weekly `crosscut-db-backup.timer` stays the only backup schedule. If a
-deploy rolls back, the job services stay stopped until the next successful
+If a deploy rolls back, the job services stay stopped until the next successful
 deploy, so a job never runs against half-updated code.
 
 ### Smoke test

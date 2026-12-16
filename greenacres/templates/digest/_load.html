@@ -1,0 +1,18 @@
+<div style="margin:8px 0 10px 0;padding:8px;border:1px solid {% if load.late %}#d9a08f{% else %}#dde3d8{% endif %};{% if load.late %}background:#fbf1ed;{% endif %}">
+  <div style="font-size:14px;font-weight:bold;">{{ load.title }}{% if load.pickup %} &middot; Pickup {{ load.pickup }}{% endif %}{% if load.late %} <span style="color:#a33b20;">&middot; Pickup date passed, not received</span>{% endif %}</div>
+  {% if load.sheds %}<div style="margin-top:6px;">{% include "digest/_sheds.html" with sheds=load.sheds %}</div>{% endif %}
+  {% if load.furniture %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;margin-top:6px;">
+    <tr style="background:#eef3ea;">
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">Furniture PO</th>
+      <th align="left" style="padding:4px 6px;border:1px solid #dde3d8;">MFG</th>
+    </tr>
+    {% for item in load.furniture %}
+    <tr>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ item.po }}</td>
+      <td style="padding:4px 6px;border:1px solid #dde3d8;">{{ item.mfg|default:"-" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>

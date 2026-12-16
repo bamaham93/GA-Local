@@ -201,7 +201,7 @@ restart `CrossCutDev`.
 | HTTPS page spins, "Not secure", or a phone will not install the app | A device does not trust the private CA (on iPhone, the Certificate Trust Settings switch is off) | `https.md` > Troubleshooting |
 | `gaga.local` does not resolve | mDNS on that device or Avahi on the Pi | Use the IP. On the Pi `systemctl status avahi-daemon`, see `lan-hostname.md` |
 | Everyone logged out | `DJANGO_SECRET_KEY` changed | Expected once after rotating it |
-| Weekly backup email stopped | SMTP, recipient, or attachment over 20 MB | `journalctl -u crosscut-db-backup.service -n 50`, see `background-jobs.md` |
+| Weekly backup email stopped | SMTP, recipient, or attachment over 20 MB | Django Admin, Celery Results, task `maintenance.tasks.email_db_backup`; see `background-jobs.md` |
 | Pi will not boot / is very slow | SD card trouble | Section 11 (restore onto a replacement) |
 
 ## 8. The GitHub runners
@@ -237,7 +237,7 @@ that moment**, not necessarily the exact commit that triggered the run.
 | Unit failed | Same ntfy topic | `crosscut`, `crosscut-twenty-sync` stopped retrying |
 | Sold-shed events | ntfy topic `crosscut_shed_notify` | Business events, not ops |
 | Runtime errors | Sentry (production only) | Exceptions inside the running app |
-| Backup failures | `journalctl -u crosscut-db-backup.service` | Weekly backup |
+| Backup failures | Celery Results, `maintenance.tasks.email_db_backup` | Weekly backup |
 
 The ntfy server is `https://notify.jacob-mcgowin.us`, which is **Jacob's
 personal infrastructure, not the company's**. If it is down, deploy and failure
@@ -277,7 +277,7 @@ be rebuilt as it was.
 
 **What exists.** The whole application state is one SQLite file,
 `/home/bamaham93/Documents/GA-Local/greenacres/db.sqlite3`. A compressed copy is
-emailed every Sunday at 03:00 (`crosscut-db-backup.timer`) to
+emailed every Sunday at 03:00 (Celery job "Weekly database backup email") to
 `BACKUP_EMAIL_RECIPIENT`, and the last 8 are kept in `BACKUP_DIR`
 (default `greenacres/backups/`) on the same SD card. Managers can also send one
 on demand from the management dashboard.
@@ -313,7 +313,7 @@ same database, so events queued after the backup are not replayed.
 3. Build the venv at `<app dir>/venv` and `pip install -r requirements.txt`.
 4. Create `/etc/ga-local/env` (section 10).
 5. Restore the database (above).
-6. Run `./deploy.sh`. It installs the systemd units, nginx site and backup timer.
+6. Run `./deploy.sh`. It installs the systemd units and nginx site, and retires the old backup timer.
 7. Allow the deploy account passwordless `sudo` (**confirm** exact rule) and
    register a runner with labels `self-hosted, crosscut, prod` (section 8).
 8. Redo the HTTPS steps in `https.md`; phones need the root certificate again if

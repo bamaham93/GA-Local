@@ -7,8 +7,8 @@ from maintenance.services import send_sqlite_backup_email
 
 class Command(BaseCommand):
     help = (
-        "Email a compressed copy of the SQLite database. Run weekly by the "
-        "crosscut-db-backup systemd timer."
+        "Email a compressed copy of the SQLite database. Run on schedule by "
+        "the approved Celery job maintenance.tasks.email_db_backup."
     )
 
     def add_arguments(self, parser):
@@ -48,8 +48,9 @@ class Command(BaseCommand):
         )
 
         if not accepted:
-            # Nonzero exit matters: it is what makes systemd record the timer
-            # run as failed instead of silently succeeding every week.
+            # Raising matters: it is what makes the scheduled job record the
+            # run as failed (and send the failure alert) instead of silently
+            # succeeding every week.
             raise CommandError(f"Database backup email failed: {error_message}")
 
         self.stdout.write(
