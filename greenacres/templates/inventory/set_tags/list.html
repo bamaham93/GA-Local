@@ -2,6 +2,7 @@
 {% block section1 %}
 <div class="d-flex gap-2 mb-3">
   {% if user.is_staff %}<a class="btn btn-primary" href="{% url 'set_tag_add' %}">Add item</a>
+  <a class="btn btn-outline-primary" href="{% url 'set_tag_audit' %}">Website &amp; photo audit</a>
   <a class="btn btn-outline-secondary" href="{% url 'admin:inventory_settagemailrecipient_changelist' %}">Email recipients</a>{% endif %}
 </div>
 <form method="get" class="row g-2 mb-3">

@@ -693,3 +693,10 @@ if os.environ.get("GEOS_LIBRARY_PATH"):
 # GeoDjango imports GDAL and uses OGR for GeoJSON parsing/serialization.
 if os.environ.get("GDAL_LIBRARY_PATH"):
     GDAL_LIBRARY_PATH = os.environ["GDAL_LIBRARY_PATH"]
+
+
+# Optional CrossCut runtime adapter. It must return access_token and granted scopes;
+# only drive.metadata.readonly is accepted. No assistant/interactive Drive credentials.
+CROSSCUT_AUDIT_DRIVE_TOKEN_PROVIDER = os.environ.get(
+    "CROSSCUT_AUDIT_DRIVE_TOKEN_PROVIDER", ""
+)

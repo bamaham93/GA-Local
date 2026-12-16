@@ -42,6 +42,8 @@ from django_lifecycle import (
 logger = logging.getLogger(__name__)
 
 from .set_tag_models import (  # noqa: E402,F401
+    SetTagAuditSnapshot,
+    SetTagPhotoRoot,
     SetTagCollection,
     SetTagEmailRecipient,
     SetTagItem,
