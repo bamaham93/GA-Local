@@ -190,6 +190,7 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 box_data.update(
                     {
                         "shed_id": item.pk,
+                        "is_kit": item.is_kit,
                         "shed_style": item.get_style_display(),
                         "shed_size": f"{width:g} x {length:g} ft" if width else f"{length:g} ft long",
                         "overall_height_inches": shed_height_inches,
