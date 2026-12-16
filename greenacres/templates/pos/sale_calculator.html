@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<div class="container my-4">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
+        &larr; Back to POS Dashboard
+      </a>
+      <h1 class="h2 mb-1">Sale Price Calculator</h1>
+      <p class="text-muted mb-4">Choose what you want to find. Results are before tax and fees.</p>
+
+      <nav class="nav nav-pills gap-2 mb-3" aria-label="Calculation type">
+        {% for key, label in modes %}
+          <a href="?mode={{ key }}" class="nav-link border{% if key == mode %} active{% endif %}"{% if key == mode %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+
+      <div class="card shadow-sm">
+        <div class="card-body p-3 p-sm-4">
+          <form method="post" action="?mode={{ mode }}">
+            {% csrf_token %}
+            <div class="row g-3">
+              {% for field in form %}
+                <div class="col-12 col-sm-6">
+                  <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                  <div class="input-group">
+                    {% if field.field.money %}<span class="input-group-text" aria-hidden="true">$</span>{% endif %}
+                    {{ field }}
+                    {% if not field.field.money %}<span class="input-group-text" aria-hidden="true">%</span>{% endif %}
+                  </div>
+                  {% for error in field.errors %}
+                    <p id="{{ field.auto_id }}_error" class="text-danger small mt-1 mb-0">{{ error }}</p>
+                  {% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="submit" class="btn btn-primary">Calculate</button>
+              <a class="btn btn-outline-secondary" href="?mode={{ mode }}">Clear</a>
+            </div>
+          </form>
+          {% if result %}
+            <div class="border rounded bg-body-tertiary p-3 mt-4" role="status">
+              <div class="fw-semibold">{{ result.0 }}</div>
+              <div class="display-6 fw-bold">{{ result.1 }}</div>
+              {% if result.2 %}<div>{{ result.2 }}</div>{% endif %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+      <p class="small text-muted mt-3 mb-0">For estimates only. Confirm the price in EBMS before completing the sale.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
