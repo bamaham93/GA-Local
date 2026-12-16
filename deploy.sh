@@ -89,6 +89,7 @@ on_error() {
 
   local outcome="no rollback needed -- working tree was never modified"
   if [ "$TREE_MUTATED" -eq 1 ] && [ -n "$PREV_COMMIT" ]; then
+    stop_periodic_services || echo "Could not stop scheduled reports; check their units."
     echo "Rolling back source to $PREV_COMMIT and reinstalling its dependencies"
     if git -C "$APP_DIR" reset --hard "$PREV_COMMIT"       && stamp_release       && "$VENV_BIN/pip" install -q -r "$APP_DIR/requirements.txt"       && sudo systemctl restart "$CROSSCUT_SERVICE"; then
       if wait_for_healthy; then
@@ -224,6 +225,40 @@ install_crosscut_service() {
   sudo systemctl is-active --quiet "$CROSSCUT_SERVICE"
 }
 
+install_periodic_services() {
+  local service_user service_group unit
+  service_user="$(stat -c '%U' "$APP_DIR")"
+  service_group="$(stat -c '%G' "$APP_DIR")"
+  for unit in ga-celery-worker.service ga-celery-beat.service; do
+    sed -e "s|__SERVICE_USER__|$service_user|g" \
+        -e "s|__SERVICE_GROUP__|$service_group|g" \
+        -e "s|__PROJECT_DIR__|$PROJECT_DIR|g" \
+        -e "s|__VENV_BIN__|$VENV_BIN|g" \
+        -e "s|__ENV_FILE__|$ENV_FILE|g" \
+        "$APP_DIR/deploy/systemd/$unit" \
+      | sudo tee "/etc/systemd/system/$unit" >/dev/null
+  done
+  sudo systemctl daemon-reload
+  if sudo test -f /etc/ga-local/enable-scheduled-reports; then
+    sudo systemctl enable ga-celery-worker.service ga-celery-beat.service
+    sudo systemctl restart ga-celery-worker.service ga-celery-beat.service
+    sudo systemctl is-active --quiet ga-celery-worker.service
+    sudo systemctl is-active --quiet ga-celery-beat.service
+  else
+    stop_periodic_services
+    echo "Scheduled reports are not enabled."
+  fi
+}
+
+stop_periodic_services() {
+  local unit
+  for unit in ga-celery-beat.service ga-celery-worker.service; do
+    if sudo test -f "/etc/systemd/system/$unit"; then
+      sudo systemctl stop "$unit" || return
+    fi
+  done
+}
+
 install_db_backup_timer() {
   local service_user service_group
 
@@ -352,6 +387,7 @@ trap '' HUP INT TERM
 
 DEPLOY_STAGE="reset"
 echo "Reset to origin/$BRANCH"
+stop_periodic_services
 TREE_MUTATED=1
 git reset --hard "origin/$BRANCH"
 stamp_release
@@ -411,6 +447,9 @@ sudo systemctl status "$CROSSCUT_SERVICE" --no-pager -l
 sudo systemctl status "$TWENTY_SYNC_SERVICE" --no-pager -l
 sudo systemctl status "$DB_BACKUP_UNIT.timer" --no-pager -l
 sudo systemctl status nginx --no-pager -l
+
+DEPLOY_STAGE="periodic services"
+install_periodic_services
 
 # Deploy succeeded: stand the error trap down so the success alert cannot be
 # mistaken for a failure, and report the commit now serving.

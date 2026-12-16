@@ -267,12 +267,32 @@ Coverage comes from the SDK's automatic integrations — no per-view wiring:
   `logging` integrations.
 - any `logger.error` / `logger.exception` record anywhere in the app
 
-The Celery integration loads, but note that no Celery worker or beat runs in
-production — `deploy.sh` installs only `crosscut` and `crosscut-twenty-sync`.
-The `ga-celery-*.service` files in `deploy/systemd/` are not installed by any
-automation and reference a `/opt/ga-local` layout this host does not use. Until
-that changes, `maintenance.tasks.backup_sqlite_db` never executes and Sentry has
-no Celery failures to report.
+### Opt-in scheduled reports
+
+Production deploy installs one supervised Celery worker and one Beat service on
+the Pi, but starts neither unless `/etc/ga-local/enable-scheduled-reports`
+exists. Do not start another Beat process elsewhere. The worker consumes only
+the `crosscut-reports` queue and Beat reads only approved report tasks from
+Django Admin's Periodic tasks. No report schedules or recipients are seeded.
+
+Before opting in, provision Redis (the default is local `redis-server`), verify
+the global SMTP fallback in Django Admin, and set
+`CROSSCUT_LISTINGS_REPORT_RECIPIENT` in the production environment file to a
+single approved address (use a test inbox first). In Django Admin create a
+disabled Periodic task for `webtools.tasks.email_listings_report` with the
+desired crontab timezone, no arguments, and no routing overrides. Create the
+opt-in marker, use the normal production deployment, check both units in
+systemd, and enable the test schedule only when ready. Confirm the worker
+completed the job and the message arrived before changing the recipient or
+setting a recurring production schedule.
+
+The job fetches fresh listings itself rather than depending on a worker-local
+cache. The manual Gmail draft command is unchanged. The existing weekly
+`crosscut-db-backup.timer` remains the only backup schedule; do not add the
+legacy Celery backup task. If deployment rolls back, the report services stay
+stopped until a successful deploy or operator verification. To turn periodic
+reports off, disable the Admin schedule, remove the marker, and stop/disable
+both units. No change to the web service or Windows Dev is required.
 
 ### Smoke test
 
