@@ -136,7 +136,7 @@ function initLoadVisualization() {
     all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ,height}) => {
       const x2 = x+box.length, y2 = y+w, z = deckZ+height;
       const group = node('g', {tabindex:'0', role:'button',
-        'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long`});
+        'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long${box.kind === 'shed' && box.is_kit ? ', KIT' : ''}`});
       layer.appendChild(group);
       const shades = colors[box.kind] || colors.item;
       polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
@@ -176,6 +176,14 @@ function initLoadVisualization() {
         specs.textContent = [box.shed_style, box.shed_size].filter(Boolean).join(' - ');
         label.append(serial, specs);
         group.appendChild(label);
+        if (box.is_kit) {
+          group.appendChild(node('rect', {x:labelX-1.5, y:labelY+2.1,
+            width:3, height:1.5, rx:0.25, fill:'#fff3cd', 'aria-hidden':'true'}));
+          const kit = node('text', {x:labelX, y:labelY+3.2,
+            'text-anchor':'middle', 'font-size':1, 'font-weight':'700', fill:'#10283b'});
+          kit.textContent = 'KIT';
+          group.appendChild(kit);
+        }
       } else if (box.length >= 6) {
         textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       }
