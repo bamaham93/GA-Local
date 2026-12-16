@@ -79,6 +79,8 @@ def test_standard_scraper_includes_product_without_badge_wrapper(mock_get):
             "status": "",
             "img_link": "https://example.com/uploads/LS264088_photo.jpg",
             "url": "https://example.com/product/8x12-painted-a-frame-copy/",
+            "regular_price": None,
+            "sale_price": None,
         }
     ]
 

@@ -4,6 +4,7 @@ Both are approved in ``maintenance.jobs.APPROVED_JOBS``, so they can be
 scheduled in the Django admin and run from the staff "Scheduled jobs" page.
 """
 
+import logging
 import os
 from datetime import datetime
 from datetime import timezone as dt_timezone
@@ -15,9 +16,12 @@ from django.utils import timezone
 from inventory.services.operational_email import send_operational_email
 
 from .InventoryInterface import compare_shed_lists, get_inventory, get_website_listings
+from .listing_prices import save_shed_listing_prices
 from .listings_cache import LISTINGS_REFRESH_TIMEOUT, store_listings
 from .management.commands.send_listings_report import _build_listings_report_text
 from .models import SerialAlias
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(time_limit=120)
@@ -75,4 +79,13 @@ def refresh_website_listings():
     if not standard and not clearance:
         raise RuntimeError("No website listings were found; nothing was stored.")
     store_listings(data, datetime.now(dt_timezone.utc), LISTINGS_REFRESH_TIMEOUT)
-    return f"Stored {standard} standard and {clearance} clearance listings."
+    try:
+        priced = save_shed_listing_prices(data)
+    except Exception:
+        # The stored listings are still good; prices wait for the next refresh.
+        logger.exception("Could not save website prices on sheds")
+        priced = "no"
+    return (
+        f"Stored {standard} standard and {clearance} clearance listings; "
+        f"saved website prices on {priced} sheds."
+    )

@@ -58,12 +58,36 @@ def test_refresh_stores_listings_where_the_web_app_reads_them(settings):
 
     cache.clear()
     data = {"standard": [{"serial": "A1"}], "clearance": []}
-    with patch.object(tasks, "get_website_listings", return_value=data):
+    with (
+        patch.object(tasks, "get_website_listings", return_value=data),
+        patch.object(tasks, "save_shed_listing_prices", return_value=1) as prices,
+    ):
         message = tasks.refresh_website_listings.run()
     stored, fetched_at = get_listings()
     assert stored == data
     assert fetched_at is not None
     assert "1 standard" in message
+    prices.assert_called_once_with(data)
+    assert "prices on 1 sheds" in message
+
+
+@pytest.mark.fast
+def test_refresh_keeps_listings_when_saving_prices_fails(settings):
+    from django.core.cache import cache
+    from webtools.listings_cache import get_listings
+
+    cache.clear()
+    data = {"standard": [{"serial": "A1"}], "clearance": []}
+    with (
+        patch.object(tasks, "get_website_listings", return_value=data),
+        patch.object(
+            tasks, "save_shed_listing_prices", side_effect=ValueError("bad row")
+        ),
+    ):
+        message = tasks.refresh_website_listings.run()
+    stored, _ = get_listings()
+    assert stored == data
+    assert "prices on no sheds" in message
 
 
 @pytest.mark.fast

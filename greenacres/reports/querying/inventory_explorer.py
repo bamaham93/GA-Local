@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Optional
 
 from django.db.models import IntegerField, Q, QuerySet
 from django.db.models.functions import Cast, Trim, Upper
 from inventory.models import Shed
+from webtools.listing_prices import filter_by_website_price, parse_price_filter
 
 SCOPE_TO_STATUSES = {
     "inventory": [Shed.Status.INVENTORY],  # inv
@@ -71,6 +73,10 @@ class ExplorerParams:
     roofing_color: Optional[str] = None
     door_location: Optional[str] = None
     load_id: Optional[int] = None
+
+    # website price range (sale price when on sale, otherwise retail)
+    min_price: Optional[Decimal] = None
+    max_price: Optional[Decimal] = None
 
     # options logic
     opt_all: tuple[int, ...] = ()  # shed must have ALL of these option IDs
@@ -147,6 +153,8 @@ def parse_params(get) -> ExplorerParams:
         length_op=_clean_operator(get.get("length_op"), "eq"),
         lp_smart_siding=lp_smart_siding,
         load_id=_to_int(get.get("load"), 1),
+        min_price=parse_price_filter(get.get("min_price")),
+        max_price=parse_price_filter(get.get("max_price")),
         # ✅ multi-select friendly
         opt_all=_parse_int_values(get.getlist("opt_all")),
         opt_exclude=_parse_int_values(get.getlist("opt_exclude")),
@@ -240,6 +248,14 @@ def build_queryset(params: ExplorerParams) -> QuerySet[Shed]:
 
     if params.load_id is not None:
         qs = qs.filter(load_id=params.load_id)
+
+    qs = filter_by_website_price(
+        qs,
+        minimum=params.min_price,
+        maximum=params.max_price,
+        regular_field="website_regular_price",
+        sale_field="website_sale_price",
+    )
 
     # Simple search (AND with other filters)
     if params.serial_contains:

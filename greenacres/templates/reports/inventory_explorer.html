@@ -366,6 +366,27 @@
               <div class="xp-label">Notes contains</div>
               <input class="form-control form-control-sm" id="f-notes" name="notes">
             </div>
+            <div class="col-md-3">
+              <div class="xp-label">Website price from ($)</div>
+              <input class="form-control form-control-sm" id="f-price-min" name="min_price"
+                     type="number" min="0" step="1" inputmode="numeric">
+            </div>
+            <div class="col-md-3">
+              <div class="xp-label">Website price to ($)</div>
+              <input class="form-control form-control-sm" id="f-price-max" name="max_price"
+                     type="number" min="0" step="1" inputmode="numeric">
+            </div>
+            <div class="col-md-3">
+              <div class="xp-label">Sort by</div>
+              <select class="form-select form-select-sm" id="f-sort" name="sort">
+                <option value="">Default order</option>
+                <option value="price_asc">Website price: low to high</option>
+                <option value="price_desc">Website price: high to low</option>
+              </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+              <div class="form-text mb-1">Website price is the sale price when there is one, otherwise retail.</div>
+            </div>
           </div>
         </div>
       </div>
@@ -471,6 +492,8 @@
               <th class="sold-col">Customer Code</th>
               <th class="sold-col">Pickup Date</th>
               <th class="sold-col">Marked Sold</th>
+              <th>Retail</th>
+              <th>Sale</th>
               <th>Website</th>
               <th>Load</th>
             </tr>
@@ -536,6 +559,9 @@
       serial: document.getElementById('f-serial').value.trim(),
       customer_code: document.getElementById('f-customer-code').value.trim(),
       notes: document.getElementById('f-notes').value.trim(),
+      min_price: document.getElementById('f-price-min').value.trim(),
+      max_price: document.getElementById('f-price-max').value.trim(),
+      sort: document.getElementById('f-sort').value,
       year_op: document.getElementById('f-year-op').value,
       year: document.getElementById('f-year').value.trim(),
       month_op: document.getElementById('f-month-op').value,
@@ -584,6 +610,10 @@
     if (f.length) {
       chips.push(activeFilterChip('Length', selectedOptionText('f-length'), f.length_op));
     }
+    if (f.min_price !== '' || f.max_price !== '') {
+      chips.push('<span class="xp-filter-chip">Website price: ' +
+        esc(priceRangeLabel(f.min_price, f.max_price)) + '</span>');
+    }
     if (f.scope === 'sold' && f.year) chips.push(activeFilterChip('Year', f.year, f.year_op));
     if (f.scope === 'sold' && f.month) chips.push(activeFilterChip('Month', f.month, f.month_op));
 
@@ -591,6 +621,53 @@
     var label = '<span class="xp-active-filters-label">Comparison filters</span>';
     summary.innerHTML = chips.length ? label + chips.join('') :
       label + '<span class="text-muted">None</span>';
+  }
+
+  // ---- Website price helpers ----
+  // website_price is the sale price when there is one, otherwise retail.
+  function inPriceRange(price, minRaw, maxRaw) {
+    if (minRaw === '' && maxRaw === '') return true;
+    if (price === null || price === undefined) return false;
+    var min = parseFloat(minRaw);
+    var max = parseFloat(maxRaw);
+    if (!Number.isNaN(min) && price < min) return false;
+    if (!Number.isNaN(max) && price > max) return false;
+    return true;
+  }
+
+  // Sorts the whole filtered list (not just one page). Sheds with no website
+  // price always go last; ties keep their default order.
+  function sortSheds(list, sort) {
+    if (sort !== 'price_asc' && sort !== 'price_desc') return;
+    var direction = sort === 'price_asc' ? 1 : -1;
+    list.forEach(function (shed, i) { shed._order = i; });
+    list.sort(function (a, b) {
+      var pa = a.website_price, pb = b.website_price;
+      var aMissing = pa === null || pa === undefined;
+      var bMissing = pb === null || pb === undefined;
+      if (aMissing !== bMissing) return aMissing ? 1 : -1;
+      if (!aMissing && pa !== pb) return (pa - pb) * direction;
+      return a._order - b._order;
+    });
+  }
+
+  function fmtPrice(value) {
+    if (value === null || value === undefined) return EMPTY_CELL;
+    return '$' + Number(value).toLocaleString('en-US', {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+  }
+
+  // Lets a header click sort prices as numbers instead of as text.
+  function priceSortAttr(value) {
+    return (value === null || value === undefined) ? ' data-sort="-1"' :
+      ' data-sort="' + Number(value) + '"';
+  }
+
+  function priceRangeLabel(minRaw, maxRaw) {
+    if (minRaw !== '' && maxRaw !== '') return fmtPrice(minRaw) + ' to ' + fmtPrice(maxRaw);
+    if (minRaw !== '') return fmtPrice(minRaw) + ' or more';
+    return fmtPrice(maxRaw) + ' or less';
   }
 
   // ---- Apply filters and re-render ----
@@ -624,6 +701,7 @@
       if (f.notes &&
           (shed.notes || '').toLowerCase().indexOf(f.notes.toLowerCase()) === -1)
         return false;
+      if (!inPriceRange(shed.website_price, f.min_price, f.max_price)) return false;
       if (f.scope === 'sold') {
         if (!compareNumber(shed.pickup_year, f.year, f.year_op)) return false;
         if (!compareNumber(shed.pickup_month, f.month, f.month_op)) return false;
@@ -636,6 +714,7 @@
       }
       return true;
     });
+    sortSheds(filteredSheds, f.sort);
     currentPage = 1;
     render();
     updateUrl(f);
@@ -712,6 +791,11 @@
           '<td class="sold-col">' + (esc(shed.customer_code) || EMPTY_CELL) + '</td>' +
           '<td class="sold-col">' + fmtDate(shed.pickup_date) + '</td>' +
           '<td class="sold-col">' + fmtDate(shed.sold_date) + '</td>' +
+          '<td class="text-nowrap"' + priceSortAttr(shed.website_regular_price) + '>' +
+          fmtPrice(shed.website_regular_price) + '</td>' +
+          '<td class="text-nowrap' + (shed.website_sale_price !== null ? ' text-danger fw-semibold' : '') + '"' +
+          priceSortAttr(shed.website_sale_price) + '>' +
+          fmtPrice(shed.website_sale_price) + '</td>' +
           '<td>' + websiteLink(shed.website_url) + '</td>' +
           '<td>' +
           (shed.load_number !== null ? esc(String(shed.load_number)) : EMPTY_CELL) +
@@ -771,6 +855,9 @@
     if (f.serial) params.set('serial', f.serial);
     if (f.customer_code) params.set('customer_code', f.customer_code);
     if (f.notes) params.set('notes', f.notes);
+    if (f.min_price !== '') params.set('min_price', f.min_price);
+    if (f.max_price !== '') params.set('max_price', f.max_price);
+    if (f.sort) params.set('sort', f.sort);
     if (f.year_op !== 'eq') params.set('year_op', f.year_op);
     if (f.year) params.set('year', f.year);
     if (f.month_op !== 'eq') params.set('month_op', f.month_op);
@@ -819,6 +906,9 @@
     setVal('f-serial', 'serial', '');
     setVal('f-customer-code', 'customer_code', '');
     setVal('f-notes', 'notes', '');
+    setVal('f-price-min', 'min_price', '');
+    setVal('f-price-max', 'max_price', '');
+    setVal('f-sort', 'sort', '');
     setVal('f-year-op', 'year_op', 'eq');
     setVal('f-year', 'year', '');
     setVal('f-month-op', 'month_op', 'eq');

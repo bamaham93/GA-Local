@@ -5,6 +5,8 @@ import re
 import requests
 from bs4 import BeautifulSoup
 
+from .listing_prices import parse_card_prices
+
 SERIAL_RE = re.compile(r"LS\d{6}")
 
 
@@ -76,12 +78,15 @@ def run() -> list:
         badge = product_card.select_one(".container-image-and-badge span")
         description = image.get("alt", "").rstrip(".")
         shed_url = url_elem.get("href")
+        regular_price, sale_price = parse_card_prices(product_card)
         this_shed = {
             "serial": serial,
             "description": description,
             "status": badge.get_text(strip=True) if badge else "",
             "img_link": shed_img_link,
             "url": shed_url,
+            "regular_price": regular_price,
+            "sale_price": sale_price,
         }
         shed_list.append(this_shed)
 

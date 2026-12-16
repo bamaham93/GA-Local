@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from django.core.management.base import BaseCommand
 from webtools.InventoryInterface import get_website_listings
+from webtools.listing_prices import save_shed_listing_prices
 from webtools.listings_cache import store_listings
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,15 @@ class Command(BaseCommand):
             clearance_count = len(website_data.get("clearance", []))
 
             store_listings(website_data, datetime.now(timezone.utc), timeout)
+
+            try:
+                priced = save_shed_listing_prices(website_data)
+                self.stdout.write(f"Saved website prices on {priced} sheds.")
+            except Exception as price_error:
+                # The listings cache is still good; prices wait for the next run.
+                logger.error(
+                    f"Error saving website prices: {price_error}", exc_info=True
+                )
 
             self.stdout.write(
                 self.style.SUCCESS(

@@ -64,6 +64,7 @@ from .InventoryInterface import (
     get_inventory,
     get_website_listings,
 )
+from .listing_prices import save_shed_listing_prices
 from .listings_cache import get_listings, store_listings
 from .models import SerialAlias
 
@@ -952,6 +953,7 @@ def webtools_index(request):
         ],
         alias_map,
     )
+    _save_listing_prices_safely(website_data)
 
     sold_in_cc_active_on_web = _annotate_discrepancy_cards(
         comparison["sold_in_cc_active_on_web"],
@@ -991,6 +993,14 @@ def webtools_index(request):
         "sold_on_web_active_in_cc": sold_on_web_active_in_cc,
     }
     return render(request, "webtools/webtools_index.html", context)
+
+
+def _save_listing_prices_safely(website_data):
+    """Store the latest website prices; a failure must not break the page."""
+    try:
+        save_shed_listing_prices(website_data)
+    except Exception:
+        logger.exception("Could not save website prices on sheds")
 
 
 def _save_website_urls(matched_web_items, alias_map):
