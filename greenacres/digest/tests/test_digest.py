@@ -214,6 +214,18 @@ class PipelineTests(DigestTestCase):
         )
         self.assertEqual([row["serial"] for row in data["unassigned"]], ["S5"])
 
+    def test_kit_inside_another_shed_uses_that_sheds_load(self):
+        parent = make_shed(self.marietta, "PARENT", status="ordd", load=self.soon)
+        make_shed(self.marietta, "KIT", status="ordd", contained_in_shed=parent)
+
+        data = self.store_section(self.build(), "pipeline")
+
+        self.assertEqual(data["unassigned"], [])
+        self.assertEqual(
+            [row["serial"] for row in data["scheduled"][0]["sheds"]],
+            ["KIT", "PARENT"],
+        )
+
     def test_store_without_pipeline_has_no_section(self):
         make_shed(self.marietta, "INV")
         self.assertIsNone(self.store_section(self.build(), "pipeline"))
@@ -402,6 +414,21 @@ class MismatchTests(DigestTestCase):
         self.assertEqual(data["not_listed"], ["GA2"])
         self.assertEqual(data["listed_sold"], ["GA4"])
         self.assertEqual(data["unmatched"], 1)
+
+    def test_sold_shed_listed_under_a_photo_serial(self):
+        from webtools.models import SerialAlias
+
+        sold = make_shed(self.marietta, "GA7")
+        mark_sold(sold, NOW - timedelta(days=30))
+        SerialAlias.objects.create(photo_serial="PHOTO7", actual_serial="GA7")
+        listings = {"standard": [{"serial": "PHOTO7"}], "clearance": []}
+        with patch(
+            "webtools.listings_cache.get_listings", return_value=(listings, NOW)
+        ):
+            data = self.global_section(self.build(), "website_mismatches")
+
+        self.assertEqual(data["listed_sold"], ["GA7"])
+        self.assertEqual(data["unmatched"], 0)
 
     def test_left_out_without_a_stored_website_read(self):
         make_shed(self.marietta, "GA2")

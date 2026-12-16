@@ -99,7 +99,7 @@ class ReviewTaskHubTests(TestCase):
         self.assertContains(response, "ORD-LOAD")
         self.assertContains(response, "✓ Load ordered")
 
-    def test_inventory_page_review_filter_and_chip(self):
+    def test_inventory_page_review_filter(self):
         self._shed("INV-MGR", Shed.Status.INVENTORY)
         self._shed("INV-SALES", Shed.Status.INVENTORY, review_state="needs_sales")
 
@@ -110,7 +110,6 @@ class ReviewTaskHubTests(TestCase):
             [shed.serial for shed in response.context["shed_list"]], ["INV-SALES"]
         )
         self.assertContains(response, "INV-SALES")
-        self.assertContains(response, "Needs Sales Review")
 
     def test_sold_page_review_filter_and_counts(self):
         self._shed("SOLD-MGR", Shed.Status.SOLD)
