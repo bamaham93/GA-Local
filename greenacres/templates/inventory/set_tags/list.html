@@ -1,8 +1,21 @@
 {% extends 'base.html' %}
+{% block extra_css %}
+<style>
+.set-tag-tinted > td {
+  --bs-table-bg: color-mix(in srgb, var(--sale-color) 12%, var(--bs-body-bg, #fff));
+  --bs-table-bg-type: transparent;
+  --bs-table-accent-bg: transparent;
+}
+.sale-chip { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid currentColor; border-radius: .4rem; padding: .1rem .4rem; margin: .15rem .2rem .15rem 0; font-size: .8rem; }
+.sale-swatch { --sale-color: transparent; display: inline-block; width: .8rem; height: .8rem; border: 1px solid currentColor; border-radius: .15rem; background: var(--sale-color, transparent); }
+.sale-inactive { border-style: dashed; }
+</style>
+{% endblock %}
 {% block section1 %}
 <div class="d-flex gap-2 mb-3">
   {% if user.is_staff %}<a class="btn btn-primary" href="{% url 'set_tag_add' %}">Add item</a>
   <a class="btn btn-outline-secondary" href="{% url 'admin:inventory_settagemailrecipient_changelist' %}">Email recipients</a>{% endif %}
+  {% if user.is_staff and perms.inventory.change_settagcollection %}<a class="btn btn-outline-secondary" href="{% url 'admin:inventory_settagcollection_changelist' %}">Set Tag Collections</a>{% endif %}
 </div>
 <form method="get" class="row g-2 mb-3">
   <div class="col-md-4"><label class="visually-hidden" for="tag-search">Search</label><input class="form-control" id="tag-search" name="q" value="{{ q }}" placeholder="Description, SKU, PO or invoice"></div>
@@ -16,8 +29,8 @@
 </form>
 <div class="table-responsive"><table class="table table-striped align-middle">
 <thead><tr><th>Item</th><th>EBMS PO</th><th>EBMS invoice</th><th>Available</th><th>Website / shared link</th><th></th></tr></thead>
-<tbody>{% for item in page_obj %}<tr>
-  <td><a href="{% url 'set_tag_detail' item.pk %}">{{ item.description }}</a><div class="small text-muted">{{ item.item_number }}{% if item.color %} · {{ item.color }}{% endif %}</div>{% if item.collection %}<div class="small">{{ item.collection }}</div>{% endif %}</td>
+<tbody>{% for item in page_obj %}<tr data-item-id="{{ item.pk }}"{% if item.sale_tint %} class="set-tag-tinted" style="--sale-color: {{ item.sale_tint }}"{% endif %}>
+  <td><a href="{% url 'set_tag_detail' item.pk %}">{{ item.description }}</a><div class="small text-muted">{{ item.item_number }}{% if item.color %} · {{ item.color }}{% endif %}</div><div>{% for sale in item.sale_collections %}<span class="sale-chip{% if not sale.active %} sale-inactive{% endif %}"><span class="sale-swatch"{% if sale.highlight_color %} style="--sale-color: {{ sale.highlight_color }}"{% endif %} aria-hidden="true"></span>{{ sale.name }}{% if not sale.active %} (inactive){% endif %}</span>{% endfor %}</div></td>
   <td>{{ item.ebms_po_number|default:'—' }}</td><td>{{ item.ebms_invoice_number|default:'—' }}</td>
   <td>{% if not item.quantity_confirmed %}<span class="badge text-bg-warning">Needs count</span>{% elif item.quantity_available %}{{ item.quantity_available }}{% else %}<span class="badge text-bg-secondary">Sold out</span>{% endif %}</td>
   <td>{% if item.public_link %}<a href="{{ item.public_link }}" target="_blank" rel="noopener noreferrer">Open link</a>{% else %}—{% endif %}</td>
