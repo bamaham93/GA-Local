@@ -16,6 +16,14 @@ logger = logging.getLogger(__name__)
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly"
 FOLDER = "application/vnd.google-apps.folder"
 MAX_PRODUCT_DETAIL_READS = 25
+# The storefront turns away requests that use the requests library's default
+# User-Agent, so send the same browser User-Agent as the shed scrapers.
+STOREFRONT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    )
+}
 
 
 def stock_signals(node):
@@ -88,7 +96,12 @@ def corroborate_sold(rows, cache):
             }
             if len(cache) < MAX_PRODUCT_DETAIL_READS:
                 try:
-                    response = requests.get(url, timeout=10, allow_redirects=False)
+                    response = requests.get(
+                        url,
+                        headers=STOREFRONT_HEADERS,
+                        timeout=10,
+                        allow_redirects=False,
+                    )
                     response.raise_for_status()
                     if response.status_code != 200:
                         raise ValueError("Unexpected product detail response")
@@ -184,7 +197,9 @@ def parse_cards(html, source):
 
 
 def fetch_page(source, *, detail_cache=None):
-    response = requests.get(PAGES[source], timeout=30, allow_redirects=False)
+    response = requests.get(
+        PAGES[source], headers=STOREFRONT_HEADERS, timeout=30, allow_redirects=False
+    )
     response.raise_for_status()
     if response.status_code != 200:
         raise ValueError("Unexpected storefront response")
@@ -313,6 +328,14 @@ def root_scope():
     )
 
 
+def failure_text(exc):
+    if isinstance(exc, ValueError):
+        return str(exc)[:1000]
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    # Keep the status code (403, 503...) so a failed run says what the site answered.
+    return type(exc).__name__ + (f" {status}" if status else "") + ": refresh failed"
+
+
 def refresh():
     from inventory.set_tag_models import SetTagAuditSnapshot, SetTagPhotoRoot
 
@@ -331,11 +354,7 @@ def refresh():
                 **snapshot.data,
                 "complete": False,
                 "attempted_at": attempted,
-                "error": (
-                    str(exc)[:1000]
-                    if isinstance(exc, ValueError)
-                    else type(exc).__name__ + ": refresh failed"
-                ),
+                "error": failure_text(exc),
             }
         else:
             if source == "photos" and snapshot.data.get("root_scope") != [

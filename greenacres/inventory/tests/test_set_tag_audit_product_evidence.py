@@ -5,8 +5,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.utils import timezone
+import requests
 from inventory.services.set_tag_audit_refresh import (
+    STOREFRONT_HEADERS,
     corroborate_sold,
+    failure_text,
     fetch_page,
     parse_cards,
 )
@@ -66,7 +69,9 @@ def test_separate_cards_and_detail_preserve_bristol_conflict_and_provenance():
     ) as get:
         cache = {}
         rows = corroborate_sold(stock, cache) + corroborate_sold(sale, cache)
-    get.assert_called_once_with(URL, timeout=10, allow_redirects=False)
+    get.assert_called_once_with(
+        URL, headers=STOREFRONT_HEADERS, timeout=10, allow_redirects=False
+    )
     merged = deduplicate(rows)[0]
     assert merged["sources"] == ["sale", "stock"]
     assert merged["signals"] == ["sold", "stock"]
@@ -179,6 +184,10 @@ def test_explicit_page_refresh_corroborates_and_shares_detail_cache_across_pages
         PAGES["sale"],
     ]
     assert all(c.kwargs["allow_redirects"] is False for c in get.call_args_list)
+    assert all(
+        c.kwargs["headers"]["User-Agent"].startswith("Mozilla/")
+        for c in get.call_args_list
+    )
     assert stock[0]["product_detail"] == sale[0]["product_detail"]
     with patch("requests.get", side_effect=AssertionError("report must never fetch")):
         assert "Needs review" in audit_row(stock + sale)["buckets"]
@@ -197,3 +206,12 @@ def test_saved_variable_parent_badge_cannot_establish_variant_availability():
     row = audit_row([parent], url=url, quantity=0)
     assert "Needs review" in row["buckets"]
     assert "Sold-status mismatch" not in row["buckets"]
+
+
+def test_failed_page_refresh_keeps_the_status_code():
+    blocked = requests.HTTPError(response=SimpleNamespace(status_code=403))
+    assert failure_text(blocked) == "HTTPError 403: refresh failed"
+    assert failure_text(requests.ConnectionError()) == "ConnectionError: refresh failed"
+    assert failure_text(ValueError("No recognized product cards")) == (
+        "No recognized product cards"
+    )
