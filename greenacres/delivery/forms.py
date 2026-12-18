@@ -1,8 +1,9 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
-from inventory.models import TruckLoad
+from inventory.models import TruckLoad, TruckLoadDriver
 
 US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
 
@@ -103,3 +104,35 @@ class TruckLoadDatesForm(forms.ModelForm):
         if received and pickup and received < pickup:
             raise ValidationError("Received date cannot be before pickup date.")
         return cleaned_data
+
+
+class DriverChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, driver):
+        return (
+            driver.display_name
+            if driver.active
+            else f"{driver.display_name} (inactive)"
+        )
+
+
+class TruckLoadDriverForm(forms.Form):
+    driver = DriverChoiceField(
+        queryset=TruckLoadDriver.objects.none(),
+        required=False,
+        empty_label="Unassigned",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    def __init__(self, *args, load, lock=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        queryset = TruckLoadDriver.objects.filter(Q(active=True) | Q(pk=load.driver_id))
+        self.fields["driver"].queryset = (
+            queryset.select_for_update() if lock else queryset
+        )
+        self.initial.setdefault("driver", load.driver_id)
+
+    def clean_driver(self):
+        # Only an explicitly submitted empty choice clears the assignment.
+        if self.add_prefix("driver") not in self.data:
+            raise ValidationError("Select a driver or Unassigned.")
+        return self.cleaned_data["driver"]
