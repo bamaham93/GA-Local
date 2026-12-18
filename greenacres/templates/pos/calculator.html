@@ -2,10 +2,12 @@
 {% load static %}
 
 {% block section1 %}
-<div class="container my-3">
-  <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
-    &larr; Back to POS Dashboard
-  </a>
+<div class="container my-4">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      {% include 'pos/partials/calculator_tabs.html' with active_calculator='scientific' %}
+    </div>
+  </div>
 
   <div class="d-flex justify-content-center">
     <div class="ti84-body">
