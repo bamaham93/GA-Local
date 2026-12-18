@@ -16,6 +16,7 @@ from inventory.services.operational_notifications import (
     shed_for_sold_email_attempt,
 )
 from inventory.set_tag_forms import SetTagItemForm
+from stores.helpers import is_admin, is_management
 
 from .models import (
     BuildsheetLayout,
@@ -46,6 +47,7 @@ from .models import (
     ShedStatusLog,
     SoldShedEmailRecipient,
     TruckLoad,
+    TruckLoadDriver,
 )
 
 
@@ -681,6 +683,35 @@ class ShadeStructureAdmin(admin.ModelAdmin):
     )
 
 
+@admin.register(TruckLoadDriver)
+class TruckLoadDriverAdmin(admin.ModelAdmin):
+    list_display = ("display_name", "active")
+    list_filter = ("active",)
+    search_fields = ("display_name",)
+
+    def _can_manage(self, request):
+        user = request.user
+        return user.is_active and user.is_staff and (
+            user.is_superuser or is_management(user) or is_admin(user)
+        )
+
+    def has_module_permission(self, request):
+        return self._can_manage(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._can_manage(request)
+
+    def has_add_permission(self, request):
+        return self._can_manage(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._can_manage(request)
+
+    def has_delete_permission(self, request, obj=None):
+        # Deactivate drivers instead of deleting historical roster entries.
+        return False
+
+
 @admin.register(TruckLoad)
 class AdminTruckLoad(admin.ModelAdmin):
     list_display = [
@@ -691,12 +722,13 @@ class AdminTruckLoad(admin.ModelAdmin):
         "order_date",
         "pickup_date",
         "received_date",
+        "driver",
         "current_lane",
         "lane_updated_at",
         "shed_count",
         "shade_structure_count",
     ]
-    readonly_fields = ["lane_updated_at"]
+    readonly_fields = ["lane_updated_at", "driver"]
     autocomplete_fields = ["current_lane"]
 
     # REQUIRED for autocomplete_fields on CalendarEventAdmin

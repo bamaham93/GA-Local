@@ -7,7 +7,7 @@ from delivery.constraints import (
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
 )
-from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm
+from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm, TruckLoadDriverForm
 from delivery.models import LoadRule, LogisticsLane
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import (
@@ -27,7 +27,8 @@ from delivery.services.logistics_lanes import (
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Max, Prefetch, Q
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -51,7 +52,7 @@ from inventory.models import (
 )
 from inventory.views import _get_checklist_payload
 from stores.decorators import management_required
-from stores.helpers import is_management
+from stores.helpers import is_admin, is_management
 
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
@@ -204,11 +205,23 @@ def get_item_serial(item):
     return getattr(item, "serial", None) or getattr(item, "name", "N/A")
 
 
+def _can_assign_load_driver(user):
+    return user.is_authenticated and (
+        user.is_staff
+        or is_management(user)
+        or is_admin(user)
+        or user.has_perm("inventory.change_truckload")
+    )
+
+
 def review_load(request, load_id):
     load = get_object_or_404(
-        TruckLoad.objects.select_related("current_lane"), id=load_id
+        TruckLoad.objects.select_related("current_lane", "driver"), id=load_id
     )
     dates_form = TruckLoadDatesForm(instance=load)
+    driver_form = (
+        TruckLoadDriverForm(load=load) if _can_assign_load_driver(request.user) else None
+    )
     next_logistics_lanes = (
         valid_next_lanes_for_load(load)
         if is_management(request.user) and not load.received_date
@@ -449,6 +462,7 @@ def review_load(request, load_id):
         {
             "load": load,
             "dates_form": dates_form,
+            "driver_form": driver_form,
             "top_deck": top_deck,
             "lower_deck": lower_deck,
             "undecided_sheds": undecided,
@@ -731,6 +745,24 @@ def reassign_shed(request, shed_id, deck):
     return HttpResponse("OK")
 
 
+@login_required
+@require_POST
+@transaction.atomic
+def update_load_driver(request, load_id):
+    if not _can_assign_load_driver(request.user):
+        raise PermissionDenied
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), id=load_id)
+    form = TruckLoadDriverForm(request.POST, load=load, lock=True)
+    if form.is_valid():
+        # Tracking only: don't run date propagation, notifications or calendar hooks.
+        TruckLoad.objects.filter(pk=load.pk).update(driver=form.cleaned_data["driver"])
+        messages.success(request, "Load driver updated.")
+    else:
+        for error in form.errors.get("driver", []):
+            messages.error(request, error)
+    return redirect("review_load", load_id=load_id)
+
+
 @require_POST
 def update_load_dates(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
@@ -738,7 +770,8 @@ def update_load_dates(request, load_id):
     old_ordered = load.ordered
     form = TruckLoadDatesForm(request.POST, instance=load)
     if form.is_valid():
-        load = form.save()
+        load = form.save(commit=False)
+        load.save(update_fields=["ordered", "order_date", "pickup_date", "received_date"])
         if load.ordered and (not old_ordered or load.order_date != old_order_date):
             mark_load_ordered_service(
                 load, ordered_date=load.order_date, user=request.user
