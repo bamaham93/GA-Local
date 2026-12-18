@@ -4,9 +4,7 @@
 <div class="container my-4">
   <div class="row justify-content-center">
     <div class="col-12 col-lg-8">
-      <a href="{% url 'pos:dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
-        &larr; Back to POS Dashboard
-      </a>
+      {% include 'pos/partials/calculator_tabs.html' with active_calculator='sale' %}
       <h1 class="h2 mb-1">Sale Price Calculator</h1>
       <p class="text-muted mb-4">Choose what you want to find. Results are before tax and fees.</p>
 
