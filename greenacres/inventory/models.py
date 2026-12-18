@@ -126,6 +126,19 @@ class ChecklistVariant(models.TextChoices):
     CLW_STRUCTURE = "clw_structure", _("CLW Structure")
 
 
+class TruckLoadDriver(models.Model):
+    """Admin-managed driver roster independent of CrossCut user accounts."""
+
+    display_name = models.CharField(max_length=120)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["display_name", "pk"]
+
+    def __str__(self):
+        return self.display_name
+
+
 class TruckLoad(LifecycleModelMixin, models.Model):
     year = models.IntegerField()
     load_number = models.IntegerField()
@@ -134,6 +147,13 @@ class TruckLoad(LifecycleModelMixin, models.Model):
     pickup_date = models.DateField(null=True, blank=True)
     received_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True, null=True)
+    driver = models.ForeignKey(
+        TruckLoadDriver,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="loads",
+    )
     item_configs = models.JSONField(
         default=dict,
         blank=True,
