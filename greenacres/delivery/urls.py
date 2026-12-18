@@ -61,6 +61,11 @@ urlpatterns = [
         "loads/<int:load_id>/dates/", views.update_load_dates, name="update_load_dates"
     ),
     path(
+        "loads/<int:load_id>/driver/",
+        views.update_load_driver,
+        name="update_load_driver",
+    ),
+    path(
         "loads/<int:load_id>/mark-ordered/",
         views.mark_load_ordered,
         name="mark_load_ordered",
