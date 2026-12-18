@@ -22,7 +22,39 @@ class SaleCalculatorTests(TestCase):
         self.assertContains(
             self.client.get(reverse("pos:dashboard")), f'href="{self.url}"'
         )
+        self.assertNotContains(
+            self.client.get(reverse("pos:dashboard")),
+            f'href="{reverse("pos:calculator")}"',
+        )
         self.assertContains(self.client.get(self.url), "Sale Price Calculator")
+
+    def test_calculator_tabs_and_default(self):
+        self.client.force_login(self.user)
+        scientific_url = reverse("pos:calculator")
+        sale = self.client.get(self.url)
+        self.assertContains(sale, f'href="{self.url}" class="nav-link active"')
+        self.assertContains(sale, f'href="{scientific_url}" class="nav-link"')
+        self.assertEqual(sale.context["mode"], "sale")
+        scientific = self.client.get(scientific_url)
+        self.assertContains(
+            scientific, f'href="{scientific_url}" class="nav-link active"'
+        )
+        self.assertContains(scientific, f'href="{self.url}" class="nav-link"')
+        self.assertContains(scientific, 'id="calc-screen"')
+
+    def test_percentage_mode_is_covered_by_sale_savings(self):
+        self.client.force_login(self.user)
+        response = self.client.get(f"{self.url}?mode=percent")
+        self.assertEqual(response.context["mode"], "sale")
+        self.assertNotContains(response, "?mode=percent")
+        self.assertEqual(
+            [key for key, _ in response.context["modes"]],
+            ["sale", "retail", "discount"],
+        )
+        response = self.calculate("sale", "240", "7.50%")
+        self.assertEqual(
+            response.context["result"], ("Sale price", "$222.00", "You save $18.00.")
+        )
 
     def calculate(self, mode, amount, other):
         self.client.force_login(self.user)
@@ -34,7 +66,6 @@ class SaleCalculatorTests(TestCase):
         cases = [
             ("sale", "$1,200.00", "25%", "Sale price", "$900.00"),
             ("retail", "900", "25", "Estimated original retail price", "$1,200.00"),
-            ("percent", "240", "7.50%", "Calculated amount", "$18.00"),
             ("discount", "1,200", "900", "Discount", "25.00%"),
             ("discount", "900", "990", "Price increase", "10.00%"),
             ("sale", "100", "100", "Sale price", "$0.00"),
