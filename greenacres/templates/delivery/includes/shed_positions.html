@@ -1,0 +1,58 @@
+<div id="shed-positions" class="small mb-3">
+  <strong>Shed order · hitch to rear</strong>
+  {% if is_management %}
+    <div class="text-muted">Forward moves one space toward the hitch. Aft moves one toward the rear.</div>
+    <div id="shed-plan-status" class="small" role="status"></div>
+  {% endif %}
+  {% for deck, sheds in shed_positions.items %}
+    {% if sheds %}
+      <div class="fw-semibold mt-2">{{ deck|title }} deck</div>
+      <ol class="list-unstyled mb-2">
+        {% for shed in sheds %}
+          {% with pos=shed.planner_position %}
+          <li id="shed-position-{{ shed.pk }}" tabindex="-1" class="border-top py-2">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <button type="button" class="btn btn-link p-0 fw-semibold text-decoration-none" data-select-shed="{{ shed.pk }}">{{ pos.number }}. {{ shed.serial }}</button>
+              {% if is_management %}<button type="button" class="btn btn-sm btn-link p-0 js-edit-shed-height" data-shed-id="{{ shed.pk }}" aria-label="Height for {{ shed.serial }}">Height</button>{% endif %}
+            </div>
+            <div class="text-muted">{{ shed.get_style_display }} · {% if shed.is_kit %}Kit · {{ shed.kit_width|default:shed.width }} × {{ shed.kit_length|default:shed.length }}{% else %}{{ shed.width }} × {{ shed.length }}{% endif %} ft</div>
+            {% if is_management %}
+              {% url 'move_load_shed' load.pk shed.pk as move_url %}
+              <div class="btn-group btn-group-sm w-100 my-1" role="group" aria-label="Move {{ shed.serial }}">
+                <button type="button" class="btn btn-outline-primary" id="forward-{{ shed.pk }}"
+                        data-url="{{ move_url }}" data-deck="{{ deck }}" data-direction="forward"
+                        data-neighbor="{{ pos.forward|default:'' }}" {% if not pos.forward %}disabled{% endif %}>Forward</button>
+                <button type="button" class="btn btn-outline-primary" id="aft-{{ shed.pk }}"
+                        data-url="{{ move_url }}" data-deck="{{ deck }}" data-direction="aft"
+                        data-neighbor="{{ pos.aft|default:'' }}" {% if not pos.aft %}disabled{% endif %}>Aft</button>
+              </div>
+              <select id="clamp-{{ shed.pk }}" aria-label="Clamps for {{ shed.serial }}"
+                      class="form-select form-select-sm {% if pos.clamps is None %}border-warning{% elif pos.clamps %}fw-bold{% endif %}"
+                      data-url="{% url 'toggle_item_clamps' load.pk shed.pk %}" data-saved="{{ pos.clamps|yesno:'yes,no,unset' }}">
+                <option value="unset" {% if pos.clamps is None %}selected{% endif %}>Review clamps</option>
+                <option value="yes" {% if pos.clamps %}selected{% endif %}>Clamps required</option>
+                <option value="no" {% if pos.clamps is False %}selected{% endif %}>No clamps</option>
+              </select>
+            {% else %}
+              <div class="{% if pos.clamps is None %}text-danger{% elif pos.clamps %}fw-bold{% endif %}">
+                {{ pos.clamps|yesno:"Clamps required,No clamps,Confirm clamps with planner" }}
+              </div>
+            {% endif %}
+          </li>
+          {% endwith %}
+        {% endfor %}
+      </ol>
+    {% endif %}
+  {% endfor %}
+  {% if is_management %}
+    <details id="loading-policy" class="mt-2">
+      <summary class="fw-semibold">Draft loading policy</summary>
+      <p class="mt-1 mb-1">Read each deck from hitch to rear. Where practical, put the narrower shed first so it stays visible. Check unloading access and allowances.</p>
+      <p class="mb-1">For shingle roofs, plan clamps on the top deck and on exposed lower roofs. Check the leading shed and any shed wider or taller than the one ahead. Only consider a roof sheltered if it sits fully behind, within the width of, and no higher than the roof ahead.</p>
+      <p class="mb-0">Confirm roof requirements and recheck both neighbors after a move. Resolve every open decision before handing the plan to the driver.</p>
+    </details>
+  {% endif %}
+  {% if not shed_positions.top and not shed_positions.lower %}
+    <div class="text-muted">No sheds on either deck.</div>
+  {% endif %}
+</div>

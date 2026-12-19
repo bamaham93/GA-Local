@@ -1,4 +1,3 @@
-import json
 from calendar import monthrange
 from decimal import Decimal
 
@@ -7,14 +6,19 @@ from delivery.constraints import (
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
 )
-from delivery.forms import TruckLoadCreateForm, TruckLoadDatesForm, TruckLoadDriverForm
+from delivery.forms import (
+    TrailerProfileForm,
+    TruckLoadCreateForm,
+    TruckLoadDatesForm,
+    TruckLoadDriverForm,
+)
 from delivery.models import LoadRule, LogisticsLane
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
 )
 from delivery.services.load_recommendations import generate_load_recommendations
-from delivery.services.load_visualization import build_load_visualization
+from delivery.services.load_visualization import build_load_visualization, deck_lengths
 from delivery.services.shed_heights import get_height_settings
 from delivery.services.logistics_graph import (
     available_logistics_stores,
@@ -48,6 +52,7 @@ from inventory.models import (
     Shed,
     ShedHeightProfile,
     ShedShipmentPart,
+    TrailerProfile,
     TruckLoad,
 )
 from inventory.views import _get_checklist_payload
@@ -214,13 +219,27 @@ def _can_assign_load_driver(user):
     )
 
 
+def _ordered_deck_sheds(sheds, deck, configs):
+    """Keep saved positions for current members and append new sheds by ID."""
+    saved = configs.get("_shed_order", {}).get(deck, [])
+    ranks = {pk: index for index, pk in enumerate(saved)}
+    return sorted(sheds, key=lambda shed: (ranks.get(shed.pk, len(saved)), shed.pk))
+
+
 def review_load(request, load_id):
     load = get_object_or_404(
         TruckLoad.objects.select_related("current_lane", "driver"), id=load_id
     )
+    load_item_configs = load.item_configs or {}
+    profile = load_item_configs.get("_trailer")
+    lengths = deck_lengths(load_item_configs)
+    top_length, lower_length = lengths["top"], lengths["lower"]
+    trailer_length = top_length + lower_length
     dates_form = TruckLoadDatesForm(instance=load)
     driver_form = (
-        TruckLoadDriverForm(load=load) if _can_assign_load_driver(request.user) else None
+        TruckLoadDriverForm(load=load)
+        if _can_assign_load_driver(request.user)
+        else None
     )
     next_logistics_lanes = (
         valid_next_lanes_for_load(load)
@@ -231,7 +250,12 @@ def review_load(request, load_id):
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(
         load=load, contained_in_shed__isnull=True
-    ).prefetch_related("contained_items", "contained_shade_structures")
+    ).prefetch_related(
+        "contained_items",
+        "contained_shade_structures",
+        "options",
+        "option_links__option",
+    )
     assigned_shade_structures = ShadeStructure.objects.filter(
         load=load, contained_in_shed__isnull=True
     )
@@ -286,12 +310,12 @@ def review_load(request, load_id):
             lower_used += effective_length
         else:
             # Auto assign to deck if not manually assigned
-            if effective_length + top_used <= TOP_DECK_LENGTH:
+            if effective_length + top_used <= top_length:
                 shed.planner_assigned_deck = "top"
                 top_deck.append(shed)
                 top_used += effective_length
                 sheds_to_update.append(shed)
-            elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+            elif effective_length + lower_used <= lower_length:
                 shed.planner_assigned_deck = "lower"
                 lower_deck.append(shed)
                 lower_used += effective_length
@@ -302,6 +326,21 @@ def review_load(request, load_id):
     # Bulk update all sheds that were auto-assigned
     if sheds_to_update:
         Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
+
+    # Order only the standalone sheds. Other cargo is appended by the planner below.
+    shed_positions = {}
+    for deck, sheds in (("top", top_deck), ("lower", lower_deck)):
+        sheds[:] = _ordered_deck_sheds(sheds, deck, load_item_configs)
+        shed_positions[deck] = []
+        for index, shed in enumerate(sheds):
+            config = load_item_configs.get(f"shed_{shed.pk}", {})
+            shed.planner_position = {
+                "number": index + 1,
+                "forward": sheds[index - 1].pk if index else None,
+                "aft": sheds[index + 1].pk if index + 1 < len(sheds) else None,
+                "clamps": config.get("clamps_required"),
+            }
+            shed_positions[deck].append(shed)
 
     # Build validation warnings after deck auto-assignment so alerts match the
     # load layout shown on the page.
@@ -319,10 +358,10 @@ def review_load(request, load_id):
     for structure in assigned_shade_structures:
         effective_length = get_item_effective_length(structure)
         # Auto-assign based on available space
-        if effective_length + top_used <= TOP_DECK_LENGTH:
+        if effective_length + top_used <= top_length:
             top_deck.append(structure)
             top_used += effective_length
-        elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+        elif effective_length + lower_used <= lower_length:
             lower_deck.append(structure)
             lower_used += effective_length
         else:
@@ -332,10 +371,10 @@ def review_load(request, load_id):
     for extra_item in assigned_extra_items:
         if extra_item.on_deck:
             effective_length = get_item_effective_length(extra_item)
-            if effective_length + top_used <= TOP_DECK_LENGTH:
+            if effective_length + top_used <= top_length:
                 top_deck.append(extra_item)
                 top_used += effective_length
-            elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+            elif effective_length + lower_used <= lower_length:
                 lower_deck.append(extra_item)
                 lower_used += effective_length
             else:
@@ -344,82 +383,67 @@ def review_load(request, load_id):
     for shed_part in assigned_shed_parts:
         if shed_part.on_deck:
             effective_length = get_item_effective_length(shed_part)
-            if effective_length + top_used <= TOP_DECK_LENGTH:
+            if effective_length + top_used <= top_length:
                 top_deck.append(shed_part)
                 top_used += effective_length
-            elif effective_length + lower_used <= LOWER_DECK_LENGTH:
+            elif effective_length + lower_used <= lower_length:
                 lower_deck.append(shed_part)
                 lower_used += effective_length
             else:
                 undecided.append(shed_part)
 
-    top_capacity_percent = min((top_used / TOP_DECK_LENGTH) * 100, Decimal(100))
-    top_overhang_warning = top_used > TOP_DECK_LENGTH
-    top_overhang_critical = top_used > TOP_DECK_OVERHANG_MAX
-    top_remaining = TOP_DECK_LENGTH - top_used
-
-    # Any top-deck overhang physically encroaches on the lower deck space
-    top_overflow = max(Decimal(0), top_used - TOP_DECK_LENGTH)
-    effective_lower_used = lower_used + top_overflow
-    lower_capacity_percent = min(
-        (effective_lower_used / LOWER_DECK_LENGTH) * 100, Decimal(100)
-    )
-    lower_over_capacity = effective_lower_used > LOWER_DECK_LENGTH
-    lower_remaining = LOWER_DECK_LENGTH - effective_lower_used
-
-    recommendation_batch = generate_load_recommendations(load, user=request.user)
-    recommendation_items = recommendation_batch.items.select_related("shed")
-    recommended_sheds = recommendation_items.filter(recommended=True)
-    recommendations_by_shed_id = {
-        recommendation.shed_id: recommendation
-        for recommendation in recommendation_items
-    }
-    unassigned_shed_rows = [
-        {
-            "shed": shed,
-            "recommendation": recommendations_by_shed_id.get(shed.id),
-        }
-        for shed in unassigned_sheds
-    ]
-    suggested_sheds = Shed.objects.filter(
-        id__in=recommended_sheds.values_list("shed_id", flat=True)
-    )
-    not_recommended_sheds = (
-        recommendation_items.filter(recommended=False)
-        if recommendation_batch.scoring_snapshot.get("show_rejected_candidates")
-        else []
-    )
-
-    total_used = top_used + lower_used
-    total_capacity_percent = min((total_used / TRAILER_LENGTH) * 100, Decimal(100))
-    total_over_capacity = total_used > TRAILER_LENGTH
-    total_remaining = TRAILER_LENGTH - total_used
-
-    load_item_configs = load.item_configs or {}
     visualization_defaults = {
         "margin_between_sheds_inches": MARGIN_BETWEEN_SHEDS_INCHES,
         "ned_eaves_per_side_inches": NED_EAVES_INCHES,
         "clamp_length_inches": CLAMP_LENGTH_INCHES,
     }
     visualization_defaults.update(load_item_configs.get("_defaults", {}))
-    load_visualization = build_load_visualization(
-        top_deck, lower_deck, undecided, item_configs=load_item_configs
-    )
     height_settings = get_height_settings()
+    load_visualization = build_load_visualization(
+        top_deck,
+        lower_deck,
+        undecided,
+        item_configs=load_item_configs,
+        height_settings=height_settings,
+    )
+    # Match the rendered allocation. Top overflow also occupies the first part
+    # of the lower deck, so count that shared space only once in the total.
+    top, lower = load_visualization["decks"]
+    top_used = Decimal(str(round(top["used"], 8)))
+    lower_used = Decimal(str(round(lower["used"], 8)))
+    top_overflow = max(Decimal(0), top_used - top_length)
+    effective_lower_used = max(top_overflow, lower_used)
+    total_used = min(top_used, top_length) + effective_lower_used
+    top_remaining = top_length - top_used
+    lower_remaining = lower_length - effective_lower_used
+    total_remaining = trailer_length - total_used
+    top_capacity_percent = min(top_used / top_length * 100, Decimal(100))
+    lower_capacity_percent = min(
+        effective_lower_used / lower_length * 100, Decimal(100)
+    )
+    total_capacity_percent = min(total_used / trailer_length * 100, Decimal(100))
+    top_overhang_warning = top_remaining < 0
+    top_overhang_critical = top_used > (
+        top_length if profile else TOP_DECK_OVERHANG_MAX
+    )
+    lower_over_capacity = lower_remaining < 0
+    total_over_capacity = total_remaining < 0
+
     from delivery.services.load_planner import _decimal_inches_height_to_feet
 
     height_profile_rows = []
-    for profile in ShedHeightProfile.objects.all():
+    for height_profile in ShedHeightProfile.objects.all():
         inches_total = int(
-            (_decimal_inches_height_to_feet(profile.base_height_ft) * Decimal(12)).quantize(
-                Decimal("1")
-            )
+            (
+                _decimal_inches_height_to_feet(height_profile.base_height_ft)
+                * Decimal(12)
+            ).quantize(Decimal("1"))
         )
         height_profile_rows.append(
             {
-                "style": profile.get_style_display(),
-                "style_value": profile.style,
-                "width": profile.width,
+                "style": height_profile.get_style_display(),
+                "style_value": height_profile.style,
+                "width": height_profile.width,
                 "height_feet": inches_total // 12,
                 "height_inches": inches_total % 12,
             }
@@ -452,44 +476,83 @@ def review_load(request, load_id):
         )
     ]
 
+    manager = is_management(request.user)
+    profiles = list(TrailerProfile.objects.all()) if manager else []
+    current_profile = next((p for p in profiles if p.snapshot() == profile), None)
+    context = {
+        "trailer_profile": profile,
+        "trailer_profiles": profiles,
+        "current_profile": current_profile,
+        "top_length": top_length,
+        "lower_length": lower_length,
+        "trailer_length": trailer_length,
+        "load": load,
+        "dates_form": dates_form,
+        "driver_form": driver_form,
+        "top_deck": top_deck,
+        "lower_deck": lower_deck,
+        "undecided_sheds": undecided,
+        "top_used": top_used,
+        "lower_used": lower_used,
+        "effective_lower_used": effective_lower_used,
+        "top_remaining": top_remaining,
+        "lower_remaining": lower_remaining,
+        "top_capacity_percent": top_capacity_percent,
+        "lower_capacity_percent": lower_capacity_percent,
+        "top_overhang_warning": top_overhang_warning,
+        "top_overhang_critical": top_overhang_critical,
+        "lower_over_capacity": lower_over_capacity,
+        "total_used": total_used,
+        "total_remaining": total_remaining,
+        "load_visualization": load_visualization,
+        "visualization_defaults": visualization_defaults,
+        "height_settings": height_settings,
+        "height_profiles": height_profile_rows,
+        "height_threshold_fields": height_threshold_fields,
+        "height_modifier_fields": height_modifier_fields,
+        "height_message_fields": height_message_fields,
+        "shed_style_choices": Shed.Style.choices,
+        "shed_width_choices": Shed.Width.choices,
+        "is_management": manager,
+        "total_capacity_percent": total_capacity_percent,
+        "total_over_capacity": total_over_capacity,
+        "planned_loads": planned_loads,
+        "get_item_display_length": get_item_display_length,
+        "get_item_serial": get_item_serial,
+        "validation_warnings": validation_warnings,
+        "next_logistics_lanes": next_logistics_lanes,
+        "shed_positions": shed_positions,
+    }
+    # Reordering and allowances don't change the pool of unassigned candidates.
+    # Avoid generating and saving a recommendation batch on every planner edit.
+    if request.GET.get("panel") == "visualization":
+        return render(request, "delivery/review_load.html#load_plan", context)
 
-    # Serialize item configs as JSON for template
-    item_configs_json = json.dumps(load.item_configs or {})
-
-    return render(
-        request,
-        "delivery/review_load.html",
+    recommendation_batch = generate_load_recommendations(load, user=request.user)
+    recommendation_items = recommendation_batch.items.select_related("shed")
+    recommended_sheds = recommendation_items.filter(recommended=True)
+    recommendations_by_shed_id = {
+        recommendation.shed_id: recommendation
+        for recommendation in recommendation_items
+    }
+    unassigned_shed_rows = [
         {
-            "load": load,
-            "dates_form": dates_form,
-            "driver_form": driver_form,
-            "top_deck": top_deck,
-            "lower_deck": lower_deck,
-            "undecided_sheds": undecided,
-            "top_used": top_used,
-            "lower_used": lower_used,
-            "effective_lower_used": effective_lower_used,
-            "top_remaining": top_remaining,
-            "lower_remaining": lower_remaining,
-            "top_capacity_percent": top_capacity_percent,
-            "lower_capacity_percent": lower_capacity_percent,
-            "top_overhang_warning": top_overhang_warning,
-            "top_overhang_critical": top_overhang_critical,
-            "lower_over_capacity": lower_over_capacity,
-            "total_used": total_used,
-            "total_remaining": total_remaining,
-            "load_visualization": load_visualization,
-            "visualization_defaults": visualization_defaults,
-            "height_settings": height_settings,
-            "height_profiles": height_profile_rows,
-            "height_threshold_fields": height_threshold_fields,
-            "height_modifier_fields": height_modifier_fields,
-            "height_message_fields": height_message_fields,
-            "shed_style_choices": Shed.Style.choices,
-            "shed_width_choices": Shed.Width.choices,
-            "is_management": is_management(request.user),
-            "total_capacity_percent": total_capacity_percent,
-            "total_over_capacity": total_over_capacity,
+            "shed": shed,
+            "recommendation": recommendations_by_shed_id.get(shed.id),
+        }
+        for shed in unassigned_sheds
+    ]
+    suggested_sheds = Shed.objects.filter(
+        id__in=recommended_sheds.values_list("shed_id", flat=True)
+    )
+    not_recommended_sheds = (
+        recommendation_items.filter(recommended=False)
+        if recommendation_batch.scoring_snapshot.get("show_rejected_candidates")
+        else []
+    )
+
+    context.update(
+        {
             "recommendation_batch": recommendation_batch,
             "recommended_sheds": recommended_sheds,
             "suggested_sheds": suggested_sheds,
@@ -499,24 +562,17 @@ def review_load(request, load_id):
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
             "unassigned_shed_parts": unassigned_shed_parts,
-            "planned_loads": planned_loads,
-            "get_item_display_length": get_item_display_length,
-            "get_item_serial": get_item_serial,
-            "validation_warnings": validation_warnings,
-            "next_logistics_lanes": next_logistics_lanes,
-            "load_visualization": load_visualization,
-            "visualization_defaults": visualization_defaults,
-            "height_settings": height_settings,
-            "height_profiles": height_profile_rows,
-            "height_threshold_fields": height_threshold_fields,
-            "height_modifier_fields": height_modifier_fields,
-            "height_message_fields": height_message_fields,
-            "shed_style_choices": Shed.Style.choices,
-            "shed_width_choices": Shed.Width.choices,
-            "is_management": is_management(request.user),
-            "item_configs_json": item_configs_json,
-        },
+        }
     )
+    return render(request, "delivery/review_load.html", context)
+
+
+def _plan_response(request, return_to, message, *, error=False):
+    """Inline feedback for the planner, redirects for ordinary form submissions."""
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"message": message}, status=400 if error else 200)
+    (messages.error if error else messages.success)(request, message)
+    return redirect(return_to)
 
 
 @management_required
@@ -533,23 +589,30 @@ def update_shed_height_override(request, shed_id):
             feet_value = int(feet)
             inches_value = int(inches or "0")
         except (TypeError, ValueError):
-            messages.error(request, "Enter a valid height in feet and inches.")
-            return redirect(_safe_return_url(request))
+            return _plan_response(
+                request,
+                _safe_return_url(request),
+                "Enter a valid height in feet and inches.",
+                error=True,
+            )
         total_inches = feet_value * 12 + inches_value
-        if (
-            feet_value < 0
-            or not 0 <= inches_value < 12
-            or not 1 <= total_inches <= 360
-        ):
-            messages.error(request, "Overall height must be between 1 inch and 30 feet.")
-            return redirect(_safe_return_url(request))
+        if feet_value < 0 or not 0 <= inches_value < 12 or not 1 <= total_inches <= 360:
+            return _plan_response(
+                request,
+                _safe_return_url(request),
+                "Overall height must be between 1 inch and 30 feet.",
+                error=True,
+            )
         shed.overall_height_override_inches = total_inches
         shed.height_override_note = (
             request.POST.get("height_override_note") or ""
         ).strip()[:240]
     shed.save(update_fields=["overall_height_override_inches", "height_override_note"])
-    messages.success(request, f"Overall height updated for shed {shed.serial}.")
-    return redirect(_safe_return_url(request))
+    return _plan_response(
+        request,
+        _safe_return_url(request),
+        f"Overall height updated for shed {shed.serial}.",
+    )
 
 
 @management_required
@@ -562,24 +625,32 @@ def update_shed_height_profile(request):
         feet = int(request.POST.get("height_feet", ""))
         inches = int(request.POST.get("height_inches", ""))
     except (TypeError, ValueError):
-        messages.error(request, "Enter a valid default height in feet and inches.")
-        return redirect(return_to)
+        return _plan_response(
+            request,
+            return_to,
+            "Enter a valid default height in feet and inches.",
+            error=True,
+        )
     if style not in dict(Shed.Style.choices) or (
         width and width not in dict(Shed.Width.choices)
     ):
-        messages.error(request, "Choose a valid shed style and width.")
-        return redirect(return_to)
+        return _plan_response(
+            request, return_to, "Choose a valid shed style and width.", error=True
+        )
     if feet < 0 or not 0 <= inches < 12 or not 1 <= feet * 12 + inches <= 360:
-        messages.error(request, "Default height must be between 1 inch and 30 feet.")
-        return redirect(return_to)
+        return _plan_response(
+            request,
+            return_to,
+            "Default height must be between 1 inch and 30 feet.",
+            error=True,
+        )
     encoded_height = Decimal(f"{feet}.{inches:02d}")
     ShedHeightProfile.objects.update_or_create(
         style=style,
         width=width,
         defaults={"base_height_ft": encoded_height},
     )
-    messages.success(request, "Shed height default saved.")
-    return redirect(return_to)
+    return _plan_response(request, return_to, "Shed height default saved.")
 
 
 @management_required
@@ -602,27 +673,37 @@ def update_height_alert_settings(request):
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):
-            messages.error(request, "Height thresholds and adjustments must be whole inches.")
-            return redirect(return_to)
+            return _plan_response(
+                request,
+                return_to,
+                "Height thresholds and adjustments must be whole inches.",
+                error=True,
+            )
         if not 0 <= value <= 360:
-            messages.error(request, "Height thresholds and adjustments must be 0-360 inches.")
-            return redirect(return_to)
+            return _plan_response(
+                request,
+                return_to,
+                "Height thresholds and adjustments must be 0-360 inches.",
+                error=True,
+            )
         settings[name] = value
     if not (
         settings["caution_threshold_inches"]
         < settings["warning_threshold_inches"]
         < settings["danger_threshold_inches"]
     ):
-        messages.error(
+        return _plan_response(
             request,
-            "Set thresholds in increasing order: Caution, Warning, Danger.",
+            return_to,
+            "Caution must be below Warning, and Warning below Danger.",
+            error=True,
         )
-        return redirect(return_to)
     for name in ("caution_message", "warning_message", "danger_message"):
         message = (request.POST.get(name) or "").strip()
         if not message:
-            messages.error(request, "Each height alert needs a message.")
-            return redirect(return_to)
+            return _plan_response(
+                request, return_to, "Each height alert needs a message.", error=True
+            )
         settings[name] = message[:240]
     rule, _ = LoadRule.objects.get_or_create(
         slug="shed-height-limit",
@@ -635,14 +716,86 @@ def update_height_alert_settings(request):
     )
     rule.config = {**(rule.config or {}), **settings}
     rule.save(update_fields=["config", "updated_at"])
-    messages.success(request, "Height alert thresholds and adjustments saved.")
-    return redirect(return_to)
+    return _plan_response(
+        request, return_to, "Height alert thresholds and adjustments saved."
+    )
 
 
 @management_required
 @require_POST
+@transaction.atomic
+def set_load_trailer(request, load_id):
+    """Changing a saved profile never resizes another load's existing plan."""
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), pk=load_id)
+    configs = dict(load.item_configs or {})
+    action = request.POST.get("action")
+    profile_id = request.POST.get("profile_id", "")
+    if profile_id and (not profile_id.isdecimal() or len(profile_id) > 18):
+        return JsonResponse({"message": "Invalid trailer."}, status=400)
+    profile = None
+    if profile_id:
+        profile = (
+            TrailerProfile.objects.select_for_update().filter(pk=profile_id).first()
+        )
+        if not profile:
+            return JsonResponse(
+                {"message": "This trailer is no longer available."}, status=404
+            )
+    if action == "save":
+        form = TrailerProfileForm(request.POST, instance=profile)
+        if not form.is_valid():
+            message = next(iter(form.errors.values()))[0]
+            return JsonResponse({"message": message}, status=400)
+        profile = form.save()
+        profile.refresh_from_db()
+    elif action != "select" or "profile_id" not in request.POST:
+        return JsonResponse({"message": "Choose a trailer."}, status=400)
+
+    if profile is None:
+        configs.pop("_trailer", None)
+    else:
+        configs["_trailer"] = profile.snapshot()
+    TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
+    return JsonResponse({"trailer": configs.get("_trailer")})
+
+
+@management_required
+@require_POST
+@transaction.atomic
+def move_load_shed(request, load_id, shed_id):
+    """Swap only the adjacent pair the planner saw when clicking the button."""
+    deck = request.POST.get("deck")
+    step = {"forward": -1, "aft": 1}.get(request.POST.get("direction"))
+    if deck not in ("top", "lower") or step is None:
+        return HttpResponseBadRequest("Invalid deck or direction.")
+
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), pk=load_id)
+    sheds = (
+        Shed.objects.select_for_update()
+        .filter(load=load, planner_assigned_deck=deck, contained_in_shed__isnull=True)
+        .only("pk")
+    )
+    configs = dict(load.item_configs or {})
+    ids = [shed.pk for shed in _ordered_deck_sheds(sheds, deck, configs)]
+    if shed_id not in ids:
+        return HttpResponse("Shed is no longer on this deck.", status=409)
+    index = ids.index(shed_id)
+    target = index + step
+    if not 0 <= target < len(ids) or str(ids[target]) != request.POST.get("neighbor"):
+        return HttpResponse("Deck order changed. Refresh before moving.", status=409)
+
+    ids[index], ids[target] = ids[target], ids[index]
+    configs.setdefault("_shed_order", {})[deck] = ids
+    TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
+    return JsonResponse({"deck": deck, "shed_ids": ids})
+
+
+@management_required
+@require_POST
+@transaction.atomic
 def update_load_visualization_defaults(request, load_id):
-    load = get_object_or_404(TruckLoad, id=load_id)
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), pk=load_id)
+    return_to = reverse("review_load", args=[load_id])
     fields = (
         "margin_between_sheds_inches",
         "ned_eaves_per_side_inches",
@@ -653,52 +806,65 @@ def update_load_visualization_defaults(request, load_id):
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):
-            messages.error(
-                request, f"{name.replace('_', ' ').title()} must be 0-120 inches."
+            return _plan_response(
+                request,
+                return_to,
+                f"{name.replace('_', ' ').title()} must be 0-120 inches.",
+                error=True,
             )
-            return redirect("review_load", load_id=load_id)
         if not 0 <= value <= 120:
-            messages.error(
-                request, f"{name.replace('_', ' ').title()} must be 0-120 inches."
+            return _plan_response(
+                request,
+                return_to,
+                f"{name.replace('_', ' ').title()} must be 0-120 inches.",
+                error=True,
             )
-            return redirect("review_load", load_id=load_id)
         defaults[name] = value
     configs = dict(load.item_configs or {})
     configs["_defaults"] = defaults
-    load.item_configs = configs
-    load.save(update_fields=["item_configs"])
-    messages.success(request, "Load visualization length defaults updated.")
-    return redirect("review_load", load_id=load_id)
+    TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
+    return _plan_response(
+        request, return_to, "Load visualization length defaults updated."
+    )
 
 
 @management_required
 @require_POST
+@transaction.atomic
 def toggle_item_clamps(request, load_id, shed_id):
-    load = get_object_or_404(TruckLoad, id=load_id)
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), pk=load_id)
     shed = get_object_or_404(Shed, id=shed_id, load=load)
     configs = dict(load.item_configs or {})
     config = dict(configs.get(f"shed_{shed.pk}", {}))
-    config["clamps_required"] = not bool(config.get("clamps_required"))
+    choice = request.POST.get("clamps")
+    if choice is None:  # Existing callers toggle the saved value.
+        config["clamps_required"] = not bool(config.get("clamps_required"))
+    elif choice in ("yes", "no"):
+        config["clamps_required"] = choice == "yes"
+    elif choice == "unset":
+        config.pop("clamps_required", None)
+    else:
+        return HttpResponseBadRequest("Invalid clamp choice.")
     configs[f"shed_{shed.pk}"] = config
-    load.item_configs = configs
-    load.save(update_fields=["item_configs"])
-    return JsonResponse({"clamps_required": config["clamps_required"]})
+    TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
+    return JsonResponse({"clamps_required": config.get("clamps_required")})
 
 
 @require_POST
 def reassign_shed(request, shed_id, deck):
     """Handle reassignment of sheds or shade structures to different decks."""
-    # Try to get shed first, then shade structure
+    # Shed and ShadeStructure use independent, overlapping primary keys.
+    kind = request.POST.get("kind")
+    if kind not in (None, "shed", "shade"):
+        return HttpResponseBadRequest("Invalid item type")
     shed = None
     shade_structure = None
-
-    try:
-        shed = Shed.objects.get(pk=shed_id)
-    except Shed.DoesNotExist:
-        try:
-            shade_structure = ShadeStructure.objects.get(pk=shed_id)
-        except ShadeStructure.DoesNotExist:
-            return HttpResponseBadRequest("Item not found")
+    if kind != "shade":
+        shed = Shed.objects.filter(pk=shed_id).first()
+    if not shed and kind != "shed":
+        shade_structure = ShadeStructure.objects.filter(pk=shed_id).first()
+    if not shed and not shade_structure:
+        return HttpResponseBadRequest("Item not found")
 
     if deck not in ["top", "lower", "unassigned"]:
         return HttpResponseBadRequest("Invalid deck")

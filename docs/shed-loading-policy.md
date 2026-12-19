@@ -1,0 +1,47 @@
+# Shed loading policy
+
+**Draft for operations review** · Fifth-wheel, two-deck trailers
+
+The planner decides the final position of each shed and records the clamp decision. The driver should be able to match the trailer to the plan by serial number. Position 1 is closest to the hitch on each deck, regardless of how the diagram is rotated. Position numbers describe the finished load. The order in which the yard physically loads it depends on access and the unloading stops.
+
+## Before assigning positions
+
+1. Match the actual trailer to its profile. Check usable lengths in feet and the height of each deck above ground in inches. A profile change affects the current load and future selections. Other loads keep the dimensions they were assigned. The standard trailer uses the shared height settings.
+2. Confirm every serial, roof material, shipped width, length and overall shed height. Use packed dimensions for kits and keep contained cargo with its parent. Account for loose parts and extra items. Resolve missing measurements and unplaced cargo before release.
+3. Establish the unloading stops and any access constraints. Confirm the carrier can accommodate the proposed distribution, axle loads, route and clearances. CrossCut draws a schematic and does not calculate axle weights or certify a route.
+
+## Plan from the hitch toward the rear
+
+Choose a deck first. Within that deck, prefer a narrower or lower shed ahead of a larger one when that keeps the smaller roof visible and unloading access permits it. Compare actual width and roof height above ground. Floor area and length alone can be misleading. Use **Forward** or **Aft** to swap neighbors. A move leaves the clamp choice with the serial.
+
+Check the space after adding eaves, clamp hardware, gaps and front clearance. Count top-deck spillover against lower-deck space only once. A red deck total means the allocation exceeds the deck. An overhang alert describes cargo extending past the trailer end. Resolve either condition before release. Never reduce a measured allowance just to make the drawing fit.
+
+## Review each roof
+
+These are proposed company rules for protecting shingle roofs. Confirm them with the manufacturer and carrier before adoption. Roof clamps are separate from the carrier’s cargo securement procedure.
+
+| Condition | Planner action |
+| --- | --- |
+| Shingle roof on the top deck | Mark **Clamps required**. |
+| First lower-deck shingle roof with no shielding shed ahead | Mark **Clamps required**. |
+| A lower shingle roof projects past either side of the shed ahead or rises above its roofline | Mark **Clamps required**. |
+| The entire lower shed sits behind a shed at least as wide, stays inside its side edges and rises no higher | Consider **No clamps** only after confirming full shielding and the approved roof procedure. This is also the possible exception when a top-deck shed shields the first lower shed. |
+| Metal roof, kit, uncertain exposure, missing height or conflicting instructions | Leave **Review clamps** until the planner verifies the applicable procedure. Record the decision before handoff. |
+
+Recheck the moved shed and any shed whose neighbor ahead changed. Recheck all roofs after changing trailers, deck assignments or heights. A saved decision records the planner’s last choice. CrossCut does not infer exposure or change that choice automatically.
+
+## Example for the standard trailer
+
+| Lower deck position | Serial | Shipped size | Decision |
+| --- | --- | --- | --- |
+| 1 · hitch end | LS264170 | 8 × 16 ft | Clamps required. It leads the lower deck. |
+| 2 | LS264169 | 10 × 12 ft | Clamps required. It extends beyond the 8 ft shed. |
+| 3 · rear end | LS264171 | 10 × 10 ft | Verify the roof material and peak relative to LS264169. Equal width alone does not establish shielding. |
+
+With an empty top deck, two NED sheds and the standard allowances, the three sheds occupy 38 ft plus 28 in of eaves, 12 in of gaps, 6 in of front clearance and 12 in for the two marked clamps. That totals **42 ft 10 in** on a 43 ft lower deck. A third 6 in clamp allowance would put the allocation **4 in over**. Replan if needed.
+
+## Driver handoff
+
+Match the trailer and each serial to the diagram, working from the hitch toward the rear on each deck. Confirm the marked roof protection and actual clearances. If a serial, dimension or clamp decision differs, or any decision remains open, stop and have the planner correct the plan. Follow the carrier’s inspection and securement procedures before departure and in transit.
+
+[FMCSA guidance on driver responsibility and cargo inspection](https://www.fmcsa.dot.gov/regulations/question-4-there-requirement-driver-must-personally-load-block-brace-and-tie-down-cargo)

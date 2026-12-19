@@ -32,6 +32,7 @@ urlpatterns = [
     path("loads/next-number/", views.next_load_number, name="next_load_number"),
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
+    path("loads/<int:load_id>/trailer/", views.set_load_trailer, name="set_load_trailer"),
     path(
         "loads/<int:load_id>/visualization-defaults/",
         views.update_load_visualization_defaults,
@@ -77,8 +78,8 @@ urlpatterns = [
     ),
     path("assign/<int:shed_id>/<str:deck>/", views.reassign_shed, name="reassign_shed"),
     path(
-        "loads/<int:load_id>/items/<int:shed_id>/toggle-clamps/",
-        views.toggle_item_clamps,
-        name="toggle_item_clamps",
+        "loads/<int:load_id>/items/<int:shed_id>/move/",
+        views.move_load_shed,
+        name="move_load_shed",
     ),
 ]

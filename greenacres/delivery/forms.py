@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
-from inventory.models import TruckLoad, TruckLoadDriver
+from inventory.models import TrailerProfile, TruckLoad, TruckLoadDriver
 
 US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
 
@@ -136,3 +136,34 @@ class TruckLoadDriverForm(forms.Form):
         if self.add_prefix("driver") not in self.data:
             raise ValidationError("Select a driver or Unassigned.")
         return self.cleaned_data["driver"]
+
+
+class TrailerProfileForm(forms.ModelForm):
+    class Meta:
+        model = TrailerProfile
+        fields = (
+            "name",
+            "top_length_ft",
+            "lower_length_ft",
+            "top_height_inches",
+            "lower_height_inches",
+        )
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if (
+            TrailerProfile.objects.filter(name__iexact=name)
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            raise ValidationError("A trailer with this name already exists.")
+        return name
+
+    def clean(self):
+        data = super().clean()
+        for deck in ("top", "lower"):
+            for suffix in ("length_ft", "height_inches"):
+                key = f"{deck}_{suffix}"
+                if key in data and data[key] <= 0:
+                    self.add_error(key, "Deck dimensions must be greater than zero.")
+        return data

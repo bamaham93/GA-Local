@@ -126,6 +126,43 @@ class ChecklistVariant(models.TextChoices):
     CLW_STRUCTURE = "clw_structure", _("CLW Structure")
 
 
+class TrailerProfile(models.Model):
+    """Reusable fifth-wheel step-deck dimensions, copied onto a load when chosen."""
+
+    name = models.CharField(max_length=80, unique=True)
+    top_length_ft = models.DecimalField(max_digits=5, decimal_places=2)
+    lower_length_ft = models.DecimalField(max_digits=5, decimal_places=2)
+    top_height_inches = models.PositiveSmallIntegerField()
+    lower_height_inches = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    top_length_ft__gt=0,
+                    lower_length_ft__gt=0,
+                    top_height_inches__gt=0,
+                    lower_height_inches__gt=0,
+                ),
+                name="positive_trailer_dimensions",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def snapshot(self):
+        return {
+            "id": self.pk,
+            "name": self.name,
+            "top_length_ft": str(self.top_length_ft),
+            "lower_length_ft": str(self.lower_length_ft),
+            "top_height_inches": self.top_height_inches,
+            "lower_height_inches": self.lower_height_inches,
+        }
+
+
 class TruckLoadDriver(models.Model):
     """Admin-managed driver roster independent of CrossCut user accounts."""
 

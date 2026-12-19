@@ -137,15 +137,10 @@ class KitShedLoadPlanningTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # Should use normal length (12) since it's not a kit
-        top_used = resp.context["top_used"]
-        # 12 would be too big for top deck, so it would go to lower
-        lower_used = resp.context["lower_used"]
-        # One of them should have the shed's exact length
-        self.assertTrue(
-            top_used == Decimal("12") or lower_used == Decimal("12"),
-            f"Expected 12 in top_used ({top_used}) or lower_used ({lower_used})",
-        )
+        # The 12 ft shed is on the lower deck with six inches front clearance.
+        self.assertEqual(resp.context["lower_used"], Decimal("12.5"))
+        box = resp.context["load_visualization"]["decks"][1]["boxes"][0]
+        self.assertEqual(box["length"], 12)
 
     def test_suggestions_use_kit_dimensions(self):
         """Suggested sheds should use kit dimensions in calculations."""
@@ -242,3 +237,4 @@ class KitShedLoadPlanningTests(TestCase):
 
         top_used = resp.context["top_used"]
         self.assertEqual(top_used, Decimal("8"))
+

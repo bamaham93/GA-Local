@@ -147,7 +147,7 @@ def _base_score(shed: Shed, profile: LoadRecommendationScoringProfile) -> int:
 def _space_score(
     load: TruckLoad, shed: Shed, deck: str, profile: LoadRecommendationScoringProfile
 ) -> int:
-    deck_length = _configured_deck_length(deck)
+    deck_length = _configured_deck_length(deck, load)
     used = _deck_used(load, deck)
     length = get_item_effective_length(shed)
     remaining_after = deck_length - used - length
@@ -160,7 +160,7 @@ def _space_score(
 
 
 def _positive_reason(load: TruckLoad, shed: Shed, deck: str) -> str:
-    deck_length = _configured_deck_length(deck)
+    deck_length = _configured_deck_length(deck, load)
     used = _deck_used(load, deck)
     length = get_item_effective_length(shed)
     remaining = deck_length - used - length
@@ -171,12 +171,16 @@ def _positive_reason(load: TruckLoad, shed: Shed, deck: str) -> str:
 
 
 def _requires_top_deck_exception(load: TruckLoad, shed: Shed) -> bool:
-    return _deck_used(load, "top") + get_item_effective_length(shed) > _configured_deck_length("top")
+    return _deck_used(load, "top") + get_item_effective_length(shed) > _configured_deck_length("top", load)
 
 
-def _configured_deck_length(deck: str) -> Decimal:
+def _configured_deck_length(deck: str, load=None) -> Decimal:
     from delivery.models import LoadRule
 
+    if load and (load.item_configs or {}).get("_trailer"):
+        from delivery.services.load_visualization import deck_lengths
+
+        return deck_lengths(load.item_configs)[deck]
     rule = LoadRule.objects.filter(
         enabled=True, rule_type=LoadRule.RuleType.DECK_CAPACITY, config__deck=deck
     ).first()
