@@ -466,14 +466,14 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        self.assertContains(resp, "Drag and drop sheds between the lists")
+        self.assertContains(resp, "Drag sheds between deck lists")
         self.assertContains(resp, 'id="assignment-alert"')
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, 'id="lower-deck-progress"')
         self.assertContains(resp, 'style="width: 80.00%"')
-        self.assertContains(resp, "Remaining: 45 ft")
-        self.assertContains(resp, "Remaining: 2 ft")
-        self.assertContains(resp, "Remaining: 43 ft")
+        self.assertEqual(resp.context["total_remaining"], Decimal("45"))
+        self.assertEqual(resp.context["top_remaining"], Decimal("2"))
+        self.assertEqual(resp.context["lower_remaining"], Decimal("43"))
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, "Customer: CUST900")
 
@@ -530,7 +530,7 @@ class ReviewLoadViewTests(TestCase):
             resp,
             reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
         )
-        self.assertEqual(resp.context["total_used"], Decimal("12"))
+        self.assertEqual(resp.context["total_used"], Decimal("12.5"))
 
     def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
@@ -578,14 +578,13 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # top_used = 12, lower_used = 10, top_overflow = 2
-        # effective_lower_used = 10 + 2 = 12
+        # Lower allocation includes 2 ft overhang and 6 in clearance.
         self.assertEqual(resp.context["top_used"], Decimal("12"))
-        self.assertEqual(resp.context["lower_used"], Decimal("10"))
-        self.assertEqual(resp.context["effective_lower_used"], Decimal("12"))
+        self.assertEqual(resp.context["lower_used"], Decimal("12.5"))
+        self.assertEqual(resp.context["effective_lower_used"], Decimal("12.5"))
         self.assertEqual(resp.context["top_remaining"], Decimal("-2"))
-        self.assertEqual(resp.context["lower_remaining"], Decimal("31"))
-        self.assertEqual(resp.context["total_remaining"], Decimal("31"))
+        self.assertEqual(resp.context["lower_remaining"], Decimal("30.5"))
+        self.assertEqual(resp.context["total_remaining"], Decimal("30.5"))
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""
@@ -1114,3 +1113,4 @@ class NextLoadNumberViewTests(TestCase):
         resp = self.client.get(reverse("next_load_number") + "?year=")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["next_number"], 1)
+

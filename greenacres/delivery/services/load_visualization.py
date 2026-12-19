@@ -126,7 +126,9 @@ def build_load_visualization(
                 item_configs.get(item_key, {}) if isinstance(item, Shed) else {}
             )
             front_eaves_inches = (
-                eaves_per_side_inches if bool(getattr(item, "NED", False)) else 0
+                eaves_per_side_inches
+                if bool(getattr(item, "NED", False)) and not bool(getattr(item, "is_kit", False))
+                else 0
             )
             rear_eaves_inches = front_eaves_inches
             eaves_inches = front_eaves_inches + rear_eaves_inches
