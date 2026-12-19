@@ -396,3 +396,42 @@ class DesignerCreateTests(TestCase):
             instance=original, data={"name": "New display name", "code": "SPOGV"}
         )
         self.assertTrue(existing.is_valid(), existing.errors)
+
+    def test_confirmed_ebms_code_corrections_preserve_existing_assignments(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.apps import apps
+        from django.db import connection
+        from inventory.designer_option_mapping import option_mapping
+
+        records = [
+            ("6' Wide Loft", "SOR6", "SOL6", "loft_6"),
+            ("6' Wide Loft, 2x4 Joists", "SOR6-2X4", "SOL6-2X4", "loft_6_2x4"),
+            ("Ramp For 5' Door", "SOR5", "SOR5", None),
+            ("Ramp For 6' Door", "SOR5", "SOR6", None),
+            ("Country Dormer", "SOTD", "SOCD", None),
+            ("Transom Dormer", "SOTD", "SOTD", None),
+        ]
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        options = []
+        for name, before, after, key in records:
+            option = ShedOption.objects.create(name=name, code=before)
+            link = shed.option_links.create(option=option, quantity=2, note="Keep note")
+            options.append((option, link, after, key))
+        migration = import_module(
+            "inventory.migrations.0098_correct_confirmed_ebms_codes"
+        )
+        editor = SimpleNamespace(connection=connection)
+        migration.correct_confirmed_codes(apps, editor)
+        migration.correct_confirmed_codes(apps, editor)
+        for option, link, after, key in options:
+            option.refresh_from_db()
+            link.refresh_from_db()
+            self.assertEqual(option.code, after)
+            self.assertEqual(option_mapping(option)[0], key)
+            self.assertEqual(link.option_id, option.pk)
+            self.assertEqual(link.quantity, 2)
+            self.assertEqual(link.note, "Keep note")

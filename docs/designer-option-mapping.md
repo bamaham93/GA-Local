@@ -26,7 +26,7 @@ remain attached on Designer updates.
 - Per-window trim: SPOWT (Signature/Miratec), SONEDWT (Deluxe); shutters:
   SOVS (one pair per selected window).
 - Treated floor: SOTF, not SOPT. Loft selection now requires one of SOL4,
-  SOR4S, SOR6, SOR6-2X4; workbench: SOWB2.
+  SOR4S, SOL6, SOL6-2X4; workbench: SOWB2.
 - Fixed wall raises: SORW6/12/18/24. Do not infer an inch amount from a
   generic, model-dependent raise code. Vent/cupola/siding/roof settings
   use their specific catalog codes. Gable vents (SPOGV, SVOGV, SODGV, SOGV)
@@ -40,5 +40,9 @@ remain attached on Designer updates.
   SOP14 only when the old exact value exists and no other record uses SOP14.
 
 Review the uncoded options against the vendor's price list before pricing or
-sending orders where EBMS codes are required. Existing unrelated products and assignments are not rewritten. Further duplicate
-codes such as SOR5 and SOTD require EBMS verification before consolidation.
+sending orders where EBMS codes are required. Existing unrelated products and assignments are not rewritten. Migration 0098
+corrects the other code errors confirmed by Green Acres: 6-foot loft SOL6,
+6-foot loft with 2×4 joists SOL6-2X4, 6-foot ramp SOR6, and Country Dormer SOCD.
+The 5-foot ramp remains SOR5 and Transom Dormer remains SOTD. These corrections
+preserve option and assignment IDs and skip any unexpected occupied destination
+code for manual review.

@@ -136,8 +136,8 @@ CODE_ALIASES = {
     "SOTF": "treated_floor",
     "SOL4": "loft_4",
     "SOR4S": "loft_4_2x6",
-    "SOR6": "loft_6",
-    "SOR6-2X4": "loft_6_2x4",
+    "SOL6": "loft_6",
+    "SOL6-2X4": "loft_6_2x4",
     "SOWB2": "workbench",
     "SPOWT": "window_trim",
     "SONEDWT": "ned_window_trim",
@@ -263,7 +263,9 @@ def option_mapping(option):
     """Return (feature key, precedence) for both import and export."""
     code = str(getattr(option, "code", None) or "").strip().upper()
     # SOPT is intentionally not the selected treated-floor product (SOTF).
-    if code == "SOPT":
+    # SOR6 is the six-foot ramp, never a loft. Other catalog-only products
+    # have no corresponding Designer geometry or setting.
+    if code in {"SOPT", "SOR5", "SOR6", "SOTD", "SOCD", "SOWB"}:
         return None, 2
     key = CODE_ALIASES.get(code)
     if key:

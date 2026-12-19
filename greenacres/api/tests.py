@@ -561,8 +561,14 @@ class ShedOptionAPITestCase(TestCase):
         """Test listing all shed options."""
         response = self.client.get("/api/shedoptions/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # The migration seeds legitimate catalog rows, so test the complete
+        # count rather than assuming this fixture is the only option.
+        self.assertEqual(response.data["count"], ShedOption.objects.count())
+        response = self.client.get("/api/shedoptions/", {"search": self.option.code})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
         result = response.data["results"][0]
+        self.assertEqual(result["id"], self.option.pk)
         self.assertEqual(result["name"], "Ridge Vent")
         self.assertEqual(result["code"], "RV-001")
         self.assertEqual(result["default_note"], "Install centered")

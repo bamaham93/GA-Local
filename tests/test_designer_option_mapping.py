@@ -3,8 +3,12 @@
 from types import SimpleNamespace
 
 import pytest
-from inventory.designer_option_mapping import (OPENINGS, OptionCatalog,
-                                               opening_keys, option_mapping)
+from inventory.designer_option_mapping import (
+    OPENINGS,
+    OptionCatalog,
+    opening_keys,
+    option_mapping,
+)
 
 pytestmark = pytest.mark.ultra_fast
 
@@ -37,7 +41,10 @@ def option(name, code=None, designer_mapping=""):
         ("Vinyl Shutters (pair)", "SOVS", "shutters"),
         ("Raised Wall - 12", "SORW12", "wall_raise_12"),
         ("4' Loft - 2x6 Joists", "SOR4S", "loft_4_2x6"),
-        ("6' Wide Loft, 2x4 Joists", "SOR6-2X4", "loft_6_2x4"),
+        ("6' Wide Loft", "SOL6", "loft_6"),
+        ("6' Wide Loft, 2x4 Joists", "SOL6-2X4", "loft_6_2x4"),
+        ("Ramp For 6' Door", "SOR6", None),
+        ("Renamed ramp", "SOR6", None),
         ("56-inch Painted Double Door", "SPODD54", None),
         ("3' Dutch Door", "SODD3", None),
         ("5' Prehung Door W/o Window", "SOD5", None),
