@@ -276,7 +276,7 @@ class DesignerUpdateTests(TestCase):
         before = json.dumps(
             list(shed.option_links.values_list("option_id", "quantity")),
         )
-        self.config["walls"]["back"].append({"type": "garage", "x": 0})
+        self.config["walls"]["back"].append({"type": "win30x36", "x": 0})
         response = self.update(shed, self.token(shed))
         self.assertEqual(response.status_code, 422)
         self.assertEqual(
@@ -338,3 +338,17 @@ class DesignerUpdateTests(TestCase):
         self.assertEqual(reopened.context["designer_saved_state"]["notes"], "")
         shed.refresh_from_db()
         self.assertIsNone(shed.notes)
+
+    def test_catalog_mapping_changes_door_and_preserves_unmapped_options(self):
+        standard = ShedOption.objects.create(name="5' Painted Door", code="SPODD5")
+        deluxe = ShedOption.objects.create(name="5' Deluxe Double Door", code="SODDD5")
+        self.config["walls"]["front"].append({"type": "double5", "x": 0})
+        shed = self.create_source()
+        self.assertTrue(shed.option_links.filter(option=standard).exists())
+        token = self.token(shed)
+        self.config["trimLevel"] = "newengland"
+        response = self.update(shed, token)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(shed.option_links.filter(option=standard).exists())
+        self.assertTrue(shed.option_links.filter(option=deluxe).exists())
+        self.assertTrue(shed.option_links.filter(option=self.unmapped).exists())

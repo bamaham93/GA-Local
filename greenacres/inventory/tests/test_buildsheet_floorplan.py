@@ -31,7 +31,10 @@ class BuildsheetFloorplanTests(SimpleTestCase):
 
     def test_saved_placement_uses_designer_orientation_and_opening_width(self):
         option = SimpleNamespace(
-            name="5ft double door", floorplan_width_ft=None, floorplan_depth_ft=None
+            name="5' Painted Door",
+            code="SPODD5",
+            floorplan_width_ft=None,
+            floorplan_depth_ft=None,
         )
         placement = SimpleNamespace(
             pos_x=0,

@@ -25,7 +25,7 @@ def floorplan_geometry(shed):
     FloorplanPlacement.pos_y is distance from the left gable; pos_x is
     distance from front. No unsaved or suggested positions are fabricated.
     """
-    from .designer_import import OPENING_ALIASES, _normalized_name
+    from .designer_option_mapping import OPENINGS, option_mapping
 
     length, width = float(shed.length), float(shed.width)
     if not all(isfinite(n) and n > 0 for n in (length, width)):
@@ -36,7 +36,9 @@ def floorplan_geometry(shed):
     ).all():
         option = placement.option_assignment.option
         name = option.name
-        opening = OPENING_ALIASES.get(_normalized_name(name))
+        key, _priority = option_mapping(option)
+        spec = OPENINGS.get(key)
+        opening = spec[1]["type"] if spec else None
         if "window box" in name.lower():
             continue
         x, y = float(placement.pos_y), float(placement.pos_x)

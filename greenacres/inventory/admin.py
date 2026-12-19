@@ -524,15 +524,27 @@ class ShedOptionAdmin(admin.ModelAdmin):
         "name",
         "code",
         "default_note",
+        "designer_feature",
         "is_locatable",
         "floorplan_width_ft",
         "floorplan_depth_ft",
     )
-    list_filter = ("is_locatable",)
+    list_filter = ("is_locatable", "designer_mapping")
     search_fields = ("name", "code", "default_note")
     ordering = ("name",)
+
+    @admin.display(description="Designer feature")
+    def designer_feature(self, obj):
+        from .designer_option_mapping import feature_label, option_mapping
+
+        key, priority = option_mapping(obj)
+        if not key:
+            return "Not mapped"
+        source = {0: "name", 1: "EBMS code", 2: "manual"}[priority]
+        return f"{feature_label(key)} ({source})"
+
     fieldsets = (
-        (None, {"fields": ("name", "code", "default_note")}),
+        (None, {"fields": ("name", "code", "default_note", "designer_mapping")}),
         (
             "Floorplan",
             {

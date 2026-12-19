@@ -15,13 +15,11 @@ from django.views.decorators.http import require_POST
 from stores.helpers import get_default_store, get_user_stores
 
 from .designer_import import (
-    OPENING_ALIASES,
-    SETTING_ALIASES,
     STYLE_IDS,
-    _normalized_name,
     inventory_signature,
     shed_preview,
 )
+from .designer_option_mapping import SETTINGS, OptionCatalog, opening_keys
 from .forms import ShedForm, ShedOptionFormSet
 from .models import DesignerCreation, FloorplanPlacement, Shed, ShedOption
 
@@ -89,96 +87,124 @@ def _position(wall, offset, width, length):
 
 
 def _mapped_rows(config):
-    catalog = defaultdict(list)
-    for option in ShedOption.objects.all().order_by("pk"):
-        name = _normalized_name(option.name)
-        if name in OPENING_ALIASES:
-            catalog[OPENING_ALIASES[name]].append(option)
-        elif name in SETTING_ALIASES:
-            catalog[SETTING_ALIASES[name]].append(option)
+    catalog = OptionCatalog(ShedOption.objects.all().order_by("pk"))
     rows = defaultdict(list)
+    errors = []
 
-    def add(key, position=None):
-        matches = catalog[key]
-        if len(matches) > 1:
-            raise ValueError(
-                f"Multiple inventory options match {key}. Review the catalog."
-            )
-        if not matches:
-            raise ValueError(
-                f"No inventory option matches {key}. Review the option catalog."
-            )
-        rows[matches[0].pk].append(position)
+    def add(*keys, position=None):
+        try:
+            option = catalog.resolve(*keys)
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            rows[option.pk].append(position)
 
     walls = config["walls"]
     if set(walls) != {"front", "back", "left", "right"} or config.get("unplaced"):
         raise ValueError("Place each opening on a wall before creating the shed.")
+    garage_count = 0
     for wall, openings in walls.items():
         if not isinstance(openings, list) or len(openings) > 100:
             raise ValueError("Review the number of openings on each wall.")
         for opening in openings:
-            kind = opening["type"]
-            if kind not in OPENING_ALIASES.values():
-                raise ValueError("Choose a recognized door or window.")
+            keys = opening_keys(opening, config.get("trimLevel", "signature"))
             for flag in ("shutters", "windowTrim"):
                 if flag in opening and type(opening[flag]) is not bool:
-                    raise ValueError("Review each window’s shutters and trim.")
-            add(kind, _position(wall, opening["x"], config["width"], config["length"]))
-            if kind.startswith("win"):
-                for field in ("shutters", "windowTrim"):
-                    if opening.get(field):
-                        add((field, True))
-    # CrossCut has no verified catalog mapping for these Designer specifications.
-    # Keep the working copy editable and identify the choices that need correction.
-    vents = config.get("vents", {})
-    unsupported = []
-    for key, default, label in [
-        ("wallRaise", 0, "raised walls"),
-        ("siding", "panel", "siding profile"),
-    ]:
-        if config.get(key, default) != default:
-            unsupported.append(label)
-    if vents.get("gable", "none") != "none":
-        unsupported.append("gable vents")
-    if vents.get("cupola", "none") != "none" or vents.get("copper"):
-        unsupported.append("cupola")
-    for opening in (o for wall in walls.values() for o in wall):
-        if any(
-            opening.get(key, value) != value
-            for key, value in (
-                ("finish", "wood"),
-                ("lite", "standard"),
-                ("hung", "slab"),
+                    raise ValueError("Review each window's shutters and trim.")
+            add(
+                *keys,
+                position=_position(
+                    wall, opening["x"], config["width"], config["length"]
+                ),
             )
-        ):
-            unsupported.append("door finish, glazing or hanging")
-        if opening["type"] == "garage" and any(
-            config.get("garageDoor", {}).get(key, value) != value
-            for key, value in (
-                ("style", "standard"),
-                ("panel", "sp"),
-                ("windows", "none"),
-                ("color", "white"),
-            )
-        ):
-            unsupported.append("garage door details")
-    if unsupported:
-        raise ValueError(
-            "Inventory cannot map these choices yet: "
-            + ", ".join(dict.fromkeys(unsupported))
-            + ". Revise the design before creating the shed."
-        )
-    for field, value in set(SETTING_ALIASES.values()):
-        if field in {"shutters", "windowTrim"}:
-            continue
-        if field == "interior":
-            selected = value in config.get("interior", [])
-        elif field == "vents.ridge":
-            selected = config.get("vents", {}).get("ridge") is True
+            if opening["type"].startswith("win"):
+                if opening.get("shutters"):
+                    add("shutters")
+                if opening.get("windowTrim"):
+                    if config.get("trimLevel") == "newengland":
+                        add("ned_window_trim", "window_trim")
+                    else:
+                        add("window_trim")
+            if opening["type"] == "garage":
+                garage_count += 1
+
+    def add_setting(field, value, *, count=1):
+        candidates = [
+            key
+            for key, (_, target, option_value) in SETTINGS.items()
+            if target == field and option_value == value
+        ]
+        if field == "siding" and value == "lap":
+            candidates = [
+                (
+                    "siding_lap"
+                    if config.get("sidingMaterial") == "vinyl"
+                    else "siding_lp_lap"
+                )
+            ]
+        elif field == "roof" and value == "metal":
+            candidates = [
+                "metal_roof_barn" if "barn" in config["style"] else "metal_roof_other"
+            ]
+        if not candidates:
+            errors.append(f"Inventory cannot map {field}: {value}.")
         else:
-            selected = config.get(field) == value
-        if selected:
-            add((field, value))
+            for _ in range(count):
+                add(*candidates)
+
+    if garage_count:
+        garage = config.get("garageDoor", {})
+        if not isinstance(garage, dict):
+            raise ValueError("Review garage door options.")
+        for field, default in (
+            ("style", "standard"),
+            ("panel", "sp"),
+            ("windows", "none"),
+            ("color", "white"),
+        ):
+            value = garage.get(field, default)
+            # Standard garage doors do not have Homestead window inserts.
+            if field == "windows" and garage.get("style", "standard") == "standard":
+                continue
+            if value != default:
+                add_setting(f"garageDoor.{field}", value, count=garage_count)
+
+    # Each selected non-opening setting must map to an actual ShedOption.
+    # Check values explicitly so unexpected configuration IDs cannot be dropped.
+    for field, default in (
+        ("wallRaise", 0),
+        ("siding", "panel"),
+        ("roof", "shingles"),
+        ("vents.gable", "none"),
+        ("vents.cupola", "none"),
+        ("vents.copper", False),
+        ("vents.ridge", False),
+        ("flooring", "standard"),
+        ("porch", False),
+        ("buildOnSite", False),
+    ):
+        if field.startswith("vents."):
+            value = config.get("vents", {}).get(field.split(".")[1], default)
+        else:
+            value = config.get(field, default)
+        if type(value) is not type(default):
+            raise ValueError(f"Review {field}.")
+        if value == default:
+            continue
+        add_setting(field, value)
+    interior = config.get("interior", [])
+    lofts = [
+        value
+        for value in interior
+        if isinstance(value, str) and value.startswith("loft")
+    ]
+    if "loft" in lofts or len(set(lofts)) > 1:
+        errors.append("Choose exactly one of the four storage loft variants.")
+    for value in dict.fromkeys(interior):
+        if value != "loft":
+            add_setting("interior", value)
+    if errors:
+        raise ValueError(" ".join(dict.fromkeys(errors)))
     return rows
 
 
@@ -199,7 +225,24 @@ def _forms(config, stage, store):
         for opening in wall
         if opening["type"].startswith("win")
     ]
+    door_walls = {
+        wall
+        for wall, openings in config["walls"].items()
+        if any(
+            o["type"] in {"single", "double5", "double6", "garage"} for o in openings
+        )
+    }
+    side = bool(door_walls & {"front", "back"})
+    gable = bool(door_walls & {"left", "right"})
+    door_location = (
+        Shed.DoorLocation.BOTH
+        if side and gable
+        else (
+            Shed.DoorLocation.SIDE if side else Shed.DoorLocation.GABLE if gable else ""
+        )
+    )
     data = dict(
+        door_location=door_location,
         width=config["width"],
         length=config["length"],
         style=next(

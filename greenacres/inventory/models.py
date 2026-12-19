@@ -39,6 +39,8 @@ from django_lifecycle import (
     hook,
 )
 
+from .designer_option_mapping import designer_mapping_choices
+
 logger = logging.getLogger(__name__)
 
 from .set_tag_models import (  # noqa: E402,F401
@@ -1731,6 +1733,17 @@ class ShedOption(models.Model):
         help_text=(
             "Optional EBMS product code for this option. Keep this matched to "
             "the product code used in EBMS."
+        ),
+    )
+    designer_mapping = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        choices=designer_mapping_choices,
+        help_text=(
+            "Designer feature represented by this catalog product. Automatic uses "
+            "verified EBMS codes and exact aliases. Choose a feature to override, "
+            "or mark it not a Designer feature."
         ),
     )
     default_note = models.CharField(

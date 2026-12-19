@@ -94,7 +94,7 @@ class DesignerCreateTests(TestCase):
     def test_missing_catalog_option_rolls_back_receipt_and_all_inventory_rows(self):
         from inventory.models import DesignerCreation
 
-        self.config["walls"]["back"].append({"type": "garage", "x": 0})
+        self.config["walls"]["back"].append({"type": "win30x36", "x": 0})
         response = self.create(Shed.Status.TO_ORDER)
         self.assertEqual(response.status_code, 422)
         self.assertFalse(DesignerCreation.objects.exists())
@@ -116,7 +116,9 @@ class DesignerCreateTests(TestCase):
         self.assertIn("cupola", response.json()["error"])
         self.assertFalse(Shed.objects.exists())
 
-    def test_notes_edit_fallback_includes_current_notes_and_saved_opening_treatments(self):
+    def test_notes_edit_fallback_includes_current_notes_and_saved_opening_treatments(
+        self,
+    ):
         self.config["notes"] = "Original Designer note"
         response = self.create(Shed.Status.WISH_LIST)
         self.assertEqual(response.status_code, 201, response.content)
@@ -146,3 +148,158 @@ class DesignerCreateTests(TestCase):
         self.assertEqual(
             reopened.context["designer_import"]["configuration"]["width"], 10
         )
+
+    def test_live_catalog_default_design_uses_actual_codes(self):
+        # The exact display names and duplicate window code from the supplied
+        # Dec. 19 CrossCut catalog screenshots.
+        self.window.delete()
+        records = [
+            ("5' Painted Door", "SPODD5"),
+            ("Window: 24x26", "SOW2436"),
+            ("Window: 24x36", "SOW2436"),
+            ("Miratec Window Trim", "SPOWT"),
+            ("Vinyl Shutters (pair)", "SOVS"),
+        ]
+        for name, code in records:
+            ShedOption.objects.create(name=name, code=code)
+        self.config.update(width=10, length=16)
+        self.config["walls"]["front"] = [
+            {"type": "double5", "x": 0},
+            {"type": "win24x36", "x": -5, "windowTrim": True},
+            {"type": "win24x36", "x": 5, "windowTrim": True, "shutters": True},
+        ]
+        for stage in (Shed.Status.WISH_LIST, Shed.Status.TO_ORDER):
+            response = self.create(stage)
+            self.assertEqual(response.status_code, 201, response.content)
+            shed = Shed.objects.get(pk=response.json()["shed_id"])
+            self.assertEqual(shed.door_location, Shed.DoorLocation.SIDE)
+            self.assertEqual(
+                dict(shed.option_links.values_list("option__code", "quantity")),
+                {"SPODD5": 1, "SOW2436": 2, "SPOWT": 2, "SOVS": 1},
+            )
+            self.assertFalse(
+                shed.option_links.filter(option__name__iexact="Window: 24x26").exists()
+            )
+            self.assertEqual(FloorplanPlacement.objects.filter(shed=shed).count(), 3)
+
+    def test_deluxe_door_and_trim_use_distinct_catalog_products(self):
+        for name, code in (
+            ("5' Painted Door", "SPODD5"),
+            ("5' Deluxe Double Door", "SODDD5"),
+            ("Miratec Window Trim", "SPOWT"),
+            ("New England Window Trim - Per Window", "SONEDWT"),
+        ):
+            ShedOption.objects.create(name=name, code=code)
+        self.config["trimLevel"] = "newengland"
+        self.config["walls"]["front"].append({"type": "double5", "x": 0})
+        self.config["walls"]["front"][0]["windowTrim"] = True
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        codes = set(shed.option_links.values_list("option__code", flat=True))
+        self.assertTrue({"SODDD5", "SONEDWT"} <= codes)
+        self.assertFalse({"SPODD5", "SPOWT"} & codes)
+
+    def test_upgrades_map_to_codes_and_seeded_features(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.apps import apps
+        from django.db import connection
+
+        migration = import_module(
+            "inventory.migrations.0096_shedoption_designer_mapping"
+        )
+        migration.seed_missing_options(apps, SimpleNamespace(connection=connection))
+        for name, code in (
+            ("Raised Wall - 12", "SORW12"),
+            ("Gable Vent", "SPOGV"),
+            ("Cupola 21", "SOC21"),
+            ("Treated Floor", "SOTF"),
+            ("Pressure Treated Floor", "SOPT"),
+            ("4' Loft - 2x6 Joists", "SOR4S"),
+            ("Workbench - 24", "SOWB2"),
+            ("Board And Batten Siding", "SPOBB"),
+        ):
+            ShedOption.objects.create(name=name, code=code)
+        self.config.update(
+            siding="batten",
+            wallRaise=12,
+            flooring="treated",
+            interior=["loft4_2x6", "workbench"],
+            vents={"gable": "painted", "cupola": "medium", "copper": True},
+            porch=True,
+        )
+        self.config["walls"]["left"] = [
+            {
+                "type": "single",
+                "x": 0,
+                "finish": "fiberglass",
+                "lite": "15lite",
+                "hung": "slab",
+            }
+        ]
+        self.config["walls"]["back"] = [{"type": "garage", "x": 0}]
+        self.config["garageDoor"] = {
+            "style": "homestead",
+            "panel": "lp",
+            "windows": "cascade",
+            "color": "black",
+        }
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        self.assertEqual(shed.door_location, Shed.DoorLocation.BOTH)
+        codes = set(shed.option_links.values_list("option__code", flat=True))
+        self.assertTrue(
+            {"SORW12", "SPOGV", "SOC21", "SOTF", "SOR4S", "SOWB2", "SPOBB"} <= codes
+        )
+        self.assertNotIn("SOPT", codes)
+        seeded = set(
+            shed.option_links.filter(option__code__isnull=True).values_list(
+                "option__designer_mapping", flat=True
+            )
+        )
+        self.assertTrue(
+            {
+                "single.fiberglass.15lite.slab",
+                "garage",
+                "garage_homestead",
+                "garage_long_panel",
+                "garage_window_cascade",
+                "garage_color_black",
+                "porch",
+                "cupola_copper",
+            }
+            <= seeded
+        )
+
+    def test_generic_loft_requires_exact_variant(self):
+        self.config["interior"] = ["loft"]
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("loft variants", response.json()["error"])
+        self.assertFalse(Shed.objects.exists())
+
+    def test_seed_migration_is_idempotent_and_corrects_partition_code(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.apps import apps
+        from django.db import connection
+
+        migration = import_module(
+            "inventory.migrations.0096_shedoption_designer_mapping"
+        )
+        partition = ShedOption.objects.create(
+            name="Partition - 14' Wide", code="Partition - 14' Wide"
+        )
+        editor = SimpleNamespace(connection=connection)
+        migration.seed_missing_options(apps, editor)
+        migration.seed_missing_options(apps, editor)
+        partition.refresh_from_db()
+        self.assertEqual(partition.code, "SOP14")
+        garage = ShedOption.objects.get(designer_mapping="garage")
+        self.assertIsNone(garage.code)
+        self.assertTrue(garage.is_locatable)
+        self.assertEqual(garage.floorplan_width_ft, 9)

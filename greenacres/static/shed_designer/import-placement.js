@@ -90,15 +90,19 @@ export function prepareImport(payload, defaults) {
   for (const option of payload.options) {
     const setting = option.setting;
     if (!setting || option.quantity <= 0) continue;
-    if (setting.key === 'vents.ridge') s.vents.ridge = setting.value;
+    if (['vents.ridge', 'vents.gable', 'vents.cupola', 'vents.copper'].includes(setting.key)) {
+      s.vents = { ...s.vents, [setting.key.split('.')[1]]: setting.value };
+    } else if (['garageDoor.style', 'garageDoor.panel', 'garageDoor.windows', 'garageDoor.color'].includes(setting.key)) {
+      s.garageDoor = { ...s.garageDoor, [setting.key.split('.')[1]]: setting.value };
+    }
     else if (setting.key === 'interior') { if (!s.interior.includes(setting.value)) s.interior.push(setting.value); }
-    else if (['flooring', 'shutters', 'windowTrim', 'porch', 'buildOnSite'].includes(setting.key)) s[setting.key] = setting.value;
+    else if (['flooring', 'shutters', 'windowTrim', 'porch', 'buildOnSite', 'wallRaise', 'siding', 'roof'].includes(setting.key)) s[setting.key] = setting.value;
   }
   const all = payload.options.filter(o => o.mapping === 'opening').flatMap(option => option.occurrences.map(occurrence => ({
     name: option.name, quantity: option.quantity, index: occurrence.index,
     preferredWall: occurrence.preferred_wall || occurrence.placement?.wall,
     savedPlacement: occurrence.placement,
-    opening: normalizeDoor({ type: option.designer_type, assignment_id: option.assignment_id, index: occurrence.index,
+    opening: normalizeDoor({ type: option.designer_type, ...option.opening_details, assignment_id: option.assignment_id, index: occurrence.index,
       ...(isWindow(option.designer_type) ? { shutters: !!s.shutters, windowTrim: s.windowTrim ?? styleOf(s).windowTrimDefault !== false } : {}) }),
   })));
   const fallbackWalls = Object.fromEntries(Object.entries(fallbackConfiguration?.walls || {}).map(([wall, openings]) => [wall, [...openings]]));
