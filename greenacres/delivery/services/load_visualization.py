@@ -7,10 +7,21 @@ from delivery.constraints import (
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
 )
-from delivery.services.shed_heights import get_height_alert, get_height_settings
+from delivery.services.shed_heights import (
+    DEFAULT_HEIGHT_SETTINGS,
+    get_height_alert,
+    get_height_settings,
+)
 from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure
 
 DECK_LENGTHS = {"top": Decimal("10"), "lower": Decimal("43")}
+
+
+def deck_lengths(item_configs):
+    profile = (item_configs or {}).get("_trailer")
+    if not profile:
+        return DECK_LENGTHS.copy()
+    return {deck: Decimal(profile[f"{deck}_length_ft"]) for deck in DECK_LENGTHS}
 
 
 def _positive_dimension(value):
@@ -43,7 +54,9 @@ def _kind(item):
     return "item"
 
 
-def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None):
+def build_load_visualization(
+    top_deck, lower_deck, undecided, item_configs=None, *, height_settings=None
+):
     """Represent base and allowance-adjusted lengths; positions are illustrative."""
     config_was_provided = item_configs is not None
     item_configs = item_configs or {}
@@ -65,7 +78,16 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
         for items in (top_deck, lower_deck, undecided)
         for item in items
     )
-    height_settings = get_height_settings() if has_sheds else {}
+    lengths = deck_lengths(item_configs)
+    height_settings = dict(
+        height_settings
+        or (get_height_settings() if has_sheds else DEFAULT_HEIGHT_SETTINGS)
+    )
+    if profile := item_configs.get("_trailer"):
+        for deck in lengths:
+            height_settings[f"{deck}_deck_height_inches"] = profile[
+                f"{deck}_height_inches"
+            ]
     from delivery.services.load_planner import _build_base_height_map
 
     base_heights = _build_base_height_map() if has_sheds else {}
@@ -85,25 +107,39 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
         allowance_total_inches = leading_clearance_inches
         boxes = []
         measurable_items = [(item, *_dimensions(item)) for item in items]
-        measurable_ids = {id(entry[0]) for entry in measurable_items if entry[1] is not None}
+        measurable_ids = {
+            id(entry[0]) for entry in measurable_items if entry[1] is not None
+        }
         for item_index, item in enumerate(items):
             length, width = _dimensions(item)
-            label = str(getattr(item, "serial", None) or getattr(item, "name", None) or
-                        getattr(item, "part_name", None) or f"Item {item.pk}")
+            label = str(
+                getattr(item, "serial", None)
+                or getattr(item, "name", None)
+                or getattr(item, "part_name", None)
+                or f"Item {item.pk}"
+            )
             if length is None:
                 unplaced.append(f"{label} (length unavailable)")
                 continue
             item_key = f"shed_{getattr(item, 'pk', '')}"
-            item_config = item_configs.get(item_key, {})
+            item_config = (
+                item_configs.get(item_key, {}) if isinstance(item, Shed) else {}
+            )
             front_eaves_inches = (
                 eaves_per_side_inches if bool(getattr(item, "NED", False)) else 0
             )
             rear_eaves_inches = front_eaves_inches
             eaves_inches = front_eaves_inches + rear_eaves_inches
-            item_clamp_inches = clamp_inches if item_config.get("clamps_required") else 0
-            has_following_item = any(id(candidate) in measurable_ids for candidate in items[item_index + 1 :])
+            item_clamp_inches = (
+                clamp_inches if item_config.get("clamps_required") else 0
+            )
+            has_following_item = any(
+                id(candidate) in measurable_ids for candidate in items[item_index + 1 :]
+            )
             margin_after_inches = margin_inches if has_following_item else 0
-            loaded_length = length + (eaves_inches + item_clamp_inches + margin_after_inches) / 12
+            loaded_length = (
+                length + (eaves_inches + item_clamp_inches + margin_after_inches) / 12
+            )
             is_first_lower_item = deck_name == "lower" and not boxes
             top_overhang_before_inches = (
                 top_deck_overhang_inches if is_first_lower_item else 0
@@ -113,56 +149,68 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 if is_first_lower_item
                 else 0
             )
-            allocated_length = loaded_length + (
-                top_overhang_before_inches + clearance_before_inches
-            ) / 12
+            allocated_length = (
+                loaded_length
+                + (top_overhang_before_inches + clearance_before_inches) / 12
+            )
             allowance_inches = eaves_inches + item_clamp_inches + margin_after_inches
             box_data = {
-                    "label": label,
-                    "kind": _kind(item),
-                    "id": getattr(item, "pk", None),
-                    "length": length,
-                    "eaves_inches": eaves_inches,
-                    "front_eaves_inches": front_eaves_inches,
-                    "rear_eaves_inches": rear_eaves_inches,
-                    "top_deck_overhang_inches": top_overhang_before_inches,
-                    "front_clearance_inches": clearance_before_inches,
-                    "allocated_length": allocated_length,
-                    "clamp_inches": item_clamp_inches,
-                    "margin_inches": margin_after_inches,
-                    "allowance_inches": allowance_inches,
-                    "loaded_length": loaded_length,
-                    "width": width,
-                    "x": position + front_eaves_inches / 12,
-                    "beyond_deck": position + loaded_length > float(DECK_LENGTHS[deck_name]),
-                    "clamps_required": bool(item_config.get("clamps_required")),
-                }
+                "label": label,
+                "kind": _kind(item),
+                "id": getattr(item, "pk", None),
+                "length": length,
+                "eaves_inches": eaves_inches,
+                "front_eaves_inches": front_eaves_inches,
+                "rear_eaves_inches": rear_eaves_inches,
+                "top_deck_overhang_inches": top_overhang_before_inches,
+                "front_clearance_inches": clearance_before_inches,
+                "allocated_length": allocated_length,
+                "clamp_inches": item_clamp_inches,
+                "margin_inches": margin_after_inches,
+                "allowance_inches": allowance_inches,
+                "loaded_length": loaded_length,
+                "width": width,
+                "x": position + front_eaves_inches / 12,
+                "beyond_deck": round(position + loaded_length, 8)
+                > float(lengths[deck_name]),
+                "clamps_required": bool(item_config.get("clamps_required")),
+                "clamps_reviewed": "clamps_required" in item_config,
+            }
             # Physical cargo overhang excludes clamp and spacing allowances.
-            physical_end = position + length + eaves_inches / 24
-            trailer_end = (float(DECK_LENGTHS["top"]) if deck_name == "lower" else 0) + physical_end
-            trailer_length = sum(float(value) for value in DECK_LENGTHS.values())
-            if trailer_end > trailer_length:
+            physical_end = position + length + eaves_inches / 12
+            trailer_end = (
+                float(lengths["top"]) if deck_name == "lower" else 0
+            ) + physical_end
+            trailer_length = sum(float(value) for value in lengths.values())
+            if round(trailer_end - trailer_length, 8) > 0:
                 overhang_inches = int(
-                    (Decimal(str(trailer_end - trailer_length)) * Decimal(12)).to_integral_value(
-                        rounding=ROUND_CEILING
-                    )
+                    (
+                        Decimal(str(round((trailer_end - trailer_length) * 12, 8)))
+                    ).to_integral_value(rounding=ROUND_CEILING)
                 )
                 overhang_alerts.append(
                     {
                         "item_label": label,
-                        "deck_label": "top deck" if deck_name == "top" else "lower deck",
+                        "deck_label": (
+                            "top deck" if deck_name == "top" else "lower deck"
+                        ),
                         "overhang_inches": overhang_inches,
                         "overhang_feet": overhang_inches // 12,
                         "overhang_remainder_inches": overhang_inches % 12,
                     }
                 )
             if isinstance(item, Shed):
-                from delivery.validators import get_shed_ground_height, get_shed_planning_height
+                from delivery.validators import (
+                    get_shed_ground_height,
+                    get_shed_planning_height,
+                )
 
                 shed_height_inches = int(
                     (
                         get_shed_planning_height(
-                            item, height_settings=height_settings, base_heights=base_heights
+                            item,
+                            height_settings=height_settings,
+                            base_heights=base_heights,
                         )
                         * Decimal(12)
                     ).quantize(Decimal("1"))
@@ -170,13 +218,19 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                 ground_height_inches = int(
                     (
                         get_shed_ground_height(
-                            item, deck_name, height_settings=height_settings, base_heights=base_heights
+                            item,
+                            deck_name,
+                            height_settings=height_settings,
+                            base_heights=base_heights,
                         )
                         * Decimal(12)
                     ).quantize(Decimal("1"))
                 )
                 deck_height_inches = ground_height_inches - shed_height_inches
-                if tallest_shed is None or ground_height_inches > tallest_shed["height_inches"]:
+                if (
+                    tallest_shed is None
+                    or ground_height_inches > tallest_shed["height_inches"]
+                ):
                     tallest_shed = {
                         "item_label": label,
                         "height_inches": ground_height_inches,
@@ -184,7 +238,8 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                         "deck_height_inches": deck_height_inches,
                         "deck_name": deck_name,
                         "shed_id": item.pk,
-                        "has_height_override": item.overall_height_override_inches is not None,
+                        "has_height_override": item.overall_height_override_inches
+                        is not None,
                         "height_override_note": item.height_override_note,
                     }
                 box_data.update(
@@ -192,7 +247,11 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                         "shed_id": item.pk,
                         "is_kit": item.is_kit,
                         "shed_style": item.get_style_display(),
-                        "shed_size": f"{width:g} x {length:g} ft" if width else f"{length:g} ft long",
+                        "shed_size": (
+                            f"{width:g} x {length:g} ft"
+                            if width
+                            else f"{length:g} ft long"
+                        ),
                         "overall_height_inches": shed_height_inches,
                         "overall_height_feet": shed_height_inches // 12,
                         "overall_height_remainder_inches": shed_height_inches % 12,
@@ -200,8 +259,11 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
                         "deck_height_inches": deck_height_inches,
                         "ground_height_inches": ground_height_inches,
                         "height_override_note": item.height_override_note,
-                        "has_height_override": item.overall_height_override_inches is not None,
-                        "height_alert": get_height_alert(ground_height_inches, height_settings),
+                        "has_height_override": item.overall_height_override_inches
+                        is not None,
+                        "height_alert": get_height_alert(
+                            ground_height_inches, height_settings
+                        ),
                     }
                 )
 
@@ -209,12 +271,18 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
             raw_used += length
             allowance_total_inches += allowance_inches
             position += loaded_length
+        remaining_inches = round((float(lengths[deck_name]) - position) * 12, 6)
         decks.append(
             {
                 "name": deck_name,
+                "height_inches": height_settings[f"{deck_name}_deck_height_inches"],
+                "remaining_inches": remaining_inches,
+                "difference_inches": abs(remaining_inches),
                 "leading_clearance_inches": leading_clearance_inches,
-                "top_deck_overhang_inches": top_deck_overhang_inches if deck_name == "lower" else 0,
-                "length": float(DECK_LENGTHS[deck_name]),
+                "top_deck_overhang_inches": (
+                    top_deck_overhang_inches if deck_name == "lower" else 0
+                ),
+                "length": float(lengths[deck_name]),
                 "used": position,
                 "raw_used": raw_used,
                 "allowance_inches": allowance_total_inches,
@@ -222,12 +290,13 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
             }
         )
         if deck_name == "top":
-            top_deck_overhang_inches = max(
-                0.0, (position - float(DECK_LENGTHS["top"])) * 12
+            top_deck_overhang_inches = max(0.0, -remaining_inches)
+            has_lower_items = any(
+                _dimensions(item)[0] is not None for item in lower_deck
             )
-            has_lower_items = any(_dimensions(item)[0] is not None for item in lower_deck)
             lower_front_clearance_inches = (
-                top_deck_overhang_inches + max(margin_inches, MARGIN_BETWEEN_SHEDS_INCHES)
+                top_deck_overhang_inches
+                + max(margin_inches, MARGIN_BETWEEN_SHEDS_INCHES)
                 if has_lower_items
                 else 0.0
             )
@@ -244,7 +313,9 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
         inches_total = tallest_shed["height_inches"]
         highest_point = {
             "label": tallest_shed["item_label"],
-            "deck_label": "top deck" if tallest_shed["deck_name"] == "top" else "lower deck",
+            "deck_label": (
+                "top deck" if tallest_shed["deck_name"] == "top" else "lower deck"
+            ),
             "height_inches": inches_total,
             "height_feet": inches_total // 12,
             "height_remainder_inches": inches_total % 12,
@@ -270,8 +341,12 @@ def build_load_visualization(top_deck, lower_deck, undecided, item_configs=None)
         "overhang_alerts": overhang_alerts,
         "highest_point": highest_point,
         "ground_height_inches": tallest_shed["height_inches"] if tallest_shed else None,
-        "ground_height_feet": tallest_shed["height_inches"] // 12 if tallest_shed else None,
-        "ground_height_remainder_inches": tallest_shed["height_inches"] % 12 if tallest_shed else None,
+        "ground_height_feet": (
+            tallest_shed["height_inches"] // 12 if tallest_shed else None
+        ),
+        "ground_height_remainder_inches": (
+            tallest_shed["height_inches"] % 12 if tallest_shed else None
+        ),
         "ground_height_shed": tallest_shed,
     }
 
@@ -282,4 +357,3 @@ def _nonnegative_dimension(value):
     except (InvalidOperation, TypeError, ValueError):
         return 0
     return int(number) if number.is_finite() and number >= 0 else 0
-

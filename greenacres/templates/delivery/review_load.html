@@ -80,11 +80,14 @@
   </div>
 
   <div class="alert alert-info" role="note">
-    <strong>Tip:</strong> Drag and drop sheds between the lists to assign them to the top or lower
-    deck. Use <em>Move to planned load</em> on an Extra Load Item to drag it to a planned load.
+    Drag sheds between deck lists to change decks. CrossCut places shade structures automatically.
+    Use <em>Move to planned load</em> for extra items.
   </div>
   <div id="assignment-alert" class="alert alert-danger d-none" role="alert"></div>
 
+  <div id="deck-panels">
+  {% partialdef load_plan inline %}
+  <div id="load-plan">
   {% if validation_warnings %}
   <div class="mb-3">
     <button class="btn btn-outline-warning btn-sm" type="button"
@@ -118,7 +121,23 @@
   {% endif %}
 
   <style>
-    .draggable-item {
+    #load-visualization {cursor: grab;}
+    #load-visualization [role=button] {cursor: pointer;}
+    #load-visualization .selected-cargo polygon,
+    #load-visualization [role=button]:focus-visible polygon {stroke: #073970; stroke-width: .27;}
+    #shed-positions li {padding-inline: .45rem; scroll-margin-top: 5rem;}
+    #shed-positions .active-shed, #shed-positions li:target {background: #edf6ff; box-shadow: inset 3px 0 #0d6efd;}
+    #shed-plan-status {min-height: 1.2rem;}
+    #shed-positions[inert] {opacity: .7;}
+    #load-visualization-detail:empty {display:none;}
+    #load-visualization-detail {overflow-wrap:anywhere;}
+    #load-visualization-legend {font-size: .8rem;}
+    @media (min-width: 992px) {
+      #load-plan .plan-drawing {position: sticky; top: 1rem; align-self: flex-start;}
+    }
+
+    .draggable-item[draggable=false] .drag-handle {display: none;}
+    .draggable-item[draggable=true] {
       cursor: grab;
     }
 
@@ -128,12 +147,11 @@
     }
   </style>
 
-  <div id="deck-panels">
   <section class="card mb-4" aria-labelledby="load-visualization-heading">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <strong id="load-visualization-heading">Trailer load visualization</strong>
       {% if is_management %}
-      <div class="d-flex gap-2">
+      <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-sm btn-outline-primary"
                 data-bs-toggle="modal" data-bs-target="#load-visualization-defaults-modal">
           Edit length defaults
@@ -144,24 +162,64 @@
         </button>
       </div>
       {% endif %}
-      <div class="btn-group btn-group-sm" role="group" aria-label="Visualization controls">
-        <button type="button" id="load-view-left" class="btn btn-outline-secondary">Rotate left</button>
-        <button type="button" id="load-view-right" class="btn btn-outline-secondary">Rotate right</button>
-        <button type="button" id="load-view-top" class="btn btn-outline-secondary">Top view</button>
-        <button type="button" id="load-view-bottom" class="btn btn-outline-secondary">Bottom view</button>
-        <button type="button" id="load-view-reset" class="btn btn-outline-secondary">Reset view</button>
+      <div class="d-flex gap-1 flex-wrap" role="group" aria-label="Visualization controls">
+        <button type="button" id="load-view-left" class="btn btn-sm btn-outline-secondary">Rotate left</button>
+        <button type="button" id="load-view-right" class="btn btn-sm btn-outline-secondary">Rotate right</button>
+        <button type="button" id="load-view-top" class="btn btn-sm btn-outline-secondary">Top view</button>
+        <button type="button" id="load-view-bottom" class="btn btn-sm btn-outline-secondary">Bottom view</button>
+        <button type="button" id="load-view-side" class="btn btn-sm btn-outline-secondary">Side view</button>
+        <button type="button" id="load-view-out" class="btn btn-sm btn-outline-secondary" aria-label="Zoom out">−</button>
+        <button type="button" id="load-view-in" class="btn btn-sm btn-outline-secondary" aria-label="Zoom in">+</button>
+        <button type="button" id="load-view-reset" class="btn btn-sm btn-outline-secondary">Reset view</button>
       </div>
     </div>
     <div class="card-body">
-      {% if load_visualization.highest_point %}
-        <p class="mb-2"><strong>Highest point on load:</strong> {{ load_visualization.highest_point.height_feet }}' {{ load_visualization.highest_point.height_remainder_inches }}"</p>
-      {% endif %}
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3 small">
+        {% if is_management %}
+          <label class="fw-semibold" for="load-trailer">Trailer</label>
+          <select class="form-select form-select-sm w-auto mw-100" id="load-trailer" data-url="{% url 'set_load_trailer' load.pk %}">
+            <option value="" {% if not trailer_profile %}selected{% endif %}>Standard fifth wheel</option>
+            {% if trailer_profile and not current_profile %}
+              <option disabled selected value="snapshot">{{ trailer_profile.name }} · saved dimensions</option>
+            {% endif %}
+            {% for trailer in trailer_profiles %}
+              <option value="{{ trailer.pk }}" {% if trailer == current_profile %}selected{% endif %}>{{ trailer.name }}</option>
+            {% endfor %}
+          </select>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-trailer-action="new">New trailer</button>
+          {% if current_profile %}<button type="button" class="btn btn-sm btn-outline-secondary" data-trailer-action="edit">Edit trailer</button>{% endif %}
+          <span role="status" id="trailer-status"></span>
+        {% else %}
+          <strong>{{ trailer_profile.name|default:"Standard fifth wheel" }}</strong>
+        {% endif %}
+        <span class="text-muted">{{ trailer_length|floatformat:"-2" }} ft total · deck heights above ground
+          {% for deck in load_visualization.decks %} · {{ deck.name }} {{ deck.height_inches }}″{% endfor %}
+        </span>
+      </div>
+      <div class="row g-2 mb-3 small">
+        {% with high=load_visualization.highest_point %}
+          {% if high %}
+            <div class="col-sm"><div class="border rounded p-2 h-100">
+              Highest point on load · {{ high.label }}
+              <div class="fw-semibold fs-6">{{ high.height_feet }}′ {{ high.height_remainder_inches }}″ above ground</div>
+            </div></div>
+          {% endif %}
+        {% endwith %}
+        {% for deck in load_visualization.decks %}
+          <div class="col-sm"><div class="border rounded p-2 h-100 {% if deck.remaining_inches < 0 %}border-danger text-danger{% endif %}">
+            {{ deck.name|title }} deck · including allowances
+            <div class="fw-semibold fs-6">
+              {{ deck.used|floatformat:2 }} / {{ deck.length|floatformat:"-2" }} ft
+              {% if deck.boxes %} · {{ deck.difference_inches|floatformat:"-2" }} in {% if deck.remaining_inches < 0 %}over{% else %}left{% endif %}{% endif %}
+            </div>
+          </div></div>
+        {% endfor %}
+      </div>
       {% for alert in load_visualization.height_alerts %}
         <div class="alert alert-{{ alert.level }} py-2 mb-2" role="status">
           <strong>{{ alert.label }}:</strong> {{ alert.message }}
           {% if is_management %}<button type="button" class="btn btn-sm btn-outline-dark ms-2 js-edit-shed-height"
-            data-shed-id="{{ alert.shed_id }}" data-height-inches="{{ alert.shed_height_inches }}"
-            data-height-note="{{ alert.height_override_note }}">Edit height</button>{% endif %}
+            data-shed-id="{{ alert.shed_id }}">Edit height</button>{% endif %}
         </div>
       {% endfor %}
       {% for alert in load_visualization.overhang_alerts %}
@@ -171,17 +229,18 @@
         </div>
       {% endfor %}
       <div class="row g-3">
-        <div class="col-lg-9">
+        <div class="col-lg-9 plan-drawing">
           <svg id="load-visualization" class="w-100 border rounded bg-light"
-               style="height: min(60vw, 520px); min-height: 290px; touch-action: none;"
-               role="img" aria-label="Schematic 3D view of the top and lower decks"
-               title="Drag to rotate; scroll to zoom."
-               data-height-edit-url="{% if is_management %}{% url 'update_shed_height_override' 0 %}{% endif %}"
-               data-clamp-url="{% if is_management %}{% url 'toggle_item_clamps' load.id 0 %}{% endif %}"></svg>
+               style="height: clamp(225px, 37vw, 490px); touch-action: none;"
+               role="group" aria-label="Schematic 3D view of the top and lower decks"
+               title="Drag to rotate; use + or − to zoom."
+               data-height-edit-url="{% if is_management %}{% url 'update_shed_height_override' 0 %}{% endif %}"></svg>
+          <div id="load-visualization-legend" class="small d-flex flex-wrap gap-3 mt-2 text-muted"></div>
+          <div id="load-visualization-detail" class="small p-2 mt-2 rounded bg-light" aria-live="polite">Select a shed for details. Drag to rotate or use the view buttons.</div>
         </div>
         <div class="col-lg-3">
-          <div id="load-visualization-detail" class="small mb-3" aria-live="polite">Select a block for details.</div>
-          <div id="load-visualization-legend" class="small"></div>
+          {% include "delivery/includes/shed_positions.html" %}
+
           {% if load_visualization.unplaced %}
             <p class="small mt-3 mb-1"><strong>Not shown on a deck:</strong></p>
             <ul class="small mb-0">
@@ -190,7 +249,7 @@
           {% endif %}
         </div>
       </div>
-      <details class="mt-3">
+      <details class="mt-3" id="load-dimensions">
         <summary class="fw-semibold">Dimensions and allowances</summary>
       <div class="table-responsive mt-2">
         <table class="table table-sm table-bordered align-middle mb-0">
@@ -208,14 +267,19 @@
             <tbody>
               <tr class="table-secondary">
                 <th scope="row">{{ deck.name|title }} deck total</th>
-6                <td></td>
+                <td></td>
                 <td class="text-end fw-semibold">{{ deck.raw_used|floatformat:2 }}</td>
                 <td colspan="3" class="text-end">{{ deck.allowance_inches|floatformat:0 }} in total</td>
                 <td class="text-end fw-semibold">{{ deck.used|floatformat:2 }}</td>
               </tr>
+              {% if deck.leading_clearance_inches %}
+                <tr><th scope="row">Front allowance</th><td colspan="6">
+                  {{ deck.leading_clearance_inches|floatformat:"-2" }} in including {{ deck.top_deck_overhang_inches|floatformat:"-2" }} in from the top deck
+                </td></tr>
+              {% endif %}
               {% for item in deck.boxes %}
                 <tr>
-                  <th scope="row">{{ item.label }}</th>
+                  <th scope="row">{{ item.label }}{% if item.clamps_required %} · Clamps{% endif %}</th>
                   <td class="text-end">{% if item.overall_height_inches %}{{ item.overall_height_feet }}' {{ item.overall_height_remainder_inches }}"{% else %}—{% endif %}</td>
                   <td class="text-end">{{ item.length|floatformat:2 }}</td>
                   <td class="text-end">{{ item.eaves_inches|floatformat:0 }}</td>
@@ -233,115 +297,12 @@
       </details>
     </div>
   </section>
-  <div class="modal fade" id="load-visualization-defaults-modal" tabindex="-1"
-       aria-labelledby="load-visualization-defaults-title" aria-hidden="true">
-    <div class="modal-dialog">
-      <form method="post" action="{% url 'update_load_visualization_defaults' load.id %}" class="modal-content">
-        {% csrf_token %}
-        <div class="modal-header">
-          <h5 class="modal-title" id="load-visualization-defaults-title">Length allowances for this load</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <p class="small text-muted">These values are saved with this load. Zero disables an allowance. Eaves are applied on both sides of NED sheds; clamp length is applied only to sheds marked “Clamps Required.”</p>
-          <div class="mb-3">
-            <label for="default-item-margin" class="form-label">Gap between consecutive items (inches)</label>
-            <input class="form-control" id="default-item-margin" name="margin_between_sheds_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.margin_between_sheds_inches }}" required>
-          </div>
-          <div class="mb-3">
-            <label for="default-ned-eaves" class="form-label">NED eaves per side (inches)</label>
-            <input class="form-control" id="default-ned-eaves" name="ned_eaves_per_side_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.ned_eaves_per_side_inches }}" required>
-          </div>
-          <div>
-            <label for="default-clamp-length" class="form-label">Clamp allowance (inches)</label>
-            <input class="form-control" id="default-clamp-length" name="clamp_length_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.clamp_length_inches }}" required>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save defaults</button>
-        </div>
-      </form>
-    </div>
-  </div>
-  {% if is_management %}
-  <div class="modal fade" id="height-settings-modal" tabindex="-1" aria-labelledby="height-settings-title" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="height-settings-title">Shed heights and height alerts</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <h6>Configured style and width defaults</h6>
-          <p class="small text-muted">These are overall base heights. Recorded wall raises, vents, cupolas, and metal roof adjustments are added; a shed-specific overall height override replaces the estimate for that shed.</p>
-          <div class="table-responsive mb-3">
-            <table class="table table-sm table-bordered">
-              <thead><tr><th>Style</th><th>Width</th><th>Overall height</th></tr></thead>
-              <tbody>
-                {% for profile in height_profiles %}
-                <tr><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
-                {% empty %}<tr><td colspan="3" class="text-muted">No style height profiles are configured.</td></tr>{% endfor %}
-              </tbody>
-            </table>
-          </div>
-          <form method="post" action="{% url 'update_shed_height_profile' %}" class="border rounded p-3 mb-4">
-            {% csrf_token %}
-            <h6>Set or update a default height</h6>
-            <div class="row g-2 align-items-end">
-              <div class="col-md-5"><label class="form-label" for="height-profile-style">Style</label><select class="form-select" id="height-profile-style" name="style" required><option value="">Select</option>{% for value,label in shed_style_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
-              <div class="col-md-3"><label class="form-label" for="height-profile-width">Width</label><select class="form-select" id="height-profile-width" name="width"><option value="">All widths</option>{% for value,label in shed_width_choices %}<option value="{{ value }}">{{ label }} ft</option>{% endfor %}</select></div>
-              <div class="col-md-2"><label class="form-label" for="height-profile-feet">Feet</label><input class="form-control" id="height-profile-feet" name="height_feet" type="number" min="0" max="30" required></div>
-              <div class="col-md-2"><label class="form-label" for="height-profile-inches">Inches</label><input class="form-control" id="height-profile-inches" name="height_inches" type="number" min="0" max="11" value="0" required></div>
-            </div>
-            <button class="btn btn-primary btn-sm mt-3" type="submit">Save default height</button>
-          </form>
-
-          <form method="post" action="{% url 'update_height_alert_settings' %}" class="border rounded p-3">
-            {% csrf_token %}
-            <h6>Height thresholds and option adjustments</h6>
-            <p class="small text-muted">Alert thresholds are in inches. The highest threshold reached is shown. Adjustments are also in inches; a metal roof defaults to no added height until you set the measured difference.</p>
-            <div class="row g-2">
-              {% for field in height_threshold_fields %}
-              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
-              {% endfor %}
-            </div>
-            <div class="row g-2 mt-1">
-              {% for field in height_modifier_fields %}
-              <div class="col-md-3"><label class="form-label" for="{{ field.key }}">{{ field.label }} (in)</label><input class="form-control" id="{{ field.key }}" name="{{ field.key }}" type="number" min="0" max="360" value="{{ field.value }}" required></div>
-              {% endfor %}
-            </div>
-            <div class="row g-2 mt-1">
-              {% for field in height_message_fields %}
-              <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} message</label><textarea class="form-control" id="{{ field.key }}" name="{{ field.key }}" rows="2" maxlength="240" required>{{ field.value }}</textarea></div>
-              {% endfor %}
-            </div>
-            <button class="btn btn-primary btn-sm mt-3" type="submit">Save height thresholds</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="modal fade" id="shed-height-override-modal" tabindex="-1" aria-labelledby="shed-height-override-title" aria-hidden="true">
-    <div class="modal-dialog">
-      <form id="shed-height-override-form" method="post" class="modal-content">
-        {% csrf_token %}
-        <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific overall height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body">
-          <p class="small text-muted">Enter the final overall height including any raised walls, top vents, metal roofing, or combinations. Leave both height fields blank to remove the override and return to the configured estimate.</p>
-          <div class="row g-2"><div class="col"><label class="form-label" for="shed-height-feet">Feet</label><input class="form-control" id="shed-height-feet" name="height_feet" type="number" min="0" max="30"></div><div class="col"><label class="form-label" for="shed-height-inches">Inches</label><input class="form-control" id="shed-height-inches" name="height_inches" type="number" min="0" max="11"></div></div>
-          <label class="form-label mt-3" for="shed-height-note">Options / measurement note</label><input class="form-control" id="shed-height-note" name="height_override_note" maxlength="240" placeholder="e.g., 12 in wall raise, ridge vent, metal roof">
-        </div>
-        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save shed height</button></div>
-      </form>
-    </div>
-  </div>
-  {% endif %}
   {{ load_visualization|json_script:"load-visualization-data" }}
 
+  <p class="small text-muted">Deck capacity includes eaves, gaps, marked clamps and front clearance. Unplaced items are excluded.</p>
   <div class="row mb-3">
     <div class="col">
-      <h3>Total Trailer <small class="text-muted">(Used: {{ total_used }} / 53.00 ft, Remaining: {{ total_remaining }} ft)</small></h3>
+      <h3>Total Trailer <small class="text-muted">({{ total_used|floatformat:2 }} / {{ trailer_length|floatformat:"-2" }} ft allocated)</small></h3>
       <div class="progress mb-2" aria-label="Total trailer capacity">
         <div
           id="total-trailer-progress"
@@ -350,7 +311,7 @@
           style="width: {{ total_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ total_used }}"
           aria-valuemin="0"
-          aria-valuemax="53"
+          aria-valuemax="{{ trailer_length }}"
         ></div>
       </div>
     </div>
@@ -358,19 +319,19 @@
 
   <div class="row mb-3">
     <div class="col">
-      <h3>Top Deck <small class="text-muted">(Used: {{ top_used }} / 10.00 ft, Remaining: {{ top_remaining }} ft)</small></h3>
+      <h3>Top Deck <small class="text-muted">({{ top_used|floatformat:2 }} / {{ top_length|floatformat:"-2" }} ft allocated)</small></h3>
       <div class="progress mb-2" aria-label="Top deck capacity">
         <div id="top-deck-progress" class="progress-bar {% if top_overhang_critical %}bg-danger{% elif top_overhang_warning %}bg-warning{% else %}bg-primary{% endif %}"
           role="progressbar"
           style="width: {{ top_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ top_used }}"
           aria-valuemin="0"
-          aria-valuemax="10"
+          aria-valuemax="{{ top_length }}"
         ></div>
       </div>
       <ul class="list-group" id="top-deck">
         {% for item in top_deck %}
-        <li class="list-group-item draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+        <li class="list-group-item draggable-item" draggable="{% if item.planner_assigned_deck or item.structure_style or item.style %}true{% else %}false{% endif %}" data-kind="{% if item.structure_style %}shade{% else %}shed{% endif %}" data-shed-id="{{ item.id }}">
           <div class="d-flex align-items-center justify-content-between">
             <div class="d-flex align-items-center flex-grow-1">
               <span class="drag-handle me-2" aria-hidden="true">⠿</span>
@@ -401,22 +362,10 @@
               {% endif %}
             </div>
           </div>
-          <!-- Clamp requirement toggle -->
-          {% if item.serial %}
-          <div class="mt-2 ps-4">
-            <div class="form-check">
-              <input
-                class="form-check-input clamp-toggle"
-                type="checkbox"
-                id="clamp-{{ item.id }}"
-                data-shed-id="{{ item.id }}"
-                data-load-id="{{ load.id }}"
-              >
-              <label class="form-check-label" for="clamp-{{ item.id }}">
-                <small>🔗 Clamps Required</small>
-              </label>
-            </div>
-          </div>
+          {% if item.planner_position %}
+            <a class="small ms-4" href="#shed-position-{{ item.pk }}">
+              Position {{ item.planner_position.number }} · {{ item.planner_position.clamps|yesno:"Clamps required,No clamps,Review clamps" }}
+            </a>
           {% endif %}
           {% if item.structure_style %}
             <div class="mt-2"
@@ -477,7 +426,7 @@
       </ul>
     </div>
     <div class="col">
-      <h3>Lower Deck <small class="text-muted">(Used: {{ effective_lower_used }} / 43.00 ft, Remaining: {{ lower_remaining }} ft)</small></h3>
+      <h3>Lower Deck <small class="text-muted">({{ effective_lower_used|floatformat:2 }} / {{ lower_length|floatformat:"-2" }} ft allocated)</small></h3>
       <div class="progress mb-2" aria-label="Lower deck capacity">
         <div
           id="lower-deck-progress"
@@ -486,12 +435,12 @@
           style="width: {{ lower_capacity_percent|floatformat:2 }}%"
           aria-valuenow="{{ effective_lower_used }}"
           aria-valuemin="0"
-          aria-valuemax="43"
+          aria-valuemax="{{ lower_length }}"
         ></div>
       </div>
       <ul class="list-group" id="lower-deck">
         {% for item in lower_deck %}
-        <li class="list-group-item draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+        <li class="list-group-item draggable-item" draggable="{% if item.planner_assigned_deck or item.structure_style or item.style %}true{% else %}false{% endif %}" data-kind="{% if item.structure_style %}shade{% else %}shed{% endif %}" data-shed-id="{{ item.id }}">
           <div class="d-flex align-items-center justify-content-between">
             <div class="d-flex align-items-center flex-grow-1">
               <span class="drag-handle me-2" aria-hidden="true">⠿</span>
@@ -522,22 +471,10 @@
               {% endif %}
             </div>
           </div>
-          <!-- Clamp requirement toggle -->
-          {% if item.serial %}
-          <div class="mt-2 ps-4">
-            <div class="form-check">
-              <input
-                class="form-check-input clamp-toggle"
-                type="checkbox"
-                id="clamp-{{ item.id }}"
-                data-shed-id="{{ item.id }}"
-                data-load-id="{{ load.id }}"
-              >
-              <label class="form-check-label" for="clamp-{{ item.id }}">
-                <small>🔗 Clamps Required</small>
-              </label>
-            </div>
-          </div>
+          {% if item.planner_position %}
+            <a class="small ms-4" href="#shed-position-{{ item.pk }}">
+              Position {{ item.planner_position.number }} · {{ item.planner_position.clamps|yesno:"Clamps required,No clamps,Review clamps" }}
+            </a>
           {% endif %}
           {% if item.structure_style %}
             <div class="mt-2"
@@ -605,7 +542,7 @@
       <h4 class="text-warning">Assigned to Load (Unplaced)</h4>
       <ul class="list-group" id="undecided">
         {% for item in undecided_sheds %}
-        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ item.id }}">
+        <li class="list-group-item list-group-item-warning d-flex align-items-center draggable-item" draggable="{% if item.planner_assigned_deck or item.structure_style or item.style %}true{% else %}false{% endif %}" data-kind="{% if item.structure_style %}shade{% else %}shed{% endif %}" data-shed-id="{{ item.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
             {{ item.serial }}{% if item.customer_code %} — Customer: {{ item.customer_code }}{% endif %}{% if item.style %} — {{ item.planning_code }}{% endif %}
@@ -667,13 +604,16 @@
   </div>
   {% endif %}
 
+  </div>
+  {% endpartialdef %}
+
   <div class="row">
     <div class="col-md-6">
       <h4>Unassigned Sheds</h4>
       <ul class="list-group" id="unassigned">
         {% for row in unassigned_shed_rows %}
         {% with shed=row.shed recommendation=row.recommendation %}
-        <li class="list-group-item {% if recommendation and recommendation.recommended %}list-group-item-success{% endif %} d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ shed.id }}">
+        <li class="list-group-item {% if recommendation and recommendation.recommended %}list-group-item-success{% endif %} d-flex align-items-center draggable-item" draggable="true" data-kind="shed" data-shed-id="{{ shed.id }}">
           <span class="badge bg-secondary me-2">{{ shed.get_status_display }}</span>
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
@@ -693,7 +633,7 @@
       <h4>Unassigned Shade Structures</h4>
       <ul class="list-group" id="unassigned-shade">
         {% for structure in unassigned_shade_structures %}
-        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-shed-id="{{ structure.id }}">
+        <li class="list-group-item d-flex align-items-center draggable-item" draggable="true" data-kind="shade" data-shed-id="{{ structure.id }}">
           <span class="drag-handle me-2" aria-hidden="true">⠿</span>
           <span>
             {{ structure.serial }}{% if structure.customer_code %} — Customer: {{ structure.customer_code }}{% endif %}
@@ -753,12 +693,77 @@
       </ul>
     </div>
   </div>
+</div>{# end #deck-panels #}
 {% if is_management %}
+  <div class="modal fade" id="trailer-modal" tabindex="-1" aria-labelledby="trailer-title" aria-hidden="true">
+    <div class="modal-dialog">
+      <form method="post" id="trailer-form" class="modal-content" action="{% url 'set_load_trailer' load.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="profile_id">
+        <div class="modal-header">
+          <h5 class="modal-title" id="trailer-title">Fifth-wheel trailer</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <label for="trailer-name" class="form-label">Trailer name</label>
+          <input id="trailer-name" class="form-control mb-3" name="name" maxlength="80" required>
+          {% for deck in load_visualization.decks %}
+            <fieldset class="row g-2 mb-3">
+              <legend class="fs-6 fw-semibold mb-0">{{ deck.name|title }} deck</legend>
+              <div class="col-6"><label for="{{ deck.name }}-length">Length (ft)</label>
+                <input class="form-control" type="number" id="{{ deck.name }}-length" name="{{ deck.name }}_length_ft" min="0.01" max="999.99" step="0.01" required>
+              </div>
+              <div class="col-6"><label for="{{ deck.name }}-height">Ground height (in)</label>
+                <input class="form-control" type="number" id="{{ deck.name }}-height" name="{{ deck.name }}_height_inches" min="1" max="32767" step="1" required>
+              </div>
+            </fieldset>
+          {% endfor %}
+          <p class="small text-muted mb-0">The profile is available for future loads. Only this load will use the new dimensions now. Check clearance and overhang after switching trailers.</p>
+        </div>
+        <div class="modal-footer">
+          <span role="status" class="small me-auto"></span>
+          <button type="submit" class="btn btn-primary">Save and use on this load</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="modal fade" id="load-visualization-defaults-modal" tabindex="-1"
+       aria-labelledby="load-visualization-defaults-title" aria-hidden="true">
+    <div class="modal-dialog">
+      <form method="post" action="{% url 'update_load_visualization_defaults' load.id %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="load-visualization-defaults-title">Length allowances for this load</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">Changes save automatically for this load. The lower deck keeps at least 6 inches of front clearance. Each NED shed gets two eaves allowances. Only marked sheds get a clamp allowance.</p>
+          <div class="mb-3">
+            <label for="default-item-margin" class="form-label">Gap between consecutive items (inches)</label>
+            <input class="form-control" id="default-item-margin" name="margin_between_sheds_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.margin_between_sheds_inches }}" required>
+          </div>
+          <div class="mb-3">
+            <label for="default-ned-eaves" class="form-label">NED eaves per side (inches)</label>
+            <input class="form-control" id="default-ned-eaves" name="ned_eaves_per_side_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.ned_eaves_per_side_inches }}" required>
+          </div>
+          <div>
+            <label for="default-clamp-length" class="form-label">Clamp allowance (inches)</label>
+            <input class="form-control" id="default-clamp-length" name="clamp_length_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.clamp_length_inches }}" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <span role="status" class="small me-auto"></span>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Done</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <div class="modal fade" id="height-settings-modal" tabindex="-1" aria-labelledby="height-settings-title" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="height-settings-title">Shed heights and height alerts</h5>
+          <h5 class="modal-title" id="height-settings-title">Shed heights and alerts · all loads</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -767,9 +772,9 @@
           <div class="table-responsive mb-3">
             <table class="table table-sm table-bordered">
               <thead><tr><th>Style</th><th>Width</th><th>Shed height</th></tr></thead>
-              <tbody>
+              <tbody id="height-profiles">
                 {% for profile in height_profiles %}
-                <tr><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
+                <tr data-style="{{ profile.style_value }}" data-width="{{ profile.width|default:'' }}" data-feet="{{ profile.height_feet }}" data-inches="{{ profile.height_inches }}"><td>{{ profile.style }}</td><td>{{ profile.width|default:"All widths" }}</td><td>{{ profile.height_feet }}' {{ profile.height_inches }}"</td></tr>
                 {% empty %}<tr><td colspan="3" class="text-muted">No style height profiles are configured.</td></tr>{% endfor %}
               </tbody>
             </table>
@@ -783,12 +788,12 @@
               <div class="col-md-2"><label class="form-label" for="height-profile-feet">Feet</label><input class="form-control" id="height-profile-feet" name="height_feet" type="number" min="0" max="30" required></div>
               <div class="col-md-2"><label class="form-label" for="height-profile-inches">Inches</label><input class="form-control" id="height-profile-inches" name="height_inches" type="number" min="0" max="11" value="0" required></div>
             </div>
-            <button class="btn btn-primary btn-sm mt-3" type="submit">Save default height</button>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Apply default to all loads</button> <span role="status" class="small"></span>
           </form>
 
           <form method="post" action="{% url 'update_height_alert_settings' %}" class="border rounded p-3">
             {% csrf_token %}
-            <h6>Height thresholds and option adjustments</h6>
+            <h6>Height thresholds and option adjustments</h6><p class="small">Deck heights here apply to the standard trailer. Named trailers keep their own heights.</p>
             <p class="small text-muted">Alert thresholds and adjustments are in inches. Ground-to-top load height includes the configured trailer deck height; the load displays only its tallest assigned shed position. A metal roof defaults to no added height until you set the measured difference.</p>
             <div class="row g-2">
               {% for field in height_threshold_fields %}
@@ -805,7 +810,7 @@
               <div class="col-md-4"><label class="form-label" for="{{ field.key }}">{{ field.label }} message</label><textarea class="form-control" id="{{ field.key }}" name="{{ field.key }}" rows="2" maxlength="240" required>{{ field.value }}</textarea></div>
               {% endfor %}
             </div>
-            <button class="btn btn-primary btn-sm mt-3" type="submit">Save height thresholds</button>
+            <button class="btn btn-primary btn-sm mt-3" type="submit">Apply settings to all loads</button> <span role="status" class="small"></span>
           </form>
         </div>
       </div>
@@ -817,18 +822,18 @@
         {% csrf_token %}
         <div class="modal-header"><h5 class="modal-title" id="shed-height-override-title">Shed-specific height</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
-          <p class="small text-muted">Enter the shed height from its base to roof peak, including any raised walls, top vents, metal roofing, or combinations. The deck height is added when calculating the load’s ground-to-top height. Leave both height fields blank to remove the override and return to the configured estimate.</p>
+          <p class="small text-muted">Enter the shed height from its base to roof peak, including any raised walls, top vents, metal roofing, or combinations. The deck height is added when calculating the load’s ground-to-top height. Changes save automatically for this shed. Use the estimate to remove a measured override.</p>
           <div class="row g-2"><div class="col"><label class="form-label" for="shed-height-feet">Feet</label><input class="form-control" id="shed-height-feet" name="height_feet" type="number" min="0" max="30"></div><div class="col"><label class="form-label" for="shed-height-inches">Inches</label><input class="form-control" id="shed-height-inches" name="height_inches" type="number" min="0" max="11"></div></div>
           <label class="form-label mt-3" for="shed-height-note">Options / measurement note</label><input class="form-control" id="shed-height-note" name="height_override_note" maxlength="240" placeholder="e.g., 12 in wall raise, ridge vent, metal roof">
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save shed height</button></div>
+        <div class="modal-footer"><span role="status" class="small me-auto"></span>
+          <button type="button" class="btn btn-outline-secondary" id="use-height-estimate">Use estimate</button>
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button></div>
       </form>
     </div>
   </div>
   {% endif %}
-</div>{# end #deck-panels #}
 </div>{# end container #}
-<script defer src="{% static 'delivery/load_visualization.js' %}"></script>
 
 {% if planned_loads %}
   {% include "delivery/includes/extra_load_item_plan_modal.html" %}
@@ -845,126 +850,49 @@
   const currentLoadId = '{{ load.id }}';
 
   // Partial refresh: replace only the dynamic deck panels, not the full page.
-  const refreshDeckPanels = () => {
-    htmx.ajax('GET', window.location.href, {
-      target: '#deck-panels',
-      select: '#deck-panels',
-      swap: 'outerHTML'
-    });
-  };
+  const refreshDeckPanels = () => htmx.ajax('GET', window.location.pathname, {
+    target: '#deck-panels',
+    select: '#deck-panels',
+    swap: 'outerHTML'
+  });
 
   // An extra item moved to another load leaves this load's panels.
   document.addEventListener('extra-load-item:assigned', refreshDeckPanels);
 
-  function initDragDrop() {
-    // Scoped to the deck panels so the plan modal's drag card keeps its own payload.
-    document.querySelectorAll('#deck-panels [draggable=true]').forEach(item => {
-      item.addEventListener('dragstart', e => {
-        e.dataTransfer.setData('text/plain', item.dataset.shedId);
-        e.dataTransfer.effectAllowed = 'move';
-      });
-    });
-
-    ['top-deck', 'lower-deck', 'unassigned', 'unassigned-shade'].forEach(deckId => {
-      const deck = document.getElementById(deckId);
-      if (!deck) return;
-      deck.addEventListener('dragover', e => e.preventDefault());
-      deck.addEventListener('drop', e => {
-        e.preventDefault();
-        const shedId = e.dataTransfer.getData('text/plain');
-        fetch(`/delivery/assign/${shedId}/${deckId.replace('-deck', '')}/`, {
-          method: 'POST',
-          headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
-            'Content-Type': 'application/x-www-form-urlencoded'
-          },
-          body: new URLSearchParams({ load_id: currentLoadId })
-        })
-          .then(response => {
-            if (!response.ok) {
-              throw new Error(`Assignment failed with status ${response.status}`);
-            }
-            return response.text();
-          })
-          .then(refreshDeckPanels)
-          .catch(error => {
-            showAssignmentError(error.message || 'Assignment failed. Please try again.');
-          });
-      });
-    });
-  }
-
-  initDragDrop();
-
-  // Re-initialise drag/drop after HTMX swaps the deck panels.
-  document.body.addEventListener('htmx:afterSettle', evt => {
-    if (evt.detail.target && evt.detail.target.id === 'deck-panels') {
-      initDragDrop();
-      initClampToggles();
-    }
+  // Delegation keeps newly rendered deck lists draggable without duplicate handlers.
+  document.addEventListener('dragstart', event => {
+    const item = event.target.closest('#deck-panels [draggable=true]');
+    if (!item) return;
+    event.dataTransfer.setData('application/x-load-item', item.dataset.kind + '/' + item.dataset.shedId);
+    event.dataTransfer.effectAllowed = 'move';
   });
 
-  // Initialize clamp requirement toggles
-  function initClampToggles() {
-    document.querySelectorAll('.clamp-toggle').forEach(checkbox => {
-      checkbox.addEventListener('change', async (e) => {
-        const shedId = checkbox.dataset.shedId;
-        const loadId = checkbox.dataset.loadId;
-
-        try {
-          const response = await fetch(
-            `/delivery/loads/${loadId}/items/${shedId}/toggle-clamps/`,
-            {
-              method: 'POST',
-              headers: {
-                'X-CSRFToken': '{{ csrf_token }}',
-                'Content-Type': 'application/json'
-              }
-            }
-          );
-
-          if (!response.ok) {
-            throw new Error('Failed to update clamp requirement');
-          }
-
-          const data = await response.json();
-          checkbox.checked = data.clamps_required;
-
-          // Update visualization if available
-          if (window.trailerViz && window.trailerViz.updateItems) {
-            refreshDeckPanels();
-          }
-        } catch (error) {
-          console.error('Error toggling clamps:', error);
-          checkbox.checked = !checkbox.checked; // Revert on error
-          alert('Failed to update clamp requirement. Please try again.');
-        }
+  const dropZones = '#top-deck, #lower-deck, #unassigned, #unassigned-shade';
+  document.addEventListener('dragover', event => {
+    if (event.target.closest(dropZones)) event.preventDefault();
+  });
+  document.addEventListener('drop', async event => {
+    const deck = event.target.closest(dropZones);
+    if (!deck) return;
+    event.preventDefault();
+    const [kind, shedId] = event.dataTransfer.getData('application/x-load-item').split('/');
+    if (!['shade', 'shed'].includes(kind) || !/^\d+$/.test(shedId)) return;
+    if (deck.id.startsWith('unassigned') && (deck.id === 'unassigned-shade') !== (kind === 'shade')) return;
+    const destination = deck.id.startsWith('unassigned') ? 'unassigned' : deck.id.replace('-deck', '');
+    try {
+      const response = await fetch(`/delivery/assign/${shedId}/${destination}/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        body: new URLSearchParams({load_id: currentLoadId, kind})
       });
-
-      // Load initial state from item_configs
-      const shedId = checkbox.dataset.shedId;
-      const configKey = `shed_${shedId}`;
-      const itemConfigs = window.loadItemConfigs || {};
-      if (itemConfigs[configKey]?.clamps_required) {
-        checkbox.checked = true;
-      }
-    });
-  }
-
-  // Pass item configs to global scope for visualization
-  window.loadItemConfigs = {
-    {% for item in top_deck %}
-      "shed_{{ item.id }}": { "clamps_required": false },
-    {% endfor %}
-    {% for item in lower_deck %}
-      "shed_{{ item.id }}": { "clamps_required": false },
-    {% endfor %}
-  };
-  // Merge with saved configurations from the database (using JSON serialization)
-  window.loadItemConfigs = Object.assign(window.loadItemConfigs, {{ item_configs_json|safe }});
-
-  // Initialize on load and after drag-drop updates
-  initClampToggles();
+      if (!response.ok || response.redirected) throw new Error();
+      await refreshDeckPanels();
+      alertBanner.classList.add('d-none');
+    } catch {
+      showAssignmentError('Assignment failed. Please check the current load and try again.');
+    }
+  });
 </script>
 <script defer src="{% static 'delivery/load_visualization.js' %}"></script>
+{% if is_management %}<script defer src="{% static 'delivery/load_edits.js' %}"></script>{% endif %}
 {% endblock %}

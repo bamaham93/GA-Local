@@ -244,6 +244,12 @@ class ConfiguredLoadRule(ValidationRule):
         deck = self.load_rule.config.get("deck")
         usable_length = Decimal(str(self.load_rule.config.get("usable_length", "0")))
         hard_limit = Decimal(str(self.load_rule.config.get("hard_limit", usable_length)))
+        configs = getattr(context.load, "item_configs", None) or {}
+        if deck in ("top", "lower") and configs.get("_trailer"):
+            from delivery.services.load_visualization import deck_lengths
+
+            # Do not assume another trailer has the standard top overhang allowance.
+            usable_length = hard_limit = deck_lengths(configs)[deck]
         if not deck or usable_length <= 0:
             return None
 

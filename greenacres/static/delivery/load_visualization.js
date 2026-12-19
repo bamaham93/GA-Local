@@ -1,8 +1,10 @@
 // A read-only projection of the planner's deck lists. No packing decisions are made here.
+const loadView = {angle: -0.38, elevation: 0.55, zoom: 1, selected: null};
 function initLoadVisualization() {
   const canvas = document.getElementById('load-visualization');
   const payload = document.getElementById('load-visualization-data');
-  if (!canvas || !payload) return;
+  if (!canvas || !payload || canvas.dataset.initialized) return;
+  canvas.dataset.initialized = 'true';
   const data = JSON.parse(payload.textContent);
   const detail = document.getElementById('load-visualization-detail');
   const legend = document.getElementById('load-visualization-legend');
@@ -15,17 +17,20 @@ function initLoadVisualization() {
     item: ['#64748b', '#475569', '#a5b4c4']
   };
   const deckWidth = 14; // Diagram width only. No trailer-width validation is implied.
-  const lowerHeight = 1.8;
-  const upperHeight = 6;
+  const [upper, lower] = data.decks;
+  const lowerHeight = lower.height_inches / 12;
+  const upperHeight = upper.height_inches / 12;
   const deckThickness = 0.5; // Six inches, so the trailer is visible from above and below.
-  let angle = -0.7;
-  let elevation = 0.65;
-  let zoom = 1;
+  let {angle, elevation, zoom} = loadView;
   let drag = null;
 
-  function openHeightOverride(shedId, heightInches, note = '') {
+  function openHeightOverride(shedId) {
     const form = document.getElementById('shed-height-override-form');
-    const totalInches = Number(heightInches || 0);
+    const box = data.decks.flatMap(deck => deck.boxes).find(item => item.shed_id === Number(shedId));
+    if (!box) return;
+    document.getElementById('shed-height-override-title').textContent = 'Shed height · ' + box.label;
+    const totalInches = Number(box.shed_height_inches);
+    const note = box.height_override_note || '';
     form.action = canvas.dataset.heightEditUrl.replace('/0/', `/${shedId}/`);
     form.querySelector('[name="height_feet"]').value = totalInches ? Math.floor(totalInches / 12) : '';
     form.querySelector('[name="height_inches"]').value = totalInches ? totalInches % 12 : '';
@@ -68,13 +73,16 @@ function initLoadVisualization() {
     }));
   }
   function wheel(x, y, parent) {
+    const radius = Math.min(1.5, lowerHeight / 2);
+    const axle = radius;
     const ring = [];
     const hub = [];
     for (let i = 0; i < 24; i++) {
       const theta = i * Math.PI / 12;
-      ring.push([x + 1.4 * Math.cos(theta), y, 1.4 + 1.4 * Math.sin(theta)]);
-      hub.push([x + 0.55 * Math.cos(theta), y, 1.4 + 0.55 * Math.sin(theta)]);
+      ring.push([x + radius * Math.cos(theta), y, axle + radius * Math.sin(theta)]);
+      hub.push([x + radius * 0.4 * Math.cos(theta), y, axle + radius * 0.4 * Math.sin(theta)]);
     }
+    line([x, y, axle], [x, y, lowerHeight - deckThickness], parent, {'stroke-width': 0.85});
     polygon(ring, '#263240', parent, {'stroke-width': 0.2});
     polygon(hub, '#b8c3cb', parent, {'stroke-width': 0.13});
   }
@@ -83,20 +91,21 @@ function initLoadVisualization() {
     const layer = node('g');
     canvas.appendChild(layer);
     const all = [];
-    const upper = data.decks.find(deck => deck.name === 'top');
-    const lower = data.decks.find(deck => deck.name === 'lower');
+    Object.assign(loadView, {angle, elevation, zoom});
+    const side = Math.abs(elevation) < 0.22;
+    const frontFacing = Math.sin(angle) < 0;
+    const nearSide = Math.cos(angle) >= 0;
     const upperLength = upper.length, rear = upperLength + lower.length;
-    const lowerHeight = 1.8, upperHeight = 6;
     const lowerBottom = lowerHeight - deckThickness, upperBottom = upperHeight - deckThickness;
 
     // Draw both decks as closed six-inch slabs so the trailer reads from every angle.
     function deckSlab(x1, x2, bottom, top, topColor, sideColor) {
-      polygon([[x1,0,top],[x2,0,top],[x2,deckWidth,top],[x1,deckWidth,top]], topColor, layer, {'stroke-width':0.32});
-      polygon([[x1,0,bottom],[x2,0,bottom],[x2,deckWidth,bottom],[x1,deckWidth,bottom]], '#aab8c2', layer);
-      polygon([[x1,0,bottom],[x2,0,bottom],[x2,0,top],[x1,0,top]], sideColor, layer);
-      polygon([[x1,deckWidth,bottom],[x2,deckWidth,bottom],[x2,deckWidth,top],[x1,deckWidth,top]], sideColor, layer);
-      polygon([[x1,0,bottom],[x1,deckWidth,bottom],[x1,deckWidth,top],[x1,0,top]], sideColor, layer);
-      polygon([[x2,0,bottom],[x2,deckWidth,bottom],[x2,deckWidth,top],[x2,0,top]], sideColor, layer);
+      const end = frontFacing ? x1 : x2;
+      const edge = nearSide ? deckWidth : 0;
+      polygon([[end,0,bottom],[end,deckWidth,bottom],[end,deckWidth,top],[end,0,top]], sideColor, layer);
+      polygon([[x1,edge,bottom],[x2,edge,bottom],[x2,edge,top],[x1,edge,top]], sideColor, layer);
+      const face = elevation >= 0 ? top : bottom;
+      polygon([[x1,0,face],[x2,0,face],[x2,deckWidth,face],[x1,deckWidth,face]], topColor, layer, {'stroke-width':0.25});
     }
     deckSlab(upperLength, rear, lowerBottom, lowerHeight, '#d9e3e9', '#526776');
     deckSlab(0, upperLength, upperBottom, upperHeight, '#c7dceb', '#53748b');
@@ -130,52 +139,73 @@ function initLoadVisualization() {
         const x = offset+box.x, cy = (deckWidth-w)/2;
         const height = box.shed_height_inches ? box.shed_height_inches / 12 : 3.6;
         all.push({box, index, x, y:cy, w, deckZ, height,
-          depth: project(x+box.length/2, cy+w/2, deckZ+height/2)[1]});
+          depth: Math.sin(angle) * (x + box.length / 2)});
       });
     });
     all.sort((a,b) => a.depth-b.depth).forEach(({box,index,x,y,w,deckZ,height}) => {
       const x2 = x+box.length, y2 = y+w, z = deckZ+height;
+      const clampStatus = box.clamps_required ? 'Clamps required' :
+        (box.clamps_reviewed ? 'No clamps' : 'Review clamps');
       const group = node('g', {tabindex:'0', role:'button',
-        'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long${box.kind === 'shed' && box.is_kit ? ', KIT' : ''}`});
+        'aria-label':`${box.label}, ${box.kind}, ${box.length} feet long${box.shed_id ? ', ' + clampStatus : ''}${box.kind === 'shed' && box.is_kit ? ', KIT' : ''}`});
       layer.appendChild(group);
       const shades = colors[box.kind] || colors.item;
-      polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y,z],[x,y,z]], shades[1], group);
-      polygon([[x2,y,deckZ],[x2,y2,deckZ],[x2,y2,z],[x2,y,z]], shades[0], group);
-      polygon([[x,y2,deckZ],[x2,y2,deckZ],[x2,y2,z],[x,y2,z]], shades[1], group);
-      polygon([[x,y,deckZ],[x,y2,deckZ],[x,y2,z],[x,y,z]], shades[1], group);
-      polygon([[x,y,deckZ],[x2,y,deckZ],[x2,y2,deckZ],[x,y2,deckZ]], '#b6c4ce', group);
-      polygon([[x,y,z],[x2,y,z],[x2,y2,z],[x,y2,z]], shades[2], group);
+      // Draw only the faces toward the camera. Hidden faces used to cover the roof.
+      const end = frontFacing ? x : x2;
+      const edge = nearSide ? y2 : y;
+      const face = elevation >= 0 ? z : deckZ;
+      const key = box.kind + '-' + box.id;
+      group.dataset.item = key;
+      if (loadView.selected === key) group.classList.add('selected-cargo');
+      polygon([[end,y,deckZ],[end,y2,deckZ],[end,y2,z],[end,y,z]], shades[1], group);
+      polygon([[x,edge,deckZ],[x2,edge,deckZ],[x2,edge,z],[x,edge,z]], shades[0], group);
+      polygon([[x,y,face],[x2,y,face],[x2,y2,face],[x,y2,face]], shades[2], group);
       const frontEaves = (box.front_eaves_inches || 0) / 12;
       const rearEaves = (box.rear_eaves_inches || 0) / 12;
-      const rearAllowance = (box.clamp_inches + box.margin_inches) / 12;
+      const clamp = box.clamp_inches / 12;
+      const gap = box.margin_inches / 12;
       const allowanceAttrs = {stroke:'#9a6700','stroke-dasharray':'0.35 0.2'};
       if (frontEaves > 0) {
-        polygon([[x-frontEaves,y,deckZ+height],[x,y,deckZ+height],
-          [x,y2,deckZ+height],[x-frontEaves,y2,deckZ+height]], shades[2], group);
+        polygon([[x-frontEaves,y,face],[x,y,face],
+          [x,y2,face],[x-frontEaves,y2,face]], shades[2], group);
       }
       if (rearEaves > 0) {
-        polygon([[x2,y,deckZ+height],[x2+rearEaves,y,deckZ+height],
-          [x2+rearEaves,y2,deckZ+height],[x2,y2,deckZ+height]], shades[2], group);
+        polygon([[x2,y,face],[x2+rearEaves,y,face],
+          [x2+rearEaves,y2,face],[x2,y2,face]], shades[2], group);
       }
-      if (rearAllowance > 0) {
-        polygon([[x2+rearEaves,y,deckZ+height],[x2+rearEaves+rearAllowance,y,deckZ+height],
-          [x2+rearEaves+rearAllowance,y2,deckZ+height],[x2+rearEaves,y2,deckZ+height]], '#f4b740', group, allowanceAttrs);
+      function allowance(start, width, fill) {
+        if (!width) return;
+        polygon([[start,y,face],[start+width,y,face],[start+width,y2,face],[start,y2,face]],
+          fill, group, allowanceAttrs);
       }
+      allowance(x2 + rearEaves, clamp, '#dd6b20');
+      allowance(x2 + rearEaves + clamp, gap, '#f4b740');
       const title = node('title');
       title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED front eaves ${box.front_eaves_inches} in; NED rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.kind === 'shed') {
-        const [labelX, labelY] = project(x+box.length/2, y+w/2, z+0.1);
+        const [labelX, labelY] = project(x+box.length/2, side ? edge : y+w/2, side ? deckZ+height/2 : face+0.1);
         const label = node('text', {x:labelX, y:labelY, fill:'#10283b',
-          'text-anchor':'middle', 'font-weight':'700', 'font-size':2.2,
-          'paint-order':'stroke', stroke:'#dceaf5', 'stroke-width':0.16});
+          'text-anchor':'middle', 'font-weight':'700', 'font-size':Math.min(1.85, box.length/5.6),
+          'paint-order':'stroke', stroke:'#e6f2ff', 'stroke-width':0.25});
         const serial = node('tspan', {x:labelX, dy:0});
         serial.textContent = box.label || 'Shed';
         const specs = node('tspan', {x:labelX, dy:1.5, 'font-size':0.95,
           'font-weight':'600'});
-        specs.textContent = [box.shed_style, box.shed_size].filter(Boolean).join(' - ');
+        specs.textContent = [box.shed_style, box.shed_size].filter(Boolean).join(' · ');
+        if (specs.textContent.length * 0.5 > box.length) {
+          specs.setAttribute('textLength', Math.max(1, box.length - 0.6));
+          specs.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+        }
         label.append(serial, specs);
         group.appendChild(label);
+        if (box.clamps_required) {
+          const badge = node('text', {x:labelX, y:labelY-2.5, 'text-anchor':'middle',
+            'font-size':1.25, 'font-weight':'800', fill:'#542800',
+            'paint-order':'stroke', stroke:'#ffdf80', 'stroke-width':0.35});
+          badge.textContent = 'CLAMPS';
+          group.appendChild(badge);
+        }
         if (box.is_kit) {
           group.appendChild(node('rect', {x:labelX-1.5, y:labelY+2.1,
             width:3, height:1.5, rx:0.25, fill:'#fff3cd', 'aria-hidden':'true'}));
@@ -188,10 +218,29 @@ function initLoadVisualization() {
         textAt(String(index+1),x+box.length/2,y+w/2,z+0.1,group);
       }
       const select = () => {
-        const description = document.createElement('p');
-        description.textContent = title.textContent +
-          '. The rendered shed height uses its calculated overall height; length and placement remain schematic.';
-        detail.replaceChildren(description);
+        loadView.selected = key;
+        canvas.querySelector('.selected-cargo')?.classList.remove('selected-cargo');
+        group.classList.add('selected-cargo');
+        document.querySelectorAll('#shed-positions li').forEach(row => {
+          row.classList.toggle('active-shed', row.id === 'shed-position-' + box.shed_id);
+        });
+        const measure = n => Math.floor(n / 12) + '′ ' + (n % 12) + '″';
+        const heading = document.createElement('strong');
+        heading.textContent = [box.label, box.shed_style, box.shed_size || box.kind].filter(Boolean).join(' · ');
+        const description = document.createElement('div');
+        description.className = 'mb-1';
+        const parts = [box.allocated_length.toFixed(2) + ' ft allocated'];
+        if (box.shed_id) {
+          parts.push(measure(box.shed_height_inches) + ' shed height',
+            measure(box.ground_height_inches) + ' above ground', clampStatus);
+        }
+        description.textContent = parts.join(' · ');
+        detail.replaceChildren(heading, description);
+        if (box.height_override_note) {
+          const note = document.createElement('div');
+          note.textContent = box.height_override_note;
+          detail.appendChild(note);
+        }
         if (box.height_alert) {
           const alert = document.createElement('div');
           alert.className = `alert alert-${box.height_alert.level} py-2`;
@@ -199,41 +248,24 @@ function initLoadVisualization() {
           detail.appendChild(alert);
         }
         if (box.shed_id && canvas.dataset.heightEditUrl) {
-          const clampLabel = document.createElement('label');
-          clampLabel.className = 'form-check form-check-inline d-block mt-2';
-          const clampToggle = document.createElement('input');
-          clampToggle.className = 'form-check-input me-2';
-          clampToggle.type = 'checkbox';
-          clampToggle.checked = Boolean(box.clamps_required);
-          clampToggle.addEventListener('change', async () => {
-            const csrf = document.querySelector('[name="csrfmiddlewaretoken"]')?.value;
-            const url = canvas.dataset.clampUrl.replace('/0/', `/${box.shed_id}/`);
-            const response = await fetch(url, {
-              method: 'POST',
-              headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'}
-            });
-            if (!response.ok) {
-              clampToggle.checked = !clampToggle.checked;
-              return;
-            }
-            window.location.reload();
-          });
-          clampLabel.append(clampToggle, 'Clamps required');
-          detail.appendChild(clampLabel);
+          const controls = document.createElement('a');
+          controls.href = `#shed-position-${box.shed_id}`;
+          controls.className = 'btn btn-sm btn-outline-secondary me-2';
+          controls.textContent = 'Position and clamps';
+          detail.appendChild(controls);
 
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'btn btn-sm btn-outline-primary';
           button.textContent = box.has_height_override ? 'Edit shed height' : 'Set shed height';
-          button.dataset.shedId = box.shed_id;
-          button.dataset.heightInches = box.shed_height_inches || '';
-          button.dataset.heightNote = box.height_override_note || '';
-          button.addEventListener('click', () => openHeightOverride(
-            box.shed_id, button.dataset.heightInches, button.dataset.heightNote
-          ));
+          button.addEventListener('click', () => openHeightOverride(box.shed_id));
           detail.appendChild(button);
         }
       };
+      if (loadView.selected === key && !detail.dataset.restored) {
+        detail.dataset.restored = 'true';
+        select();
+      }
       group.addEventListener('click',select);
       group.addEventListener('keydown',event => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -242,7 +274,7 @@ function initLoadVisualization() {
       });
     });
     data.decks.forEach(deck => {
-      if (deck.used <= deck.length) return;
+      if (deck.remaining_inches >= 0) return;
       // Keep the deck-end marker above cargo so overhang remains visible.
       const x = deck.name === 'top' ? deck.length : upperLength+deck.length;
       const z = (deck.name === 'top' ? upperHeight : lowerHeight)+Math.max(0.5,...deck.boxes.map(box=>box.shed_height_inches ? box.shed_height_inches/12 : 3.6))+0.15;
@@ -250,27 +282,32 @@ function initLoadVisualization() {
         {stroke:'#c02b2b','stroke-width':0.4,'stroke-dasharray':'0.9 0.7'});
     });
     // Foreground tandem tires and labels stay visible beside assigned cargo.
-    [rear-13, rear-8].forEach(x => wheel(x, deckWidth+0.3, layer));
-    textAt('FRONT / HITCH', -3, -4, upperHeight+1.2, layer, 1.5);
+    if (Math.abs(Math.cos(elevation)) > 0.1) {
+      for (const offset of [0.30, 0.19]) {
+        wheel(rear - lower.length * offset, nearSide ? deckWidth + 0.3 : -0.3, layer);
+      }
+    }
+    textAt('FRONT / HITCH', 0, -4, side ? upperHeight+3 : upperHeight+1.2, layer, 1.35);
     textAt(`TOP DECK · ${upperLength} ft`, upperLength/2,
-      deckWidth+9, -1, layer, 1.6);
+      deckWidth+6, -2, layer, 1.35);
     textAt(`LOWER DECK · ${lower.length} ft`, upperLength+lower.length/2,
-      deckWidth+9, -1, layer, 1.6);
+      deckWidth+6, -2, layer, 1.35);
     const farthest = Math.max(rear, upperLength+lower.used, upper.used);
     const widest = Math.max(deckWidth, ...all.map(item=>item.w));
     const bounds = [];
-    const leftEdge = Math.min(-5, (deckWidth-widest)/2-3);
-    const rightEdge = Math.max(deckWidth+11, (deckWidth+widest)/2+11);
-    for (const x of [-4,farthest]) for (const y of [leftEdge,rightEdge])
-      for (const z of [-2,upperHeight+Math.max(0.5,...all.map(item=>item.height))+2])
+    const leftEdge = Math.min(-4, (deckWidth-widest)/2-2);
+    const rightEdge = Math.max(deckWidth+7, (deckWidth+widest)/2+11);
+    for (const x of [-6,farthest]) for (const y of [leftEdge,rightEdge])
+      for (const z of [-2,Math.max(upperHeight+3,...all.map(item=>item.deckZ+item.height))+1])
         bounds.push(project(x,y,z));
     const xs = bounds.map(p=>p[0]), ys = bounds.map(p=>p[1]);
-    const minX = Math.min(...xs)-5, maxX = Math.max(...xs)+5;
-    const minY = Math.min(...ys)-5, maxY = Math.max(...ys)+5;
+    const minX = Math.min(...xs)-2, maxX = Math.max(...xs)+2;
+    const minY = Math.min(...ys)-2, maxY = Math.max(...ys)+2;
     const w = (maxX-minX)/zoom, h = (maxY-minY)/zoom;
     canvas.setAttribute('viewBox', `${(minX+maxX-w)/2} ${(minY+maxY-h)/2} ${w} ${h}`);
   }
-  Object.entries(colors).filter(([key]) => key !== 'item').forEach(([key, shades]) => {
+  const kinds = new Set(data.decks.flatMap(deck => deck.boxes.map(box => box.kind)));
+  Object.entries(colors).filter(([key]) => kinds.has(key)).forEach(([key, shades]) => {
     const row = document.createElement('div');
     const marker = document.createElement('span');
     marker.style.cssText = `display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;background:${shades[0]}`;
@@ -280,37 +317,56 @@ function initLoadVisualization() {
   const allowanceRow = document.createElement('div');
   const allowanceMarker = document.createElement('span');
   allowanceMarker.style.cssText = 'display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;background:#f4b740;border:1px dashed #9a6700';
-  allowanceRow.append(allowanceMarker, 'clamps, gaps, and deck clearance');
+  const clampMarker = allowanceMarker.cloneNode();
+  clampMarker.style.background = '#dd6b20';
+  clampMarker.style.marginLeft = '1rem';
+  allowanceRow.append(allowanceMarker, 'gaps and deck clearance', clampMarker, 'clamp allowance');
   legend.appendChild(allowanceRow);
   canvas.addEventListener('pointerdown', event => {
-    drag = {x:event.clientX, y:event.clientY};
-    canvas.setPointerCapture(event.pointerId);
+    if (event.isPrimary) drag = {x: event.clientX, y: event.clientY};
   });
   canvas.addEventListener('pointermove', event => {
-    if (!drag) return;
-    angle += (event.clientX-drag.x)*0.008;
-    elevation = Math.max(-1.45,Math.min(1.45,elevation+(event.clientY-drag.y)*0.005));
-    drag = {x:event.clientX,y:event.clientY};
+    if (!drag || !event.isPrimary) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    canvas.setPointerCapture(event.pointerId);
+    angle += dx * 0.008;
+    elevation = Math.max(-Math.PI/2, Math.min(Math.PI/2, elevation + dy * 0.005));
+    drag = {x: event.clientX, y: event.clientY, moved: true};
     draw();
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('pointercancel', () => { drag = null; });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) {
+    canvas.addEventListener(type, () => { drag = null; });
+  }
+  function magnify(factor) {
+    zoom = Math.max(0.5, Math.min(3, zoom * factor));
+    draw();
+  }
   canvas.addEventListener('wheel', event => {
+    if (!event.shiftKey) return;
     event.preventDefault();
-    zoom = Math.max(0.5,Math.min(3,zoom*(event.deltaY < 0 ? 1.1 : 0.9)));
-    draw();
+    magnify(event.deltaY < 0 ? 1.1 : 1/1.1);
   }, {passive:false});
-  document.getElementById('load-view-left').addEventListener('click', () => {angle -= 0.25;draw();});
-  document.getElementById('load-view-right').addEventListener('click', () => {angle += 0.25;draw();});
-  document.getElementById('load-view-top').addEventListener('click', () => { elevation = 1.45; draw(); });
-  document.getElementById('load-view-bottom').addEventListener('click', () => { elevation = -1.45; draw(); });
-  document.getElementById('load-view-reset').addEventListener('click', () => {
-    angle = -0.7; elevation = 0.65; zoom = 1; draw();
-  });
+  const presets = {
+    left: () => { angle -= 0.25; },
+    right: () => { angle += 0.25; },
+    top: () => { angle = 0; elevation = Math.PI / 2; },
+    bottom: () => { angle = 0; elevation = -Math.PI / 2; },
+    side: () => { angle = 0; elevation = 0; },
+    reset: () => { angle = -0.38; elevation = 0.55; zoom = 1; }
+  };
+  for (const [name, change] of Object.entries(presets)) {
+    document.getElementById('load-view-' + name).addEventListener('click', () => { change(); draw(); });
+  }
+  document.getElementById('load-view-in').addEventListener('click', () => magnify(1.2));
+  document.getElementById('load-view-out').addEventListener('click', () => magnify(1/1.2));
   document.querySelectorAll('.js-edit-shed-height').forEach(button => {
-    button.addEventListener('click', () => openHeightOverride(
-      button.dataset.shedId, button.dataset.heightInches, button.dataset.heightNote
-    ));
+    button.addEventListener('click', () => openHeightOverride(button.dataset.shedId));
+  });
+  document.querySelectorAll('[data-select-shed]').forEach(button => {
+    button.addEventListener('click', () => {
+      canvas.querySelector(`[data-item="shed-${button.dataset.selectShed}"]`)?.dispatchEvent(new Event('click'));
+    });
   });
   draw();
 }
