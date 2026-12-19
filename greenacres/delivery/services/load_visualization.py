@@ -1,6 +1,6 @@
 """Read-only, schematic geometry for the load review visualization."""
 
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from delivery.constraints import (
     CLAMP_LENGTH_INCHES,
@@ -12,7 +12,7 @@ from delivery.services.shed_heights import (
     get_height_alert,
     get_height_settings,
 )
-from inventory.models import ExtraLoadItem, Shed, ShedShipmentPart, ShadeStructure
+from inventory.models import ExtraLoadItem, ShadeStructure, Shed, ShedShipmentPart
 
 DECK_LENGTHS = {"top": Decimal("10"), "lower": Decimal("43")}
 
@@ -127,7 +127,8 @@ def build_load_visualization(
             )
             front_eaves_inches = (
                 eaves_per_side_inches
-                if bool(getattr(item, "NED", False)) and not bool(getattr(item, "is_kit", False))
+                if bool(getattr(item, "NED", False))
+                and not bool(getattr(item, "is_kit", False))
                 else 0
             )
             rear_eaves_inches = front_eaves_inches
@@ -202,21 +203,10 @@ def build_load_visualization(
                     }
                 )
             if isinstance(item, Shed):
-                from delivery.validators import (
-                    get_shed_ground_height,
-                    get_shed_planning_height,
-                )
+                from delivery.validators import get_shed_ground_height
 
-                shed_height_inches = int(
-                    (
-                        get_shed_planning_height(
-                            item,
-                            height_settings=height_settings,
-                            base_heights=base_heights,
-                        )
-                        * Decimal(12)
-                    ).quantize(Decimal("1"))
-                )
+                # One authoritative ground coordinate; derive the box height from it
+                # rather than independently rounding two separate calculations.
                 ground_height_inches = int(
                     (
                         get_shed_ground_height(
@@ -228,7 +218,10 @@ def build_load_visualization(
                         * Decimal(12)
                     ).quantize(Decimal("1"))
                 )
-                deck_height_inches = ground_height_inches - shed_height_inches
+                deck_height_inches = int(
+                    height_settings[f"{deck_name}_deck_height_inches"]
+                )
+                shed_height_inches = ground_height_inches - deck_height_inches
                 if (
                     tallest_shed is None
                     or ground_height_inches > tallest_shed["height_inches"]

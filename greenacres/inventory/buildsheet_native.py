@@ -5,6 +5,7 @@ from math import isfinite
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from .buildsheet_floorplan import draw_floorplan
 from .buildsheet_text import dynamic_text_values, substitute_dynamic_text
 from .models import Shed, ShedOption
 
@@ -131,7 +132,7 @@ def validate_native(data):
     for raw in elements:
         if not isinstance(raw, dict):
             raise ValueError("Invalid layout element.")
-        kind = _choice(raw.get("type"), ("text", "box", "option", "table"))
+        kind = _choice(raw.get("type"), ("text", "box", "option", "table", "floorplan"))
         width = _number(raw.get("w"), 8, PAGE_WIDTH)
         height = _number(raw.get("h"), 8, PAGE_HEIGHT)
         element = {
@@ -141,6 +142,9 @@ def validate_native(data):
             "w": width,
             "h": height,
         }
+        if kind == "floorplan":
+            normalized.append(element)
+            continue
         if kind == "table":
             for axis in ("rows", "columns"):
                 labels = raw.get(axis)
@@ -210,7 +214,11 @@ def selected_marks(elements, shed):
             and (not option_ids or bool(options.intersection(option_ids)))
             and (
                 not field
-                or (shed is not None and str(getattr(shed, field, "")) in rule.get("values", [rule["value"]]))
+                or (
+                    shed is not None
+                    and str(getattr(shed, field, ""))
+                    in rule.get("values", [rule["value"]])
+                )
             )
         )
         if not group:
@@ -278,7 +286,9 @@ def _table(pdf, element, index, selected, rect, values):
             is_header = row == 0 or column == 0
             key = f"{row - 1}:{column - 1}"
             is_selected = not is_header and (index, key) in selected
-            pdf.setFillColor(HexColor("#e9ecef") if is_header else black if is_selected else white)
+            pdf.setFillColor(
+                HexColor("#e9ecef") if is_header else black if is_selected else white
+            )
             pdf.setStrokeColor(black)
             pdf.rect(*cell, fill=1, stroke=1)
             if is_header:
@@ -308,6 +318,9 @@ def draw_native_page(pdf, data, shed=None):
             element["w"],
             element["h"],
         )
+        if kind == "floorplan":
+            draw_floorplan(pdf, rect, shed)
+            continue
         if kind == "table":
             _table(pdf, element, index, selected, rect, values)
             continue

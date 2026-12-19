@@ -1,0 +1,434 @@
+"""Printable, read-only loading guide using the planner's geometry."""
+
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import landscape, letter
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import (
+    Flowable,
+    LongTable,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    TableStyle,
+)
+
+PALETTE = {
+    "shed": "#5995C4",
+    "shade structure": "#65B0A7",
+    "extra item": "#E5A762",
+    "shed part": "#A997CF",
+}
+INK = colors.HexColor("#243447")
+
+
+def _measurement(inches):
+    feet, remainder = divmod(int(inches), 12)
+    return f"{feet}' {remainder}\""
+
+
+def _positions(visualization):
+    return {
+        (box["kind"], box["id"]): f"{prefix}{number}"
+        for deck, prefix in zip(visualization["decks"], ("T", "L"))
+        for number, box in enumerate(deck["boxes"], 1)
+    }
+
+
+class SideElevation(Flowable):
+    """Orthographic side view: one scale for horizontal and vertical feet."""
+
+    def __init__(self, visualization, width):
+        super().__init__()
+        self.data = visualization
+        self.width = width
+        self.height = 230
+
+    def draw(self):
+        c = self.canv
+        top, lower = self.data["decks"]
+        total = top["length"] + lower["length"]
+        farthest = max(total, top["used"], top["length"] + lower["used"])
+        boxes = [(deck, box) for deck in self.data["decks"] for box in deck["boxes"]]
+        highest = max(
+            [d["height_inches"] / 12 for d in self.data["decks"]]
+            + [
+                box.get("ground_height_inches", deck["height_inches"] + 43.2) / 12
+                for deck, box in boxes
+            ]
+        )
+        scale = min((self.width - 58) / max(farthest + 3, 1), 170 / max(highest, 1))
+        x0, y0 = 30, 36
+
+        def point(x, z):
+            return x0 + x * scale, y0 + z * scale
+
+        def rect(x, z, length, height, fill):
+            c.setFillColor(colors.HexColor(fill))
+            c.setStrokeColor(INK)
+            c.setLineWidth(0.55)
+            c.rect(*point(x, z), length * scale, height * scale, fill=1, stroke=1)
+
+        def line(x1, z1, x2, z2):
+            c.line(*point(x1, z1), *point(x2, z2))
+
+        # Ground datum, stepped decks and fifth-wheel nose.
+        c.setStrokeColor(colors.HexColor("#A5ADB5"))
+        c.setLineWidth(0.5)
+        line(-2, 0, farthest, 0)
+        for deck, offset, prefix in ((top, 0, "TOP"), (lower, top["length"], "LOWER")):
+            z = deck["height_inches"] / 12
+            rect(offset, z - 0.5, deck["length"], 0.5, "#8192A0")
+            c.setFillColor(INK)
+            c.setFont("Helvetica-Bold", 9)
+            c.drawCentredString(
+                *point(offset + deck["length"] / 2, -1.2),
+                f"{prefix} DECK  {deck['length']:g} ft",
+            )
+        c.setStrokeColor(INK)
+        line(
+            top["length"],
+            lower["height_inches"] / 12,
+            top["length"],
+            top["height_inches"] / 12 - 0.5,
+        )
+        line(0, top["height_inches"] / 12 - 0.5, -2, top["height_inches"] / 12 - 1.3)
+        line(-2, top["height_inches"] / 12 - 1.3, -2, top["height_inches"] / 12 - 2.5)
+
+        positions = _positions(self.data)
+        for deck, box in boxes:
+            offset = 0 if deck["name"] == "top" else top["length"]
+            x, z = offset + box["x"], deck["height_inches"] / 12
+            roof = box.get("ground_height_inches", deck["height_inches"] + 43.2) / 12
+            length = box["length"]
+            rect(x, z, length, roof - z, PALETTE.get(box["kind"], "#A6B0B9"))
+            for start, inches, fill in (
+                (
+                    x - box["front_eaves_inches"] / 12,
+                    box["front_eaves_inches"],
+                    "#5995C4",
+                ),
+                (x + length, box["rear_eaves_inches"], "#5995C4"),
+                (
+                    x + length + box["rear_eaves_inches"] / 12,
+                    box["clamp_inches"],
+                    "#DD872C",
+                ),
+                (
+                    x + length + (box["rear_eaves_inches"] + box["clamp_inches"]) / 12,
+                    box["margin_inches"],
+                    "#EBCE73",
+                ),
+            ):
+                if inches:
+                    rect(start, roof - 0.18, inches / 12, 0.18, fill)
+            cx, cy = point(x + length / 2, z + (roof - z) / 2)
+            c.setFillColor(INK)
+            c.setFont("Helvetica-Bold", 9)
+            pos = positions[(box["kind"], box["id"])]
+            c.drawCentredString(cx, cy, pos)
+            serial = str(box["label"])
+            if c.stringWidth(serial, "Helvetica", 8) <= length * scale - 4:
+                c.setFont("Helvetica", 8)
+                c.drawCentredString(cx, cy - 10, serial)
+            if box.get("clamps_required") and length * scale >= 34:
+                c.setFont("Helvetica-Bold", 7)
+                c.drawCentredString(cx, cy + 10, "CLAMPS")
+
+        # Exactly the same ground-height coordinate as the review card.
+        high = self.data.get("highest_point")
+        if high:
+            z = high["height_inches"] / 12
+            c.setStrokeColor(INK)
+            c.setDash(3, 3)
+            line(0, z, farthest, z)
+            c.setDash()
+            c.setFont("Helvetica-Bold", 8)
+            c.setFillColor(INK)
+            c.drawRightString(
+                *point(farthest, z + 0.4), _measurement(high["height_inches"])
+            )
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(5, 6, "HITCH / FRONT")
+        c.drawRightString(point(farthest, 0)[0], 6, "REAR")
+        for fraction in (0.30, 0.19):
+            radius = min(1.4, lower["height_inches"] / 24)
+            c.setFillColor(INK)
+            c.circle(
+                *point(total - lower["length"] * fraction, radius),
+                radius * scale,
+                fill=1,
+                stroke=0,
+            )
+            c.setFillColor(colors.HexColor("#C1CCD4"))
+            c.circle(
+                *point(total - lower["length"] * fraction, radius),
+                radius * scale * 0.38,
+                fill=1,
+                stroke=0,
+            )
+
+
+def cargo_rows(load, visualization):
+    """Include direct cargo and cargo linked through host sheds, once per item."""
+    from django.db.models import Q
+    from inventory.models import ExtraLoadItem, ShadeStructure, Shed, ShedShipmentPart
+
+    positions = _positions(visualization)
+    sheds = {
+        s.pk: s
+        for s in load.shed_set.select_related("contained_in_shed").prefetch_related(
+            "options"
+        )
+    }
+    frontier = set(sheds)
+    while frontier:
+        children = (
+            Shed.objects.filter(contained_in_shed_id__in=frontier)
+            .select_related("contained_in_shed")
+            .prefetch_related("options")
+        )
+        new = {s.pk: s for s in children if s.pk not in sheds}
+        sheds.update(new)
+        frontier = set(new)
+    host_ids = list(sheds)
+    structures = (
+        ShadeStructure.objects.filter(
+            Q(load=load) | Q(contained_in_shed_id__in=host_ids)
+        )
+        .select_related("contained_in_shed")
+        .distinct()
+    )
+    extra = (
+        ExtraLoadItem.objects.filter(Q(load=load) | Q(contained_in_sheds__in=host_ids))
+        .prefetch_related("contained_in_sheds")
+        .distinct()
+    )
+    parts = (
+        ShedShipmentPart.objects.filter(
+            Q(load=load) | Q(contained_in_sheds__in=host_ids)
+        )
+        .select_related("shed")
+        .prefetch_related("contained_in_sheds")
+        .distinct()
+    )
+
+    rows = []
+    for kind, items in (
+        ("shed", sheds.values()),
+        ("shade structure", structures),
+        ("extra item", extra),
+        ("shed part", parts),
+    ):
+        for item in items:
+            if kind in {"shed", "shade structure"}:
+                hosts = [item.contained_in_shed] if item.contained_in_shed_id else []
+            else:
+                hosts = list(item.contained_in_sheds.all())
+            host_label = ", ".join(str(h.serial or f"Shed {h.pk}") for h in hosts)
+            position = positions.get((kind, item.pk))
+            if hosts:
+                location = f"Inside {host_label}"
+            elif position:
+                location = position
+            elif kind == "extra item" and item.is_received:
+                location = "Already received"
+            else:
+                location = "UNPLACED"
+            size = f"{item.width or '?'} x {item.length or '?'}"
+            siding = trim = roof = "—"
+            customer = getattr(item, "customer_code", None)
+            serial = (
+                getattr(item, "serial", None)
+                or getattr(item, "name", None)
+                or f"Item {item.pk}"
+            )
+            if kind == "shed":
+                style = item.get_style_display()
+                siding = f"{item.get_siding_color_display()} ({'P' if item.siding_painted else 'V'})"
+                trim = item.get_trim_color_display()
+                roof = item.get_roofing_color_display()
+            elif kind == "shade structure":
+                style = item.get_structure_style_display()
+            elif kind == "extra item":
+                style = item.name
+            else:
+                style = item.part_name or "Shed part"
+                customer = item.shed.customer_code
+            if getattr(item, "is_kit", False) or getattr(item, "kit", False):
+                style += " (KIT)"
+                if item.kit_width or item.kit_length:
+                    size += f"; kit {item.kit_width or item.width} x {item.kit_length or item.length}"
+            config = (
+                (load.item_configs or {}).get(f"shed_{item.pk}", {})
+                if kind == "shed"
+                else {}
+            )
+            clamps = (
+                (
+                    "Required"
+                    if config.get("clamps_required")
+                    else "No" if "clamps_required" in config else "Review"
+                )
+                if kind == "shed" and position
+                else "—"
+            )
+            rows.append(
+                (
+                    location,
+                    str(serial),
+                    style,
+                    size,
+                    siding,
+                    trim,
+                    roof,
+                    customer or "—",
+                    clamps,
+                )
+            )
+
+    def order(row):
+        location = row[0]
+        if location[:1] in {"T", "L"} and location[1:].isdigit():
+            return (0 if location[0] == "T" else 1, int(location[1:]), row[1])
+        return (2 if location.startswith("Inside ") else 3, 0, row[1])
+
+    return sorted(rows, key=order)
+
+
+def build_loading_guide(load, visualization, widest, length, delivery):
+    """Return a seekable ReportLab PDF. Large manifests expand onto extra pages."""
+    from django.utils import timezone
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(letter),
+        topMargin=24,
+        bottomMargin=24,
+        leftMargin=24,
+        rightMargin=24,
+        title=f"Load {load.year}-{load.load_number} Loading Guide",
+    )
+    small = ParagraphStyle(
+        "Cell",
+        fontName="Helvetica",
+        fontSize=8,
+        leading=10,
+        textColor=INK,
+        splitLongWords=True,
+    )
+    header = ParagraphStyle(
+        "Header", parent=small, fontName="Helvetica-Bold", textColor=colors.white
+    )
+    title = ParagraphStyle(
+        "Title", parent=small, fontName="Helvetica-Bold", fontSize=20, leading=24
+    )
+    meta = ParagraphStyle("Meta", parent=small, fontSize=10, leading=13)
+    notice = ParagraphStyle(
+        "Notice",
+        parent=small,
+        fontName="Helvetica-Bold",
+        fontSize=9,
+        leading=11,
+        textColor=colors.HexColor("#8B3C16"),
+    )
+
+    def para(value, style=small):
+        return Paragraph(escape(str(value)), style)
+
+    high = visualization.get("highest_point")
+    arrival_label = "Received" if load.received_date else "Est. delivery"
+    story = [
+        para(f"Load {load.year}-{load.load_number}  |  Loading guide", title),
+        para(
+            f"Nominal cargo: {length} ft long / {widest} ft wide  •  {arrival_label}: "
+            f"{delivery.strftime('%b %d, %Y') if delivery else 'TBD'}",
+            meta,
+        ),
+        para(
+            f"Trailer: {(load.item_configs or {}).get('_trailer', {}).get('name', 'Standard fifth wheel')}"
+            + (
+                f"  •  Highest estimated shed: {high['label']} — {_measurement(high['height_inches'])} above ground"
+                if high
+                else ""
+            ),
+            meta,
+        ),
+        Spacer(1, 5),
+        SideElevation(visualization, doc.width - 12),
+        para(
+            "T = top deck; L = lower deck; numbered hitch to rear. "
+            "Non-shed heights are schematic. P = painted; V = vinyl."
+        ),
+        Spacer(1, 5),
+    ]
+    for alert in visualization["height_alerts"]:
+        story.append(
+            para(
+                f"{alert['label']}: {alert['item_label']} — {alert['message']}", notice
+            )
+        )
+    for alert in visualization["overhang_alerts"]:
+        story.append(
+            para(
+                f"Overhang: {alert['item_label']} — {_measurement(alert['overhang_inches'])}",
+                notice,
+            )
+        )
+    if visualization["unplaced"]:
+        story.append(para("Unplaced: " + ", ".join(visualization["unplaced"]), notice))
+
+    headings = (
+        "Location",
+        "Serial / ID",
+        "Style / item",
+        "Size (ft)",
+        "Siding",
+        "Trim",
+        "Roof",
+        "Customer ID",
+        "Clamps",
+    )
+    rows = cargo_rows(load, visualization)
+    table = LongTable(
+        [[para(h, header) for h in headings]]
+        + [[para(v) for v in row] for row in rows],
+        colWidths=[82, 75, 120, 75, 84, 75, 80, 67, 58],
+        repeatRows=1,
+        hAlign="LEFT",
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), INK),
+                (
+                    "ROWBACKGROUNDS",
+                    (0, 1),
+                    (-1, -1),
+                    [colors.white, colors.HexColor("#EEF2F5")],
+                ),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LINEBELOW", (0, 0), (-1, 0), 0.5, INK),
+            ]
+        )
+    )
+    story.append(table)
+    generated = timezone.localtime().strftime("%b %d, %Y %I:%M %p")
+
+    def footer(canvas, document):
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(INK)
+        canvas.drawString(
+            24, 12, f"Load {load.year}-{load.load_number}  •  Generated {generated}"
+        )
+        canvas.drawRightString(document.pagesize[0] - 24, 12, f"Page {document.page}")
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    buffer.seek(0)
+    return buffer

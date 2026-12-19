@@ -60,6 +60,7 @@
                         <button type="button" class="btn btn-sm btn-outline-primary" data-add="box">Add Box</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-add="option">Add Option</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-add="table">Add Table</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-add="floorplan">Add Floorplan</button>
                     </div>
                 </div>
                 <div class="card-body bg-body-tertiary p-2">
@@ -95,4 +96,5 @@
 {{ rule_fields|json_script:"native-fields" }}
 <script src="{% static 'inventory/buildsheet_native_editor.js' %}" defer></script>
 {% endblock %}
+
 
