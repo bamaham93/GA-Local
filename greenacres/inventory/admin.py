@@ -518,8 +518,26 @@ class SetTagSaleAdmin(admin.ModelAdmin):
         )
 
 
+class ShedOptionAdminForm(forms.ModelForm):
+    class Meta:
+        model = ShedOption
+        fields = "__all__"
+
+    def clean_code(self):
+        code = (self.cleaned_data.get("code") or "").strip().upper()
+        if not code:
+            return None
+        old_code = (self.instance.code or "").strip().upper()
+        if self.instance.pk and code == old_code:
+            return self.instance.code
+        if ShedOption.objects.filter(code__iexact=code).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Another Shed Option already uses this EBMS product code.")
+        return code
+
+
 @admin.register(ShedOption)
 class ShedOptionAdmin(admin.ModelAdmin):
+    form = ShedOptionAdminForm
     list_display = (
         "name",
         "code",
@@ -540,7 +558,7 @@ class ShedOptionAdmin(admin.ModelAdmin):
         key, priority = option_mapping(obj)
         if not key:
             return "Not mapped"
-        source = {0: "name", 1: "EBMS code", 2: "manual"}[priority]
+        source = {0: "legacy name", 1: "manual", 2: "EBMS code"}[priority]
         return f"{feature_label(key)} ({source})"
 
     fieldsets = (

@@ -14,12 +14,9 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 from stores.helpers import get_default_store, get_user_stores
 
-from .designer_import import (
-    STYLE_IDS,
-    inventory_signature,
-    shed_preview,
-)
-from .designer_option_mapping import SETTINGS, OptionCatalog, opening_keys
+from .designer_import import STYLE_IDS, inventory_signature, shed_preview
+from .designer_option_mapping import (SETTINGS, OptionCatalog, opening_keys,
+                                      setting_selections)
 from .forms import ShedForm, ShedOptionFormSet
 from .models import DesignerCreation, FloorplanPlacement, Shed, ShedOption
 
@@ -102,7 +99,7 @@ def _mapped_rows(config):
     walls = config["walls"]
     if set(walls) != {"front", "back", "left", "right"} or config.get("unplaced"):
         raise ValueError("Place each opening on a wall before creating the shed.")
-    garage_count = 0
+    all_openings = []
     for wall, openings in walls.items():
         if not isinstance(openings, list) or len(openings) > 100:
             raise ValueError("Review the number of openings on each wall.")
@@ -117,16 +114,7 @@ def _mapped_rows(config):
                     wall, opening["x"], config["width"], config["length"]
                 ),
             )
-            if opening["type"].startswith("win"):
-                if opening.get("shutters"):
-                    add("shutters")
-                if opening.get("windowTrim"):
-                    if config.get("trimLevel") == "newengland":
-                        add("ned_window_trim", "window_trim")
-                    else:
-                        add("window_trim")
-            if opening["type"] == "garage":
-                garage_count += 1
+            all_openings.append(opening)
 
     def add_setting(field, value, *, count=1):
         candidates = [
@@ -134,7 +122,13 @@ def _mapped_rows(config):
             for key, (_, target, option_value) in SETTINGS.items()
             if target == field and option_value == value
         ]
-        if field == "siding" and value == "lap":
+        if field == "windowTrim":
+            candidates = (
+                ["ned_window_trim", "window_trim"]
+                if config.get("trimLevel") == "newengland"
+                else ["window_trim"]
+            )
+        elif field == "siding" and value == "lap":
             candidates = [
                 (
                     "siding_lap"
@@ -152,46 +146,6 @@ def _mapped_rows(config):
             for _ in range(count):
                 add(*candidates)
 
-    if garage_count:
-        garage = config.get("garageDoor", {})
-        if not isinstance(garage, dict):
-            raise ValueError("Review garage door options.")
-        for field, default in (
-            ("style", "standard"),
-            ("panel", "sp"),
-            ("windows", "none"),
-            ("color", "white"),
-        ):
-            value = garage.get(field, default)
-            # Standard garage doors do not have Homestead window inserts.
-            if field == "windows" and garage.get("style", "standard") == "standard":
-                continue
-            if value != default:
-                add_setting(f"garageDoor.{field}", value, count=garage_count)
-
-    # Each selected non-opening setting must map to an actual ShedOption.
-    # Check values explicitly so unexpected configuration IDs cannot be dropped.
-    for field, default in (
-        ("wallRaise", 0),
-        ("siding", "panel"),
-        ("roof", "shingles"),
-        ("vents.gable", "none"),
-        ("vents.cupola", "none"),
-        ("vents.copper", False),
-        ("vents.ridge", False),
-        ("flooring", "standard"),
-        ("porch", False),
-        ("buildOnSite", False),
-    ):
-        if field.startswith("vents."):
-            value = config.get("vents", {}).get(field.split(".")[1], default)
-        else:
-            value = config.get(field, default)
-        if type(value) is not type(default):
-            raise ValueError(f"Review {field}.")
-        if value == default:
-            continue
-        add_setting(field, value)
     interior = config.get("interior", [])
     lofts = [
         value
@@ -200,9 +154,9 @@ def _mapped_rows(config):
     ]
     if "loft" in lofts or len(set(lofts)) > 1:
         errors.append("Choose exactly one of the four storage loft variants.")
-    for value in dict.fromkeys(interior):
-        if value != "loft":
-            add_setting("interior", value)
+    for field, value, count in setting_selections(config, all_openings):
+        if (field, value) != ("interior", "loft"):
+            add_setting(field, value, count=count)
     if errors:
         raise ValueError(" ".join(dict.fromkeys(errors)))
     return rows

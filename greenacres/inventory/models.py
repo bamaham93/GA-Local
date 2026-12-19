@@ -1741,9 +1741,8 @@ class ShedOption(models.Model):
         default="",
         choices=designer_mapping_choices,
         help_text=(
-            "Designer feature represented by this catalog product. Automatic uses "
-            "verified EBMS codes and exact aliases. Choose a feature to override, "
-            "or mark it not a Designer feature."
+            "Verified EBMS codes take precedence. Choose a feature for "
+            "a product without a recognized code, or mark it not a Designer feature."
         ),
     )
     default_note = models.CharField(

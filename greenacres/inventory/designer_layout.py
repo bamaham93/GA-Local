@@ -32,22 +32,13 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from .designer_import import (
-    OPENING_ALIASES,
-    SETTING_ALIASES,
-    STYLE_IDS,
-    _normalized_name,
-    inventory_signature,
-    shed_preview,
-)
-from .models import (
-    DesignerCreation,
-    FloorplanPlacement,
-    Shed,
-)
+from .designer_import import STYLE_IDS, inventory_signature, shed_preview
+from .designer_option_mapping import (OPENINGS, SETTINGS, feature_label,
+                                      opening_keys, option_mapping,
+                                      setting_selections)
+from .models import DesignerCreation, FloorplanPlacement, Shed
 
 WALLS = ("front", "back", "left", "right")
-OPENING_TYPES = frozenset(OPENING_ALIASES.values())
 # Legacy rule: doors and windows must sit on a wall.
 WALL_ONLY_WORDS = ("door", "window")
 
@@ -106,7 +97,7 @@ def _wall_only(name):
 
 
 def _is_opening(option):
-    return _normalized_name(option.name) in OPENING_ALIASES
+    return option_mapping(option)[0] in OPENINGS
 
 
 def item_assignments(shed):
@@ -114,7 +105,9 @@ def item_assignments(shed):
     return [
         assignment
         for assignment in shed.option_links.filter(option__is_locatable=True)
-        .exclude(option__name__icontains="window box")
+        .exclude(option__code__iexact="SOWB")
+        .exclude(option__code__isnull=True, option__name__icontains="window box")
+        .exclude(option__code="", option__name__icontains="window box")
         .select_related("option")
         .prefetch_related("floorplan_placements")
         .order_by("option__name", "pk")
@@ -248,18 +241,19 @@ def sync_notifications(shed, user):
 
 
 def _option_key(option):
-    name = _normalized_name(option.name)
-    if name in OPENING_ALIASES:
-        return OPENING_ALIASES[name]
-    if name in SETTING_ALIASES:
-        return SETTING_ALIASES[name]
+    key, _ = option_mapping(option)
+    if key in OPENINGS:
+        # Deluxe is a shed-wide trim choice; fiberglass variants are distinct.
+        return key.removeprefix("ned.")
+    if key in SETTINGS:
+        return SETTINGS[key][1:]
     return None
 
 
 def _key_label(key):
     if isinstance(key, tuple):
         return key[0] if key[1] is True else f"{key[0]} {key[1]}"
-    return key
+    return feature_label(key)
 
 
 def _design_counts(config):
@@ -274,25 +268,12 @@ def _design_counts(config):
             raise ValueError("Review the unplaced features.")
         openings.append((None, item["opening"]))
     for _, opening in openings:
-        kind = opening.get("type") if isinstance(opening, dict) else None
-        if kind not in OPENING_TYPES:
+        if not isinstance(opening, dict):
             raise ValueError("Choose a recognized door or window.")
-        counts[kind] += 1
-        if kind.startswith("win"):
-            for flag in ("shutters", "windowTrim"):
-                if opening.get(flag) is True:
-                    counts[(flag, True)] += 1
-    for field, value in set(SETTING_ALIASES.values()):
-        if field in {"shutters", "windowTrim"}:
-            continue
-        if field == "interior":
-            selected = value in (config.get("interior") or [])
-        elif field == "vents.ridge":
-            selected = (config.get("vents") or {}).get("ridge") is True
-        else:
-            selected = config.get(field) == value
-        if selected:
-            counts[(field, value)] += 1
+        key = opening_keys(opening, config.get("trimLevel", "signature"))[-1]
+        counts[key] += 1
+    for field, value, quantity in setting_selections(config, [o for _, o in openings]):
+        counts[(field, value)] += quantity
     return counts, openings
 
 
@@ -330,9 +311,24 @@ def _option_problem(shed, design):
         if key is not None:
             current[key] += assignment.quantity
     keys = {k for k, n in design.items() if n} | {k for k, n in current.items() if n}
-    changed = sorted(
-        _key_label(k) for k in keys if design.get(k, 0) != current.get(k, 0)
-    )
+
+    def differs(key):
+        before, after = current.get(key, 0), design.get(key, 0)
+        if isinstance(key, tuple):
+            field, _ = key
+            # Legacy sheds can have a roof material with no roof option; the
+            # roof itself is checked separately by _layout_problem.
+            if field == "roof" and not before:
+                return False
+            # These settings do not expose quantity in the Designer. Preserve
+            # the historical quantity rather than repricing a layout-only save.
+            if field not in {"shutters", "windowTrim"} and not field.startswith(
+                "garageDoor."
+            ):
+                return bool(before) != bool(after)
+        return before != after
+
+    changed = sorted(_key_label(k) for k in keys if differs(k))
     return ", ".join(changed)
 
 
@@ -342,18 +338,19 @@ def _opening_positions(shed, openings):
     slots = defaultdict(list)  # type -> [(assignment, index)]
     for assignment in shed.option_links.select_related("option").order_by("pk"):
         if _is_opening(assignment.option):
-            kind = OPENING_ALIASES[_normalized_name(assignment.option.name)]
+            kind = _option_key(assignment.option)
             for index in range(1, assignment.quantity + 1):
                 slots[kind].append((assignment, index))
     result = {}
     pending = []
     for wall, opening in openings:
         position = to_legacy(wall, opening.get("x"), width, length) if wall else None
+        kind = opening_keys(opening, "signature")[-1]
         wanted = (opening.get("assignment_id"), opening.get("index"))
         match = next(
             (
                 slot
-                for slot in slots[opening["type"]]
+                for slot in slots[kind]
                 if (slot[0].pk, slot[1]) == wanted and slot not in result
             ),
             None,
@@ -361,7 +358,7 @@ def _opening_positions(shed, openings):
         if match:
             result[match] = position
         else:
-            pending.append((opening["type"], position))
+            pending.append((kind, position))
     for kind, position in pending:
         slot = next(s for s in slots[kind] if s not in result)
         result[slot] = position
@@ -377,13 +374,9 @@ def _error(message, status, **extra):
 def designer_layout(request, shed_id):
     """Save positions only, for a shed past To Order (Ordered, Inventory, Sold)."""
     from .designer_create import _validate_config
-    from .designer_update import (
-        SOURCE_MAX_AGE,
-        SOURCE_SALT,
-        UPDATABLE_STAGES,
-        can_access_store,
-        source_stamp,
-    )
+    from .designer_update import (SOURCE_MAX_AGE, SOURCE_SALT,
+                                  UPDATABLE_STAGES, can_access_store,
+                                  source_stamp)
 
     try:
         if len(request.body) > 256 * 1024:

@@ -3,12 +3,8 @@
 from types import SimpleNamespace
 
 import pytest
-from inventory.designer_option_mapping import (
-    OPENINGS,
-    OptionCatalog,
-    opening_keys,
-    option_mapping,
-)
+from inventory.designer_option_mapping import (OPENINGS, OptionCatalog,
+                                               opening_keys, option_mapping)
 
 pytestmark = pytest.mark.ultra_fast
 
@@ -24,7 +20,13 @@ def option(name, code=None, designer_mapping=""):
         ("5' Painted Door", "SPODD5", "double5"),
         ("6' Painted Door", "SPODD6", "double6"),
         ("5' Deluxe Double Door", "SODDD5", "ned.double5"),
-        ("Window: 24x26", "SOW2436", None),
+        ("Window: 24x26", "SOW2436", "win24x36"),
+        ("Renamed window product", "SOW2436", "win24x36"),
+        ("24x36 Window", "UNKNOWN", None),
+        ("Renamed vent", "SPOGV", "gable_painted"),
+        ("Renamed vent", "SVOGV", "gable_vinyl"),
+        ("Renamed vent", "SODGV", "gable_deluxe"),
+        ("Renamed vent", "SOGV", "gable_garden"),
         ("Window: 24x36", "SOW2436", "win24x36"),
         ("Window: 18x27", "SOW1827", "win18x27"),
         ("Window: 24x47 W/ Transom", "SOW2447", "win24x47"),
@@ -47,17 +49,22 @@ def test_catalog_identity(name, code, key):
     assert option_mapping(option(name, code))[0] == key
 
 
-def test_duplicate_code_is_not_wrong_size():
+def test_duplicate_code_requires_catalog_cleanup():
     wrong = option("Window: 24x26", "SOW2436")
     right = option("Window: 24x36", "SOW2436")
-    assert OptionCatalog([wrong, right]).resolve("win24x36") is right
+    with pytest.raises(ValueError, match="Multiple inventory options"):
+        OptionCatalog([wrong, right]).resolve("win24x36")
 
 
-def test_manual_mapping_overrides_and_unmapped_disables():
+def test_verified_code_wins_and_manual_mapping_handles_uncoded_products():
     original = option("5' Painted Door", "SPODD5")
     replacement = option("Custom product name", designer_mapping="double5")
-    assert OptionCatalog([original, replacement]).resolve("double5") is replacement
-    assert option_mapping(option("5' Painted Door", "SPODD5", "unmapped"))[0] is None
+    assert OptionCatalog([original, replacement]).resolve("double5") is original
+    assert OptionCatalog([replacement]).resolve("double5") is replacement
+    assert (
+        option_mapping(option("5' Painted Door", "SPODD5", "unmapped"))[0] == "double5"
+    )
+    assert option_mapping(option("5' Painted Door", None, "unmapped"))[0] is None
 
 
 def test_duplicate_manual_mappings_fail_not_guess():

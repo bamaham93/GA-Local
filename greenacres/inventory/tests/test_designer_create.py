@@ -162,6 +162,7 @@ class DesignerCreateTests(TestCase):
         ]
         for name, code in records:
             ShedOption.objects.create(name=name, code=code)
+        self.consolidate_window_option()
         self.config.update(width=10, length=16)
         self.config["walls"]["front"] = [
             {"type": "double5", "x": 0},
@@ -255,6 +256,7 @@ class DesignerCreateTests(TestCase):
             {"SORW12", "SPOGV", "SOC21", "SOTF", "SOR4S", "SOWB2", "SPOBB"} <= codes
         )
         self.assertNotIn("SOPT", codes)
+        self.assertEqual(shed.option_links.get(option__code="SPOGV").quantity, 2)
         seeded = set(
             shed.option_links.filter(option__code__isnull=True).values_list(
                 "option__designer_mapping", flat=True
@@ -303,3 +305,94 @@ class DesignerCreateTests(TestCase):
         self.assertIsNone(garage.code)
         self.assertTrue(garage.is_locatable)
         self.assertEqual(garage.floorplan_width_ft, 9)
+
+    def consolidate_window_option(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.apps import apps
+        from django.db import connection
+
+        migration = import_module("inventory.migrations.0097_consolidate_window_option")
+        migration.consolidate_window_option(
+            apps, SimpleNamespace(connection=connection)
+        )
+
+    def test_gable_vents_are_individual_products_even_when_renamed(self):
+        for vent, code in (
+            ("painted", "SPOGV"),
+            ("vinyl", "SVOGV"),
+            ("deluxe", "SODGV"),
+            ("garden", "SOGV"),
+        ):
+            with self.subTest(vent=vent):
+                option = ShedOption.objects.create(
+                    name=f"Renamed product {code}", code=code
+                )
+                self.config["vents"] = {"gable": vent}
+                response = self.create(Shed.Status.TO_ORDER)
+                self.assertEqual(response.status_code, 201, response.content)
+                shed = Shed.objects.get(pk=response.json()["shed_id"])
+                self.assertEqual(shed.option_links.get(option=option).quantity, 2)
+
+    def test_window_duplicate_consolidation_keeps_quantities_and_placements(self):
+        typo = ShedOption.objects.create(name="Window: 24x26", code="SOW2436")
+        correct = ShedOption.objects.create(name="Window: 24x36", code="SOW2436")
+        # Create an ordinary shed, then reproduce the two legacy assignments.
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        target = shed.option_links.create(option=correct, quantity=1, note="First")
+        source = shed.option_links.create(option=typo, quantity=2, note="Second")
+        placements = [
+            FloorplanPlacement.objects.create(
+                shed=shed,
+                option_assignment=assignment,
+                placement_index=index,
+                wall="left",
+                pos_x=0,
+                pos_y=y,
+            )
+            for assignment, index, y in ((target, 1, 2), (source, 1, 4), (source, 2, 6))
+        ]
+        self.consolidate_window_option()
+        self.consolidate_window_option()
+        target.refresh_from_db()
+        self.assertEqual(target.quantity, 3)
+        self.assertEqual(target.note, "First / Second")
+        self.assertFalse(ShedOption.objects.filter(pk=typo.pk).exists())
+        for index, p in enumerate(placements, 1):
+            p.refresh_from_db()
+            self.assertEqual(p.option_assignment_id, target.pk)
+            self.assertEqual(p.placement_index, index)
+            self.assertEqual(p.pos_y, index * 2)
+
+    def test_window_consolidation_keeps_conflicting_metadata_for_review(self):
+        typo = ShedOption.objects.create(name="Window: 24x26", code="SOW2436")
+        correct = ShedOption.objects.create(name="Window: 24x36", code="SOW2436")
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        shed.option_links.create(option=correct, quantity=1, window_grid_color="Whi")
+        source = shed.option_links.create(
+            option=typo, quantity=2, window_grid_color="Black"
+        )
+        self.consolidate_window_option()
+        source.refresh_from_db()
+        typo.refresh_from_db()
+        self.assertEqual(source.window_grid_color, "Black")
+        self.assertEqual(source.quantity, 2)
+        self.assertIsNone(typo.code)
+        self.assertEqual(typo.designer_mapping, "unmapped")
+
+    def test_admin_rejects_new_duplicate_ebms_code(self):
+        from inventory.admin import ShedOptionAdminForm
+
+        original = ShedOption.objects.create(name="Original vent", code="SPOGV")
+        form = ShedOptionAdminForm(data={"name": "Duplicate vent", "code": "spogv"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("code", form.errors)
+        existing = ShedOptionAdminForm(
+            instance=original, data={"name": "New display name", "code": "SPOGV"}
+        )
+        self.assertTrue(existing.is_valid(), existing.errors)

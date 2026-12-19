@@ -1,7 +1,7 @@
 """Shared, explicit translation between Designer features and the option catalog.
 
-The configured mapping takes priority over known EBMS codes and exact name
-aliases. Never infer a product from a partial name or an arbitrary database ID.
+Verified EBMS codes take priority over explicit uncoded mappings and legacy
+name aliases. Never infer a product from a partial name or an arbitrary database ID.
 """
 
 import re
@@ -252,7 +252,7 @@ NAME_ALIASES = {normalized_name(name): key for name, key in _NAME_ALIASES.items(
 
 def designer_mapping_choices():
     return [
-        ("", "Automatic (verified code or name)"),
+        ("", "Automatic (EBMS code or legacy uncoded name)"),
         ("unmapped", "Not a Designer feature"),
         *((key, value[0]) for key, value in OPENINGS.items()),
         *((key, value[0]) for key, value in SETTINGS.items()),
@@ -261,32 +261,24 @@ def designer_mapping_choices():
 
 def option_mapping(option):
     """Return (feature key, precedence) for both import and export."""
+    code = str(getattr(option, "code", None) or "").strip().upper()
+    # SOPT is intentionally not the selected treated-floor product (SOTF).
+    if code == "SOPT":
+        return None, 2
+    key = CODE_ALIASES.get(code)
+    if key:
+        return key, 2
     configured = getattr(option, "designer_mapping", "")
     if configured:
         return (
-            (configured, 2)
+            (configured, 1)
             if configured in OPENINGS or configured in SETTINGS
-            else (None, 2)
+            else (None, 1)
         )
-    code = str(getattr(option, "code", None) or "").strip().upper()
-    name = normalized_name(option.name)
-    # The live catalog has both Window: 24x26 and Window: 24x36 with
-    # SOW2436. Only the 24x36 option describes the Designer's window.
-    if code == "SOW2436" and name in {
-        "window: 24x26",
-        "24x26 window",
-        "24x26 windows",
-        "window 24x26",
-    }:
-        return None, 1
-    # An older duplicate pressure-treated floor code is not the buildsheet
-    # product selected for the Designer. Keep it as independent inventory text.
-    if code == "SOPT":
-        return None, 1
-    key = CODE_ALIASES.get(code)
-    if key:
-        return key, 1
-    return NAME_ALIASES.get(name), 0
+    # Never infer an unknown coded product from its changing display name.
+    if code:
+        return None, 0
+    return NAME_ALIASES.get(normalized_name(option.name)), 0
 
 
 def feature_label(key):
@@ -318,7 +310,7 @@ class OptionCatalog:
                 names = ", ".join(option.name for option in matches)
                 raise ValueError(
                     f"Multiple inventory options match {feature_label(key)} ({names}). "
-                    "Choose the intended mapping in the Shed Options catalog."
+                    "Correct the duplicate product codes or mappings in the Shed Options catalog."
                 )
             if matches:
                 return matches[0]
@@ -355,3 +347,55 @@ def opening_keys(opening, trim_level):
         if trim_level == "newengland":
             return f"ned.{kind}", kind
     return (kind,)
+
+
+def setting_selections(config, openings):
+    """Yield (field, value, quantity) for selected non-opening features."""
+    garage_count = sum(o["type"] == "garage" for o in openings)
+    for opening in openings:
+        if opening["type"].startswith("win"):
+            for flag in ("shutters", "windowTrim"):
+                if opening.get(flag):
+                    yield flag, True, 1
+    if garage_count:
+        garage = config.get("garageDoor", {})
+        if not isinstance(garage, dict):
+            raise ValueError("Review garage door options.")
+        for field, default in (
+            ("style", "standard"),
+            ("panel", "sp"),
+            ("windows", "none"),
+            ("color", "white"),
+        ):
+            value = garage.get(field, default)
+            if field == "windows" and garage.get("style", "standard") == "standard":
+                continue
+            if value != default:
+                yield f"garageDoor.{field}", value, garage_count
+
+    for field, default in (
+        ("wallRaise", 0),
+        ("siding", "panel"),
+        ("roof", "shingles"),
+        ("vents.gable", "none"),
+        ("vents.cupola", "none"),
+        ("vents.copper", False),
+        ("vents.ridge", False),
+        ("flooring", "standard"),
+        ("porch", False),
+        ("buildOnSite", False),
+    ):
+        if field.startswith("vents."):
+            value = config.get("vents", {}).get(field.split(".")[1], default)
+        else:
+            value = config.get(field, default)
+        if type(value) is not type(default):
+            raise ValueError(f"Review {field}.")
+        if value != default:
+            if field == "vents.gable" and config.get("style") == "hip":
+                raise ValueError("Hip roofs do not have gable vents.")
+            # The Designer renders one vent on each gable; each is priced individually.
+            yield field, value, 2 if field == "vents.gable" else 1
+
+    for value in dict.fromkeys(config.get("interior", [])):
+        yield "interior", value, 1
