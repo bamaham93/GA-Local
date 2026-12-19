@@ -296,7 +296,6 @@ function initLoadVisualization() {
       line([0,0,z],[Math.max(rear, upperLength + lower.used, upper.used),0,z],layer,
         {stroke:'#475569','stroke-width':0.12,'stroke-dasharray':'0.45 0.3'});
     }
-    textAt('FRONT / HITCH', 0, -4, side ? upperHeight+3 : upperHeight+1.2, layer, 1.35);
     textAt(`TOP DECK · ${upperLength} ft`, upperLength/2,
       deckWidth+6, -2, layer, 1.35);
     textAt(`LOWER DECK · ${lower.length} ft`, upperLength+lower.length/2,

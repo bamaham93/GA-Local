@@ -37,6 +37,43 @@ def _positions(visualization):
     }
 
 
+def _draw_box_label(canvas, box, cx, cy, width, height):
+    """Fit centered lines within the cargo box, keeping the serial prominent."""
+    lines = [(str(box["label"]), "Helvetica-Bold", 10)]
+    if box["kind"] == "shed":
+        style = box.get("shed_style", "")
+        if box.get("is_kit"):
+            style = f"{style} (KIT)"
+        lines.extend(
+            (str(value), "Helvetica", 8)
+            for value in (
+                style,
+                box.get("shed_trim_level"),
+                box.get("shed_size"),
+                f"Door: {box.get('shed_door_location') or 'not specified'}",
+            )
+            if value
+        )
+    if box.get("clamps_required"):
+        lines.append(("CLAMPS", "Helvetica", 7))
+
+    # Size each line to its available width, then scale the full stack to
+    # the available height. Even a narrow load must not obscure its neighbor.
+    fitted = []
+    for label, font, preferred_size in lines:
+        text_width = canvas.stringWidth(label, font, preferred_size)
+        size = preferred_size * min(1, max(width - 4, 1) / max(text_width, 1))
+        fitted.append((label, font, size, size + 2))
+    total_height = sum(leading for _, _, _, leading in fitted)
+    vertical_scale = min(1, max(height - 4, 1) / total_height)
+    top = cy + total_height * vertical_scale / 2
+    canvas.setFillColor(INK)
+    for label, font, size, leading in fitted:
+        canvas.setFont(font, size * vertical_scale)
+        canvas.drawCentredString(cx, top - size * vertical_scale, label)
+        top -= leading * vertical_scale
+
+
 class SideElevation(Flowable):
     """Orthographic side view: one scale for horizontal and vertical feet."""
 
@@ -97,7 +134,6 @@ class SideElevation(Flowable):
         line(0, top["height_inches"] / 12 - 0.5, -2, top["height_inches"] / 12 - 1.3)
         line(-2, top["height_inches"] / 12 - 1.3, -2, top["height_inches"] / 12 - 2.5)
 
-        positions = _positions(self.data)
         for deck, box in boxes:
             offset = 0 if deck["name"] == "top" else top["length"]
             x, z = offset + box["x"], deck["height_inches"] / 12
@@ -125,17 +161,7 @@ class SideElevation(Flowable):
                 if inches:
                     rect(start, roof - 0.18, inches / 12, 0.18, fill)
             cx, cy = point(x + length / 2, z + (roof - z) / 2)
-            c.setFillColor(INK)
-            c.setFont("Helvetica-Bold", 9)
-            pos = positions[(box["kind"], box["id"])]
-            c.drawCentredString(cx, cy, pos)
-            serial = str(box["label"])
-            if c.stringWidth(serial, "Helvetica", 8) <= length * scale - 4:
-                c.setFont("Helvetica", 8)
-                c.drawCentredString(cx, cy - 10, serial)
-            if box.get("clamps_required") and length * scale >= 34:
-                c.setFont("Helvetica-Bold", 7)
-                c.drawCentredString(cx, cy + 10, "CLAMPS")
+            _draw_box_label(c, box, cx, cy, length * scale, (roof - z) * scale)
 
         # Exactly the same ground-height coordinate as the review card.
         high = self.data.get("highest_point")
@@ -296,7 +322,15 @@ def cargo_rows(load, visualization):
             return (0 if location[0] == "T" else 1, int(location[1:]), row[1])
         return (2 if location.startswith("Inside ") else 3, 0, row[1])
 
-    return sorted(rows, key=order)
+    # The planner's T1/L1 identifiers preserve hitch-to-rear ordering, but
+    # the printed manifest uses the actual deck names and serial numbers.
+    result = []
+    for row in sorted(rows, key=order):
+        location = row[0]
+        if location[:1] in {"T", "L"} and location[1:].isdigit():
+            location = "Top deck" if location[0] == "T" else "Lower deck"
+        result.append((location, *row[1:]))
+    return result
 
 
 def build_loading_guide(load, visualization, widest, length, delivery):
@@ -361,7 +395,7 @@ def build_loading_guide(load, visualization, widest, length, delivery):
         Spacer(1, 5),
         SideElevation(visualization, doc.width - 12),
         para(
-            "T = top deck; L = lower deck; numbered hitch to rear. "
+            "Cargo listed front to rear within each deck. "
             "Non-shed heights are schematic. P = painted; V = vinyl."
         ),
         Spacer(1, 5),

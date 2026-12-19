@@ -242,6 +242,8 @@ def build_load_visualization(
                         "shed_id": item.pk,
                         "is_kit": item.is_kit,
                         "shed_style": item.get_style_display(),
+                        "shed_trim_level": "Deluxe" if item.NED else "Signature",
+                        "shed_door_location": item.door_location or "not specified",
                         "shed_size": (
                             f"{width:g} x {length:g} ft"
                             if width
