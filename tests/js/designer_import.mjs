@@ -89,3 +89,28 @@ assert.equal(s.sidingMaterial, 'vinyl');
 assert(s.vents.ridge);
 assert.equal(s.sourceImport.options[0].name, 'Customer special shelf');
 console.log('Designer import placement checks passed');
+
+// Exact option mapping restores fiberglass details and accessory variants rather
+// than resetting them to standard wood doors and generic lofts.
+const mappedDoor = option(12, 'single', [{ wall: 'left', x: 0 }]);
+mappedDoor.opening_details = { type: 'single', finish: 'fiberglass', lite: '15lite', hung: 'slab' };
+const exactSetting = (key, value) => ({
+  name: key, mapping: 'setting', quantity: 1, setting: { key, value }
+});
+s = prepareImport(payload([
+  mappedDoor,
+  exactSetting('interior', 'loft4_2x6'),
+  exactSetting('vents.cupola', 'medium'),
+  exactSetting('vents.copper', true),
+  exactSetting('garageDoor.style', 'homestead'),
+  exactSetting('garageDoor.windows', 'cascade'),
+  exactSetting('wallRaise', 12),
+]), { ...defaults, garageDoor: { style: 'standard', windows: 'none' } });
+assert.equal(s.walls.left[0].finish, 'fiberglass');
+assert.equal(s.walls.left[0].lite, '15lite');
+assert.deepEqual(s.interior, ['loft4_2x6']);
+assert.equal(s.vents.cupola, 'medium');
+assert.equal(s.vents.copper, true);
+assert.equal(s.garageDoor.style, 'homestead');
+assert.equal(s.garageDoor.windows, 'cascade');
+assert.equal(s.wallRaise, 12);

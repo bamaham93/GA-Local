@@ -6,20 +6,20 @@ reports such values so staff can reconcile them before an editable import.
 
 import hashlib
 import json
-import re
 
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
-from inventory.models import Shed
-
 from greenacres.designer_colors import (
     PAINT_COLOR_IDS,
     SHINGLE_ROOF_IDS,
     VINYL_COLOR_IDS,
 )
+from inventory.models import Shed
+
+from .designer_option_mapping import OPENINGS, SETTINGS, option_mapping
 
 STYLE_IDS = {
     Shed.Style.MONTEREY: "monterey",
@@ -37,42 +37,6 @@ STYLE_IDS = {
     Shed.Style.CLASSIC_GARAGE: "classic-garage",
     Shed.Style.STUDIO: "studio",
 }
-
-# Explicit, conservative aliases. Option IDs are always returned as well: a
-# name change cannot silently turn an unknown option into a different product.
-OPENING_ALIASES = {
-    "18x27 window": "win18x27",
-    "18 x 27 window": "win18x27",
-    "24x36 window": "win24x36",
-    "24 x 36 window": "win24x36",
-    "30x36 window": "win30x36",
-    "30 x 36 window": "win30x36",
-    "24x47 window": "win24x47",
-    "24 x 47 window": "win24x47",
-    "3ft door": "single",
-    "3' door": "single",
-    "3 foot door": "single",
-    "5ft double door": "double5",
-    "5' double door": "double5",
-    "6ft double door": "double6",
-    "6' double door": "double6",
-    "9x7 garage door": "garage",
-}
-SETTING_ALIASES = {
-    "ridge vent": ("vents.ridge", True),
-    "pressure treated floor": ("flooring", "treated"),
-    "treated floor": ("flooring", "treated"),
-    "storage loft": ("interior", "loft"),
-    "workbench": ("interior", "workbench"),
-    "shutters": ("shutters", True),
-    "window trim": ("windowTrim", True),
-    "front porch": ("porch", True),
-    "build on site": ("buildOnSite", True),
-}
-
-
-def _normalized_name(name):
-    return re.sub(r"\s+", " ", name.strip().lower().replace("×", "x"))
 
 
 def _color(shed, field, material, exceptions):
@@ -177,9 +141,10 @@ def shed_preview(shed):
     )
     for assignment in assignments:
         option = assignment.option
-        name = _normalized_name(option.name)
-        opening = OPENING_ALIASES.get(name)
-        setting = SETTING_ALIASES.get(name)
+        key, _priority = option_mapping(option)
+        spec = OPENINGS.get(key)
+        opening = spec[1] if spec else None
+        setting = SETTINGS.get(key)
         mapping = "opening" if opening else "setting" if setting else "text"
         entry = {
             "assignment_id": assignment.pk,
@@ -191,10 +156,12 @@ def shed_preview(shed):
             "window_grid_color": assignment.window_grid_color,
             "note": assignment.note,
             "mapping": mapping,
-            "designer_type": opening,
-            "setting": {"key": setting[0], "value": setting[1]} if setting else None,
+            "designer_type": opening["type"] if opening else None,
+            "setting": {"key": setting[1], "value": setting[2]} if setting else None,
             "occurrences": [],
         }
+        if opening and len(opening) > 1:
+            entry["opening_details"] = opening
         placements = {
             p.placement_index: p for p in assignment.floorplan_placements.all()
         }
@@ -222,7 +189,7 @@ def shed_preview(shed):
             if opening and position:
                 walls[position["wall"]].append(
                     {
-                        "type": opening,
+                        **opening,
                         "x": position["x"],
                         "assignment_id": assignment.pk,
                         "index": index,
@@ -296,9 +263,8 @@ def designer_import_preview(request, shed_id):
 @require_GET
 def designer_open(request, shed_id):
     """Open a browser-only working copy; importing never saves the source shed."""
-    from inventory.designer_update import source_binding
-
     from greenacres.designer import designer
+    from inventory.designer_update import source_binding
 
     shed = get_object_or_404(Shed, pk=shed_id)
     saved = getattr(shed, "designer_creation", None)

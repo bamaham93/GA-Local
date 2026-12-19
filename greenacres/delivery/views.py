@@ -19,7 +19,6 @@ from delivery.services.load_ordering import (
 )
 from delivery.services.load_recommendations import generate_load_recommendations
 from delivery.services.load_visualization import build_load_visualization, deck_lengths
-from delivery.services.shed_heights import get_height_settings
 from delivery.services.logistics_graph import (
     available_logistics_stores,
     build_logistics_graph,
@@ -28,6 +27,7 @@ from delivery.services.logistics_lanes import (
     advance_load_lane,
     valid_next_lanes_for_load,
 )
+from delivery.services.shed_heights import get_height_settings
 from delivery.validators import LoadValidator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -39,7 +39,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from inventory.calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -226,27 +226,11 @@ def _ordered_deck_sheds(sheds, deck, configs):
     return sorted(sheds, key=lambda shed: (ranks.get(shed.pk, len(saved)), shed.pk))
 
 
-def review_load(request, load_id):
-    load = get_object_or_404(
-        TruckLoad.objects.select_related("current_lane", "driver"), id=load_id
-    )
+def _build_review_plan(load, *, persist_assignments=False):
+    """Use the same placement and geometry for review and read-only PDF export."""
     load_item_configs = load.item_configs or {}
-    profile = load_item_configs.get("_trailer")
     lengths = deck_lengths(load_item_configs)
     top_length, lower_length = lengths["top"], lengths["lower"]
-    trailer_length = top_length + lower_length
-    dates_form = TruckLoadDatesForm(instance=load)
-    driver_form = (
-        TruckLoadDriverForm(load=load)
-        if _can_assign_load_driver(request.user)
-        else None
-    )
-    next_logistics_lanes = (
-        valid_next_lanes_for_load(load)
-        if is_management(request.user) and not load.received_date
-        else []
-    )
-
     # Exclude items that are contained within other sheds from the main lists
     assigned_sheds = Shed.objects.filter(
         load=load, contained_in_shed__isnull=True
@@ -265,28 +249,6 @@ def review_load(request, load_id):
     assigned_shed_parts = ShedShipmentPart.objects.filter(load=load).prefetch_related(
         "contained_in_sheds", "shed"
     )
-
-    unassigned_sheds = (
-        Shed.objects.filter(
-            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
-            load__isnull=True,
-            contained_in_shed__isnull=True,
-        )
-        .exclude(po_shipping_link__received_quantity__gt=0)
-        .prefetch_related("options", "option_links__option")
-    )
-    # Note: ShadeStructure doesn't have a status field, so we just check for no load
-    unassigned_shade_structures = ShadeStructure.objects.filter(
-        load__isnull=True, contained_in_shed__isnull=True
-    )
-    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True).exclude(
-        received_quantity__gt=0
-    )
-    unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
-    planned_loads = TruckLoad.objects.filter(
-        pickup_date__isnull=False,
-        received_date__isnull=True,
-    ).order_by("pickup_date", "year", "load_number")
 
     top_deck = []
     lower_deck = []
@@ -324,7 +286,7 @@ def review_load(request, load_id):
                 undecided.append(shed)
 
     # Bulk update all sheds that were auto-assigned
-    if sheds_to_update:
+    if persist_assignments and sheds_to_update:
         Shed.objects.bulk_update(sheds_to_update, ["planner_assigned_deck"])
 
     # Order only the standalone sheds. Other cargo is appended by the planner below.
@@ -341,18 +303,6 @@ def review_load(request, load_id):
                 "clamps": config.get("clamps_required"),
             }
             shed_positions[deck].append(shed)
-
-    # Build validation warnings after deck auto-assignment so alerts match the
-    # load layout shown on the page.
-    validator = LoadValidator()
-    results = validator.validate_load(load)
-    validation_warnings = [
-        {
-            "level": "warning" if r.severity == "warning" else "danger",
-            "message": r.message,
-        }
-        for r in results
-    ]
 
     # Process assigned shade structures (they don't have planner_assigned_deck, so auto-assign)
     for structure in assigned_shade_structures:
@@ -406,6 +356,81 @@ def review_load(request, load_id):
         item_configs=load_item_configs,
         height_settings=height_settings,
     )
+    return (
+        top_deck,
+        lower_deck,
+        undecided,
+        shed_positions,
+        visualization_defaults,
+        height_settings,
+        load_visualization,
+    )
+
+
+def review_load(request, load_id):
+    load = get_object_or_404(
+        TruckLoad.objects.select_related("current_lane", "driver"), id=load_id
+    )
+    load_item_configs = load.item_configs or {}
+    profile = load_item_configs.get("_trailer")
+    lengths = deck_lengths(load_item_configs)
+    top_length, lower_length = lengths["top"], lengths["lower"]
+    trailer_length = top_length + lower_length
+    dates_form = TruckLoadDatesForm(instance=load)
+    driver_form = (
+        TruckLoadDriverForm(load=load)
+        if _can_assign_load_driver(request.user)
+        else None
+    )
+    next_logistics_lanes = (
+        valid_next_lanes_for_load(load)
+        if is_management(request.user) and not load.received_date
+        else []
+    )
+
+    (
+        top_deck,
+        lower_deck,
+        undecided,
+        shed_positions,
+        visualization_defaults,
+        height_settings,
+        load_visualization,
+    ) = _build_review_plan(load, persist_assignments=True)
+    # Build validation warnings after deck auto-assignment so alerts match the
+    # load layout shown on the page.
+    validator = LoadValidator()
+    results = validator.validate_load(load)
+    validation_warnings = [
+        {
+            "level": "warning" if r.severity == "warning" else "danger",
+            "message": r.message,
+        }
+        for r in results
+    ]
+
+    unassigned_sheds = (
+        Shed.objects.filter(
+            status__in=[Shed.Status.TO_ORDER, Shed.Status.ORDERED],
+            load__isnull=True,
+            contained_in_shed__isnull=True,
+        )
+        .exclude(po_shipping_link__received_quantity__gt=0)
+        .prefetch_related("options", "option_links__option")
+    )
+    # Note: ShadeStructure doesn't have a status field, so we just check for no load
+    unassigned_shade_structures = ShadeStructure.objects.filter(
+        load__isnull=True, contained_in_shed__isnull=True
+    )
+    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True).exclude(
+        received_quantity__gt=0
+    )
+    unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
+    planned_loads = TruckLoad.objects.filter(
+        pickup_date__isnull=False,
+        received_date__isnull=True,
+    ).order_by("pickup_date", "year", "load_number")
+
     # Match the rendered allocation. Top overflow also occupies the first part
     # of the lower deck, so count that shared space only once in the total.
     top, lower = load_visualization["decks"]
@@ -937,7 +962,9 @@ def update_load_dates(request, load_id):
     form = TruckLoadDatesForm(request.POST, instance=load)
     if form.is_valid():
         load = form.save(commit=False)
-        load.save(update_fields=["ordered", "order_date", "pickup_date", "received_date"])
+        load.save(
+            update_fields=["ordered", "order_date", "pickup_date", "received_date"]
+        )
         if load.ordered and (not old_ordered or load.order_date != old_order_date):
             mark_load_ordered_service(
                 load, ordered_date=load.order_date, user=request.user
@@ -981,6 +1008,66 @@ def advance_load_logistics_lane(request, load_id):
     else:
         messages.success(request, f"{load} is now confirmed on {lane.label}.")
     return redirect("review_load", load_id=load_id)
+
+
+def _load_contents_footprint(load):
+    """Nominal width and length used by the Contents cards, not loaded geometry."""
+    widths, lengths = [0], [0]
+    for items in (
+        load.shed_set.all(),
+        load.shade_structures.all(),
+        load.shed_shipment_parts.all(),
+    ):
+        for item in items:
+            if getattr(item, "contained_in_shed_id", None) or (
+                isinstance(item, ShedShipmentPart) and not item.on_deck
+            ):
+                continue
+            kit = isinstance(item, ShadeStructure) and item.kit
+            try:
+                width = int(item.kit_width if kit and item.kit_width else item.width)
+                length = int(
+                    item.kit_length if kit and item.kit_length else item.length
+                )
+            except (TypeError, ValueError):
+                continue
+            widths.append(width)
+            lengths.append(length)
+    for item in load.extra_load_items.all():
+        if not item.on_deck:
+            continue
+        for value, target in ((item.width, widths), (item.length, lengths)):
+            try:
+                target.append(int(float(value)))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return max(widths), sum(lengths)
+
+
+def _dashboard_delivery_dates():
+    """Use the active dashboard's cohort, independent of the selected UI filter."""
+    loads = TruckLoad.objects.filter(
+        load_planning_window_filter(), received_date__isnull=True
+    )
+    return assign_load_calendar_dates(list(loads))
+
+
+@login_required
+@require_GET
+def loading_guide_pdf(request, load_id):
+    from delivery.services.loading_guide import build_loading_guide
+    from django.http import FileResponse
+
+    load = get_object_or_404(TruckLoad, pk=load_id)
+    *_, visualization = _build_review_plan(load)
+    width, length = _load_contents_footprint(load)
+    delivery = load.received_date or _dashboard_delivery_dates().get(load.pk)
+    pdf = build_loading_guide(load, visualization, width, length, delivery)
+    return FileResponse(
+        pdf,
+        filename=f"Load-{load.year}-{load.load_number}-Loading-Guide.pdf",
+        content_type="application/pdf",
+    )
 
 
 @login_required()
@@ -1036,12 +1123,6 @@ def load_contents(request):
 
     assign_load_calendar_dates(truck_loads)
 
-    def _parse_dimension(value):
-        try:
-            return int(float(value))
-        except (TypeError, ValueError):
-            return None
-
     def _count_incomplete_checklist_tasks(obj):
         payload = _get_checklist_payload(obj) or {}
         return sum(
@@ -1049,8 +1130,7 @@ def load_contents(request):
         )
 
     for load in truck_loads:
-        widest_width = 0
-        total_length = 0
+        widest_width, total_length = _load_contents_footprint(load)
         total_items = 0
         incomplete_checklist_tasks = 0
 
@@ -1121,14 +1201,6 @@ def load_contents(request):
             # from load footprint calculations to avoid double-counting.
             if shed.contained_in_shed_id:
                 continue
-            try:
-                width = int(shed.width)
-                length = int(shed.length)
-            except (TypeError, ValueError):
-                continue
-            widest_width = max(widest_width, width)
-            total_length += length
-
             for contained_shed in shed.contained_items.all():
                 contained_shed_date = contained_shed.pickup_date or load.pickup_date
                 if contained_shed_date:
@@ -1262,26 +1334,6 @@ def load_contents(request):
                 structure.elk_calendar_url = None
                 structure.marietta_calendar_url = None
 
-            # Exclude shade structures shipped inside another shed from the
-            # trailer footprint math.
-            if structure.contained_in_shed_id:
-                continue
-            try:
-                width = (
-                    int(structure.kit_width)
-                    if (structure.kit and structure.kit_width)
-                    else int(structure.width)
-                )
-                length = (
-                    int(structure.kit_length)
-                    if (structure.kit and structure.kit_length)
-                    else int(structure.length)
-                )
-            except (TypeError, ValueError):
-                continue
-            widest_width = max(widest_width, width)
-            total_length += length
-
         for extra_item in load.extra_load_items.all():
             total_items += 1
             incomplete_checklist_tasks += _count_incomplete_checklist_tasks(extra_item)
@@ -1326,28 +1378,9 @@ def load_contents(request):
                 extra_item.elk_calendar_url = None
                 extra_item.marietta_calendar_url = None
 
-            if not extra_item.on_deck:
-                continue
-            width = _parse_dimension(extra_item.width)
-            length = _parse_dimension(extra_item.length)
-            if width is not None:
-                widest_width = max(widest_width, width)
-            if length is not None:
-                total_length += length
-
         for shed_part in load.shed_shipment_parts.all():
             total_items += 1
             incomplete_checklist_tasks += _count_incomplete_checklist_tasks(shed_part)
-            if not shed_part.on_deck:
-                continue
-            try:
-                width = int(shed_part.width)
-                length = int(shed_part.length)
-            except (TypeError, ValueError):
-                continue
-            widest_width = max(widest_width, width)
-            total_length += length
-
         if total_length:
             width_segment = f"{widest_width} wide " if widest_width else ""
             load.elk_calendar_header = f"Load: #{load.year}-{load.load_number} {width_segment}{total_length} ft"
@@ -1424,7 +1457,7 @@ def load_planning_dashboard(request):
 
     qs = qs.filter(load_planning_scope_filter(scope))
     loads = list(qs)
-    calendar_dates_by_load_id = assign_load_calendar_dates(loads)
+    calendar_dates_by_load_id = _dashboard_delivery_dates()
 
     validator = LoadValidator()
 

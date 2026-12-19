@@ -13,12 +13,9 @@ as unplaced or unreadable in the Designer (review those sheds first).
 from collections import Counter
 
 from django.core.management.base import BaseCommand
-from inventory.designer_import import (
-    OPENING_ALIASES,
-    _normalized_name,
-    convert_placement,
-)
+from inventory.designer_import import convert_placement
 from inventory.designer_layout import can_open_in_designer, from_legacy
+from inventory.designer_option_mapping import OPENINGS, option_mapping
 from inventory.models import FloorplanPlacement, ShedOption
 
 
@@ -33,7 +30,7 @@ class Command(BaseCommand):
     def handle(self, *args, limit=20, **options):
         out = self.stdout
         locatable = ShedOption.objects.filter(is_locatable=True).order_by("name")
-        modeled = [o for o in locatable if _normalized_name(o.name) in OPENING_ALIASES]
+        modeled = [o for o in locatable if option_mapping(o)[0] in OPENINGS]
         listed = [o for o in locatable if o not in modeled]
         out.write(f"Locatable options: {locatable.count()}")
         out.write(f"  Drawn in 3D: {', '.join(o.name for o in modeled) or 'none'}")
@@ -59,7 +56,7 @@ class Command(BaseCommand):
             except (TypeError, ValueError):
                 problems["no_3d"].append(p)
                 continue
-            if _normalized_name(option.name) in OPENING_ALIASES:
+            if option_mapping(option)[0] in OPENINGS:
                 counts["3d"] += 1
                 if convert_placement(p, width, length) is None:
                     problems["unplaced"].append(p)

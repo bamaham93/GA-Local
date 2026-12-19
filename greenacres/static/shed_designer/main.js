@@ -328,7 +328,7 @@ function renderSections() {
     return `<div class="group">${label(`${colorTitles[k]}:`, colorName(k, state.colors[k]))}${colors(k, offered, state.colors[k])}</div>`;
   }).join('') + (document.body.dataset.canManageColors === 'true' ? `<div class="group"><button class="link-btn" data-manage-colors>Manage available colors</button></div>` : '');
 
-  const interior = `<div class="group">${label('Interior Options')}<div class="opts">${INTERIOR.map((o) => {
+  const interior = `<div class="group">${label('Interior Options')}${state.interior.includes('loft') ? '<p>Select the exact storage loft variant below.</p>' : ''}<div class="opts">${INTERIOR.filter((o) => !o.legacy).map((o) => {
     const on = state.interior.includes(o.id);
     return `<button class="opt${on ? ' sel' : ''}" data-interior="${o.id}" role="checkbox" aria-checked="${on}">${check(on)}<span>${esc(o.name)}</span></button>`;
   }).join('')}</div></div>`;
@@ -570,7 +570,8 @@ $('#sections').addEventListener('click', (e) => {
   }
   if (d.interior) {
     const has = state.interior.includes(d.interior);
-    change({ interior: has ? state.interior.filter((i) => i !== d.interior) : [...state.interior, d.interior] });
+    const remaining = state.interior.filter((i) => d.interior.startsWith('loft') ? !i.startsWith('loft') : i !== d.interior);
+    change({ interior: has ? remaining : [...remaining, d.interior] });
   }
 });
 $('#sections').addEventListener('input', (e) => { if (e.target.id === 'notes') { state.notes = e.target.value; saveHash(); } });

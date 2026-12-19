@@ -113,7 +113,12 @@ export function sizesFor(style) {
 // Door and window sizes live in openings.js.
 
 export const INTERIOR = [
-  { id: 'loft', name: 'Storage Loft' },
+  // Legacy saved designs keep their generic choice until a real variant is selected.
+  { id: 'loft', name: 'Storage Loft (choose a variant)', legacy: true },
+  { id: 'loft4', name: '4′ Loft' },
+  { id: 'loft4_2x6', name: '4′ Loft — 2×6 Joists' },
+  { id: 'loft6', name: '6′ Wide Loft' },
+  { id: 'loft6_2x4', name: '6′ Wide Loft — 2×4 Joists' },
   { id: 'workbench', name: 'Workbench' },
 ];
 

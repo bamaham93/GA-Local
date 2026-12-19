@@ -91,6 +91,7 @@
                         <option value="circle">Circle (ellipse)</option>
                         <option value="box">Box (rectangle)</option>
                         <option value="text">Text</option>
+                        <option value="floorplan">Designer Floorplan</option>
                     </select>
                 </div>
                 <div class="mb-2" id="new-elem-text-row" style="display:none;">
@@ -143,6 +144,7 @@
                         <option value="circle">Circle (ellipse)</option>
                         <option value="box">Box (rectangle)</option>
                         <option value="text">Text</option>
+                        <option value="floorplan">Designer Floorplan</option>
                     </select>
                 </div>
                 <div class="mb-2" id="props-text-row" style="display:none;">
@@ -316,6 +318,7 @@
     const TYPE_STYLE = {
         circle: { stroke: "rgba(220,53,69,0.85)",  fill: "rgba(220,53,69,0.12)",  label: "#a00"  },
         box:    { stroke: "rgba(13,110,253,0.85)",  fill: "rgba(13,110,253,0.10)", label: "#003"  },
+        floorplan: { stroke: "#64748b", fill: "rgba(255,255,255,0.7)", label: "#334155" },
         text:   { stroke: "rgba(25,135,84,0.85)",   fill: "rgba(25,135,84,0.08)",  label: "#004"  },
     };
     function styleFor(type) { return TYPE_STYLE[type] || TYPE_STYLE.circle; }
@@ -561,7 +564,7 @@
         document.getElementById("props-type").value = elem.type || "circle";
         document.getElementById("props-text").value = elem.text || "";
         document.getElementById("props-text-row").style.display = elem.type === "text" ? "" : "none";
-        document.getElementById("props-options-row").style.display = elem.type === "text" ? "none" : "";
+        document.getElementById("props-options-row").style.display = ["text", "floorplan"].includes(elem.type) ? "none" : "";
         setSelectedOptionIds("props-options", elem.shed_option_ids || []);
         document.getElementById("props-x").value = Math.round(elem.x);
         document.getElementById("props-y").value = Math.round(elem.y);
@@ -573,7 +576,7 @@
         document.getElementById("props-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("props-options-row").style.display =
-            this.value === "text" ? "none" : "";
+            ["text", "floorplan"].includes(this.value) ? "none" : "";
     });
 
     document.getElementById("btn-apply-props").addEventListener("click", () => {
@@ -588,7 +591,7 @@
         elem.h    = parseInt(document.getElementById("props-h").value, 10) || 10;
         assignOptionsToElement(
             selectedName,
-            elem.type === "text" ? [] : selectedOptionIds("props-options")
+            ["text", "floorplan"].includes(elem.type) ? [] : selectedOptionIds("props-options")
         );
         refreshCanvas();
         setDirty();
@@ -610,16 +613,21 @@
     // Add Element panel
     // -----------------------------------------------------------------------
     document.getElementById("new-elem-type").addEventListener("change", function () {
+        if (this.value === "floorplan") {
+            document.getElementById("new-elem-w").value = 1000;
+            document.getElementById("new-elem-h").value = 650;
+        }
         document.getElementById("new-elem-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("new-elem-options").closest(".mb-2").style.display =
-            this.value === "text" ? "none" : "";
+            ["text", "floorplan"].includes(this.value) ? "none" : "";
     });
 
     document.getElementById("btn-add-element").addEventListener("click", () => {
         const type = document.getElementById("new-elem-type").value;
-        const optionIds = type === "text" ? [] : selectedOptionIds("new-elem-options");
+        const optionIds = ["text", "floorplan"].includes(type) ? [] : selectedOptionIds("new-elem-options");
         let name = document.getElementById("new-elem-name").value.trim();
+        if (!name && type === "floorplan") name = "Designer Floorplan";
         if (!name && optionIds.length) name = generatedElementName(optionIds);
         if (!name) {
             showStatus("Choose at least one Shed option or enter a label.", "danger");
@@ -912,3 +920,4 @@
 })();
 </script>
 {% endblock %}
+

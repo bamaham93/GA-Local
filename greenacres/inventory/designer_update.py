@@ -25,13 +25,11 @@ from stores.helpers import get_user_stores
 
 from .designer_create import _forms, _validate_config
 from .designer_import import (
-    OPENING_ALIASES,
-    SETTING_ALIASES,
-    _normalized_name,
     inventory_signature,
     shed_preview,
 )
 from .designer_layout import apply_floorplan_items, floorplan_items, sync_notifications
+from .designer_option_mapping import OPENINGS, option_mapping
 from .forms import ShedForm, ShedOptionFormSet
 from .models import (
     DesignerCreation,
@@ -60,6 +58,7 @@ DESIGN_FIELDS = (
     "window_trim_color",
     "door_color",
     "roofing_color",
+    "door_location",
 )
 
 # Fields shared by CrossCut and the Designer. When reopening a saved design,
@@ -184,8 +183,7 @@ def _design_option_ids():
     return {
         option.pk
         for option in ShedOption.objects.all()
-        if _normalized_name(option.name) in OPENING_ALIASES
-        or _normalized_name(option.name) in SETTING_ALIASES
+        if option_mapping(option)[0] is not None
     }
 
 
@@ -305,7 +303,7 @@ def designer_update(request, shed_id):
             for assignment in ShedOptionAssignment.objects.filter(
                 shed=shed, option_id__in=design_options
             ).select_related("option"):
-                if _normalized_name(assignment.option.name) not in OPENING_ALIASES:
+                if option_mapping(assignment.option)[0] not in OPENINGS:
                     # Settings such as a workbench have no 3D position; the
                     # floorplan items list places them (#616).
                     continue

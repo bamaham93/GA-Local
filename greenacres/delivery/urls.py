@@ -32,6 +32,11 @@ urlpatterns = [
     path("loads/next-number/", views.next_load_number, name="next_load_number"),
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
+    path(
+        "loads/<int:load_id>/loading-guide.pdf",
+        views.loading_guide_pdf,
+        name="loading_guide_pdf",
+    ),
     path("loads/<int:load_id>/trailer/", views.set_load_trailer, name="set_load_trailer"),
     path(
         "loads/<int:load_id>/visualization-defaults/",
@@ -83,3 +88,4 @@ urlpatterns = [
         name="move_load_shed",
     ),
 ]
+

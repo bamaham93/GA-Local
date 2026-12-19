@@ -10,12 +10,8 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from inventory.designer_import import shed_preview
-from inventory.models import (
-    DesignerCreation,
-    FloorplanPlacement,
-    Shed,
-    ShedOption,
-)
+from inventory.models import (DesignerCreation, FloorplanPlacement, Shed,
+                              ShedOption)
 from notifications.models import Notification
 from stores.models import Store
 
@@ -323,13 +319,32 @@ class FloorplanRetirementTests(TestCase):
         )
         self.assertEqual(again.status_code, 200, again.content)
 
+    def test_layout_only_uses_ebms_identity_and_preserves_existing_vent_quantity(self):
+        self.window.name = "Renamed window product"
+        self.window.code = "SOW1827"
+        self.window.save()
+        vent = ShedOption.objects.create(name="Renamed deluxe vent", code="SODGV")
+        self.config["vents"] = {"gable": "deluxe"}
+        shed = self.create(Shed.Status.ORDERED)
+        link = shed.option_links.get(option=vent)
+        self.assertEqual(link.quantity, 2)
+        # A legacy record may contain only one vent. Layout edits must not reprice it.
+        shed.option_links.filter(pk=link.pk).update(quantity=1)
+        token = self.binding(shed)["token"]
+        self.config["walls"]["front"][0]["x"] = -3
+        response = self.post("designer_layout", shed, token)
+        self.assertEqual(response.status_code, 200, response.content)
+        link.refresh_from_db()
+        self.assertEqual(link.quantity, 1)
+        self.assertEqual(shed.option_links.get(option=self.window).quantity, 2)
+
     def test_layout_correction_refuses_option_changes(self):
         shed = self.create(Shed.Status.INVENTORY)
         token = self.binding(shed)["token"]
         self.config["walls"]["back"] = [{"type": "win18x27", "x": 0}]
         response = self.post("designer_layout", shed, token)
         self.assertEqual(response.status_code, 422)
-        self.assertIn("win18x27", response.json()["error"])
+        self.assertIn("18 × 27 window", response.json()["error"])
         self.assertIn("copy", response.json()["error"])
 
     def test_layout_correction_refuses_shutter_changes(self):

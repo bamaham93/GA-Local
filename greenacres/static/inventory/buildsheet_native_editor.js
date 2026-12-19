@@ -16,7 +16,7 @@
     const width = 612;
     const height = 792;
     const marks = [["circle", "Circle"], ["filled", "Filled box"], ["outline", "Box outline"]];
-    const names = { text: "Text", box: "Box", option: "Option", table: "Table" };
+    const names = { text: "Text", box: "Box", option: "Option", table: "Table", floorplan: "Floorplan" };
     let selected = elements.length ? 0 : -1;
     let cellKey = "";
     let dirty = false;
@@ -119,6 +119,18 @@
                         el.append(cell);
                     });
                 });
+            } else if (element.type === "floorplan") {
+                el.style.border = "1px dashed #64748b";
+                el.style.display = "flex";
+                el.style.alignItems = "center";
+                el.style.justifyContent = "center";
+                const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                drawing.setAttribute("viewBox", "0 0 160 100");
+                drawing.setAttribute("width", "90%");
+                drawing.setAttribute("height", "90%");
+                drawing.innerHTML = '<path d="M5 95V5H155V95H105 M55 95H5" fill="none" stroke="black" stroke-width="1.5"/><path d="M22 92H42V98H22Z M118 92H138V98H118Z M55 91V99 M105 91V99" fill="white" stroke="black" stroke-width="1"/>';
+                drawing.setAttribute("aria-label", "Sample floorplan");
+                el.append(drawing);
             } else if (element.type === "option") {
                 if (element.rule.default) {
                     const mark = node("span", "buildsheet-option-default");
@@ -168,7 +180,7 @@
             ["w", "Width (pt)", 8, () => width - element.x],
             ["h", "Height (pt)", 8, () => height - element.y],
         ];
-        if (element.type !== "table") geometry.push(["font_size", "Font size (pt)", 6, () => 48]);
+        if (!["table", "floorplan"].includes(element.type)) geometry.push(["font_size", "Font size (pt)", 6, () => 48]);
         for (const [key, label, min, max] of geometry) {
             const col = node("div", "col");
             const input = node("input", "form-control form-control-sm");
@@ -331,10 +343,13 @@
         properties.replaceChildren();
         const element = elements[selected];
         if (!element) {
-            properties.append(node("p", "text-muted mb-0", "Add text, a box, an option, or a table to start."));
+            properties.append(node("p", "text-muted mb-0", "Add text, a box, an option, a table, or a floorplan to start."));
             return;
         }
         geometryInputs(properties, element);
+        if (element.type === "floorplan") {
+            properties.append(node("p", "form-text", "Saved Designer features automatically fit this box. Preview PDF with a shed serial to see its actual layout."));
+        } else {
         const label = textInput(properties, element.type === "table" ? "Corner heading" : "Text",
             element.text, element.type === "table" ? 120 : 250, value => {
                 element.text = value;
@@ -361,6 +376,7 @@
             for (const details of properties.querySelectorAll("details")) details.open = open.has(details.dataset.axis);
         }
 
+        }
         const actions = node("div", "d-flex flex-wrap gap-2 border-top pt-3 mt-3");
         const move = (label, offset) => {
             const target = selected + offset;
@@ -410,7 +426,10 @@
             const offset = 24 + (elements.length % 20) * 12;
             const element = { type, text: table ? "" : names[type], x: offset, y: offset,
                 w: table ? 290 : type === "box" ? 140 : 75, h: table ? 120 : type === "box" ? 26 : 20 };
-            if (table) Object.assign(element, { rows: ["Row 1", "Row 2"], columns: ["Column 1", "Column 2"], cells: {} });
+            if (type === "floorplan") {
+                Object.assign(element, {w: 260, h: 170});
+                delete element.text;
+            } else if (table) Object.assign(element, { rows: ["Row 1", "Row 2"], columns: ["Column 1", "Column 2"], cells: {} });
             else element.font_size = 10;
             if (type === "box") element.style = "outline";
             if (type === "option") element.rule = markRule("circle");
@@ -478,4 +497,5 @@
     });
     renderEditor();
 })();
+
 

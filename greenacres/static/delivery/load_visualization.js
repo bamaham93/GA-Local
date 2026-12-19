@@ -93,6 +93,7 @@ function initLoadVisualization() {
     const all = [];
     Object.assign(loadView, {angle, elevation, zoom});
     const side = Math.abs(elevation) < 0.22;
+    const straightSide = Math.abs(elevation) < 0.001 && Math.abs(angle) < 0.001;
     const frontFacing = Math.sin(angle) < 0;
     const nearSide = Math.cos(angle) >= 0;
     const upperLength = upper.length, rear = upperLength + lower.length;
@@ -137,7 +138,8 @@ function initLoadVisualization() {
       deck.boxes.forEach((box, index) => {
         const w = box.width || 8;
         const x = offset+box.x, cy = (deckWidth-w)/2;
-        const height = box.shed_height_inches ? box.shed_height_inches / 12 : 3.6;
+        const height = box.ground_height_inches != null
+          ? Number(box.ground_height_inches) / 12 - deckZ : 3.6;
         all.push({box, index, x, y:cy, w, deckZ, height,
           depth: Math.sin(angle) * (x + box.length / 2)});
       });
@@ -277,7 +279,7 @@ function initLoadVisualization() {
       if (deck.remaining_inches >= 0) return;
       // Keep the deck-end marker above cargo so overhang remains visible.
       const x = deck.name === 'top' ? deck.length : upperLength+deck.length;
-      const z = (deck.name === 'top' ? upperHeight : lowerHeight)+Math.max(0.5,...deck.boxes.map(box=>box.shed_height_inches ? box.shed_height_inches/12 : 3.6))+0.15;
+      const z = (deck.name === 'top' ? upperHeight : lowerHeight)+Math.max(0.5,...deck.boxes.map(box=>box.ground_height_inches != null ? Number(box.ground_height_inches)/12 - Number(deck.height_inches)/12 : 3.6))+0.15;
       line([x,0,z],[x,deckWidth,z],layer,
         {stroke:'#c02b2b','stroke-width':0.4,'stroke-dasharray':'0.9 0.7'});
     });
@@ -286,6 +288,13 @@ function initLoadVisualization() {
       for (const offset of [0.30, 0.19]) {
         wheel(rear - lower.length * offset, nearSide ? deckWidth + 0.3 : -0.3, layer);
       }
+    }
+    // In a true side elevation the common ground-height datum must coincide
+    // with the calculated highest shed; labels do not define physical height.
+    if (straightSide && data.highest_point) {
+      const z = Number(data.highest_point.height_inches) / 12;
+      line([0,0,z],[Math.max(rear, upperLength + lower.used, upper.used),0,z],layer,
+        {stroke:'#475569','stroke-width':0.12,'stroke-dasharray':'0.45 0.3'});
     }
     textAt('FRONT / HITCH', 0, -4, side ? upperHeight+3 : upperHeight+1.2, layer, 1.35);
     textAt(`TOP DECK · ${upperLength} ft`, upperLength/2,
@@ -376,3 +385,4 @@ document.body.addEventListener('htmx:afterSettle', event => {
     initLoadVisualization();
   }
 });
+

@@ -583,7 +583,11 @@ class Buildsheet:
         c.setStrokeColor(black)
         c.setLineWidth(10 * self.scale_x)
 
-        if elem_type == "box":
+        if elem_type == "floorplan":
+            from .buildsheet_floorplan import draw_floorplan
+
+            draw_floorplan(c, self.element_rect_bounds(elem), self.shed)
+        elif elem_type == "box":
             if not self.show_layout_bounds and not force:
                 return
             x1, y1, scaled_w, scaled_h = self.element_rect_bounds(elem)
@@ -669,7 +673,7 @@ class Buildsheet:
             if not isinstance(elem, dict):
                 continue
             elem_type = elem.get("type")
-            if elem_type == "text" or (elem_type == "box" and self.show_layout_bounds):
+            if elem_type in {"text", "floorplan"} or (elem_type == "box" and self.show_layout_bounds):
                 self.draw_element(c, elem)
 
     def draw_color_layout_bounds(self, c) -> None:
