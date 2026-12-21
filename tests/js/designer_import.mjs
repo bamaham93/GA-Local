@@ -114,3 +114,8 @@ assert.equal(s.vents.copper, true);
 assert.equal(s.garageDoor.style, 'homestead');
 assert.equal(s.garageDoor.windows, 'cascade');
 assert.equal(s.wallRaise, 12);
+
+const dormer = { ...setting('dormer'), setting: {key:'dormer', value:'country'} };
+const withDormer = prepareImport(payload([dormer,option(42,'win18x36',[{wall:'right',x:0}])],{style:'classic'}), defaults);
+assert.equal(withDormer.dormer, 'country');
+assert.equal(withDormer.walls.right[0].type, 'win18x36');

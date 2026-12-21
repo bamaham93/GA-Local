@@ -31,6 +31,8 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 @ensure_csrf_cookie
 def designer(request, *, import_payload=None, saved_state=None, source=None):
     from inventory.designer_create import store_choices
+    from inventory.designer_option_mapping import designer_offers
+    from inventory.models import ShedOption
 
     from .designer_colors import palette_payload
 
@@ -39,6 +41,9 @@ def designer(request, *, import_payload=None, saved_state=None, source=None):
         request,
         "shed_designer/designer.html",
         {
+            "designer_offers": designer_offers(
+                ShedOption.objects.only("code", "name", "designer_mapping")
+            ),
             "designer_import": import_payload,
             "designer_saved_state": saved_state,
             "designer_source": source,

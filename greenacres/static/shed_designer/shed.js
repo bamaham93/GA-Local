@@ -155,18 +155,15 @@ function textures() {
 export function roofProfile(style, W, hb, hf = hb) {
   const half = W / 2;
   switch (style) {
-    // Monterey (6' front / 7' back by default): equal 6/12 pitch, so the ridge shifts toward the taller wall.
-    case 'monterey': {
-      const p = 0.5;
+    // Equal slopes put the ridge towards the higher wall. Quaker extends
+    // the front slope beyond that wall with the overhang below.
+    case 'monterey':
+    case 'quaker': {
+      const p = style === 'quaker' ? 7 / 12 : 6 / 12;
       const zp = Math.max(-half * 0.8, Math.min(half * 0.8, (hf - hb) / (2 * p)));
       return [[-half, hb], [zp, hb + p * (zp + half)], [half, hf]];
     }
-    // Quaker (7' front / 6' back by default): long 5/12 front slope, steep short back slope.
-    case 'quaker': {
-      const zp = -W * 0.1;
-      return [[-half, hb], [zp, Math.max(hb, hf) + (5 / 12) * (half - zp)], [half, hf]];
-    }
-    case 'lean': return [[-half, hb], [half, hf + W * 0.22]];
+    case 'lean': return [[-half, hb], [half, hf]];
     case 'hip': return [[-half, hf], [half, hf]]; // flat-topped walls; the roof is built by addHipRoof
   }
   // Symmetric shapes are drawn from the front wall height; the back eave follows the back wall.
@@ -175,10 +172,10 @@ export function roofProfile(style, W, hb, hf = hb) {
   switch (style) {
     case 'gambrel': prof = [[-half, h], [-half + W * 0.17, h + W * 0.27], [0, h + W * 0.37], [half - W * 0.17, h + W * 0.27], [half, h]]; break;
     case 'barn': prof = [[-half, h], [-half + W * 0.2, h + W * 0.22], [0, h + W * 0.3], [half - W * 0.2, h + W * 0.22], [half, h]]; break;
-    case 'cape': prof = [[-half, h], [0, h + half * (7 / 12)], [half, h]]; break; // 7/12 gable
-    case 'classic': prof = [[-half, h], [0, h + half * (9 / 12)], [half, h]]; break; // 9/12 gable
+    case 'cape': prof = [[-half, h], [0, h + half * (6 / 12)], [half, h]]; break; // 6/12 gable
+    case 'classic': prof = [[-half, h], [0, h + half * (8 / 12)], [half, h]]; break; // 8/12 gable
     case 'low': prof = [[-half, h], [0, h + half * 0.36], [half, h]]; break;
-    default: prof = [[-half, h], [0, h + half * 0.5], [half, h]];
+    default: prof = [[-half, h], [0, h + half * (5 / 12)], [half, h]];
   }
   prof[0] = [-half, Math.min(hb, prof[1][1] - 0.1)];
   return prof;
@@ -340,6 +337,7 @@ export function buildShed(cfg) {
     ? { x0: xCenter - hip.ridgeHalf, x1: xCenter + hip.ridgeHalf, y: hip.ridgeY, z: 0, cx: xCenter }
     : peakIdx > 0 ? { x0: -L / 2, x1: L / 2, y: prof[peakIdx][1] + t, z: prof[peakIdx][0], cx: 0 } : null;
   addVents(g, cfg, trim, prof, L, ridge);
+  addDormer(g, cfg, prof, siding, trim, roofMat, ridge);
 
   // Porch deck and posts on the left gable end
   if (porch) {
@@ -403,6 +401,89 @@ export function buildShed(cfg) {
 
   g.userData = { L, W, height: Math.max(...prof.map((p) => p[1])) + t, porch };
   return g;
+}
+
+// Illustrative roof detail from Lantz p. 33. Work in roof profile coordinates,
+// with the front wall at +Z. Wall openings remain independent inventory items.
+function addDormer(group, cfg, profile, siding, trim, roof, ridge) {
+  const kind = cfg.dormer;
+  if (!ridge || !kind || kind === 'none') return;
+  const detail = new THREE.Group();
+  detail.name = 'dormer-' + kind;
+  group.add(detail);
+  const [edge, wall] = profile.at(-1);
+  const transom = kind === 'transom';
+  const recessed = transom || kind === 'frontier';
+  const face = edge - (recessed ? Math.min(1.25, edge * 0.22) : 0);
+  const run = face - ridge.z;
+  if (run <= 0) return;
+  const [z, h] = profile.at(-2);
+  const base = wall + (edge - face) * (h - wall) / (edge - z) + 0.18;
+  const half = Math.min(kind === 'reverse_gable' ? 2.7 : 4, cfg.length / 2 - 0.35);
+  const glass = mat('#344551');
+  const beam = (...args) => detail.add(box(...args));
+
+  if (kind === 'reverse_gable') {
+    const peak = Math.min(ridge.y - 0.08, base + half * 0.82);
+    const rise = peak - base;
+    const panel = shapeMesh([[-half, base], [half, base], [0, peak]], siding);
+    panel.position.z = face + 0.56;
+    detail.add(panel);
+    for (const sign of [-1, 1]) {
+      const length = Math.hypot(half, rise) + 0.36;
+      for (const [depth, material, center] of [[run + 0.8, roof, face + 0.4 - run / 2], [0.1, trim, face + 0.83]]) {
+        const rake = box(length, 0.18, depth, material, sign * half / 2, base + rise / 2, center);
+        rake.rotation.z = -sign * Math.atan2(rise, half);
+        detail.add(rake);
+      }
+    }
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 32), trim);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, base + rise * 0.44, face + 0.6);
+    detail.add(ring);
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(0.3, 32), glass);
+    pane.position.set(0, ring.position.y, face + 0.66);
+    detail.add(pane);
+    return;
+  }
+
+  const count = transom ? 2 : 3;
+  const paneW = transom ? 3 : kind === 'country' ? 2 : 1.5;
+  const paneH = transom ? 0.85 : paneW;
+  const top = Math.min(ridge.y - 0.12, base + paneH + 0.48);
+  const height = top - base;
+  if (height <= 0.4) return;
+  const center = base + height / 2;
+  beam(half * 2, height, 0.12, siding, 0, center, face);
+  const back = ridge.y - 0.1;
+  for (const sign of [-1, 1]) {
+    const side = shapeMesh([[ridge.z, back], [face, top], [face, base],
+      ...profile.filter(([p]) => p > ridge.z && p < face).reverse()], siding);
+    side.rotation.y = -Math.PI / 2;
+    side.position.x = sign * half;
+    detail.add(side);
+    beam(0.16, height, 0.16, trim, side.position.x, center, face);
+  }
+  const pitch = Math.atan2(back - top, run);
+  const slab = box(half * 2 + 0.54, 0.16, Math.hypot(run, back - top) + 0.36, roof,
+    0, (back + top) / 2 + 0.07, ridge.z + run / 2 + 0.12);
+  slab.rotation.x = pitch;
+  detail.add(slab);
+  beam(half * 2 + 0.54, 0.2, 0.1, trim, 0, top, face + 0.32);
+  const width = Math.min(paneW, (2 * half - 0.6) / count - 0.18);
+  const paneHeight = Math.min(paneH, height - 0.36);
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * (width + 0.18);
+    beam(width + 0.16, paneHeight + 0.16, 0.1, trim, x, center, face + 0.09);
+    const pane = box(width, paneHeight, 0.06, glass, x, center, face + 0.14);
+    pane.name = 'dormer-window';
+    detail.add(pane);
+    const cols = transom ? 4 : 2;
+    for (let j = 1; j < cols; j++) {
+      beam(0.035, paneHeight, 0.04, trim, x + width * (j / cols - 0.5), center, face + 0.18);
+    }
+    if (!transom) beam(width, 0.035, 0.04, trim, x, center, face + 0.18);
+  }
 }
 
 const FRIEZE = 0.42; // New England frieze board height (about 5")
@@ -644,7 +725,7 @@ function addOverhangBrackets(g, siding, trim, L, W, wallTop, tipZ, tipY) {
 }
 
 /* Four-sided hip roof (Provincial): Cape Cod pitch on every side, short ridge along the length. */
-const HIP_PITCH = 0.62; // rise per foot of run (about 7.5/12)
+const HIP_PITCH = 6 / 12; // Provincial (Lantz Villa)
 
 function addHipRoof(g, cfg, roofMat, trim, L, W, wallTop, o, xc, pitch, below = 0.23) {
   const hw = W / 2 + o, hl = L / 2 + o;          // eave outline incl. overhang

@@ -140,6 +140,7 @@
 
 {% if designer_source %}{{ designer_source|json_script:"designer-source" }}{% endif %}
 {% if designer_saved_state %}{{ designer_saved_state|json_script:"designer-saved-state" }}{% endif %}
+{{ designer_offers|json_script:"designer-offers" }}
 {{ designer_color_catalog|json_script:"designer-color-catalog" }}
 {% if designer_import %}{{ designer_import|json_script:"designer-import" }}{% endif %}
 <script type="module" src="{% static 'shed_designer/main.js' %}"></script>

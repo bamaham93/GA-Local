@@ -159,3 +159,41 @@ assert.equal(storage.get('shed.colors.v1'),JSON.stringify(oldBrowser));
 assert(storage.has('shed.colors.recovered.v2'));
 assert(storage.has('shed.colors.file-recovered.v2'));
 console.log('PASS: legacy browser and shared-file recovery retain their original source data');
+
+for (const [kind, count] of [['transom',2], ['frontier',3], ['country',3], ['country_doors',3], ['reverse_gable',0]]) {
+  const shed = buildShed({...cfg, style:'classic', dormer:kind});
+  assert.equal(find(shed, 'dormer-' + kind).length, 1);
+  assert.equal(find(shed, 'dormer-window').length, count);
+  shed.traverse(obj => {
+    if (obj.geometry) assert(obj.geometry.attributes.position.array.every(Number.isFinite));
+  });
+}
+assert.equal(find(model, 'dormer-window').length, 0);
+
+const { wallHeights } = await mod('settings.js');
+const { STYLES, sizesFor } = await mod('data.js');
+const { roofProfile } = await mod('shed.js');
+assert.deepEqual(wallHeights('a-frame'), {front:78/12, back:78/12});
+assert.deepEqual(wallHeights('monterey'), {front:78/12, back:93/12});
+for (const width of [6,8,10,12]) {
+  assert.deepEqual(wallHeights('studio',false,width), {front:6+width/4, back:6});
+}
+for (const [id, pitch] of [['monterey',6], ['quaker',7]]) {
+  const {back, front} = wallHeights(id);
+  const [[z0,y0],[z1,y1],[z2,y2]] = roofProfile(id, 12, back, front);
+  assert(Math.abs((y1-y0)/(z1-z0) - pitch/12) < 1e-6);
+  assert(Math.abs((y1-y2)/(z2-z1) - pitch/12) < 1e-6);
+}
+assert.equal(openings.migrateType('window'), 'win24x36');
+assert.equal(openings.DEFAULT_WINDOW, 'win18x27');
+for (const st of STYLES) {
+  for (const [w,l] of sizesFor(st)) {
+    assert.notEqual(w,14);
+    if (st.garage) assert(w >= 12 && l >= 16);
+    if (st.id === 'mini-barn') continue;
+    const walls = openings.defaultWalls(l,w,st.garage,false,true);
+    const items = Object.values(walls).flat();
+    assert.equal(items.filter(o => o.type === 'garage').length, st.wide ? 2 : st.garage ? 1 : 0);
+    assert.equal(items.filter(o => o.type === 'win18x27').length, st.wide ? 3 : w <= 6 ? 1 : 2);
+  }
+}

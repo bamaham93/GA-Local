@@ -2,11 +2,11 @@
 // profile: roof shape used by the 3D model (see roofProfile in shed.js).
 // garage: starts with a garage door on the left gable; wide: offered in double-wide sizes.
 
-const std = (id, name, profile, extra = {}) => ({ id, name, profile, family: 'painted', ...extra });
+const std = (id, name, profile, extra = {}) => ({ id, name, profile, ...extra });
 
 // The style line-up (one list, no categories).
 // Provincial = Cape Cod with a four-sided hip roof. Quaker = 7' front / 6' back wall with a deep front overhang.
-// Monterey = 6' front / 7' back wall. Cape Cod = 7/12 pitch; Classic = 9/12 pitch.
+// Lantz 2026, p. 3. Provincial and Dutch Barn retain the Green Acres names.
 export const STYLES = [
   std('monterey', 'Monterey', 'monterey', { minWidth: 8 }),                       // starts at 8x8
   std('cape-cod', 'Cape Cod', 'cape'),
@@ -16,12 +16,12 @@ export const STYLES = [
   std('quaker', 'Quaker', 'quaker'),
   std('dutch-barn', 'Dutch Barn', 'gambrel'),
   std('mini-barn', 'Mini Barn', 'barn', { maxLength: 20, nedUnavailable: true, sideOpenings: false, windowTrimDefault: false }), // up to 12x20
-  std('a-frame-garage', 'A-Frame Garage', 'gable', { garage: true }),
-  std('cape-cod-garage', 'Cape Cod Garage', 'cape', { garage: true }),
-  std('dutch-barn-garage', 'Dutch Barn Garage', 'gambrel', { garage: true }),
+  std('a-frame-garage', 'A-Frame Garage', 'gable', { garage: true, minWidth: 12, minLength: 16 }),
+  std('cape-cod-garage', 'Cape Cod Garage', 'cape', { garage: true, minWidth: 12, minLength: 16 }),
+  std('dutch-barn-garage', 'Dutch Barn Garage', 'gambrel', { garage: true, minWidth: 12, minLength: 16 }),
   std('double-wide-garage', 'Double-Wide Garage', 'low', { garage: true, wide: true,
-    sizes: Array.from({ length: 9 }, (_, i) => [24, 20 + 2 * i]) }),               // 24x20 to 24x36
-  std('classic-garage', 'Classic Garage', 'classic', { garage: true }),
+    sizes: [[20, 20], ...Array.from({ length: 9 }, (_, i) => [24, 20 + 2 * i])] }),
+  std('classic-garage', 'Classic Garage', 'classic', { garage: true, minWidth: 12, minLength: 16 }),
   std('studio', 'Studio', 'lean'),
 ];
 export const DEFAULT_STYLE = 'a-frame';
@@ -32,7 +32,7 @@ export const CATEGORIES = [{ id: 'all', name: 'Styles', styles: STYLES }];
 export const SIDING = [
   { id: 'panel', name: 'Smooth Panel', swatch: 'repeating-linear-gradient(90deg,#8a909a 0 9px,#737984 9px 10px)' },
   { id: 'batten', name: 'Board & Batten', swatch: 'repeating-linear-gradient(90deg,#868c96 0 13px,#9aa0aa 13px 17px,#6f757f 17px 18px)' },
-  // Lap siding is only offered with New England Deluxe trim
+  // Painted LP lap requires Deluxe. Vinyl lap is available with either trim.
   { id: 'lap', name: 'Lap Siding', nedOnly: true, swatch: 'repeating-linear-gradient(180deg,#e6e0d2 0 9px,#c9c1ae 9px 10px)' },
 ];
 

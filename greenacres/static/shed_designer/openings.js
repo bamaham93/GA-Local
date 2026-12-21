@@ -6,6 +6,7 @@
 // The 24x47 is a 24x36 with an 11" transom above it.
 export const OPENING_TYPES = {
   win18x27: { kind: 'window', name: '18" × 27" Window', short: 'Window 18×27', w: 1.5, h: 2.25, cols: 2, rows: 2 },
+  win18x36: { kind: 'window', name: '18" × 36" Window', short: 'Window 18×36', w: 1.5, h: 3, cols: 2, rows: 2 },
   win24x36: { kind: 'window', name: '24" × 36" Window', short: 'Window 24×36', w: 2, h: 3, cols: 2, rows: 2 },
   win30x36: { kind: 'window', name: '30" × 36" Window', short: 'Window 30×36', w: 2.5, h: 3, cols: 3, rows: 2 },
   win24x47: { kind: 'window', name: '24" × 47" Window (with transom)', short: 'Window 24×47', w: 2, h: 47 / 12, cols: 2, rows: 2, transom: 11 / 12 },
@@ -15,7 +16,7 @@ export const OPENING_TYPES = {
   double6: { kind: 'door', name: "6' Double Door", short: "6' Double Door", w: 6, h: 6, leaves: 2 },
   garage: { kind: 'garage', name: 'Garage Door', short: 'Garage Door', w: 9, h: 7 },
 };
-export const DEFAULT_WINDOW = 'win24x36';
+export const DEFAULT_WINDOW = 'win18x27';
 export const isWindow = (type) => OPENING_TYPES[type]?.kind === 'window';
 
 /** Each shutter is half the window's width, set just outside the window trim. */
@@ -25,7 +26,7 @@ export const windowHasShutters = (o, fallback = false) => hasShutters(OPENING_TY
 export const windowHasTrim = (o, fallback = true) => OPENING_TYPES[o.type]?.kind === 'window' && (o.windowTrim ?? fallback);
 
 /** Windows from older saved designs ('window' was a single 24x36) */
-export const migrateType = (type) => (type === 'window' ? DEFAULT_WINDOW : type === 'double' ? 'double5' : type);
+export const migrateType = (type) => (type === 'window' ? 'win24x36' : type === 'double' ? 'double5' : type);
 
 const DOOR_TRIM = 2.5 / 12; // trim board around a door opening, each side
 
@@ -103,7 +104,6 @@ export const wallLength = (wall, L, W) => (wall === 'front' || wall === 'back' ?
 export function openingWidth(o, wallLen, shutters) {
   const spec = OPENING_TYPES[o.type];
   let w = spec.w;
-  if (o.type === 'garage') w = Math.min(9, wallLen - 2);
   if (spec.kind === 'window') w += 0.2;                                    // sill overhang
   if (spec.kind === 'door') w += 2 * DOOR_TRIM;                            // trim outside the opening
   if (windowHasTrim(o)) w += 0.64;                                         // optional exterior casing clearance
@@ -112,6 +112,7 @@ export function openingWidth(o, wallLen, shutters) {
 }
 
 export function fits(list, cand, wallLen, shutters, ignore = -1) {
+  if (cand.type === 'garage' && wallLen < 11) return false;
   const half = openingWidth(cand, wallLen, shutters) / 2;
   const edge = wallLen / 2 - EDGE;
   if (cand.x - half < -edge - 1e-6 || cand.x + half > edge + 1e-6) return false;
@@ -151,10 +152,10 @@ export function fitWalls(walls, L, W, shutters) {
 export function defaultWalls(L, W, garage, shutters = true, windowTrim = true) {
   const walls = { front: [], back: [], left: [], right: [] };
   if (garage) {
-    walls.left.push({ type: 'garage', x: 0 });
+    walls.left = W >= 20 ? [-W / 4, W / 4].map(x => ({ type: 'garage', x })) : [{ type: 'garage', x: 0 }];
     walls.front.push(normalizeDoor({ type: 'single', x: L / 2 - 2.5 }));
   } else {
-    walls.front.push(normalizeDoor({ type: 'double5', x: 0 }));
+    walls.front.push(normalizeDoor({ type: W <= 6 ? 'single' : W >= 12 ? 'double6' : 'double5', x: 0 }));
   }
   const door = walls.front[0];
   const doorHalf = openingWidth(door, L, shutters) / 2 + 0.6;
@@ -166,6 +167,13 @@ export function defaultWalls(L, W, garage, shutters = true, windowTrim = true) {
     const windowOptions = { type: DEFAULT_WINDOW, windowTrim, shutters };
     const x = findSpot(walls.front, windowOptions, L, shutters, target);
     if (x !== null && Math.sign(x - door.x) === side) walls.front.push({ ...windowOptions, x });
+  }
+  const targetCount = garage && W >= 20 ? 3 : W <= 6 ? 1 : 2;
+  const window = { type: DEFAULT_WINDOW, windowTrim, shutters };
+  for (const wall of ['right', 'back', 'left']) {
+    if (Object.values(walls).flat().filter(o => isWindow(o.type)).length >= targetCount) break;
+    const x = findSpot(walls[wall], window, wallLength(wall, L, W), shutters);
+    if (x !== null) walls[wall].push({ ...window, x });
   }
   return walls;
 }
