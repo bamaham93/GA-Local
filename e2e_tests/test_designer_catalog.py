@@ -25,11 +25,14 @@ def test_style_photos_match_inventory_on_desktop_and_mobile(page, live_server):
     )
     for width in (1280, 375):
         page.set_viewport_size({"width": width, "height": 850})
-        assert page.locator(".tiles").evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.locator(".tiles").evaluate_all(
+            "grids => grids.length > 0 && grids.every(el => el.scrollWidth <= el.clientWidth)"
+        )
         page.locator('[data-style="studio"]').click()
-        assert page.locator(".tile[aria-pressed=true]").inner_text() == "Studio"
+        selected = page.locator("[data-style][aria-pressed=true]")
+        assert selected.inner_text() == "Studio"
         page.locator('[data-style="cape-cod"]').click()
-        assert page.locator(".tile[aria-pressed=true]").inner_text() == "Cape Cod"
+        assert selected.inner_text() == "Cape Cod"
 
 
 def test_catalog_options_survive_reload_and_filter_by_style(page, live_server):
