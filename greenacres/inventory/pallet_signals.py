@@ -13,14 +13,16 @@ logger = logging.getLogger(__name__)
 def parse_and_estimate_pallets(extra_load_item):
     """Parse PO notes and store pallet estimate records for furniture items."""
     from .models import ExtraLoadItem, PalletEstimate, POLineItem
-    from .pallet_engine import POLineItemParser, PalletPacker
+    from .pallet_engine import PalletPacker, POLineItemParser
 
     if extra_load_item.category != ExtraLoadItem.Category.FURNITURE:
         extra_load_item.po_line_items.all().delete()
         PalletEstimate.objects.filter(extra_load_item=extra_load_item).delete()
         return
 
-    parsed_items = POLineItemParser.parse_notes_field(extra_load_item.notes)
+    parsed_items = POLineItemParser.parse_notes_field(
+        extra_load_item.imported_text or extra_load_item.notes
+    )
     if not parsed_items:
         extra_load_item.po_line_items.all().delete()
         PalletEstimate.objects.filter(extra_load_item=extra_load_item).delete()
@@ -67,6 +69,13 @@ def parse_and_estimate_pallets(extra_load_item):
 
 @receiver(post_save, sender="inventory.ExtraLoadItem")
 def on_extra_load_item_saved(sender, instance, **kwargs):
+    if kwargs.get("raw"):
+        return
+    fields = kwargs.get("update_fields")
+    if fields is not None and not {"category", "notes", "imported_text"}.intersection(
+        fields
+    ):
+        return
     try:
         parse_and_estimate_pallets(instance)
     except Exception:

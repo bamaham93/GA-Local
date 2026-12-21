@@ -62,8 +62,12 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertEqual(response.context["assigned_count"], 1)
         self.assertEqual(response.context["unassigned_rows"][0]["item"], unassigned)
         self.assertEqual(response.context["assigned_rows"][0]["item"], attached)
-        self.assertContains(response, 'id="unassigned-items" class="accordion-collapse collapse show"')
-        self.assertContains(response, 'id="assigned-items" class="accordion-collapse collapse"')
+        self.assertContains(
+            response, 'id="unassigned-items" class="accordion-collapse collapse show"'
+        )
+        self.assertContains(
+            response, 'id="assigned-items" class="accordion-collapse collapse"'
+        )
 
     @patch("delivery.views.assign_load_calendar_dates")
     def test_delivery_date_uses_stored_received_date_only(self, mock_assign):
@@ -87,7 +91,7 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertContains(response, "Not received")
         mock_assign.assert_not_called()
 
-    def test_shows_planned_unreceived_loads_as_drag_drop_targets(self):
+    def test_picker_shows_only_open_loads_and_refreshes_in_place(self):
         self.client.force_login(self.user)
         assigned_load = self._load(year=2026, number=8)
         item = ExtraLoadItem.objects.create(name="Patio Chairs", load=assigned_load)
@@ -105,11 +109,10 @@ class ExtraLoadItemsDashboardTests(TestCase):
         self.assertContains(response, f'data-item-id="{item.id}"')
         self.assertContains(response, f'data-load-id="{planned_load.id}"')
         self.assertNotContains(response, f'data-load-id="{received_load.id}"')
-        self.assertContains(
-            response,
-            "document.addEventListener('extra-load-item:assigned', "
-            "() => window.location.reload())",
-        )
+        self.assertContains(response, 'id="extra-workspace"')
+        self.assertContains(response, "js/extra_items.js")
+        self.assertContains(response, f'data-load-id="{assigned_load.id}"')
+        self.assertNotContains(response, "window.location.reload()")
 
     def test_assigns_item_to_planned_unreceived_load(self):
         self.client.force_login(self.user)

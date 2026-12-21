@@ -7,11 +7,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import BinaryIO, Iterable
 
+from django.db import transaction
 from django.db.models import Q
-from leadtime.models import Manufacturer
-from pdfminer.high_level import extract_text
-from pypdf import PdfReader
-
 from inventory.models import (
     ExtraLoadItem,
     HistoricalInventoryItem,
@@ -22,6 +19,11 @@ from inventory.models import (
     ShedOptionAssignment,
     TruckLoad,
 )
+from leadtime.models import Manufacturer
+from pdfminer.high_level import extract_text
+from pypdf import PdfReader
+
+from .extra_items import receive
 
 
 class POShippingPdfParseError(ValueError):
@@ -284,9 +286,7 @@ def get_nonstandard_vendor_codes() -> set[str]:
         .distinct()
     )
     manufacturer_codes = (
-        Manufacturer.objects.exclude(code="")
-        .values_list("code", flat=True)
-        .distinct()
+        Manufacturer.objects.exclude(code="").values_list("code", flat=True).distinct()
     )
     return {
         normalized
@@ -330,9 +330,7 @@ def get_known_report_vendor_codes() -> set[str]:
         .distinct()
     )
     manufacturer_codes = (
-        Manufacturer.objects.exclude(code="")
-        .values_list("code", flat=True)
-        .distinct()
+        Manufacturer.objects.exclude(code="").values_list("code", flat=True).distinct()
     )
     return {
         normalized
@@ -406,22 +404,22 @@ def compare_po_shipping_rows(
 ) -> list[POShippingComparison]:
     rows = list(rows)
     _resolve_vendor_details(rows)
-    shed_matches_by_po, shed_links_by_po, shed_links_by_shed = _resolve_shed_matches(rows)
+    shed_matches_by_po, shed_links_by_po, shed_links_by_shed = _resolve_shed_matches(
+        rows
+    )
     option_lookup = _resolve_option_lookup(rows)
     shipping_dates = {row.shipping_date for row in rows if row.shipping_date}
     loads_by_date: dict[date, list[TruckLoad]] = defaultdict(list)
-    for load in TruckLoad.objects.filter(pickup_date__in=shipping_dates).order_by(
-        "year", "load_number"
-    ):
+    for load in TruckLoad.objects.filter(
+        pickup_date__in=shipping_dates, received_date__isnull=True
+    ).order_by("year", "load_number"):
         loads_by_date[load.pickup_date].append(load)
 
     extra_items = list(
         ExtraLoadItem.objects.select_related("load", "store").order_by("name", "id")
     )
     normalized_items = [
-        (_normalize_match_text(item.name), item)
-        for item in extra_items
-        if _normalize_match_text(item.name)
+        (_item_po_key(item), item) for item in extra_items if not item.cancelled
     ]
 
     comparisons = []
@@ -457,11 +455,16 @@ def compare_po_shipping_rows(
             continue
 
         matched_items = [
-            item for item_key, item in normalized_items if po_key and po_key in item_key
+            item for item_key, item in normalized_items if po_key and po_key == item_key
         ]
         matching_loads = loads_by_date.get(row.shipping_date, [])
         status, note = _comparison_status(row, matched_items)
-        if row.is_received:
+        if len(matched_items) > 1:
+            status, note = (
+                "needs_review",
+                "Multiple items match this PO. Check them before receiving.",
+            )
+        elif row.is_received:
             status, note = "received", _received_po_note(row)
         comparisons.append(
             POShippingComparison(
@@ -530,6 +533,14 @@ def parse_snapshot_received_quantity(snapshot: dict[str, object]) -> Decimal | N
     return _parse_quantity(str(snapshot.get("received_quantity") or ""))
 
 
+def _item_po_key(item):
+    if item.po_number:
+        return normalize_po_number(item.po_number)
+    numbers = re.findall(r"(?i)\bPO\s*#?\s*([A-Z]*[0-9]+)\b", item.name)
+    return numbers[0].upper() if len(numbers) == 1 else ""
+
+
+@transaction.atomic
 def record_received_po_quantities(
     rows: Iterable[POShippingRow], *, user=None
 ) -> tuple[int, int]:
@@ -544,11 +555,9 @@ def record_received_po_quantities(
     if not received_rows:
         return 0, 0
 
-    extra_items = list(ExtraLoadItem.objects.order_by("name", "id"))
+    extra_items = list(ExtraLoadItem.objects.select_for_update().order_by("pk"))
     normalized_items = [
-        (_normalize_match_text(item.name), item)
-        for item in extra_items
-        if _normalize_match_text(item.name)
+        (_item_po_key(item), item) for item in extra_items if not item.cancelled
     ]
     updated_item_ids: set[int] = set()
     updated_shed_links = 0
@@ -564,12 +573,10 @@ def record_received_po_quantities(
             continue
 
         po_key = normalize_po_number(row.po_number)
-        for item_key, item in normalized_items:
-            if not po_key or po_key not in item_key:
-                continue
-            if _store_received_quantity(item, quantity):
-                item.save(update_fields=["received_quantity"])
-                updated_item_ids.add(item.id)
+        matches = [item for key, item in normalized_items if po_key and key == po_key]
+        if len(matches) == 1 and matches[0].received_quantity != quantity:
+            receive(matches[0], user, "PO import", quantity=quantity)
+            updated_item_ids.add(matches[0].pk)
 
     return len(updated_item_ids), updated_shed_links
 
@@ -599,9 +606,7 @@ def _record_received_shed_link(
         return False
 
     shed = matching_sheds[0]
-    link_for_po = POShippingShedLink.objects.filter(
-        normalized_po_number=po_key
-    ).first()
+    link_for_po = POShippingShedLink.objects.filter(normalized_po_number=po_key).first()
     link_for_shed = POShippingShedLink.objects.filter(shed=shed).first()
     if link_for_po and link_for_po.shed_id != shed.id:
         return False
@@ -688,7 +693,9 @@ def _resolve_shed_matches(
 
     candidate_sheds = [
         shed
-        for shed in Shed.objects.filter(serial__istartswith="LS").order_by("serial", "id")
+        for shed in Shed.objects.filter(serial__istartswith="LS").order_by(
+            "serial", "id"
+        )
         if normalize_po_number(shed.serial) in ls_po_numbers
     ]
     shed_matches_by_po: dict[str, list[Shed]] = defaultdict(list)
@@ -720,7 +727,12 @@ def _shed_comparison_status(
                 None,
                 po_link,
             )
-        return "shed_not_found", "LS PO number did not match any CrossCut shed serial.", None, None
+        return (
+            "shed_not_found",
+            "LS PO number did not match any CrossCut shed serial.",
+            None,
+            None,
+        )
     if len(matched_sheds) > 1:
         return (
             "shed_ambiguous",
@@ -732,7 +744,12 @@ def _shed_comparison_status(
     shed = matched_sheds[0]
     shed_link = shed_links_by_shed.get(shed.id)
     if po_link and po_link.shed_id == shed.id:
-        return "shed_linked", "This LS PO is already linked to the matching shed.", po_link, None
+        return (
+            "shed_linked",
+            "This LS PO is already linked to the matching shed.",
+            po_link,
+            None,
+        )
     if po_link:
         return (
             "shed_conflict",
@@ -788,9 +805,9 @@ def _compare_row_options_to_shed(
     if shed is not None:
         assignment_by_option_id = {
             assignment.option_id: assignment
-            for assignment in ShedOptionAssignment.objects.select_related("option").filter(
-                shed=shed
-            )
+            for assignment in ShedOptionAssignment.objects.select_related(
+                "option"
+            ).filter(shed=shed)
         }
 
     matches: list[POShippingOptionMatch] = []
@@ -852,7 +869,9 @@ def _resolve_vendor_details(rows: Iterable[POShippingRow]) -> None:
             row.vendor_name = known_vendor_line.vendor_name
             continue
 
-        inferred_vendor_line = next((line for line in row.lines if line.vendor_code), None)
+        inferred_vendor_line = next(
+            (line for line in row.lines if line.vendor_code), None
+        )
         if inferred_vendor_line is not None:
             row.vendor_code = inferred_vendor_line.vendor_code
 
@@ -1082,7 +1101,9 @@ def _looks_like_separated_customer_code(value: str) -> bool:
 
 def _looks_like_customer_code(value: str) -> bool:
     normalized = _normalize_match_text(value)
-    return 3 <= len(normalized) <= 30 and any(character.isdigit() for character in normalized)
+    return 3 <= len(normalized) <= 30 and any(
+        character.isdigit() for character in normalized
+    )
 
 
 def _find_customer_code(text: str) -> str:
@@ -1146,9 +1167,9 @@ def _comparison_status(
         if not row.shipping_date:
             return (
                 "missing",
-                "No Extra Load Item name contains this PO number, and no shipping date was found in the PDF.",
+                "No Extra Load Item matches this PO number, and no shipping date was found in the PDF.",
             )
-        return "missing", "No Extra Load Item name contains this PO number."
+        return "missing", "No Extra Load Item matches this PO number."
     if not row.shipping_date:
         return "needs_review", "No shipping date was found for this PO in the PDF."
     if any(
@@ -1156,7 +1177,10 @@ def _comparison_status(
         for item in matched_items
     ):
         return "matched", "Matched to an Extra Load Item on the same shipping date."
-    return "date_mismatch", "PO exists, but it is not assigned to a load on this shipping date."
+    return (
+        "date_mismatch",
+        "PO exists, but it is not assigned to a load on this shipping date.",
+    )
 
 
 def _received_po_note(row: POShippingRow) -> str:

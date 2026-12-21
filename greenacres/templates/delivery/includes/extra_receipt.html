@@ -1,0 +1,9 @@
+              {% if load.pending_extras %}
+              <label for="receive-extras-{{ load.pk }}" class="form-label">Extra items ({{ load.pending_extras|length }})</label>
+              {% for item in load.pending_extras %}<input type="hidden" name="expected_extras" value="{{ item.pk }}:{{ item.revision }}">{% endfor %}
+              <select class="form-select form-select-sm mb-2" name="extras" id="receive-extras-{{ load.pk }}" required>
+                <option value="">Choose how to receive extras…</option>
+                <option value="all">Receive all extra items</option>
+                <option value="none">Leave all extra items pending</option>
+              </select>
+              {% endif %}

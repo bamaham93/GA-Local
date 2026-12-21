@@ -55,6 +55,7 @@ from inventory.models import (
     TrailerProfile,
     TruckLoad,
 )
+from inventory.services.extra_items import apply_action
 from inventory.views import _get_checklist_payload
 from stores.decorators import management_required
 from stores.helpers import is_admin, is_management
@@ -422,14 +423,14 @@ def review_load(request, load_id):
     unassigned_shade_structures = ShadeStructure.objects.filter(
         load__isnull=True, contained_in_shed__isnull=True
     )
-    unassigned_extra_items = ExtraLoadItem.objects.filter(load__isnull=True).exclude(
-        received_quantity__gt=0
+    outstanding = (
+        ExtraLoadItem.objects.outstanding()
+        .select_related("load", "manufacturer")
+        .order_by("name")
     )
+    unassigned_extra_items = outstanding.filter(load__isnull=True)
     unassigned_shed_parts = ShedShipmentPart.objects.filter(load__isnull=True)
-    planned_loads = TruckLoad.objects.filter(
-        pickup_date__isnull=False,
-        received_date__isnull=True,
-    ).order_by("pickup_date", "year", "load_number")
+    planned_loads = open_loads()
 
     # Match the rendered allocation. Top overflow also occupies the first part
     # of the lower deck, so count that shared space only once in the total.
@@ -586,6 +587,13 @@ def review_load(request, load_id):
             "unassigned_shed_rows": unassigned_shed_rows,
             "unassigned_shade_structures": unassigned_shade_structures,
             "unassigned_extra_items": unassigned_extra_items,
+            "other_extras": outstanding.exclude(load__isnull=True).exclude(load=load),
+            "packed_extras": outstanding.filter(
+                load=load, contained_in_sheds__isnull=False
+            )
+            .distinct()
+            .prefetch_related("contained_in_sheds"),
+            "extra_history": extra_history(load),
             "unassigned_shed_parts": unassigned_shed_parts,
         }
     )
@@ -1334,9 +1342,15 @@ def load_contents(request):
                 structure.elk_calendar_url = None
                 structure.marietta_calendar_url = None
 
+        load.pending_extras = [
+            item for item in load.extra_load_items.all() if item.outstanding
+        ]
         for extra_item in load.extra_load_items.all():
             total_items += 1
-            incomplete_checklist_tasks += _count_incomplete_checklist_tasks(extra_item)
+            if extra_item.outstanding:
+                incomplete_checklist_tasks += _count_incomplete_checklist_tasks(
+                    extra_item
+                )
             item_date = load.pickup_date
             if item_date:
                 item_details = [f"Item: {extra_item.name}"]
@@ -1487,9 +1501,12 @@ def load_planning_dashboard(request):
         sheds = list(load.shed_set.filter(contained_in_shed__isnull=True))
         structures = list(load.shade_structures.filter(contained_in_shed__isnull=True))
         extra_items = list(load.extra_load_items.all())
+        load.pending_extras = [item for item in extra_items if item.outstanding]
         shed_parts = list(load.shed_shipment_parts.all())
 
-        total_items = len(sheds) + len(structures) + len(extra_items) + len(shed_parts)
+        total_items = (
+            len(sheds) + len(structures) + len(load.pending_extras) + len(shed_parts)
+        )
         if total_items == 0:
             warnings.append(
                 {"level": "warning", "message": "No items assigned to this load"}
@@ -1559,24 +1576,52 @@ def load_planning_dashboard(request):
     )
 
 
+def open_loads():
+    from django.db.models import F
+
+    return TruckLoad.objects.filter(received_date__isnull=True).order_by(
+        F("pickup_date").asc(nulls_last=True), "year", "load_number"
+    )
+
+
+def extra_history(load):
+    from inventory.models import ExtraLoadItemActivity
+
+    return ExtraLoadItemActivity.objects.filter(
+        Q(previous_load=load) | Q(new_load=load)
+    ).select_related("item", "actor")
+
+
+@login_required
+def extra_item_detail(request, item_id):
+    item = get_object_or_404(ExtraLoadItem, pk=item_id)
+    return render(
+        request,
+        "delivery/extra_item_detail.html",
+        {
+            "item": item,
+            "history": item.activity.select_related("actor"),
+            "planned_loads": open_loads(),
+            "title": "",
+        },
+    )
+
+
 @login_required
 def extra_load_items_dashboard(request):
     """
     Dashboard focused on Extra Load Items with dates inherited from their load.
     """
     extra_items = list(
-        ExtraLoadItem.objects.all()
-        .select_related("load", "store")
+        ExtraLoadItem.objects.select_related(
+            "load", "store", "manufacturer", "received_by"
+        )
         .prefetch_related("contained_in_sheds")
         .order_by("name", "id")
     )
-    planned_loads = list(
-        TruckLoad.objects.filter(
-            pickup_date__isnull=False,
-            received_date__isnull=True,
-        ).order_by("pickup_date", "year", "load_number")
-    )
-
+    planned_loads = open_loads()
+    received_rows, cancelled_rows = [], []
+    attention_count = 0
     unassigned_rows = []
     assigned_rows = []
     for item in extra_items:
@@ -1588,7 +1633,16 @@ def extra_load_items_dashboard(request):
             "delivery_date": load.received_date if load else None,
             "contained_in": list(item.contained_in_sheds.all()),
         }
-        (assigned_rows if load else unassigned_rows).append(row)
+        if item.cancelled:
+            cancelled_rows.append(row)
+        elif item.is_received:
+            received_rows.append(row)
+        elif load:
+            assigned_rows.append(row)
+            if load.received_date:
+                attention_count += 1
+        else:
+            unassigned_rows.append(row)
 
     assigned_rows.sort(
         key=lambda row: (
@@ -1603,13 +1657,16 @@ def extra_load_items_dashboard(request):
         request,
         "delivery/extra_load_items_dashboard.html",
         {
+            "received_rows": received_rows,
+            "cancelled_rows": cancelled_rows,
+            "attention_count": attention_count,
             "unassigned_rows": unassigned_rows,
             "assigned_rows": assigned_rows,
             "unassigned_count": len(unassigned_rows),
             "assigned_count": len(assigned_rows),
             "item_count": len(extra_items),
             "planned_loads": planned_loads,
-            "title": "Extra Load Items Dashboard",
+            "title": "",
         },
     )
 
@@ -1617,34 +1674,56 @@ def extra_load_items_dashboard(request):
 @login_required
 @require_POST
 def assign_extra_load_item(request, item_id):
-    """Assign an extra load item to a planned load that has not arrived."""
-    item = get_object_or_404(ExtraLoadItem, id=item_id)
+    get_object_or_404(ExtraLoadItem, pk=item_id)
+    return extra_item_action(request, item_id)
 
-    if item.is_received:
-        return HttpResponseBadRequest(
-            "Received extra load items cannot be assigned to a future load."
-        )
 
+@login_required
+@require_POST
+def extra_item_action(request, item_id=None):
+    action = request.POST.get("action", "move")
+    destination = None
     try:
-        load_id = int(request.POST.get("load_id", ""))
-    except (TypeError, ValueError):
-        return HttpResponseBadRequest("A planned load is required.")
-
-    load = get_object_or_404(
-        TruckLoad,
-        id=load_id,
-        pickup_date__isnull=False,
-        received_date__isnull=True,
-    )
-    item.load = load
-    item.save(update_fields=["load"])
-    validate_assignment(load, request.user)
-
+        if action == "move":
+            destination = get_object_or_404(
+                open_loads(), pk=int(request.POST["load_id"])
+            )
+        if item_id:
+            ids, revisions = [item_id], None
+            if "revision" in request.POST:
+                revisions = {item_id: int(request.POST["revision"])}
+        else:
+            revisions = {}
+            for entry in request.POST.getlist("items"):
+                key, version = entry.split(":")
+                revisions[int(key)] = int(version)
+            ids = list(revisions)
+        items = apply_action(
+            ids,
+            action,
+            request.user,
+            destination=destination,
+            reason=request.POST.get("reason", "").strip(),
+            revisions=revisions,
+        )
+    except (ValueError, KeyError, OverflowError):
+        return JsonResponse({"error": "Choose valid items and a load."}, status=400)
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+    labels = {
+        "move": f"Assigned to {destination}",
+        "receive": "Received",
+        "reopen": "Receipt reversed",
+        "cancel": "Cancelled",
+        "restore": "Restored",
+        "unassign": "Unassigned",
+    }
     return JsonResponse(
         {
-            "item_id": item.id,
-            "load_id": load.id,
-            "load_label": str(load),
+            "item_id": items[0].pk,
+            "load_id": items[0].load_id,
+            "load_label": str(items[0].load or ""),
+            "message": f"{labels[action]} · {items[0].name if len(items) == 1 else str(len(items)) + ' items'}",
         }
     )
 

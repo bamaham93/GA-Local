@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-3">
+  <a href="{% url 'extra_load_items_dashboard' %}">← Extra Load Items</a>
+  <article id="extra-workspace">
+    <div class="d-flex flex-wrap align-items-center gap-2 my-3">
+      <h2 class="me-auto mb-0">{{ item.name }}</h2>
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'add_extra_load_item' %}?copy={{ item.pk }}" data-extra-edit>Duplicate</a>
+      {% include 'delivery/includes/extra_actions.html' with detail=True %}
+    </div>
+    <div class="row g-3">
+      <section class="col-lg-7">
+        <div class="card card-body">
+          <h5>{{ item.get_category_display }} · {{ item.manufacturer|default:"No vendor" }}</h5>
+          <p>Customer {{ item.customer_code|default:"—" }} · Serial {{ item.serial|default:"—" }} · {{ item.store|default:"No store" }}</p>
+          {% if item.cancelled %}<strong>Cancelled</strong>
+          {% elif item.is_received %}<strong class="text-success">Received {{ item.received_at|date:"M j, Y" }} {{ item.received_by|default:"" }}</strong>
+          {% elif item.load.received_date %}<strong class="text-warning-emphasis">Truck arrived · Item still pending</strong>{% endif %}
+          {% if item.load_id %}
+            <a class="fw-bold" href="{% url 'review_load' item.load_id %}">Load {{ item.load.year }}-{{ item.load.load_number }}</a>
+            <p>Pickup {{ item.load.pickup_date|date:"M j, Y"|default:"unscheduled" }} · Truck arrival {{ item.load.received_date|date:"M j, Y"|default:"pending" }}</p>
+          {% else %}<p>Not assigned</p>{% endif %}
+          <p>{{ item.width|default:"?" }} × {{ item.length|default:"?" }} ft
+          {% for shed in item.contained_in_sheds.all %} · Inside {{ shed.serial }}{% empty %}{% if item.load_id %} · On deck{% endif %}{% endfor %}</p>
+          {% if item.pallet_estimate %}<p>Estimated pallets {{ item.pallet_estimate.center_estimate }} · Actual {{ item.pallet_estimate.pallets_received|default_if_none:"—" }}</p>{% endif %}
+          {{ item.notes|linebreaks }}
+          <h5>Purchase order {{ item.po_number }}</h5>
+          {% for line in item.po_line_items.all %}<div>{{ line.quantity }} × {{ line.sku }} · {{ line.description }}</div>{% endfor %}
+          {% if item.imported_text %}<pre class="mt-2 text-wrap text-break" id="po-text">{{ item.imported_text }}</pre>
+          <button type="button" class="btn btn-sm btn-outline-secondary align-self-start" data-copy-po>Copy PO</button>{% endif %}
+        </div>
+      </section>
+      <section class="col-lg-5"><h4>Activity</h4>{% include 'delivery/includes/extra_history.html' with history=history %}</section>
+    </div>
+  </article>
+</div>
+{% include 'delivery/includes/extra_load_item_plan_modal.html' %}
+{% endblock %}

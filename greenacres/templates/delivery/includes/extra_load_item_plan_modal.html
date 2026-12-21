@@ -1,107 +1,36 @@
-<div class="modal fade" id="extra-load-item-plan-modal" tabindex="-1" aria-labelledby="extra-load-item-plan-modal-label" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <div>
-          <h5 class="modal-title" id="extra-load-item-plan-modal-label">Plan Extra Load Item</h5>
-          <p class="mb-0 text-muted small">Drag the item onto a planned load that has not arrived.</p>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <div id="extra-load-item-assignment-error" class="alert alert-danger d-none" role="alert"></div>
-        <div id="extra-load-item-drag-card" class="card border-primary mb-3" draggable="true">
-          <div class="card-body py-2 d-flex align-items-center gap-2">
-            <span class="fs-5" aria-hidden="true">⠿</span>
-            <strong id="extra-load-item-drag-label"></strong>
-          </div>
-        </div>
-        <div class="list-group">
-          {% for planned_load in planned_loads %}
-            <div class="list-group-item list-group-item-action js-load-drop-target" data-load-id="{{ planned_load.id }}">
-              <div class="d-flex justify-content-between align-items-center gap-3">
-                <div>
-                  <strong>{{ planned_load }}</strong>
-                  <div class="small text-muted">Pickup: {{ planned_load.pickup_date|date:"M j, Y" }}</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-outline-primary js-assign-to-load" data-load-id="{{ planned_load.id }}">
-                  Assign here
-                </button>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
+{% load static %}
+<style>
+  .extra-dialog {width:min(94vw,34rem);max-height:90vh;border:0;border-radius:.8rem;color:var(--bs-body-color);background:var(--bs-body-bg);padding:1.25rem}
+  .extra-dialog::backdrop {background:rgba(12,24,43,.48)}
+  #extra-sheet {margin:0 0 0 auto;width:min(100vw,46rem);height:100dvh;max-height:100dvh;max-width:100vw;border-radius:0}
+  #extra-workspace [hidden], [data-candidate][hidden], .extra-dialog [hidden] {display:none!important}
+</style>
+<dialog class="extra-dialog shadow" id="extra-load-item-plan-modal" aria-labelledby="extra-operation">
+  <form method="post" action="{% url 'extra_item_action' %}" id="extra-action">
+    {% csrf_token %}
+    <h4 id="extra-operation"></h4>
+    <p id="extra-summary"></p>
+    <div id="extra-targets">
+      <input type="search" class="form-control mb-2" placeholder="Find a load" aria-label="Find a load" id="find-load">
+      <div class="list-group mb-3 overflow-auto" style="max-height:38vh">
+        {% for target in planned_loads %}
+          <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-load-id="{{ target.pk }}">
+            <strong>{{ target.year }}-{{ target.load_number }}</strong><span>{{ target.pickup_date|date:"M j, Y"|default:"Unscheduled" }}</span>
+          </button>
+        {% empty %}<p>No open loads.</p>{% endfor %}
       </div>
     </div>
-  </div>
-</div>
-
-<script>
-  (() => {
-    const modalEl = document.getElementById('extra-load-item-plan-modal');
-    const dragCard = document.getElementById('extra-load-item-drag-card');
-    const itemLabel = document.getElementById('extra-load-item-drag-label');
-    const errorAlert = document.getElementById('extra-load-item-assignment-error');
-    const assignUrlTemplate = "{% url 'assign_extra_load_item' 0 %}";
-    let selectedItemId = null;
-
-    const showError = message => {
-      errorAlert.textContent = message;
-      errorAlert.classList.remove('d-none');
-    };
-
-    const assignToLoad = loadId => {
-      if (!selectedItemId) return;
-      errorAlert.classList.add('d-none');
-      fetch(assignUrlTemplate.replace('/0/', `/${selectedItemId}/`), {
-        method: 'POST',
-        headers: {
-          'X-CSRFToken': '{{ csrf_token }}',
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: new URLSearchParams({load_id: loadId})
-      })
-        .then(response => {
-          if (!response.ok) throw new Error('This item could not be assigned to that load.');
-          return response.json();
-        })
-        .then(data => {
-          bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-          // The including page decides how to refresh (full reload or HTMX swap).
-          document.dispatchEvent(new CustomEvent('extra-load-item:assigned', {detail: data}));
-        })
-        .catch(error => showError(error.message));
-    };
-
-    // Delegated so trigger buttons still work after the page swaps them out via HTMX.
-    document.addEventListener('click', event => {
-      const button = event.target.closest('.js-open-load-plan');
-      if (!button) return;
-      selectedItemId = button.dataset.itemId;
-      itemLabel.textContent = button.dataset.itemLabel;
-      errorAlert.classList.add('d-none');
-    });
-
-    dragCard.addEventListener('dragstart', event => {
-      event.dataTransfer.setData('text/plain', selectedItemId || '');
-      event.dataTransfer.effectAllowed = 'move';
-    });
-
-    document.querySelectorAll('.js-load-drop-target').forEach(target => {
-      target.addEventListener('dragover', event => {
-        event.preventDefault();
-        target.classList.add('bg-light');
-      });
-      target.addEventListener('dragleave', () => target.classList.remove('bg-light'));
-      target.addEventListener('drop', event => {
-        event.preventDefault();
-        target.classList.remove('bg-light');
-        assignToLoad(target.dataset.loadId);
-      });
-    });
-
-    document.querySelectorAll('.js-assign-to-load').forEach(button => {
-      button.addEventListener('click', () => assignToLoad(button.dataset.loadId));
-    });
-  })();
-</script>
+    <input class="form-control mb-3" aria-label="Reason" name="reason" placeholder="Reason (optional)" maxlength="240" list="extra-reasons">
+    <datalist id="extra-reasons"><option>Did not arrive</option><option>Vendor delayed</option><option>Insufficient space</option><option>Correction</option></datalist>
+    <div class="d-flex justify-content-between">
+      <button data-dismiss-extra type="button" class="btn btn-outline-secondary">Cancel</button>
+      <button id="extra-confirm" class="btn btn-primary" type="submit">Confirm</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="extra-dialog shadow" id="extra-sheet" aria-label="Extra item editor">
+  <button class="btn-close float-end" type="button" data-dismiss-extra aria-label="Close editor"></button>
+  <div id="extra-content"></div>
+</dialog>
+<div class="position-fixed bottom-0 start-50 translate-middle-x mb-3 shadow alert" style="z-index:1100" role="status" hidden id="extra-feedback"></div>
+<script defer src="{% static 'js/extra_items.js' %}?v={{ static_asset_version }}"></script>

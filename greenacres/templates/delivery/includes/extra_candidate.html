@@ -1,0 +1,7 @@
+<li class="list-group-item d-flex gap-2 align-items-center flex-wrap" data-candidate data-item-id="{{ item.pk }}" data-version="{{ item.revision }}" data-label="{{ item.name }}" data-current="{{ item.load_id|default:'' }}">
+  <div class="me-auto"><a href="{% url 'extra_item_detail' item.pk %}">{{ item.name }}</a>
+    <small class="d-block text-muted">{{ item.po_number }} {{ item.serial }} {{ item.customer_code }} {{ item.manufacturer|default:"" }}{% if item.length %} · {{ item.length }} ft{% endif %}{% if item.load_id %} · {{ item.load.year }}-{{ item.load.load_number }}{% endif %}</small>
+  </div>
+  <a data-extra-edit href="{% url 'edit_extra_load_item' item.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+  <button type="button" class="btn btn-sm btn-outline-primary" data-task="move" data-here="{{ load.pk }}">{% if item.load_id %}Move here{% else %}Add to this load{% endif %}</button>
+</li>

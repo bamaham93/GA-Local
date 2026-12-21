@@ -12,7 +12,9 @@ from django.db import DatabaseError, OperationalError, ProgrammingError
 
 from greenacres.validation import (
     ValidationResult,
-    ValidationRule as BaseValidationRule,
+)
+from greenacres.validation import ValidationRule as BaseValidationRule
+from greenacres.validation import (
     ValidatorEngine,
 )
 
@@ -36,6 +38,9 @@ class ValidationRule(BaseValidationRule):
     """Base class for load validation rules."""
 
 
+DEFAULT_MAX_FEET = Decimal("52")
+
+
 class MaxLoadLengthRule(ValidationRule):
     """
     Validates that total load length does not exceed maximum.
@@ -43,7 +48,7 @@ class MaxLoadLengthRule(ValidationRule):
     Default max is 52 feet as specified in requirements.
     """
 
-    def __init__(self, max_feet: Decimal = Decimal("52"), severity: str = "warning"):
+    def __init__(self, max_feet: Decimal = DEFAULT_MAX_FEET, severity: str = "warning"):
         super().__init__(severity)
         self.max_feet = max_feet
 
@@ -98,7 +103,9 @@ def get_item_effective_length(item) -> Decimal:
     return length
 
 
-def get_shed_planning_height(shed, *, height_settings=None, base_heights=None) -> Decimal:
+def get_shed_planning_height(
+    shed, *, height_settings=None, base_heights=None
+) -> Decimal:
     from delivery.services.shed_heights import get_height_settings
 
     if shed.overall_height_override_inches is not None:
@@ -119,7 +126,9 @@ def get_shed_planning_height(shed, *, height_settings=None, base_heights=None) -
     if base_height is None:
         base_height = base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT)
     height = _decimal_inches_height_to_feet(base_height)
-    ridge_vent_add = Decimal(str(height_settings["ridge_vent_add_inches"])) / Decimal(12)
+    ridge_vent_add = Decimal(str(height_settings["ridge_vent_add_inches"])) / Decimal(
+        12
+    )
     cupola_add = Decimal(str(height_settings["cupola_add_inches"])) / Decimal(12)
 
     assignments = list(_get_option_assignments(shed))
@@ -198,7 +207,9 @@ class ConfiguredLoadRule(ValidationRule):
             return self._validate_height_constraint(context)
         return None
 
-    def _result(self, message: str, code: str, severity: str | None = None) -> ValidationResult:
+    def _result(
+        self, message: str, code: str, severity: str | None = None
+    ) -> ValidationResult:
         return ValidationResult(
             passed=False,
             message=message,
@@ -243,7 +254,9 @@ class ConfiguredLoadRule(ValidationRule):
     ) -> Optional[ValidationResult]:
         deck = self.load_rule.config.get("deck")
         usable_length = Decimal(str(self.load_rule.config.get("usable_length", "0")))
-        hard_limit = Decimal(str(self.load_rule.config.get("hard_limit", usable_length)))
+        hard_limit = Decimal(
+            str(self.load_rule.config.get("hard_limit", usable_length))
+        )
         configs = getattr(context.load, "item_configs", None) or {}
         if deck in ("top", "lower") and configs.get("_trailer"):
             from delivery.services.load_visualization import deck_lengths
@@ -344,7 +357,10 @@ class LoadValidator:
         self.engine = ValidatorEngine(self.rules)
 
     def validate_load(
-        self, load, extra_items: Optional[list] = None, deck_overrides: Optional[dict] = None
+        self,
+        load,
+        extra_items: Optional[list] = None,
+        deck_overrides: Optional[dict] = None,
     ) -> list[ValidationResult]:
         items = self._get_load_items(load)
         if extra_items:
@@ -374,11 +390,13 @@ class LoadValidator:
             items.extend(list(load.shed_set.filter(contained_in_shed__isnull=True)))
 
         if hasattr(load, "shade_structures"):
-            items.extend(list(load.shade_structures.filter(contained_in_shed__isnull=True)))
+            items.extend(
+                list(load.shade_structures.filter(contained_in_shed__isnull=True))
+            )
 
         if hasattr(load, "extra_load_items"):
             for item in load.extra_load_items.all():
-                if item.contained_in_sheds.count() == 0:
+                if item.on_deck:
                     items.append(item)
 
         if hasattr(load, "shed_shipment_parts"):
@@ -394,7 +412,10 @@ class LoadValidator:
         )
 
     def has_hard_failures(
-        self, load, extra_items: Optional[list] = None, deck_overrides: Optional[dict] = None
+        self,
+        load,
+        extra_items: Optional[list] = None,
+        deck_overrides: Optional[dict] = None,
     ) -> bool:
         return any(
             result.severity == "hard_fail"
@@ -402,4 +423,3 @@ class LoadValidator:
                 load, extra_items=extra_items, deck_overrides=deck_overrides
             )
         )
-

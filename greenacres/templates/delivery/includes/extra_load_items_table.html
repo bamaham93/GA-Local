@@ -1,83 +1,40 @@
-  <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle">
-      <thead class="table-light">
-        <tr>
-          <th scope="col">Item</th>
-          <th scope="col">Serial</th>
-          <th scope="col">Customer</th>
-          <th scope="col">Category</th>
-          <th scope="col">Load Year</th>
-          <th scope="col">Load #</th>
-          <th scope="col">Pickup Date</th>
-          <th scope="col">Delivery / Received Date</th>
-          <th scope="col">Contained In</th>
-          <th scope="col" class="text-end">Load Plan</th>
-        </tr>
-      </thead>
+<section class="accordion-item" data-group="{{ group }}">
+  <h3 class="accordion-header">
+    <button class="accordion-button{% if not expanded %} collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#{{ group }}-items" aria-expanded="{{ expanded|yesno:'true,false' }}" aria-controls="{{ group }}-items">
+      {{ assignment_label }} <span class="badge bg-secondary ms-2">{{ rows|length }}</span>
+    </button>
+  </h3>
+  <div id="{{ group }}-items" class="accordion-collapse collapse{% if expanded %} show{% endif %}">
+    <table class="table table-hover align-middle mobile-card-table mb-0">
+      <thead><tr>
+        <th>{% if group == 'unassigned' or group == 'assigned' %}<input class="form-check-input" type="checkbox" data-select-group aria-label="Select visible {{ group }} items">{% endif %}</th>
+        <th>Item / PO</th><th>Customer</th><th>Vendor</th><th>Load</th><th>Placement</th><th class="text-end">Actions</th>
+      </tr></thead>
       <tbody>
-        {% for row in rows %}
-          <tr>
-            <td class="fw-semibold">{{ row.item.name }}</td>
-            <td>{{ row.item.serial|default:"-" }}</td>
-            <td>{{ row.item.customer_code|default:"-" }}</td>
-            <td>{{ row.item.get_category_display }}</td>
-            <td>{{ row.load.year|default:"-" }}</td>
-            <td>
-              {% if row.load %}
-                <a href="{% url 'review_load' row.load.id %}">{{ row.load.load_number }}</a>
-              {% else %}-{% endif %}
-            </td>
-            <td>
-              {% if not row.load %}
-                <span class="text-muted">-</span>
-              {% elif row.load.pickup_date %}
-                {{ row.load.pickup_date|date:"M j, Y" }}
-              {% else %}
-                <span class="text-muted">No pickup date</span>
-              {% endif %}
-            </td>
-            <td>
-              {% if not row.load %}
-                <span class="text-muted">-</span>
-              {% elif row.load.received_date %}
-                {{ row.load.received_date|date:"M j, Y" }}
-              {% else %}
-                <span class="text-muted">Not received</span>
-              {% endif %}
-            </td>
-            <td>
-              {% for shed in row.contained_in %}
-                <a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a>{% if not forloop.last %}, {% endif %}
-              {% empty %}
-                <span class="text-muted">On deck</span>
-              {% endfor %}
-            </td>
-            <td class="text-end">
-              {% if row.item.is_received %}
-                <span class="text-muted small">Received item</span>
-              {% elif planned_loads %}
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-primary js-open-load-plan"
-                  data-bs-toggle="modal"
-                  data-bs-target="#extra-load-item-plan-modal"
-                  data-item-id="{{ row.item.id }}"
-                  data-item-label="{{ row.item.serial|default:row.item.name }}"
-                >
-                  Plan on Load
-                </button>
-              {% else %}
-                <span class="text-muted small">No planned loads</span>
-              {% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="10" class="text-center text-muted py-5">
-              No {{ assignment_label|lower }} Extra Load Items.
-            </td>
-          </tr>
-        {% endfor %}
+      {% for row in rows %}{% with item=row.item load=row.load %}
+        <tr data-extra-row data-attention-row="{% if item.outstanding and load.received_date %}yes{% endif %}">
+          <td>{% if item.outstanding %}<input type="checkbox" class="form-check-input" data-select-item value="{{ item.pk }}:{{ item.revision }}" aria-label="Select {{ item.name }}">{% endif %}</td>
+          <td><div class="text-break">
+            <a href="{% url 'extra_item_detail' item.pk %}" class="fw-semibold">{{ item.name }}</a>
+            <div class="text-muted small">{{ item.get_category_display }}{% if item.po_number %} · {{ item.po_number }}{% endif %}{% if item.serial %} · {{ item.serial }}{% endif %}</div>
+          </div></td>
+          <td>{{ item.customer_code|default:"—" }}</td><td>{{ item.manufacturer|default:"—" }}</td>
+          <td><div>{% if load %}
+            <a href="{% url 'review_load' load.id %}">{{ load.year }}-{{ load.load_number }}</a>
+            <div class="small">Pickup {{ load.pickup_date|date:"M j, Y"|default:"unscheduled" }}</div>
+            {% if load.received_date %}<small class="text-muted">Truck arrived {{ load.received_date|date:"M j, Y" }}</small>
+            {% if item.outstanding %}<div><span class="badge text-bg-warning">Needs attention</span></div>{% endif %}
+            {% else %}<small class="text-muted">Not received</small>{% endif %}
+          {% else %}—{% endif %}
+          {% if item.is_received %}<div class="small text-success">Received {{ item.received_at|date:"M j, Y" }} {{ item.received_by|default:"" }}</div>{% endif %}
+          </div></td>
+          <td>{% for shed in row.contained_in %}<a href="{% url 'edit_shed' shed.id %}">{{ shed.serial }}</a> {% empty %}{% if load %}On deck{% else %}—{% endif %}{% endfor %}</td>
+          <td class="table-actions-cell">{% include 'delivery/includes/extra_actions.html' %}</td>
+        </tr>
+      {% endwith %}{% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No {{ assignment_label|lower }} Extra Load Items.</td></tr>
+      {% endfor %}
       </tbody>
     </table>
   </div>
+</section>

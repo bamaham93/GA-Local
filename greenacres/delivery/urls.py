@@ -1,8 +1,22 @@
 from django.urls import path
+from inventory.views import add_extra_load_item
 
 from . import views
 
 urlpatterns = [
+    path(
+        "extra-load-items/actions/", views.extra_item_action, name="extra_item_action"
+    ),
+    path(
+        "extra-load-items/<int:item_id>/",
+        views.extra_item_detail,
+        name="extra_item_detail",
+    ),
+    path(
+        "extra-load-items/<int:item_id>/edit/",
+        add_extra_load_item,
+        name="edit_extra_load_item",
+    ),
     path("", views.index, name="load_index"),
     path("index", views.index, name="load_index"),
     path("make_load", views.make_load, name="make_load"),
@@ -23,7 +37,9 @@ urlpatterns = [
         views.logistics_graph_dashboard,
         name="logistics_graph_dashboard",
     ),
-    path("logistics-graph/data/", views.logistics_graph_data, name="logistics_graph_data"),
+    path(
+        "logistics-graph/data/", views.logistics_graph_data, name="logistics_graph_data"
+    ),
     path(
         "dashboard/calendar-events/",
         views.load_planning_calendar_events,
@@ -37,7 +53,9 @@ urlpatterns = [
         views.loading_guide_pdf,
         name="loading_guide_pdf",
     ),
-    path("loads/<int:load_id>/trailer/", views.set_load_trailer, name="set_load_trailer"),
+    path(
+        "loads/<int:load_id>/trailer/", views.set_load_trailer, name="set_load_trailer"
+    ),
     path(
         "loads/<int:load_id>/visualization-defaults/",
         views.update_load_visualization_defaults,
@@ -88,4 +106,3 @@ urlpatterns = [
         name="move_load_shed",
     ),
 ]
-

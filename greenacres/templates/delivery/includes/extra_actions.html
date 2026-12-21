@@ -1,0 +1,12 @@
+<div class="d-flex flex-wrap gap-1 justify-content-end" data-item-id="{{ item.pk }}" data-version="{{ item.revision }}" data-label="{{ item.name }}" data-current="{{ item.load_id|default:'' }}" data-packed="{% if item.contained_in_sheds.all %}yes{% endif %}">
+  {% if item.outstanding %}
+    <button type="button" class="btn btn-sm btn-primary" data-task="move" title="Move to planned load">{% if item.load_id %}Move{% else %}Assign{% endif %}</button>
+  {% endif %}
+  <a class="btn btn-sm btn-outline-secondary" data-extra-edit href="{% url 'edit_extra_load_item' item.pk %}">Edit</a>
+  {% if item.outstanding %}
+    <button type="button" class="btn btn-sm btn-outline-success" data-task="receive">Receive</button>
+    {% if item.load_id %}<button type="button" class="btn btn-sm btn-outline-secondary" data-task="unassign">Unassign</button>{% endif %}
+    {% if detail %}<button type="button" class="btn btn-sm btn-outline-danger" data-task="cancel">Cancel item</button>{% endif %}
+  {% elif item.is_received %}<button type="button" class="btn btn-sm btn-outline-secondary" data-task="reopen">Undo receipt</button>
+  {% else %}<button type="button" class="btn btn-sm btn-outline-secondary" data-task="restore">Restore</button>{% endif %}
+</div>
