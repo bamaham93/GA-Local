@@ -244,6 +244,7 @@
         {% if not load.received_date %}
           <form method="post" action="{% url 'receive_load' load.id %}" class="d-inline">
             {% csrf_token %}
+            {% include "delivery/includes/extra_receipt.html" %}
             <button type="submit" class="btn btn-outline-success btn-sm">
               {% cc_icon "received" "brand" %}
               Mark Received
@@ -392,8 +393,8 @@
 
               {% for item in meta.extra_items %}
               <tr class="load-item-row">
-                <td class="fw-semibold">{{ item.serial|default:item.name }}</td>
-                <td><span class="badge bg-secondary">Extra Item</span></td>
+                <td class="fw-semibold"><a href="{% url 'extra_item_detail' item.pk %}">{{ item.serial|default:item.name }}</a></td>
+                <td><span class="badge bg-secondary">Extra Item</span>{% if item.is_received %} Received{% elif load.received_date %} · Needs attention{% endif %}</td>
                 <td>—</td>
                 <td>{{ item.width }}×{{ item.length }} ft</td>
                 <td><span class="text-muted small">—</span></td>

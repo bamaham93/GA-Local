@@ -4,20 +4,21 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html
-
-# from .models.shed_option import ShedOption, ShedOptionAssignment
-from maintenance.ca_certificate import CaCertificateError, load_public_ca_certificate
-from maintenance.forms import CaCertificateEmailForm, DatabaseBackupEmailForm
-from maintenance.services import send_ca_certificate_email, send_sqlite_backup_email
-from leadtime.models import Manufacturer
 from inventory.services.operational_notifications import (
     resend_sold_shed_email_from_attempt,
     send_sold_shed_ntfy_test,
     shed_for_sold_email_attempt,
 )
 from inventory.set_tag_forms import SetTagItemForm
+from leadtime.models import Manufacturer
+
+# from .models.shed_option import ShedOption, ShedOptionAssignment
+from maintenance.ca_certificate import CaCertificateError, load_public_ca_certificate
+from maintenance.forms import CaCertificateEmailForm, DatabaseBackupEmailForm
+from maintenance.services import send_ca_certificate_email, send_sqlite_backup_email
 from stores.helpers import is_admin, is_management
 
+from .forms import ExtraLoadItemForm
 from .models import (
     BuildsheetLayout,
     BuildsheetLayoutAuditLog,
@@ -33,12 +34,12 @@ from .models import (
     PalletEstimate,
     POLineItem,
     POShippingShedLink,
-    ShadeStructure,
     SetTagCollection,
     SetTagEmailRecipient,
     SetTagItem,
-    SetTagSale,
     SetTagPhotoRoot,
+    SetTagSale,
+    ShadeStructure,
     Shed,
     ShedHeightProfile,
     ShedOption,
@@ -369,8 +370,7 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
             if result.get("accepted"):
                 self.message_user(
                     request,
-                    "Sold-shed email resent to "
-                    f"{result.get('target', '')}.",
+                    "Sold-shed email resent to " f"{result.get('target', '')}.",
                     level=messages.SUCCESS,
                 )
             else:
@@ -530,8 +530,14 @@ class ShedOptionAdminForm(forms.ModelForm):
         old_code = (self.instance.code or "").strip().upper()
         if self.instance.pk and code == old_code:
             return self.instance.code
-        if ShedOption.objects.filter(code__iexact=code).exclude(pk=self.instance.pk).exists():
-            raise forms.ValidationError("Another Shed Option already uses this EBMS product code.")
+        if (
+            ShedOption.objects.filter(code__iexact=code)
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            raise forms.ValidationError(
+                "Another Shed Option already uses this EBMS product code."
+            )
         return code
 
 
@@ -622,7 +628,16 @@ class ActiveManufacturerAdminForm(forms.ModelForm):
 class ShedAdmin(admin.ModelAdmin):
     """ """
 
-    list_display = ["serial", "manufacturer", "width", "length", "style", "status", "checklist_type", "store"]
+    list_display = [
+        "serial",
+        "manufacturer",
+        "width",
+        "length",
+        "style",
+        "status",
+        "checklist_type",
+        "store",
+    ]
     exclude = ("reviewed_at_1", "reviewed_at_2")
     readonly_fields = (
         "reviewed_by_1",
@@ -670,7 +685,15 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         "manufacturer",
         "store",
     ]
-    list_filter = ["store", "manufacturer", "structure_style", "shape", "kit", "checklist_type", "load"]
+    list_filter = [
+        "store",
+        "manufacturer",
+        "structure_style",
+        "shape",
+        "kit",
+        "checklist_type",
+        "load",
+    ]
     search_fields = [
         "serial",
         "customer_code",
@@ -686,7 +709,16 @@ class ShadeStructureAdmin(admin.ModelAdmin):
         ),
         (
             "Structure Details",
-            {"fields": ("structure_style", "shape", "width", "length", "checklist_type", "manufacturer")},
+            {
+                "fields": (
+                    "structure_style",
+                    "shape",
+                    "width",
+                    "length",
+                    "checklist_type",
+                    "manufacturer",
+                )
+            },
         ),
         (
             "Kit Information",
@@ -721,8 +753,10 @@ class TruckLoadDriverAdmin(admin.ModelAdmin):
 
     def _can_manage(self, request):
         user = request.user
-        return user.is_active and user.is_staff and (
-            user.is_superuser or is_management(user) or is_admin(user)
+        return (
+            user.is_active
+            and user.is_staff
+            and (user.is_superuser or is_management(user) or is_admin(user))
         )
 
     def has_module_permission(self, request):
@@ -809,6 +843,41 @@ class PalletEstimateInline(admin.TabularInline):
 
 @admin.register(ExtraLoadItem)
 class ExtraLoadItemAdmin(admin.ModelAdmin):
+    readonly_fields = [
+        "received_quantity",
+        "received_at",
+        "received_by",
+        "cancelled",
+        "imported_text",
+    ]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        from .services.extra_items import snapshot
+
+        form.before = (
+            snapshot(ExtraLoadItem.objects.select_for_update().get(pk=obj.pk))
+            if change
+            else {}
+        )
+        obj.revision += 1
+        super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change):
+        from .services.extra_items import log_change
+
+        super().save_related(request, form, formsets, change)
+        form.instance.refresh_from_db()
+        log_change(
+            form.instance,
+            form.before,
+            request.user,
+            "Edited" if change else "Created",
+            "Admin",
+        )
+
     list_display = [
         "name",
         "serial",
@@ -828,7 +897,7 @@ class ExtraLoadItemAdmin(admin.ModelAdmin):
     search_fields = ["name", "serial", "customer_code", "notes"]
     filter_horizontal = ["contained_in_sheds"]
     autocomplete_fields = ["manufacturer"]
-    form = ActiveManufacturerAdminForm
+    form = ExtraLoadItemForm
     inlines = [PalletEstimateInline, POLineItemInline]
 
     def estimate_summary(self, obj):
@@ -900,7 +969,13 @@ class ChecklistTemplateItemInline(admin.TabularInline):
 
 @admin.register(ChecklistTemplate)
 class ChecklistTemplateAdmin(admin.ModelAdmin):
-    list_display = ["name", "target_type", "category_key", "checklist_type", "is_active"]
+    list_display = [
+        "name",
+        "target_type",
+        "category_key",
+        "checklist_type",
+        "is_active",
+    ]
     list_filter = ["target_type", "checklist_type", "is_active"]
     search_fields = ["name", "category_key", "checklist_type"]
     inlines = [ChecklistTemplateItemInline]
@@ -908,7 +983,14 @@ class ChecklistTemplateAdmin(admin.ModelAdmin):
 
 @admin.register(ChecklistItemState)
 class ChecklistItemStateAdmin(admin.ModelAdmin):
-    list_display = ["template_item", "content_type", "object_id", "is_completed", "completed_by", "completed_at"]
+    list_display = [
+        "template_item",
+        "content_type",
+        "object_id",
+        "is_completed",
+        "completed_by",
+        "completed_at",
+    ]
     list_filter = ["content_type", "is_completed"]
     search_fields = ["template_item__label", "object_id"]
 
@@ -930,7 +1012,15 @@ class BuildsheetLayoutAuditLogInline(admin.TabularInline):
 
 @admin.register(BuildsheetLayout)
 class BuildsheetLayoutAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_default", "template_source", "created_by", "created_at", "updated_at", "open_editor_link")
+    list_display = (
+        "name",
+        "is_default",
+        "template_source",
+        "created_by",
+        "created_at",
+        "updated_at",
+        "open_editor_link",
+    )
     list_filter = ("is_default",)
     search_fields = ("name", "description")
     readonly_fields = ("created_at", "updated_at", "open_editor_link")
@@ -950,6 +1040,7 @@ class BuildsheetLayoutAdmin(admin.ModelAdmin):
         if obj.pk:
             from django.urls import reverse
             from django.utils.html import format_html
+
             url = reverse("buildsheet_layout_editor", kwargs={"pk": obj.pk})
             return format_html(
                 '<a class="button" href="{}" target="_blank">🎨 Open Visual Editor</a>',
@@ -989,12 +1080,29 @@ class FloorplanPlacementInline(admin.TabularInline):
     model = FloorplanPlacement
     extra = 0
     readonly_fields = ("placed_at", "updated_at", "placed_by")
-    fields = ("option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+    fields = (
+        "option_assignment",
+        "placement_index",
+        "pos_x",
+        "pos_y",
+        "wall",
+        "placed_by",
+        "placed_at",
+    )
 
 
 @admin.register(FloorplanPlacement)
 class FloorplanPlacementAdmin(admin.ModelAdmin):
-    list_display = ("shed", "option_assignment", "placement_index", "pos_x", "pos_y", "wall", "placed_by", "placed_at")
+    list_display = (
+        "shed",
+        "option_assignment",
+        "placement_index",
+        "pos_x",
+        "pos_y",
+        "wall",
+        "placed_by",
+        "placed_at",
+    )
     list_filter = ("wall",)
     search_fields = ("shed__serial", "option_assignment__option__name")
     readonly_fields = ("placed_at", "updated_at")

@@ -1,7 +1,7 @@
 # inventory/forms.py
 from django import forms
-from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
+from django.db.models import Q
 from django.forms import BaseInlineFormSet, ModelForm, inlineformset_factory
 from leadtime.models import Manufacturer
 
@@ -436,6 +436,21 @@ class ShadeStructureForm(ActiveManufacturerFormMixin, ModelForm):
 
 
 class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
+    width = forms.DecimalField(
+        required=False,
+        min_value=0,
+        max_digits=8,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+    )
+    length = forms.DecimalField(
+        required=False,
+        min_value=0,
+        max_digits=8,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+    )
+
     checklist_type = forms.ChoiceField(
         choices=ChecklistVariant.choices,
         required=False,
@@ -446,6 +461,7 @@ class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
     class Meta:
         model = ExtraLoadItem
         fields = [
+            "po_number",
             "name",
             "category",
             "checklist_type",
@@ -474,6 +490,7 @@ class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
             "length": forms.TextInput(attrs={"class": "form-control"}),
             "store": forms.Select(attrs={"class": "form-control"}),
             "manufacturer": forms.Select(attrs={"class": "form-control"}),
+            "po_number": forms.TextInput(attrs={"class": "form-control"}),
             "load": forms.Select(attrs={"class": "form-control"}),
             "contained_in_sheds": forms.SelectMultiple(
                 attrs={"class": "form-control", "size": 6}
@@ -483,26 +500,40 @@ class ExtraLoadItemForm(ActiveManufacturerFormMixin, ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["load"].queryset = self.fields["load"].queryset.order_by(
-            "-year", "-load_number"
-        )
-        self.fields["contained_in_sheds"].queryset = self.fields[
-            "contained_in_sheds"
-        ].queryset.order_by("serial")
+        field = self.fields["load"]
+        field.queryset = field.queryset.filter(
+            Q(received_date__isnull=True) | Q(pk=self.instance.load_id)
+        ).order_by("-year", "-load_number")
+        field.empty_label = "Unassigned"
+        self.fields["contained_in_sheds"].queryset = Shed.objects.filter(
+            Q(load__received_date__isnull=True, load__isnull=False)
+            | Q(load_id=self.instance.load_id, load__isnull=False)
+        ).order_by("serial")
+        if self.instance.pk and not self.instance.outstanding:
+            field.disabled = self.fields["contained_in_sheds"].disabled = True
+
+    def clean_po_number(self):
+        return self.cleaned_data["po_number"].strip().upper()
+
+    def clean_width(self):
+        value = self.cleaned_data["width"]
+        return "" if value is None else str(value)
+
+    def clean_length(self):
+        value = self.cleaned_data["length"]
+        return "" if value is None else str(value)
 
     def clean_checklist_type(self):
         return self.cleaned_data.get("checklist_type") or ChecklistVariant.ORDERED_SHED
 
     def clean(self):
         cleaned_data = super().clean()
-        requested_load = cleaned_data.get("load")
-        if (
-            requested_load
-            and self.instance.is_received
-            and requested_load.pk != self.instance.load_id
-        ):
-            raise ValidationError(
-                "This item has a received quantity on its PO and cannot be assigned to a load."
+        load = cleaned_data.get("load")
+        sheds = cleaned_data.get("contained_in_sheds")
+        if sheds and (not load or any(shed.load_id != load.pk for shed in sheds)):
+            self.add_error(
+                "contained_in_sheds",
+                "Choose only sheds on the selected load, or clear the selection for on-deck cargo.",
             )
         return cleaned_data
 

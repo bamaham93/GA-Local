@@ -45,10 +45,10 @@ logger = logging.getLogger(__name__)
 
 from .set_tag_models import (  # noqa: E402,F401
     SetTagAuditSnapshot,
-    SetTagPhotoRoot,
     SetTagCollection,
     SetTagEmailRecipient,
     SetTagItem,
+    SetTagPhotoRoot,
     SetTagSale,
 )
 
@@ -332,9 +332,7 @@ class TruckLoad(LifecycleModelMixin, models.Model):
                 .update(order_date=new_date)
             )
         elif new_date is None and old_date is not None:
-            Shed.objects.filter(shed_scope, order_date=old_date).update(
-                order_date=None
-            )
+            Shed.objects.filter(shed_scope, order_date=old_date).update(order_date=None)
             ShadeStructure.objects.filter(shade_scope, order_date=old_date).update(
                 order_date=None
             )
@@ -978,9 +976,7 @@ class Shed(LifecycleModelMixin, models.Model):
         if self.status == self.Status.SOLD:
             from inventory.services.operational_notifications import sold_shed_event_key
 
-            self._sale_notification_event_key = sold_shed_event_key(
-                self, status_log.pk
-            )
+            self._sale_notification_event_key = sold_shed_event_key(self, status_log.pk)
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
     def _maybe_close_load(self) -> None:
@@ -1277,8 +1273,25 @@ class ShadeStructure(models.Model):
         return f"{self.serial} - {self.get_structure_style_display()} {self.width}x{self.length}{kit_suffix}"
 
 
+class ExtraLoadItemQuerySet(models.QuerySet):
+    def outstanding(self):
+        return self.filter(received_at__isnull=True, cancelled=False).exclude(
+            received_quantity__gt=0
+        )
+
+
 class ExtraLoadItem(models.Model):
     """General-purpose cargo item that can ship on a load or inside one/more sheds."""
+
+    objects = ExtraLoadItemQuerySet.as_manager()
+    po_number = models.CharField(max_length=50, blank=True, db_index=True)
+    imported_text = models.TextField(blank=True, editable=False)
+    received_at = models.DateTimeField(null=True, blank=True, editable=False)
+    received_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, editable=False
+    )
+    cancelled = models.BooleanField(default=False, editable=False)
+    revision = models.PositiveIntegerField(default=0, editable=False)
 
     class Category(models.TextChoices):
         FURNITURE = "furniture", _("Furniture")
@@ -1345,13 +1358,16 @@ class ExtraLoadItem(models.Model):
 
     @property
     def on_deck(self) -> bool:
-        return not self.is_received and self.contained_in_sheds.count() == 0
+        return self.outstanding and self.contained_in_sheds.count() == 0
+
+    @property
+    def outstanding(self):
+        return not self.cancelled and not self.is_received
 
     @property
     def is_received(self) -> bool:
-        return bool(
-            self.received_quantity is not None
-            and self.received_quantity > Decimal("0")
+        return self.received_at is not None or bool(
+            self.received_quantity is not None and self.received_quantity > Decimal("0")
         )
 
     def save(self, *args, **kwargs):
@@ -1361,6 +1377,27 @@ class ExtraLoadItem(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.serial or self.name
+
+
+class ExtraLoadItemActivity(models.Model):
+    item = models.ForeignKey(
+        ExtraLoadItem, on_delete=models.PROTECT, related_name="activity"
+    )
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=32)
+    source = models.CharField(max_length=32)
+    reason = models.CharField(max_length=240, blank=True)
+    previous_load = models.ForeignKey(
+        TruckLoad, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    new_load = models.ForeignKey(
+        TruckLoad, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    changes = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-timestamp", "-pk"]
 
 
 class POLineItem(models.Model):
@@ -1692,7 +1729,9 @@ class POShippingShedLink(models.Model):
     )
     source_text = models.TextField(blank=True)
     parsed_lines = models.JSONField(default=list, blank=True)
-    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -2,7 +2,11 @@
 
 {% block section1 %}
 <div class="container mt-4">
-  <form method="post" novalidate>
+  {% partialdef editor inline %}
+  <form id="extra-editor" method="post" action="{{ request.path }}" novalidate>
+    {% if inline %}<h4 class="mb-3">{{ title }}</h4>{% endif %}
+    {% if item %}<input type="hidden" name="revision" value="{{ item.revision }}">{% endif %}
+    {{ shed_loads|json_script:"shed-loads" }}
     {% csrf_token %}
     {{ form.non_field_errors }}
 
@@ -16,6 +20,8 @@
             <label for="{{ form.name.id_for_label }}" class="form-label">Name</label>
             {{ form.name }}
             {{ form.name.errors }}
+            <label for="{{ form.po_number.id_for_label }}" class="form-label mt-2">PO number</label>
+            {{ form.po_number }}{{ form.po_number.errors }}
           </div>
           <div class="col-md-6 mb-3">
             <label for="{{ form.serial.id_for_label }}" class="form-label">Serial Number</label>
@@ -50,12 +56,12 @@
       <div class="card-body">
         <div class="row">
           <div class="col-md-3 mb-3">
-            <label for="{{ form.width.id_for_label }}" class="form-label">Width</label>
+            <label for="{{ form.width.id_for_label }}" class="form-label">Width (ft)</label>
             {{ form.width }}
             {{ form.width.errors }}
           </div>
           <div class="col-md-3 mb-3">
-            <label for="{{ form.length.id_for_label }}" class="form-label">Length</label>
+            <label for="{{ form.length.id_for_label }}" class="form-label">Length (ft)</label>
             {{ form.length }}
             {{ form.length.errors }}
           </div>
@@ -79,6 +85,9 @@
           </div>
         </div>
         <div class="mb-3">
+          {% if item.imported_text %}
+          <details class="mb-2"><summary>Original PO information</summary><pre class="text-wrap">{{ item.imported_text }}</pre></details>
+          {% endif %}
           <label for="{{ form.notes.id_for_label }}" class="form-label">Notes</label>
           {{ form.notes }}
           {{ form.notes.errors }}
@@ -87,9 +96,12 @@
     </div>
 
     <div class="d-flex justify-content-between">
-      <a href="{{ cancel_url }}" class="btn btn-secondary">Cancel</a>
+      {% if inline %}<button type="button" class="btn btn-secondary" data-dismiss-extra>Cancel</button>
+      {% else %}<a href="{{ cancel_url }}" class="btn btn-secondary">Cancel</a>{% endif %}
       <button type="submit" class="btn btn-primary">Save Extra Load Item</button>
     </div>
   </form>
+  {% endpartialdef %}
+  {% load static %}<script defer src="{% static 'js/extra_items.js' %}?v={{ static_asset_version }}"></script>
 </div>
 {% endblock %}

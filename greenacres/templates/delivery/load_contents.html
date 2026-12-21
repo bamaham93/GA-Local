@@ -118,6 +118,7 @@
           {% else %}
             <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
               {% csrf_token %}
+            {% include "delivery/includes/extra_receipt.html" %}
               <button type="submit" class="btn btn-soft-info btn-sm w-100">
               {% cc_icon "received" "brand" %}
               Receive Load
@@ -293,8 +294,9 @@
               {% for item in load.extra_load_items.all %}
                 <div class="card border shadow-sm">
                   <div class="card-header fw-semibold shed-card-header">
-                    {{ item.serial|default:item.name }}
+                    <a href="{% url 'extra_item_detail' item.pk %}">{{ item.serial|default:item.name }}</a>
                     <span class="badge bg-secondary">Other Load</span>
+                    {% if item.is_received %}<span class="badge bg-success">Received</span>{% elif load.received_date %}<span class="badge bg-warning text-dark">Needs attention</span>{% endif %}
                   </div>
                   <div class="card-body">
                     <div class="mb-3">

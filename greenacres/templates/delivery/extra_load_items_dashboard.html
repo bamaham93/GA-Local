@@ -1,55 +1,41 @@
 {% extends 'base.html' %}
-
 {% block section1 %}
-<div class="container-fluid py-4">
-  {% with active_load_workspace_tab="extra_items" %}
-    {% include "partials/load_workspace_tabs.html" %}
-  {% endwith %}
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-      <h2 class="fw-bold text-primary mb-1">Extra Load Items</h2>
-      <div class="text-muted small">
-        {{ item_count }} item{{ item_count|pluralize }} total
-      </div>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-      <a href="{% url 'loads' %}" class="btn btn-primary btn-sm">Browse Loads</a>
-    </div>
+<div class="container-fluid py-3">
+  {% include "partials/load_workspace_tabs.html" with active_load_workspace_tab="extra_items" %}
+  <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="fw-bold me-auto mb-0">Extra Load Items</h2>
+    {% if is_management %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'po_shipping_pdf_import' %}">Import POs</a>{% endif %}
+    <a class="btn btn-primary" data-extra-edit href="{% url 'add_extra_load_item' %}">+ New item</a>
   </div>
-
-  <div class="accordion" id="extra-items-accordion">
-    <div class="accordion-item">
-      <h3 class="accordion-header" id="unassigned-items-heading">
-        <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#unassigned-items" aria-expanded="true" aria-controls="unassigned-items">
-          Unassigned <span class="badge bg-primary ms-2">{{ unassigned_count }}</span>
-        </button>
-      </h3>
-      <div id="unassigned-items" class="accordion-collapse collapse show" aria-labelledby="unassigned-items-heading" data-bs-parent="#extra-items-accordion">
-        <div class="accordion-body">
-          {% include "delivery/includes/extra_load_items_table.html" with rows=unassigned_rows assignment_label="Unassigned" %}
-        </div>
-      </div>
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <input type="search" id="extra-search" class="form-control flex-grow-1 w-auto" aria-label="Search extra items" placeholder="Search PO, customer, item, serial, vendor or load">
+    <select class="form-select w-auto" id="extra-filter" aria-label="Show items">
+      <option value="">All groups</option>
+      <option value="open">Outstanding</option>
+      <option value="attention">Needs attention</option>
+      <option value="unassigned">Unassigned</option>
+      <option value="assigned">Assigned</option>
+      <option value="received">Received</option>
+      <option value="cancelled">Cancelled</option>
+    </select>
+  </div>
+  <div id="extra-workspace">
+    {% if attention_count %}<button class="btn btn-sm btn-warning mb-2" data-attention>{{ attention_count }} on arrived trucks awaiting receipt</button>{% endif %}
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="extra-bulk" hidden>
+      <strong id="selected-count"></strong>
+      <button class="btn btn-sm btn-primary" data-task="move">Assign / move</button>
+      <button class="btn btn-sm btn-outline-secondary" data-task="unassign">Unassign</button>
+      <button class="btn btn-sm btn-success" data-task="receive">Receive selected</button>
     </div>
-    <div class="accordion-item">
-      <h3 class="accordion-header" id="assigned-items-heading">
-        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#assigned-items" aria-expanded="false" aria-controls="assigned-items">
-          Assigned <span class="badge bg-secondary ms-2">{{ assigned_count }}</span>
-        </button>
-      </h3>
-      <div id="assigned-items" class="accordion-collapse collapse" aria-labelledby="assigned-items-heading" data-bs-parent="#extra-items-accordion">
-        <div class="accordion-body">
-          {% include "delivery/includes/extra_load_items_table.html" with rows=assigned_rows assignment_label="Assigned" %}
-        </div>
-      </div>
+    <div class="accordion" id="extra-items-accordion">
+      {% include 'delivery/includes/extra_load_items_table.html' with group='unassigned' assignment_label='Unassigned' rows=unassigned_rows expanded=True %}
+      {% include 'delivery/includes/extra_load_items_table.html' with group='assigned' assignment_label='Assigned' rows=assigned_rows %}
+      {% include 'delivery/includes/extra_load_items_table.html' with group='received' assignment_label='Received' rows=received_rows %}
+      {% include 'delivery/includes/extra_load_items_table.html' with group='cancelled' assignment_label='Cancelled' rows=cancelled_rows %}
     </div>
+    <p hidden id="no-matches" class="text-muted py-3">No items match your search.</p>
   </div>
 </div>
-
 {% include "delivery/includes/extra_load_item_plan_modal.html" %}
-
-<script>
-  document.addEventListener('extra-load-item:assigned', () => window.location.reload());
-</script>
 {% endblock %}
-
 {% block footer %}{% endblock %}

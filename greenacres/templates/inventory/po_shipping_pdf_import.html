@@ -311,7 +311,7 @@
                       data-bs-toggle="modal"
                       data-bs-target="#po-extra-load-item-modal"
                       data-row-id="po-comparison-row-{{ forloop.counter }}"
-                      data-name="{{ comparison.create_initial.name }}"
+                      data-name="{{ comparison.create_initial.name }}" data-po-number="{{ comparison.create_initial.po_number }}"
                       data-category="{{ comparison.create_initial.category }}"
                       data-customer-code="{{ comparison.create_initial.customer_code|default:'' }}"
                       data-load="{{ comparison.create_initial.load|default:'' }}"
@@ -341,7 +341,7 @@
       <div class="modal-content">
         <form id="po-extra-load-item-form" method="post" action="{% url 'po_extra_load_item_create' %}">
           {% csrf_token %}
-          {{ modal_create_form.checklist_type.as_hidden }}
+          {{ modal_create_form.checklist_type.as_hidden }}{{ modal_create_form.po_number.as_hidden }}<input type="hidden" name="imported_text">
           <div class="modal-header">
             <h5 class="modal-title" id="po-extra-load-item-modal-label">Create Extra Load Item</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -538,6 +538,8 @@
       errorBox.innerHTML = "";
 
       setValue("name", button.dataset.name);
+      setValue("po_number", button.dataset.poNumber);
+      setValue("imported_text", button.dataset.notes);
       setValue("category", button.dataset.category);
       setValue("customer_code", button.dataset.customerCode);
       setValue("load", button.dataset.load);

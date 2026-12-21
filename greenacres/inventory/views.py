@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core import signing
+from django.core.exceptions import ValidationError
 from django.core.signing import BadSignature
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -57,6 +58,7 @@ from .models import (
 from .selectors import annotate_sold_status_changed_at
 from .services.checklist_summaries import annotate_shed_checklist_summaries
 from .services.duplicate_serials import annotate_duplicate_serial_conflicts
+from .services.extra_items import save_form, snapshot
 from .services.po_shipping_pdf import (
     POShippingPdfParseError,
     compare_po_shipping_link_options,
@@ -83,6 +85,7 @@ PO_SHED_LINK_SIGNING_SALT = "inventory.po_shipping_shed_link"
 def _build_po_extra_load_item_initial(comparison, user):
     initial = {
         "name": comparison.row.title,
+        "po_number": comparison.row.po_number,
         "category": ExtraLoadItem.Category.FURNITURE,
         "notes": "Imported from PO shipping PDF.",
     }
@@ -1576,6 +1579,7 @@ def receive_shed(request, shed_id):
 
 @login_required()
 @require_POST
+@transaction.atomic
 def receive_load(request, load_id):
     """
     Receive an entire truck load at once.
@@ -1584,7 +1588,7 @@ def receive_load(request, load_id):
     """
     from inventory.services.shed_transitions import receive_load as svc_receive_load
 
-    load = get_object_or_404(TruckLoad, pk=load_id)
+    load = get_object_or_404(TruckLoad.objects.select_for_update(), pk=load_id)
 
     # Check if load is already received
     if load.received_date:
@@ -1594,7 +1598,24 @@ def receive_load(request, load_id):
         )
         return redirect(request.META.get("HTTP_REFERER", "loads"))
 
+    from .services.extra_items import receive
+
+    extras = []
+    if request.POST.get("extras") == "all":
+        extras = list(load.extra_load_items.outstanding().select_for_update())
+        if {f"{item.pk}:{item.revision}" for item in extras} != set(
+            request.POST.getlist("expected_extras")
+        ):
+            messages.error(
+                request,
+                "Extra load items changed. Review the updated list before receiving.",
+            )
+            return redirect("loads")
+        for item in extras:
+            receive(item, request.user, "Receive load")
     received_count, received_date_str = svc_receive_load(load, request.user)
+    if extras:
+        messages.success(request, f"Received {len(extras)} extra load item(s).")
 
     messages.success(
         request,
@@ -1788,7 +1809,16 @@ def po_extra_load_item_create(request):
             status=400,
         )
 
-    item = form.save()
+    try:
+        item = save_form(
+            form,
+            request.user,
+            source="PO import",
+            imported_text=request.POST.get("imported_text")
+            or form.cleaned_data.get("notes"),
+        )
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": {"load": exc.messages}}, status=400)
     return JsonResponse(
         {
             "ok": True,
@@ -1798,7 +1828,16 @@ def po_extra_load_item_create(request):
 
 
 @login_required
-def add_extra_load_item(request):
+@transaction.atomic
+def add_extra_load_item(request, item_id=None):
+    item = (
+        get_object_or_404(ExtraLoadItem.objects.select_for_update(), pk=item_id)
+        if item_id
+        else None
+    )
+    before = snapshot(item)
+    dashboard = reverse("extra_load_items_dashboard")
+    inline = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     default_store = get_default_store(request.user)
     initial = {}
 
@@ -1813,12 +1852,25 @@ def add_extra_load_item(request):
         except (TypeError, ValueError):
             pass
 
-    if default_store is not None:
+    if default_store is not None and not item:
         initial["store"] = default_store
 
     if request.method != "POST":
+        if request.GET.get("copy", "").isdigit() and not item:
+            original = get_object_or_404(ExtraLoadItem, pk=request.GET["copy"])
+            for key in (
+                "name",
+                "category",
+                "checklist_type",
+                "manufacturer",
+                "width",
+                "length",
+                "store",
+            ):
+                initial[key] = getattr(original, key)
         for field_name in (
             "name",
+            "po_number",
             "serial",
             "customer_code",
             "width",
@@ -1834,30 +1886,59 @@ def add_extra_load_item(request):
             initial["category"] = category
 
     if request.method == "POST":
-        form = ExtraLoadItemForm(request.POST)
-        if form.is_valid():
-            item = form.save()
-            messages.success(
-                request,
-                f"You have successfully created extra load item {item.serial or item.name}!",
+        form = ExtraLoadItemForm(request.POST, instance=item)
+        if item and request.POST.get("revision") != str(item.revision):
+            return JsonResponse(
+                {
+                    "error": "Someone changed this item. Reopen the editor to see the latest values."
+                },
+                status=409,
             )
-            if item.load_id:
-                return redirect("review_load", load_id=item.load_id)
-            return redirect("loads")
+        if form.is_valid():
+            try:
+                saved = save_form(form, request.user, before)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                if inline:
+                    return JsonResponse({"message": f"Saved {saved.name}."})
+                messages.success(request, f"Saved {saved.name}.")
+                if item:
+                    return redirect("extra_item_detail", item_id=saved.pk)
+                return (
+                    redirect("review_load", load_id=saved.load_id)
+                    if saved.load_id
+                    else redirect("loads")
+                )
     else:
-        form = ExtraLoadItemForm(initial=initial)
-
+        form = ExtraLoadItemForm(instance=item, initial={} if item else initial)
     return render(
         request,
-        "inventory/add_extra_load_item.html",
+        (
+            "inventory/add_extra_load_item.html#editor"
+            if inline
+            else "inventory/add_extra_load_item.html"
+        ),
         {
             "cancel_url": (
-                reverse("review_load", args=[initial.get("load")])
-                if initial.get("load")
-                else reverse("loads")
+                reverse("extra_item_detail", args=[item.pk])
+                if item
+                else (
+                    reverse("review_load", args=[initial["load"]])
+                    if initial.get("load")
+                    else dashboard
+                )
             ),
             "form": form,
-            "title": "Add Extra Load Item",
+            "item": item,
+            "inline": inline,
+            "shed_loads": {
+                str(pk): load
+                for pk, load in form.fields["contained_in_sheds"].queryset.values_list(
+                    "pk", "load_id"
+                )
+            },
+            "title": "Edit Extra Load Item" if item else "Add Extra Load Item",
         },
     )
 

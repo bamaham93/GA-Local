@@ -1,0 +1,10 @@
+<ol class="list-group list-group-flush">
+  {% for event in history %}
+  <li class="list-group-item px-0">
+    {% if load %}<a href="{% url 'extra_item_detail' event.item_id %}">{{ event.item.name }}</a> · {% endif %}
+    <strong>{{ event.action }}</strong> by {{ event.actor|default:"System" }} · {{ event.timestamp|date:"M j, Y H:i T" }} · {{ event.source }}
+    {% if event.reason %}<p class="mb-1">{{ event.reason }}</p>{% endif %}
+    {% for key, values in event.changes.items %}<div class="small text-break">{{ key|capfirst }} &nbsp; {% if values.0 == 0 %}0{% else %}{{ values.0|default:"—" }}{% endif %} → {% if values.1 == 0 %}0{% else %}{{ values.1|default:"—" }}{% endif %}</div>{% endfor %}
+  </li>
+  {% empty %}<li class="list-group-item">No recorded activity yet.</li>{% endfor %}
+</ol>
