@@ -295,7 +295,7 @@
                 <div class="card border shadow-sm">
                   <div class="card-header fw-semibold shed-card-header">
                     <a href="{% url 'extra_item_detail' item.pk %}">{{ item.serial|default:item.name }}</a>
-                    <span class="badge bg-secondary">Extra item</span>
+                    <span class="badge bg-secondary">Other Load</span>
                     {% if item.is_received %}<span class="badge bg-success">Received</span>{% elif load.received_date %}<span class="badge bg-warning text-dark">Needs attention</span>{% endif %}
                   </div>
                   <div class="card-body">
