@@ -6,10 +6,12 @@ import pytest
 @pytest.mark.parametrize(
     ("style_id", "pitch"),
     [
-        ("cape-cod", 7 / 12),
-        ("cape-cod-garage", 7 / 12),
-        ("classic", 9 / 12),
-        ("classic-garage", 9 / 12),
+        ("a-frame", 5 / 12),
+        ("a-frame-garage", 5 / 12),
+        ("cape-cod", 6 / 12),
+        ("cape-cod-garage", 6 / 12),
+        ("classic", 8 / 12),
+        ("classic-garage", 8 / 12),
     ],
 )
 def test_designer_gable_roof_pitches(page, live_server, style_id, pitch):

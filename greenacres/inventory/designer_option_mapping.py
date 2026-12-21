@@ -8,6 +8,7 @@ import re
 from collections import defaultdict
 
 OPENINGS = {
+    "win18x36": ("18 × 36 window", {"type": "win18x36"}),
     "win18x27": ("18 × 27 window", {"type": "win18x27"}),
     "win24x36": ("24 × 36 window", {"type": "win24x36"}),
     "win30x36": ("30 × 36 window", {"type": "win30x36"}),
@@ -34,14 +35,35 @@ for _kind, _hangs in (
         if _lite == "15lite" and _kind == "double5":
             continue
         for _hung in _hangs:
+            _hang_label = {
+                "slab": "slab",
+                "ph76": "pre-hung 76 in",
+                "ph80": "pre-hung 80 in",
+            }[_hung]
             OPENINGS[f"{_kind}.fiberglass.{_lite}.{_hung}"] = (
                 f"{OPENINGS[_kind][0]} — fiberglass, "
                 f"{'6-panel' if _lite == 'standard' else _lite.replace('lite', '-lite')}, "
-                f"{ {'slab': 'slab', 'ph76': 'pre-hung 76 in', 'ph80': 'pre-hung 80 in'}[_hung] }",
+                f"{_hang_label}",
                 {"type": _kind, "finish": "fiberglass", "lite": _lite, "hung": _hung},
             )
 
+# Lantz 2026, p. 33. Use Green Acres style IDs. Only actual, unambiguous
+# catalog matches are published. No guessed product codes for other variants.
+DORMERS_REQUIRE_DELUXE = True
+PEAK_STYLES = ("cape-cod", "classic", "monterey", "cape-cod-garage", "classic-garage")
+DORMERS = {
+    "transom": (
+        "Transom Dormer",
+        (*PEAK_STYLES, "dutch-barn", "dutch-barn-garage", "double-wide-garage"),
+    ),
+    "country": ("Country Dormer", PEAK_STYLES),
+    "frontier": ("Frontier Dormer", ("classic",)),
+    "country_doors": ("Country Dormer with Doors", PEAK_STYLES),
+    "reverse_gable": ("Reverse Gable Dormer", PEAK_STYLES),
+}
+
 SETTINGS = {
+    **{f"dormer_{key}": (label, "dormer", key) for key, (label, _) in DORMERS.items()},
     "ridge_vent": ("Ridge vent", "vents.ridge", True),
     "treated_floor": ("Pressure-treated floor", "flooring", "treated"),
     "loft": ("Storage loft (legacy; choose a size)", "interior", "loft"),
@@ -120,6 +142,12 @@ SETTINGS = {
 # inventory/buildsheet_tool.py. In particular, the generic
 # SORW/SOERW products are model-dependent, NOT fixed-inch wall raises.
 CODE_ALIASES = {
+    "SOTD": "dormer_transom",
+    "SOCD": "dormer_country",
+    "SOCDD": "dormer_country_doors",
+    "SOD": "dormer_reverse_gable",
+    "SOFD": "dormer_frontier",
+    "SOW1836": "win18x36",
     "SOW1827": "win18x27",
     "SOW2436": "win24x36",
     "SOW3036": "win30x36",
@@ -182,6 +210,14 @@ def normalized_name(name):
 
 
 _NAME_ALIASES = {
+    "18x36 window": "win18x36",
+    "window: 18x36": "win18x36",
+    "transom dormer": "dormer_transom",
+    "country dormer": "dormer_country",
+    "frontier dormer": "dormer_frontier",
+    "country dormer with doors": "dormer_country_doors",
+    "country dormer with door": "dormer_country_doors",
+    "reverse gable dormer": "dormer_reverse_gable",
     "18x27 window": "win18x27",
     "24x36 window": "win24x36",
     "30x36 window": "win30x36",
@@ -265,7 +301,7 @@ def option_mapping(option):
     # SOPT is intentionally not the selected treated-floor product (SOTF).
     # SOR6 is the six-foot ramp, never a loft. Other catalog-only products
     # have no corresponding Designer geometry or setting.
-    if code in {"SOPT", "SOR5", "SOR6", "SOTD", "SOCD", "SOWB"}:
+    if code in {"SOPT", "SOR5", "SOR6", "SOWB"}:
         return None, 2
     key = CODE_ALIASES.get(code)
     if key:
@@ -322,10 +358,25 @@ class OptionCatalog:
         )
 
 
+def designer_offers(options):
+    """Expose only public product choices, never option records or internal notes."""
+    catalog = OptionCatalog(options)
+    return {
+        "requireDeluxe": DORMERS_REQUIRE_DELUXE,
+        "dormers": [
+            {"id": key, "name": label, "styles": styles}
+            for key, (label, styles) in DORMERS.items()
+            if len(catalog.matches(f"dormer_{key}")) == 1
+        ],
+        "win18x36": len(catalog.matches("win18x36")) == 1,
+    }
+
+
 def opening_keys(opening, trim_level):
     kind = opening["type"]
     if kind not in (
         "win18x27",
+        "win18x36",
         "win24x36",
         "win30x36",
         "win24x47",
@@ -353,6 +404,15 @@ def opening_keys(opening, trim_level):
 
 def setting_selections(config, openings):
     """Yield (field, value, quantity) for selected non-opening features."""
+    dormer = config.get("dormer", "none")
+    if dormer != "none":
+        if not isinstance(dormer, str) or dormer not in DORMERS:
+            raise ValueError("Choose a recognized dormer.")
+        if config.get("style") not in DORMERS[dormer][1]:
+            raise ValueError("Choose a dormer available for this style.")
+        if DORMERS_REQUIRE_DELUXE and config.get("trimLevel") != "newengland":
+            raise ValueError("Dormers require New England Deluxe trim.")
+        yield "dormer", dormer, 1
     garage_count = sum(o["type"] == "garage" for o in openings)
     for opening in openings:
         if opening["type"].startswith("win"):

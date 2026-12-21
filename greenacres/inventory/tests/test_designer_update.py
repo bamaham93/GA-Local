@@ -352,3 +352,14 @@ class DesignerUpdateTests(TestCase):
         self.assertFalse(shed.option_links.filter(option=standard).exists())
         self.assertTrue(shed.option_links.filter(option=deluxe).exists())
         self.assertTrue(shed.option_links.filter(option=self.unmapped).exists())
+
+    def test_update_cannot_silently_collapse_multiple_dormers(self):
+        self.config.update(style="classic", trimLevel="newengland")
+        shed = self.create_source()
+        option = ShedOption.objects.get(code="SOCD")
+        link = shed.option_links.create(option=option, quantity=2)
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 422, response.content)
+        self.assertIn("multiple dormers", response.json()["error"])
+        link.refresh_from_db()
+        self.assertEqual(link.quantity, 2)

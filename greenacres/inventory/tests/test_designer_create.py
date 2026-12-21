@@ -405,13 +405,15 @@ class DesignerCreateTests(TestCase):
         from django.db import connection
         from inventory.designer_option_mapping import option_mapping
 
+        # Recreate the catalog as it existed before 0098 and the 0101 seeds.
+        ShedOption.objects.filter(code__in=["SOCD", "SOTD"]).delete()
         records = [
             ("6' Wide Loft", "SOR6", "SOL6", "loft_6"),
             ("6' Wide Loft, 2x4 Joists", "SOR6-2X4", "SOL6-2X4", "loft_6_2x4"),
             ("Ramp For 5' Door", "SOR5", "SOR5", None),
             ("Ramp For 6' Door", "SOR5", "SOR6", None),
-            ("Country Dormer", "SOTD", "SOCD", None),
-            ("Transom Dormer", "SOTD", "SOTD", None),
+            ("Country Dormer", "SOTD", "SOCD", "dormer_country"),
+            ("Transom Dormer", "SOTD", "SOTD", "dormer_transom"),
         ]
         response = self.create(Shed.Status.TO_ORDER)
         self.assertEqual(response.status_code, 201, response.content)
@@ -435,3 +437,82 @@ class DesignerCreateTests(TestCase):
             self.assertEqual(link.option_id, option.pk)
             self.assertEqual(link.quantity, 2)
             self.assertEqual(link.note, "Keep note")
+
+    def test_dormer_and_narrow_window_round_trip(self):
+        from inventory.designer_import import shed_preview
+
+        ShedOption.objects.create(name="18 x 36", code="SOW1836", is_locatable=True)
+        self.config.update(style="classic", dormer="country", trimLevel="newengland")
+        self.config["walls"]["left"] = [{"type": "win18x36", "x": 0}]
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        options = {item["code"]: item for item in shed_preview(shed)["options"]}
+        self.assertEqual(options["SOCD"]["quantity"], 1)
+        self.assertEqual(
+            options["SOCD"]["setting"], {"key": "dormer", "value": "country"}
+        )
+        self.assertEqual(options["SOW1836"]["designer_type"], "win18x36")
+
+    def test_double_wide_erp_lengths_can_be_saved(self):
+        for length in (22, 26):
+            self.config.update(style="double-wide-garage", width=24, length=length)
+            self.config["walls"]["left"] = [
+                {"type": "garage", "x": -6},
+                {"type": "garage", "x": 6},
+            ]
+            response = self.create(Shed.Status.TO_ORDER)
+            self.assertEqual(response.status_code, 201, response.content)
+            shed = Shed.objects.get(pk=response.json()["shed_id"])
+            self.assertEqual(shed.length, str(length))
+            self.assertEqual(shed.style, Shed.Style.DOUBLE_WIDE_GARAGE)
+
+    def test_dormer_products_use_the_confirmed_codes(self):
+        from inventory.designer_option_mapping import option_mapping
+
+        for code, key in [
+            ("SOCD", "dormer_country"),
+            ("SOTD", "dormer_transom"),
+            ("SOCDD", "dormer_country_doors"),
+            ("SOFD", "dormer_frontier"),
+            ("SOD", "dormer_reverse_gable"),
+        ]:
+            option = ShedOption.objects.get(code=code)
+            self.assertEqual(option_mapping(option)[0], key)
+
+    def test_vinyl_lap_is_available_on_both_trim_levels(self):
+        product = ShedOption.objects.create(name="Vinyl Lap", code="SVOLS")
+        for trim in ("signature", "newengland"):
+            self.config.update(sidingMaterial="vinyl", siding="lap", trimLevel=trim)
+            self.config["colors"]["siding"] = "paint:Khaki"
+            response = self.create(Shed.Status.TO_ORDER)
+            self.assertEqual(response.status_code, 201, response.content)
+            shed = Shed.objects.get(pk=response.json()["shed_id"])
+            self.assertFalse(shed.siding_painted)
+            self.assertEqual(shed.NED, trim == "newengland")
+            self.assertTrue(shed.option_links.filter(option=product).exists())
+
+    def test_dormer_seed_reuses_blank_codes_and_skips_conflicts(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.apps import apps
+        from django.db import connection
+
+        frontier = ShedOption.objects.get(code="SOFD")
+        frontier.code = ""
+        frontier.default_note = "Preserve me"
+        frontier.save()
+        reverse_gable = ShedOption.objects.get(code="SOD")
+        reverse_gable.code = "LOCAL"
+        reverse_gable.save()
+        migration = import_module("inventory.migrations.0101_designer_dormers")
+        for _ in range(2):
+            migration.add_missing_dormers(apps, SimpleNamespace(connection=connection))
+        frontier.refresh_from_db()
+        reverse_gable.refresh_from_db()
+        self.assertEqual(frontier.code, "SOFD")
+        self.assertEqual(frontier.default_note, "Preserve me")
+        self.assertEqual(reverse_gable.code, "LOCAL")
+        self.assertFalse(ShedOption.objects.filter(code="SOD").exists())
+        self.assertEqual(ShedOption.objects.filter(code="SOFD").count(), 1)

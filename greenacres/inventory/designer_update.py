@@ -205,7 +205,23 @@ def _update_forms(shed, design, rows):
 
     design_options = _design_option_ids()
     prefix = ShedOptionFormSet.get_default_prefix()
-    existing = list(ShedOptionAssignment.objects.filter(shed=shed).order_by("pk"))
+    existing = list(
+        ShedOptionAssignment.objects.filter(shed=shed)
+        .select_related("option")
+        .order_by("pk")
+    )
+    # The single-choice control must never silently collapse multi-dormer orders.
+    if (
+        sum(
+            assignment.quantity
+            for assignment in existing
+            if (option_mapping(assignment.option)[0] or "").startswith("dormer_")
+        )
+        > 1
+    ):
+        raise ValueError(
+            "This shed has multiple dormers. Review them in CrossCut before updating."
+        )
     fields = {}
     remaining = dict(rows)
     for i, assignment in enumerate(existing):

@@ -96,3 +96,41 @@ def test_fiberglass_variants_are_not_substituted_with_wood():
     assert OPENINGS[keys[0]][1] == opening
     with pytest.raises(ValueError, match="No inventory option"):
         OptionCatalog([option("3' Painted Door", "SPOD3")]).resolve(*keys)
+
+
+def test_public_options_require_one_real_product_with_verified_identity():
+    from inventory.designer_option_mapping import designer_offers
+
+    products = [
+        option("Transom", "SOTD"),
+        option("Country", "SOCD"),
+        option("Other", "SOCD"),
+        option("Frontier Dormer", "UNKNOWN"),
+        option("Frontier", designer_mapping="dormer_frontier"),
+        option("Narrow window", "SOW1836"),
+    ]
+    offered = designer_offers(products)
+    assert [item["id"] for item in offered["dormers"]] == ["transom", "frontier"]
+    assert offered["win18x36"]
+    assert designer_offers([])["dormers"] == []
+
+
+def test_dormer_eligibility_applies_to_server_saves():
+    from inventory.designer_option_mapping import setting_selections
+
+    config = {"style": "dutch-barn", "dormer": "transom", "trimLevel": "newengland"}
+    assert list(setting_selections(config, [])) == [("dormer", "transom", 1)]
+    for invalid in ["country", "urban", "frontier", ["transom"]]:
+        with pytest.raises(ValueError, match="dormer"):
+            list(setting_selections({**config, "dormer": invalid}, []))
+
+
+def test_dormer_trim_rule_is_shared_and_can_be_relaxed(monkeypatch):
+    from inventory import designer_option_mapping as mapping
+
+    design = {"style": "classic", "dormer": "country", "trimLevel": "signature"}
+    with pytest.raises(ValueError, match="Deluxe"):
+        list(mapping.setting_selections(design, []))
+    monkeypatch.setattr(mapping, "DORMERS_REQUIRE_DELUXE", False)
+    assert not mapping.designer_offers([])["requireDeluxe"]
+    assert list(mapping.setting_selections(design, [])) == [("dormer", "country", 1)]

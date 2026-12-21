@@ -46,3 +46,67 @@ corrects the other code errors confirmed by Green Acres: 6-foot loft SOL6,
 The 5-foot ramp remains SOR5 and Transom Dormer remains SOTD. These corrections
 preserve option and assignment IDs and skip any unexpected occupied destination
 code for manual review.
+
+## Green Acres and Lantz catalog review, December 2026
+
+Use Shed.Style for the 14 public names and preserve its stored values.
+The photos under static/shed_designer/styles are reduced WebP copies from the
+supplied catalogs. They illustrate the styles and may show paid upgrades.
+
+| Green Acres name | Photo source, PDF page | Model rule |
+| --- | --- | --- |
+| A-Frame / Garage | Marietta 2024, 7 / 15 | 5/12 |
+| Cape Cod / Garage | Marietta 2024, 8 / 16 | 6/12 |
+| Classic / Garage | Lantz 2026, 16 / 29 | 8/12 |
+| Provincial | Marietta 2024, 10 | Lantz Villa, hip, 6/12 |
+| Monterey | Lantz 2026, 19 | 78″ front, 93″ rear, 6/12 |
+| Quaker | Lantz 2026, 21 | 84″ front, 72″ rear, 7/12 and front overhang |
+| Dutch Barn / Garage | Lantz 2026, 23 / Marietta 2024, 17 | Colonial Dutch, high gambrel |
+| Mini Barn | Marietta 2024, 14 | Green Acres 48″ walls and gable-only openings |
+| Double-Wide Garage | Marietta 2024, 18 | 20×20 and 24×20 through 24×36 in 2′ steps |
+| Studio | Lantz 2026, 11 | Rear wall 72″. Front rises 3″ per foot of width. |
+
+The current wall and pitch references are Lantz p. 3 and Green Acres
+confirmation. The Studio's quoted 106″ front is not fixed across widths.
+Browser and shared wall settings can override built-in defaults. The 78″
+standard wall does not override the existing garage minimum. The older
+Marietta PDF lists a 20×20 on p. 18 and Lantz shows one on p. 31. Both
+single and double garages use the existing CrossCut 9×7 overhead door.
+The historical 8×6′6″ door is not a separate mapped product. Single garages
+start at 12×16. Keep 14′ widths out of new selections, preserving historical
+inventory values. Migration 0100 adds the missing 22′ and 26′ lengths.
+
+New designs start with 18×27 windows. Existing generic window identifiers
+still mean 24×36. The 18×36 choice requires an unambiguous SOW1836 or
+equivalent mapping. Vinyl uses the vinyl color list on both trim levels
+and maps lap siding to SVOLS. Painted LP lap remains Deluxe-only (SVOLP).
+
+### Dormers
+
+Lantz p. 33 supplies the five reference photos and standard combinations.
+Garage variants follow the corresponding roof family, with the Cape Cod
+garage and double-wide examples on pp. 28 and 31. Page 9 labels the
+five-window example over a glazed garage door Urban. It has no confirmed
+Green Acres product code and no separate entry on p. 33.
+
+| Designer option | EBMS | Eligible families |
+| --- | --- | --- |
+| Transom (Lantz Shed Dormer) | SOTD | Cape Cod, Classic, Monterey, Dutch Barn, Double-Wide Garage |
+| Country | SOCD | Cape Cod, Classic, Monterey |
+| Country with Doors | SOCDD | Cape Cod, Classic, Monterey |
+| Frontier | SOFD | Classic shed |
+| Reverse Gable | SOD | Cape Cod, Classic, Monterey |
+
+Change DORMERS_REQUIRE_DELUXE in inventory/designer_option_mapping.py
+to False to remove the trim requirement for both display and validation.
+The public menu publishes only uniquely resolved products. Migration 0101
+adds missing products for the five confirmed dormers, fills
+blank codes for clear matches, and logs conflicts for review. Existing
+Transom and Country identities come from the store catalog and 0098.
+
+The model shows a single centered front roof feature. Select wall doors
+and windows separately. Roof glass is part of the dormer and never becomes
+a separate window assignment. Review door and window placement before
+ordering. A full update protects existing multi-dormer orders from being
+collapsed to one. The preview is for sales use and does not determine
+shipping clearances.

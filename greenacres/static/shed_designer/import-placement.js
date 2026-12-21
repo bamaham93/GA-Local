@@ -14,7 +14,7 @@ const corners = [
 ];
 
 function heightAt(s, wall, x) {
-  const base = wallHeights(s.style, Object.values(s.walls).some(list => list.some(o => o.type === 'garage')));
+  const base = wallHeights(s.style, Object.values(s.walls).some(list => list.some(o => o.type === 'garage')), s.width);
   const front = base.front + (s.wallRaise || 0) / 12, back = base.back + (s.wallRaise || 0) / 12;
   if (wall === 'front') return front;
   if (wall === 'back') return back;
@@ -96,7 +96,7 @@ export function prepareImport(payload, defaults) {
       s.garageDoor = { ...s.garageDoor, [setting.key.split('.')[1]]: setting.value };
     }
     else if (setting.key === 'interior') { if (!s.interior.includes(setting.value)) s.interior.push(setting.value); }
-    else if (['flooring', 'shutters', 'windowTrim', 'porch', 'buildOnSite', 'wallRaise', 'siding', 'roof'].includes(setting.key)) s[setting.key] = setting.value;
+    else if (['dormer', 'flooring', 'shutters', 'windowTrim', 'porch', 'buildOnSite', 'wallRaise', 'siding', 'roof'].includes(setting.key)) s[setting.key] = setting.value;
   }
   const all = payload.options.filter(o => o.mapping === 'opening').flatMap(option => option.occurrences.map(occurrence => ({
     name: option.name, quantity: option.quantity, index: occurrence.index,

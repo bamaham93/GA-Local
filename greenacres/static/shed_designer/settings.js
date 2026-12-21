@@ -10,12 +10,13 @@ import { STYLES } from './data.js';
 const ft = (f, i = 0) => f + i / 12;
 
 export const DEFAULT_SETTINGS = {
-  wallDefault: ft(6, 4),          // standard wall height: 6' 4"
+  wallDefault: ft(6, 6),          // Lantz 2026, p. 3
   garageMinWall: ft(8),           // walls are raised to at least this when a garage door is added
   styleWalls: {
     'mini-barn': { front: ft(4), back: ft(4) },
     quaker: { front: ft(7), back: ft(6) },
-    monterey: { front: ft(6), back: ft(7) },
+    monterey: { front: ft(6, 6), back: ft(7, 9) },
+    studio: { back: ft(6) },
     ...Object.fromEntries(STYLES.filter((s) => s.garage).map((s) => [s.id, { front: ft(8), back: ft(8) }])),
   },
 };
@@ -73,12 +74,13 @@ export async function resetSettings() {
 }
 
 /** Front and back wall heights (feet) for a style; raised for a garage door when there is one. */
-export function wallHeights(styleId, hasGarageDoor = false) {
+export function wallHeights(styleId, hasGarageDoor = false, width = 10) {
   const w = settings.styleWalls[styleId] || {};
   const defaults = DEFAULT_SETTINGS.styleWalls[styleId] || {};
   let front = w.front ?? defaults.front ?? settings.wallDefault;
   let back = w.back ?? defaults.back ?? settings.wallDefault;
   if (hasGarageDoor) { front = Math.max(front, settings.garageMinWall); back = Math.max(back, settings.garageMinWall); }
+  if (styleId === 'studio') front = back + width * (3 / 12);
   return { front, back };
 }
 
