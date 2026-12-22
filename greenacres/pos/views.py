@@ -149,23 +149,35 @@ def dashboard(request):
     return render(request, "pos/dashboard.html", {"title": "POS Dashboard"})
 
 
+@require_http_methods(["GET", "POST"])
 def calculator(request):
-    return render(request, "pos/calculator.html", {"title": "Calculator"})
+    # Preserve the original scientific calculator URL and its default tab.
+    return _calculator(request, default_mode="scientific")
 
 
 @require_http_methods(["GET", "POST"])
 def sale_calculator(request):
-    mode = request.GET.get("mode", "sale")
-    if mode not in MODES:
+    return _calculator(request, default_mode="sale")
+
+
+def _calculator(request, *, default_mode):
+    mode = request.GET.get("mode", default_mode)
+    if mode not in MODES and mode != "scientific":
         mode = "sale"
-    form = SaleCalculatorForm(request.POST if request.method == "POST" else None, mode=mode)
-    result = form.result() if form.is_bound and form.is_valid() else None
+    form = None
+    result = None
+    if mode != "scientific":
+        form = SaleCalculatorForm(
+            request.POST if request.method == "POST" else None, mode=mode
+        )
+        result = form.result() if form.is_bound and form.is_valid() else None
     return render(
         request,
         "pos/sale_calculator.html",
         {
-            "title": "Sale Price Calculator",
-            "modes": [(key, config[0]) for key, config in MODES.items()],
+            "title": "Calculator",
+            "modes": [(key, config[0]) for key, config in MODES.items()]
+            + [("scientific", "Scientific calculator")],
             "mode": mode,
             "form": form,
             "result": result,
