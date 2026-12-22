@@ -70,8 +70,10 @@
   }
   async function exitFullscreen() {
     if (document.fullscreenElement === panel) await document.exitFullscreen();
+    if (!filled()) return;
     panel.classList.remove("zip-map-filled");
-    showFullscreen();
+    // Match native full screen, so its listeners also run for the fallback.
+    document.dispatchEvent(new Event("fullscreenchange"));
   }
   full.onclick = async () => {
     if (isFullscreen()) return exitFullscreen();

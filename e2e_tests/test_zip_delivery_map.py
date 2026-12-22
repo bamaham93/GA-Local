@@ -235,6 +235,15 @@ def test_map_fullscreen_wheel_zoom_and_boundary_reuse(page, live_server, native)
     assert len(requests) > loaded
     assert "detail=coarse" in requests[-1]
 
+    # Leaving full screen cancels an unfinished lasso.
+    page.locator("#lasso").click()
+    button.click()
+    expect(button).to_have_text("Full screen")
+    expect(page.locator("#lasso")).to_have_text("Draw lasso")
+    expect(page.locator("#lasso-mode")).to_be_enabled()
+    button.click()
+    expect(button).to_have_text("Exit full screen")
+
     # The group form is below the map, so its shortcut leaves full screen.
     page.evaluate("document.querySelector('input[value=\"30064\"]').click()")
     page.get_by_role("button", name="Change group for selection").click()
