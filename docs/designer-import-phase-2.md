@@ -36,9 +36,9 @@ same-wall gaps and corner-board clearance, style restrictions, wall/roof
 height, and a 12-inch finished return on at least one wall at a shared corner.
 Garage doors retain their 9-foot size instead of being narrowed to fit. Standard
 wood Mini Barn doors follow the existing model's gable-cut height convention.
-Quaker and Monterey take a standard door on every wall: as in the 3D model, the
-door is shortened to fit under a low wall (to no less than 66 inches). Pre-hung
-doors keep their fixed height and still need a wall tall enough for them.
+Quaker, Monterey and Studio take a standard door on every wall: as in the 3D
+model, the door is shortened to fit under a low wall (to no less than 66 inches).
+Pre-hung doors keep their fixed height and still need a wall tall enough for them.
 Roof profiles and wall-height settings come from the actual Designer renderer.
 
 When nothing fits, the entire occurrence stays in `unplaced`, with its source

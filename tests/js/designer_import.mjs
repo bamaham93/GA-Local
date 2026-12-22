@@ -90,7 +90,7 @@ assert(s.vents.ridge);
 assert.equal(s.sourceImport.options[0].name, 'Customer special shelf');
 console.log('Designer import placement checks passed');
 
-// Quaker and Monterey take a standard shed door on every wall wide enough for it, at every size and trim level.
+// Quaker, Monterey and Studio take a standard shed door on every wall wide enough for it, at every size and trim level.
 const { STYLES, sizesFor } = await import('../../greenacres/static/shed_designer/data.js');
 const { WALLS, wallLength, openingWidth, normalizeDoor } = await import('../../greenacres/static/shed_designer/openings.js');
 const { saveSettings, resetSettings } = await import('../../greenacres/static/shed_designer/settings.js');
@@ -111,6 +111,7 @@ const checkDoorsOnEveryWall = (id) => {
   }
 };
 checkDoorsOnEveryWall('quaker');
+checkDoorsOnEveryWall('studio');
 checkDoorsOnEveryWall('monterey');
 // A door saved on the 6' back wall of a CrossCut Quaker opens in place instead of as unplaced.
 s = prepareImport(payload([option(1, 'double6', [{ wall: 'back', x: 0 }])], { style: 'quaker' }), defaults);
@@ -126,13 +127,13 @@ s = prepareImport(payload([], { style: 'mini-barn' }), defaults);
 for (const wall of ['front', 'back']) for (const door of standardDoors) {
   assert.match(placementProblem(s, wall, { ...door, x: 0 }), /gable end/);
 }
-// Other styles keep their full-height standard doors.
-s = prepareImport(payload([], { style: 'studio' }), defaults);
-assert.match(placementProblem(s, 'back', { ...standardDoors[0], x: 0 }), /too tall/);
 // Browsers with the earlier Monterey heights saved (6' front, 7' back) are covered too.
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-saveSettings({ styleWalls: { monterey: { front: 6, back: 7 } } });
+saveSettings({ styleWalls: { monterey: { front: 6, back: 7 }, 'a-frame': { front: 6, back: 6 } } });
 checkDoorsOnEveryWall('monterey');
+// Other styles keep their full-height standard doors.
+s = prepareImport(payload([]), defaults);
+assert.match(placementProblem(s, 'back', { ...standardDoors[0], x: 0 }), /too tall/);
 await resetSettings();
 
 // Exact option mapping restores fiberglass details and accessory variants rather

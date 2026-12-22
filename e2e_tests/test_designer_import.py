@@ -188,9 +188,9 @@ def test_unsaved_edit_can_cancel_open_saved_or_explicitly_save(page, live_server
     assert source_state(pk)["shed"]["notes"] == "Keep this draft"
 
 
-@pytest.mark.parametrize("style", ["QUAKER", "MONTEREY"])
+@pytest.mark.parametrize("style", ["QUAKER", "MONTEREY", "STUDIO"])
 def test_low_wall_styles_take_a_standard_door_on_every_wall(page, live_server, style):
-    """Quaker's back wall is only 6 feet, but its standard doors are made to fit."""
+    """Quaker and Studio back walls are 6 feet; standard doors are made to fit."""
 
     def create():
         from inventory.models import Shed

@@ -23,7 +23,7 @@ export const STYLES = [
   std('double-wide-garage', 'Double-Wide Garage', 'low', { garage: true, wide: true,
     sizes: [[20, 20], ...Array.from({ length: 9 }, (_, i) => [24, 20 + 2 * i])] }),
   std('classic-garage', 'Classic Garage', 'classic', { garage: true, minWidth: 12, minLength: 16 }),
-  std('studio', 'Studio', 'lean'),
+  std('studio', 'Studio', 'lean', { doorsOnAnyWall: true }),
 ];
 export const DEFAULT_STYLE = 'a-frame';
 

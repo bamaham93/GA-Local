@@ -209,12 +209,13 @@ for (const st of STYLES) {
   }
 }
 
-// Standard doors are drawn between 66 inches and full height, with their trim under the wall, on every Quaker and Monterey wall.
-for (const id of ['quaker', 'monterey']) for (const trimLevel of ['signature', 'newengland']) {
-  const { front, back } = wallHeights(id);
+// Standard doors are drawn between 66 inches and full height, with their trim under the wall, on every Quaker, Monterey and Studio wall.
+for (const id of ['quaker', 'monterey', 'studio']) for (const trimLevel of ['signature', 'newengland']) {
+  const { front, back } = wallHeights(id, false, 12);
+  const { profile } = STYLES.find(st => st.id === id);
   for (const type of ['single', 'double5', 'double6']) for (const finish of ['wood', 'fiberglass']) for (const wall of ['front', 'back', 'left', 'right']) {
     const door = openings.normalizeDoor({ type, finish, x: 0 });
-    const shed = buildShed({...cfg, style: id, width: 12, trimLevel, wallFront: front, wallBack: back, walls: {[wall]: [door]}});
+    const shed = buildShed({...cfg, style: profile, width: 12, trimLevel, wallFront: front, wallBack: back, walls: {[wall]: [door]}});
     const parts = [];
     shed.traverse(m => { if (m.userData.wall === wall && m.geometry?.type === 'BoxGeometry') parts.push(m); });
     const label = `${id} ${trimLevel} ${wall} ${finish} ${type}`;

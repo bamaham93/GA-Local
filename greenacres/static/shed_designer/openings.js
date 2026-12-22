@@ -68,7 +68,7 @@ export function doorHeight(o) {
 }
 
 /* Shortest a standard (not pre-hung) door is made to fit under a low wall. The 3D model draws doors as
-   tall as the wall allows, which on Quaker's 6' back wall is 66" to 70" depending on trim and finish. */
+   tall as the wall allows, which on the 6' back wall of a Quaker or Studio is 66" to 70" depending on trim and finish. */
 const SHORTEST_DOOR = 66 / 12;
 
 /** Door height (feet) a wall has to clear: less than doorHeight on styles that take a door on any wall. */
