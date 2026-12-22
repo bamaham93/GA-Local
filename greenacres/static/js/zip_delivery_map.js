@@ -32,6 +32,7 @@
       info.append("No delivery ZIP configured. This area cannot be reassigned.");
       return;
     }
+    if (row.custom) info.append("Custom prices");
     info.append(detailLink("ZIP details", row.url), detailLink("Group · " + group.name, group.url));
     if (selected(zip)) {
       const change = document.createElement("button");
@@ -73,9 +74,10 @@
   });
   const legend = document.getElementById("zip-legend");
   [...groups, {id: null, name: "No configured delivery ZIP"}].forEach(g => {
-    const item = document.createElement("span"), swatch = document.createElement("span");
+    const item = g.url ? detailLink(g.name, g.url) : document.createElement("span"), swatch = document.createElement("span");
     swatch.className = "zip-swatch"; swatch.style.backgroundColor = color(g.id);
-    item.append(swatch, document.createTextNode(g.name)); legend.append(item);
+    if (!g.url) item.textContent = g.name;
+    item.prepend(swatch); legend.append(item);
   });
   const key = document.createElement("span");
   key.innerHTML = '<span class="zip-swatch" style="background:#d00083"></span>Selected';
@@ -87,6 +89,87 @@
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
   L.marker([33.9526, -84.5499]).addTo(map).bindTooltip("Marietta, GA").bindPopup("Marietta, GA");
+  const draw = document.getElementById("lasso");
+  const mode = document.getElementById("lasso-mode");
+  const feedback = document.getElementById("lasso-status");
+  const surface = document.createElement("div");
+  surface.style.cssText = "position:absolute;inset:0;z-index:900;cursor:crosshair;touch-action:none";
+  L.DomEvent.disableClickPropagation(surface);
+  let pending = false;
+  let trail, pointer, points, last;
+  function stopDrawing() {
+    surface.remove();
+    trail?.remove();
+    pointer = null;
+    draw.textContent = "Draw lasso";
+    draw.setAttribute("aria-pressed", "false");
+    mode.disabled = false;
+    feedback.textContent = "";
+  }
+  draw.onclick = () => {
+    if (surface.isConnected) return stopDrawing();
+    map.getContainer().append(surface);
+    draw.textContent = "Cancel lasso";
+    draw.setAttribute("aria-pressed", "true");
+    mode.disabled = true;
+    feedback.textContent = "Drag around ZIPs to add them. Press Escape to cancel.";
+  };
+  document.addEventListener("keydown", e => {
+    if (surface.isConnected && e.key === "Escape") stopDrawing();
+  });
+  function sample(e) {
+    const point = map.mouseEventToContainerPoint(e);
+    if (last && point.distanceTo(last) < 3) return;
+    last = point;
+    const ll = map.containerPointToLatLng(point);
+    points.push([ll.lng, ll.lat]);
+    trail.addLatLng(ll);
+  }
+  surface.onpointerdown = e => {
+    if (pointer != null || e.button !== 0) return;
+    pointer = e.pointerId;
+    surface.setPointerCapture(pointer);
+    trail = L.polyline([], {color: selectedColor, dashArray: "6 4", interactive: false}).addTo(map);
+    points = [];
+    last = null;
+    sample(e);
+  };
+  surface.onpointermove = e => { if (pointer === e.pointerId) sample(e); };
+  surface.onpointercancel = stopDrawing;
+  surface.onpointerup = async e => {
+    if (pointer !== e.pointerId) return;
+    sample(e);
+    stopDrawing();
+    pending = true;
+    draw.disabled = true;
+    feedback.textContent = "Checking ZIP boundaries…";
+    try {
+      const response = await fetch(map.getContainer().dataset.lassoUrl, {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": document.querySelector("#zip-selection [name=csrfmiddlewaretoken]").value},
+        body: JSON.stringify({points, mode: mode.value})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to select ZIPs.");
+      const additions = result.zips.map(zip => checks.get(zip)).filter(c => c && !c.checked);
+      if (additions.length + [...checks.values()].filter(c => c.checked).length > 500) {
+        feedback.textContent = "Selection exceeds 500 ZIPs. Draw a smaller area.";
+        return;
+      }
+      if (additions.length) {
+        preview?.remove();
+        additions.forEach(c => { c.checked = true; });
+        update();
+        info.textContent = "Click a ZIP for details or choose a group below.";
+      }
+      feedback.textContent = "Added " + additions.length + " delivery ZIPs.";
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      pending = false;
+      draw.disabled = false;
+    }
+  };
   let controller;
   async function load() {
     if (controller) controller.abort();
@@ -97,6 +180,7 @@
       const response = await fetch(url, {signal: controller.signal});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Boundaries unavailable.");
+      if (!surface.isConnected && !pending) draw.disabled = false;
       if (layer) map.removeLayer(layer);
       layer = L.geoJSON(data, {style, onEachFeature(feature, polygon) {
         const zip = feature.properties.zip, row = rows.get(zip);

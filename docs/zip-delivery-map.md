@@ -7,8 +7,8 @@ works without a polygon (including 28903) and retains text ZIPs/leading zeroes.
 Select up to 500 ZIPs, choose an existing group, Preview, then explicitly Save.
 Cancel/reload before Save makes no changes. A signed, user-bound preview expires
 in 30 minutes. A stale assignment rejects the entire batch, including earlier
-updates in that transaction. Only `ZipDeliveryRate.delivery_price_group` is updated.
-Site-prep zones, ZIP overrides, group prices, and unselected rows are untouched.
+updates in that transaction. A move changes the delivery group and clears only the
+custom delivery prices explicitly selected for removal. Site prep is independent.
 
 The initial view is Marietta (33.9526, -84.5499), zoom 11, with a Marietta marker,
 ZIP/group hover tooltips, current-group fills and a legend. This reuses the Logistics
@@ -20,8 +20,23 @@ An area without a delivery record can be inspected but cannot be assigned here.
 
 ZIP details allow a single reassignment via the same preview. Group details
 show shared prices and member ZIPs. Admin edit links require the corresponding
-staff and change permissions. Selection has no drawing,
-lasso, overlap assignment, address collection, geocoding or routing.
+staff and change permissions.
+
+**Draw lasso** adds configured ZIPs to the selection. The default requires the
+entire stored boundary, including detached pieces, to fit within the drawing.
+Greedy includes any intersection, even a touch. Escape cancels a drawing.
+The outline closes automatically. Avoid crossing the line.
+
+Management can edit shared prices from the legend or set specific ZIP prices
+from ZIP details. Blank ZIP prices inherit the group. Zero means free delivery.
+Blank group prices mean unavailable. The review for a move or shared price edit
+lists all affected overrides. Keep is the default. Clear all can be adjusted per
+price before saving. CSV imports and admin group changes retain ZIP overrides.
+
+Apply POS migration 0006 before serving the updated app. Custom rates are stored
+in integer cents by delivery type. Offline snapshots use negative, snapshot-only
+group IDs for customized matrices so existing group lookups see effective prices.
+Refresh offline data after changing prices.
 
 ## Prepare the real regional dataset
 

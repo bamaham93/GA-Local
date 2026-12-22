@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -85,6 +87,14 @@ class DeliveryPriceGroup(models.Model):
 
 class ZipDeliveryRate(models.Model):
     """One authoritative ZIP list, with each ZIP assigned to a price group."""
+
+    # Absent keys inherit the corresponding group rate. Zero is a real price.
+    delivery_overrides_cents = models.JSONField(default=dict, blank=True, editable=False)
+
+    def delivery_price(self, field):
+        if field in self.delivery_overrides_cents:
+            return Decimal(self.delivery_overrides_cents[field]).scaleb(-2)
+        return getattr(self.delivery_price_group, field)
 
     zip_code = models.CharField(max_length=10, unique=True, db_index=True)
     delivery_price_group = models.ForeignKey(

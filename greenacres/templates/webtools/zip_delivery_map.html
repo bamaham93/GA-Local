@@ -26,7 +26,16 @@
   </defs>
 </svg>
 <div id="zip-info" class="d-flex flex-wrap gap-3 align-items-center p-2 my-2" aria-live="polite">Choose a ZIP to see its details.</div>
-<div id="zip-map" data-boundaries-url="{% url 'webtools_zip_delivery_boundaries' %}" aria-label="ZIP delivery group map"></div>
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+  <button type="button" id="lasso" class="btn btn-outline-primary" aria-pressed="false" disabled>Draw lasso</button>
+  <label for="lasso-mode">Lasso selection</label>
+  <select id="lasso-mode" class="form-select w-auto">
+    <option value="contained">Entire ZIP inside</option>
+    <option value="greedy">Greedy · any intersection</option>
+  </select>
+  <span id="lasso-status" role="status"></span>
+</div>
+<div id="zip-map" data-lasso-url="{% url 'delivery_lasso' %}" data-boundaries-url="{% url 'webtools_zip_delivery_boundaries' %}" aria-label="ZIP delivery group map"></div>
 <div id="zip-legend" class="d-flex flex-wrap gap-3 my-3" aria-label="Delivery group legend"></div>
 {% if preview %}
 <section id="zip-preview" tabindex="-1" aria-label="Assignment preview" class="card p-3 my-3">
@@ -34,7 +43,7 @@
 <table class="table"><thead><tr><th>ZIP</th><th>Current group</th><th>New group</th></tr></thead><tbody>
 {% for row in preview %}<tr><td>{{ row.zip }}</td><td>{{ row.old }}</td><td>{{ row.new }}</td></tr>{% endfor %}
 </tbody></table>
-<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><button class="btn btn-primary" name="action" value="save">Save assignments</button> <a class="btn btn-secondary" href="{% url 'webtools_zip_delivery_map' %}">Cancel</a></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">{% include "webtools/custom_prices.html" %}<button class="btn btn-primary" name="action" value="save">Save assignments</button> <a class="btn btn-secondary" href="{% url 'webtools_zip_delivery_map' %}">Cancel</a></form>
 </section>
 {% endif %}
 <form method="post" id="zip-selection">{% csrf_token %}
@@ -46,7 +55,7 @@
 <label for="zip-search">Search ZIP or current group, city or state</label><input id="zip-search" type="search" class="form-control" autocomplete="off">
 <p id="selected-count" role="status"></p>
 <div id="zip-list" class="border p-2">
-{% for row in rows %}<label class="d-block zip-row" data-search="{{ row.zip_code }} {{ row.delivery_price_group.name|lower }}"><input type="checkbox" name="zips" value="{{ row.zip_code }}" {% if row.zip_code in selected %}checked{% endif %}> {{ row.zip_code }} — {{ row.delivery_price_group.name }}</label>{% empty %}<p>No delivery ZIPs configured.</p>{% endfor %}
+{% for row in rows %}<label class="d-block zip-row" data-search="{{ row.zip_code }} {{ row.delivery_price_group.name|lower }}"><input type="checkbox" name="zips" value="{{ row.zip_code }}" {% if row.zip_code in selected %}checked{% endif %}> {{ row.zip_code }} — {{ row.delivery_price_group.name }} {% if row.delivery_overrides_cents %}<span class="badge bg-warning text-dark">Custom prices</span>{% endif %}</label>{% empty %}<p>No delivery ZIPs configured.</p>{% endfor %}
 </div>
 </form>
 {{ map_rows|json_script:"zip-map-rows" }}{{ map_groups|json_script:"zip-map-groups" }}

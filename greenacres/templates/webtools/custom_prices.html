@@ -1,0 +1,25 @@
+{% if exceptions %}
+<fieldset class="border rounded p-3 my-3" id="custom-review">
+  <legend>Review custom prices</legend>
+  <p>Keep preserves the ZIP price. Clear uses the proposed group price when you save.</p>
+  <button type="button" class="btn btn-outline-danger" data-choice="clear">Clear all custom prices</button>
+  <button type="button" class="btn btn-outline-secondary" data-choice="keep">Keep all</button>
+  <input type="hidden" name="clear" value="[]">
+  {% for item in exceptions %}
+  <label class="d-flex align-items-center gap-2 flex-wrap py-2 border-bottom">
+    <strong>{{ item.zip }}</strong> {{ item.label }} · Custom ${{ item.custom|floatformat:2 }} · Group {% if item.shared == None %}N/A{% else %}${{ item.shared|floatformat:2 }}{% endif %}
+    <select class="form-select w-auto ms-auto" data-key="{{ item.key }}"><option value="keep">Keep custom</option><option value="clear">Clear · use group</option></select>
+  </label>
+  {% endfor %}
+</fieldset>
+<script>
+(() => {
+  const box = document.getElementById("custom-review");
+  const choices = [...box.querySelectorAll("select")];
+  box.querySelectorAll("button").forEach(b => b.onclick = () => choices.forEach(s => s.value = b.dataset.choice));
+  box.closest("form").addEventListener("submit", () => {
+    box.querySelector("[name=clear]").value = JSON.stringify(choices.filter(s => s.value === "clear").map(s => s.dataset.key));
+  });
+})();
+</script>
+{% endif %}

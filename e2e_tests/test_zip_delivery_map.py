@@ -63,6 +63,22 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         old_fill = shape.get_attribute("fill")
         expect(page.locator("#zip-legend")).to_contain_text("Browser Old")
         expect(page.locator("#zip-legend")).to_contain_text("Browser New")
+        expect(page.locator("#lasso-mode")).to_have_value("contained")
+        for mode, count in [("contained", 0), ("greedy", 1)]:
+            page.locator("#lasso-mode").select_option(mode)
+            page.locator("#lasso").click()
+            page.locator("#zip-map").scroll_into_view_if_needed()
+            box = shape.bounding_box()
+            x, y = box["x"] + 12, box["y"] + 12
+            page.mouse.move(x, y)
+            page.mouse.down()
+            for dx, dy in [(30, 0), (30, 30), (0, 30)]:
+                page.mouse.move(x + dx, y + dy)
+            page.mouse.up()
+            expect(page.locator("#lasso-status")).to_contain_text(
+                f"Added {count} delivery ZIPs"
+            )
+        page.locator('input[value="30064"]').uncheck()
         shape.hover(position={"x": 10, "y": 10})
         expect(page.locator(".leaflet-tooltip")).to_contain_text("ZIP 30064")
         shape.click(position={"x": 10, "y": 10})
@@ -74,7 +90,20 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         with page.expect_popup() as details:
             page.get_by_role("link", name="ZIP details").click()
         expect(details.value.locator("h2")).to_contain_text("Marietta, GA")
+        details.value.locator("#id_wide_10_12").fill("49.50")
+        details.value.get_by_role("button", name="Save ZIP prices").click()
+        expect(details.value.locator("#prices")).to_contain_text("Custom")
         details.value.close()
+        with page.expect_popup() as shared:
+            page.locator("#zip-legend").get_by_role("link", name="Browser Old").click()
+        group_page = shared.value
+        group_page.locator("#id_wide_10_12").fill("111.25")
+        group_page.get_by_role("button", name="Review group prices").click()
+        expect(group_page.locator("#custom-review")).to_contain_text("49.50")
+        expect(group_page.locator("#custom-review")).to_contain_text("111.25")
+        group_page.get_by_role("button", name="Save group prices").click()
+        expect(group_page.locator("#id_wide_10_12")).to_have_value("111.25")
+        group_page.close()
         page.get_by_label("Search ZIP or current group").fill("28903")
         expect(page.locator('input[value="30064"]')).not_to_be_visible()
         page.locator('input[value="28903"]').check()
@@ -93,7 +122,16 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         expect(page.locator("#zip-preview")).to_have_count(0)
         page.locator('input[value="28903"]').check()
         page.get_by_role("button", name="Preview changes", exact=True).click()
+        page.get_by_role("button", name="Clear all custom prices").click()
         page.get_by_role("button", name="Save assignments", exact=True).click()
+        assert (
+            database(
+                lambda: ZipDeliveryRate.objects.get(
+                    zip_code="30064"
+                ).delivery_overrides_cents
+            )
+            == {}
+        )
         expect(page.get_by_text("Saved 2 ZIP delivery assignments.")).to_be_visible()
         page.reload()
         expect(page.locator('.zip-row[data-search^="28903"]')).to_contain_text(
