@@ -511,9 +511,12 @@ echo "Install Python deps"
 "$VENV_BIN/pip" install --upgrade pip
 "$VENV_BIN/pip" install -r "$APP_DIR/requirements.txt"
 
+DEPLOY_STAGE="ZIP map dependencies"
+cd "$PROJECT_DIR"
+bash "$APP_DIR/deploy/check-zip-map.sh" "$VENV_BIN/python"
+
 DEPLOY_STAGE="migrate"
 echo "Migrate"
-cd "$PROJECT_DIR"
 "$VENV_BIN/python" manage.py migrate --noinput
 
 DEPLOY_STAGE="collectstatic"

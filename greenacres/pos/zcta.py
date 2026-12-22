@@ -14,8 +14,11 @@ class BoundaryUnavailable(ValueError):
     pass
 
 
-def geometry(value):
-    # Keep native GIS imports out of ordinary POS startup and pricing.
+@lru_cache(maxsize=1)
+def geometry_backend():
+    """Cache the fallback too. A failed GDAL import otherwise runs ldconfig
+    and linker probes for every feature, viewport and lasso in the worker.
+    """
     try:
         from django.contrib.gis.geos import GEOSGeometry
         from django.contrib.gis.geos.error import GEOSException
@@ -28,16 +31,23 @@ def geometry(value):
             raise BoundaryUnavailable(
                 "No supported geometry library is available."
             ) from exc
+        return "Shapely", from_geojson, ShapeError
+    return "GeoDjango", GEOSGeometry, GEOSException
+
+
+def geometry(value):
+    backend, parse, geometry_error = geometry_backend()
+    if backend == "Shapely":
         try:
-            shape = from_geojson(json.dumps(value))
-        except (ValueError, ShapeError) as exc:
+            shape = parse(json.dumps(value))
+        except (ValueError, geometry_error) as exc:
             raise ValueError("Invalid boundary geometry.") from exc
         valid = shape is not None and not shape.is_empty and shape.is_valid
         extent = shape.bounds if valid else ()
     else:
         try:
-            shape = GEOSGeometry(json.dumps(value), srid=4326)
-        except GEOSException as exc:
+            shape = parse(json.dumps(value), srid=4326)
+        except geometry_error as exc:
             raise ValueError("Invalid boundary geometry.") from exc
         valid = not shape.empty and shape.valid
         extent = shape.extent if valid else ()
