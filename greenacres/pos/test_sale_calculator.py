@@ -22,7 +22,21 @@ class SaleCalculatorTests(TestCase):
         self.assertContains(
             self.client.get(reverse("pos:dashboard")), f'href="{self.url}"'
         )
-        self.assertContains(self.client.get(self.url), "Sale Price Calculator")
+        self.assertContains(self.client.get(self.url), "Scientific calculator")
+
+    def test_scientific_tab_and_legacy_url_share_navigation(self):
+        self.client.force_login(self.user)
+        for url in (reverse("pos:calculator"), f"{self.url}?mode=scientific"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.context["mode"], "scientific")
+                self.assertContains(response, "calc-screen")
+                self.assertContains(response, "js/calculator.js")
+                for key in ("sale", "retail", "discount", "scientific"):
+                    self.assertContains(response, f"{self.url}?mode={key}")
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "calc-screen")
+        self.assertNotContains(response, "js/calculator.js")
 
     def calculate(self, mode, amount, other):
         self.client.force_login(self.user)
