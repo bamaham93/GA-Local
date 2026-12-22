@@ -13,6 +13,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from .timecards import (
+    CODE_FIRST_RE,
+    CODE_LAST_RE,
     HOURS_RE,
     TIME_RE,
     ParsedTimeCardEntry,
@@ -71,10 +73,15 @@ def locate_report(data):
                     for line in row
                     if _text(line) in ("Start Time", "Stop Time")
                 ]
-                if len(columns) != 4 or len(previous) < 2:
+                if len(columns) != 4:
                     raise ValueError("Unrecognized time-card columns.")
-                code = _text(previous[0])
-                name = " ".join(map(_text, previous[1:]))
+                header = " ".join(map(_text, previous))
+                if first := CODE_FIRST_RE.fullmatch(header):
+                    code, name = first.groups()
+                elif last := CODE_LAST_RE.fullmatch(header):
+                    code, name = last[2], last[1].strip()
+                else:
+                    raise ValueError("Unrecognized employee header.")
                 hours_x = row[-1].x0
             elif columns and re.match(r"^\d{1,2}/\d{1,2}/\d{4}", labels[0]):
                 date = datetime.strptime(labels[0].split()[0], "%m/%d/%Y").date()

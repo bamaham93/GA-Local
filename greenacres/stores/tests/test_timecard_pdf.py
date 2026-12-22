@@ -20,8 +20,12 @@ def sample():
     for number, baseline in enumerate((420, 235), 1):
         c.setFont("Times-Roman", 9)
         c.drawString(20, 720, "Manager: Test")
-        c.drawString(20, 670, f"EMP{number}")
-        c.drawString(100, 670, f"Person {number}")
+        if number == 1:
+            c.drawString(20, 670, "EMP001")
+            c.drawString(100, 670, "Person One")
+        else:
+            c.drawString(20, 670, "Person Two")
+            c.drawString(160, 670, "EMP002")
         for x, label in zip(
             (25, 126, 226, 328, 430, 540),
             ("Date", "Start Time", "Stop Time", "Start Time", "Stop Time", "Hours"),
@@ -56,6 +60,14 @@ def review(client):
 def test_correct_punch_and_sign_multiple_pages(client, review):
     url, batch = review
     first, second = batch.entries.all()
+    assert (first.employee.employee_code, first.employee_name) == (
+        "EMP001",
+        "Person One",
+    )
+    assert (second.employee.employee_code, second.employee_name) == (
+        "EMP002",
+        "Person Two",
+    )
     assert second.start_1 == "" and second.end_1 == "1:00 PM"
     first.start_1 = "8:30 AM"
     first.save()
