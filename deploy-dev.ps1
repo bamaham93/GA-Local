@@ -71,6 +71,7 @@ Invoke-NativeCommand $Python -m pip install -r (Join-Path $AppDir "requirements.
 
 Push-Location $ProjectDir
 try {
+    Invoke-NativeCommand $Python manage.py check_zip_map
     Invoke-NativeCommand $Python manage.py migrate --noinput
     Invoke-NativeCommand $Python manage.py collectstatic --noinput
     Invoke-NativeCommand $Python manage.py check

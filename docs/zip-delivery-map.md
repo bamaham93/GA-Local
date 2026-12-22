@@ -106,6 +106,18 @@ and for offline smoke tests only, not a real regional dataset.
 
 ## Native GIS and release checks
 
+Production deployment installs Python requirements, probes GeoDjango and,
+on Debian hosts with missing native libraries, attempts to install
+`libgeos-dev` and `libgdal-dev` through non-interactive sudo. Both Windows
+and production run `python manage.py check_zip_map` before migration. This
+loads the boundary file visible to the deployment process, checks Marietta
+30064 and reports the backend, counts and elapsed time. If system package
+installation fails, a working Shapely fallback can still pass. If validation
+fails, deployment stops. If the service has a separate environment, run the
+same command with its settings to verify a custom data path.
+
+The geometry backend is selected once per worker, including when GeoDjango
+cannot find GDAL. Restart workers after changing native libraries or paths.
 The map uses GeoDjango when available. Without the native Django GIS libraries,
 it can read and query the same file using Shapely's bundled GEOS wheel.
 Install the updated requirements on each host. For the full preparation

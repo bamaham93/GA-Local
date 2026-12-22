@@ -201,7 +201,7 @@ def test_reject_invalid_geometry_and_metadata(change):
 
 
 def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
-    editor, tmp_path
+    editor, tmp_path, request
 ):
     client, _, old, _ = editor
     before = list(ZipDeliveryRate.objects.values())
@@ -235,6 +235,8 @@ def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
         assert (
             client.get(reverse("webtools_zip_delivery_boundaries")).status_code == 503
         )
+    request.addfinalizer(zcta.geometry_backend.cache_clear)
+    zcta.geometry_backend.cache_clear()
     with patch.dict("sys.modules", {"django.contrib.gis.geos": None}):
         with pytest.raises(ValueError):
             zcta.geometry({"type": "Polygon", "coordinates": []})
@@ -369,6 +371,7 @@ def test_bundled_marietta_layer_and_lasso(editor, portable):
         "sys.modules", {"django.contrib.gis.geos": None} if portable else {}
     ):
         zcta._load.cache_clear()
+        zcta.geometry_backend.cache_clear()
         try:
             response = client.get(
                 reverse("webtools_zip_delivery_boundaries"),
@@ -383,5 +386,9 @@ def test_bundled_marietta_layer_and_lasso(editor, portable):
                 content_type="application/json",
             )
             assert "30064" in result.json()["zips"]
+            assert zcta.geometry_backend.cache_info().misses == 1
+            if portable:
+                assert zcta.geometry_backend()[0] == "Shapely"
         finally:
+            zcta.geometry_backend.cache_clear()
             zcta._load.cache_clear()
