@@ -67,6 +67,17 @@ export function doorHeight(o) {
   return OPENING_TYPES[o.type].h;
 }
 
+/* Shortest a standard (not pre-hung) door is made to fit under a low wall. The 3D model draws doors as
+   tall as the wall allows, which on Quaker's 6' back wall is 66" to 70" depending on trim and finish. */
+const SHORTEST_DOOR = 66 / 12;
+
+/** Door height (feet) a wall has to clear: less than doorHeight on styles that take a door on any wall. */
+export function minDoorHeight(o, style) {
+  if (isPrehung(o)) return doorHeight(o);
+  if (style.id === 'mini-barn') return 4.5; // follows the gable cut, as in the standard Mini Barn model
+  return style.doorsOnAnyWall ? SHORTEST_DOOR : doorHeight(o);
+}
+
 /** Fill in / correct a door's options for its size. */
 export function normalizeDoor(o) {
   if (!isDoor(o.type)) return o;
@@ -230,4 +241,3 @@ export function positionText(x) {
   const ft = Math.floor(r), inch = Math.round((r - ft) * 12);
   return `${ft}'${inch ? ` ${inch}"` : ''} ${x < 0 ? 'left' : 'right'} of center`;
 }
-

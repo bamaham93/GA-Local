@@ -1,6 +1,7 @@
 // Catalogue of choices shown in the side panel.
 // profile: roof shape used by the 3D model (see roofProfile in shed.js).
 // garage: starts with a garage door on the left gable; wide: offered in double-wide sizes.
+// doorsOnAnyWall: standard doors are made to fit under this style's lowest wall (see minDoorHeight in openings.js).
 
 const std = (id, name, profile, extra = {}) => ({ id, name, profile, ...extra });
 
@@ -8,12 +9,12 @@ const std = (id, name, profile, extra = {}) => ({ id, name, profile, ...extra })
 // Provincial = Cape Cod with a four-sided hip roof. Quaker = 7' front / 6' back wall with a deep front overhang.
 // Lantz 2026, p. 3. Provincial and Dutch Barn retain the Green Acres names.
 export const STYLES = [
-  std('monterey', 'Monterey', 'monterey', { minWidth: 8 }),                       // starts at 8x8
+  std('monterey', 'Monterey', 'monterey', { minWidth: 8, doorsOnAnyWall: true }), // starts at 8x8
   std('cape-cod', 'Cape Cod', 'cape'),
   std('a-frame', 'A-Frame', 'gable'),
   std('classic', 'Classic', 'classic'),
   std('provincial', 'Provincial', 'hip', { minWidth: 8, minLength: 10 }),        // Signature or Deluxe, from 8x10 up
-  std('quaker', 'Quaker', 'quaker'),
+  std('quaker', 'Quaker', 'quaker', { doorsOnAnyWall: true }),
   std('dutch-barn', 'Dutch Barn', 'gambrel'),
   std('mini-barn', 'Mini Barn', 'barn', { maxLength: 20, nedUnavailable: true, sideOpenings: false, windowTrimDefault: false }), // up to 12x20
   std('a-frame-garage', 'A-Frame Garage', 'gable', { garage: true, minWidth: 12, minLength: 16 }),

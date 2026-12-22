@@ -427,7 +427,7 @@ export function buildShed(cfg) {
       else if (o.finish === 'fiberglass') {
         // Pre-hung doors keep their finished height; the planner raises the walls so they fit
         const headRoom = DOOR_HEAD_ROOM[ne ? 'newengland' : 'signature'];
-        const fRoom = wallTop - base - (frieze ? headRoom : 0.12);
+        const fRoom = wallTop - base - (frieze ? headRoom : 2.5 / 12); // keep the head casing under the wall top
         addFiberglassDoor(og, cfg, trim, o, base, 0.03, Math.max(3, Math.min(doorHeight(o), isPrehung(o) ? doorHeight(o) : fRoom)), frieze);
       }
       else addDoor(og, cfg, trim, o.x, base, 0.03, o.type, T, Math.max(3, Math.min(spec.h, room)), ne, frieze);

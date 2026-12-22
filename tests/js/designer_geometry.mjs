@@ -208,3 +208,21 @@ for (const st of STYLES) {
     assert.equal(items.filter(o => o.type === 'win18x27').length, st.wide ? 3 : w <= 6 ? 1 : 2);
   }
 }
+
+// Standard doors are drawn between 66 inches and full height, with their trim under the wall, on every Quaker and Monterey wall.
+for (const id of ['quaker', 'monterey']) for (const trimLevel of ['signature', 'newengland']) {
+  const { front, back } = wallHeights(id);
+  for (const type of ['single', 'double5', 'double6']) for (const finish of ['wood', 'fiberglass']) for (const wall of ['front', 'back', 'left', 'right']) {
+    const door = openings.normalizeDoor({ type, finish, x: 0 });
+    const shed = buildShed({...cfg, style: id, width: 12, trimLevel, wallFront: front, wallBack: back, walls: {[wall]: [door]}});
+    const parts = [];
+    shed.traverse(m => { if (m.userData.wall === wall && m.geometry?.type === 'BoxGeometry') parts.push(m); });
+    const label = `${id} ${trimLevel} ${wall} ${finish} ${type}`;
+    const slab = parts[0].geometry.parameters.height;
+    assert(slab >= 66/12 - 1e-6 && slab <= 6 + 1e-6, `${label}: ${slab * 12}`);
+    // Tilted X braces stay inside the frame, so only the upright parts reach the top.
+    const top = Math.max(...parts.filter(m => !m.rotation.z).map(m => m.position.y + m.geometry.parameters.height / 2));
+    const wallTop = 8.625/12 + (wall === 'front' ? front : wall === 'back' ? back : Math.min(front, back) + 1);
+    assert(top <= wallTop + 1e-6, `${label}: door top ${top * 12} is above the wall ${wallTop * 12}`);
+  }
+}

@@ -90,6 +90,51 @@ assert(s.vents.ridge);
 assert.equal(s.sourceImport.options[0].name, 'Customer special shelf');
 console.log('Designer import placement checks passed');
 
+// Quaker and Monterey take a standard shed door on every wall wide enough for it, at every size and trim level.
+const { STYLES, sizesFor } = await import('../../greenacres/static/shed_designer/data.js');
+const { WALLS, wallLength, openingWidth, normalizeDoor } = await import('../../greenacres/static/shed_designer/openings.js');
+const { saveSettings, resetSettings } = await import('../../greenacres/static/shed_designer/settings.js');
+const standardDoors = ['single', 'double5', 'double6'].map(type => normalizeDoor({ type }));
+standardDoors.push(normalizeDoor({ type: 'single', finish: 'fiberglass', hung: 'slab' }));
+const checkDoorsOnEveryWall = (id) => {
+  for (const [width, length] of sizesFor(STYLES.find(st => st.id === id))) for (const trimLevel of ['signature', 'newengland']) {
+    const t = prepareImport(payload([], { style: id, width, length, trimLevel }), defaults);
+    for (const { id: wall } of WALLS) for (const door of standardDoors) {
+      const len = wallLength(wall, length, width), reach = len / 2 - 0.4 - openingWidth(door, len, false) / 2;
+      if (reach < 0) continue;
+      for (const x of [-reach, 0, reach]) {
+        assert.equal(placementProblem(t, wall, { ...door, x }), '', `${id} ${width}x${length} ${trimLevel} ${wall} ${door.type} at ${x}`);
+      }
+      const spot = suggestedPlacement(t, { preferredWall: wall, opening: door });
+      assert.equal(spot.wall, wall);
+    }
+  }
+};
+checkDoorsOnEveryWall('quaker');
+checkDoorsOnEveryWall('monterey');
+// A door saved on the 6' back wall of a CrossCut Quaker opens in place instead of as unplaced.
+s = prepareImport(payload([option(1, 'double6', [{ wall: 'back', x: 0 }])], { style: 'quaker' }), defaults);
+assert.equal(s.unplaced.length, 0);
+assert.equal(s.walls.back[0].type, 'double6');
+// Pre-hung doors have a fixed height, so they still need a taller wall or a raise.
+const prehung = { ...normalizeDoor({ type: 'single', finish: 'fiberglass', hung: 'ph76' }), x: 0 };
+assert.match(placementProblem(s, 'back', { ...prehung, x: -7 }), /too tall/);
+s.wallRaise = 6;
+assert.equal(placementProblem(s, 'back', { ...prehung, x: -7 }), '');
+// A Mini Barn never takes a door on its low side walls.
+s = prepareImport(payload([], { style: 'mini-barn' }), defaults);
+for (const wall of ['front', 'back']) for (const door of standardDoors) {
+  assert.match(placementProblem(s, wall, { ...door, x: 0 }), /gable end/);
+}
+// Other styles keep their full-height standard doors.
+s = prepareImport(payload([], { style: 'studio' }), defaults);
+assert.match(placementProblem(s, 'back', { ...standardDoors[0], x: 0 }), /too tall/);
+// Browsers with the earlier Monterey heights saved (6' front, 7' back) are covered too.
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+saveSettings({ styleWalls: { monterey: { front: 6, back: 7 } } });
+checkDoorsOnEveryWall('monterey');
+await resetSettings();
+
 // Exact option mapping restores fiberglass details and accessory variants rather
 // than resetting them to standard wood doors and generic lofts.
 const mappedDoor = option(12, 'single', [{ wall: 'left', x: 0 }]);

@@ -186,3 +186,31 @@ def test_unsaved_edit_can_cancel_open_saved_or_explicitly_save(page, live_server
     page.get_by_role("button", name="Save and open in 3D").click()
     expect(page.locator("#importNotice")).to_contain_text("Working copy")
     assert source_state(pk)["shed"]["notes"] == "Keep this draft"
+
+
+@pytest.mark.parametrize("style", ["QUAKER", "MONTEREY"])
+def test_low_wall_styles_take_a_standard_door_on_every_wall(page, live_server, style):
+    """Quaker's back wall is only 6 feet, but its standard doors are made to fit."""
+
+    def create():
+        from inventory.models import Shed
+
+        return Shed.objects.create(
+            serial="LS613002",
+            width="12",
+            length="20",
+            style=getattr(Shed.Style, style),
+            status=Shed.Status.TO_ORDER,
+        ).pk
+
+    login(page, live_server)
+    pk = in_database(create)
+    page.goto(f"{live_server.url}/inventory/sheds/{pk}/designer/")
+    for wall in ("front", "back", "left", "right"):
+        page.locator(f'.wall-tab[data-wall="{wall}"]').click()
+        page.locator('[data-add="double6"]').click()
+        expect(page.locator(".op-name")).to_contain_text("6' Double Door")
+    walls = design_state(page)["walls"]
+    assert {wall: [o["type"] for o in doors] for wall, doors in walls.items()} == {
+        wall: ["double6"] for wall in ("front", "back", "left", "right")
+    }
