@@ -105,7 +105,7 @@ def _load(path, mtime, size):
         ) from exc
 
 
-def load():
+def _source():
     path = getattr(settings, "ZCTA_BOUNDARY_FILE", "")
     if not path:
         raise BoundaryUnavailable(
@@ -113,11 +113,15 @@ def load():
         )
     try:
         stat = Path(path).stat()
-        return _load(str(path), stat.st_mtime_ns, stat.st_size)
     except OSError as exc:
         raise BoundaryUnavailable(
             "Boundary file is unavailable; ZIP list selection still works."
         ) from exc
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+def load():
+    return _load(*_source())
 
 
 def intersect(rows, bounds):
@@ -146,8 +150,50 @@ def intersect(rows, bounds):
     }
 
 
-def _geojson_shape(shape):
-    simplified = shape.simplify(0.0002, preserve_topology=True)
+# Display detail: simplification tolerance in degrees and coordinate decimals.
+# Each tolerance is below one screen pixel at the zooms that use it.
+DETAIL = {"fine": (0.0002, 5), "coarse": (0.002, 4)}
+
+
+def _round(coordinates, digits):
+    if isinstance(coordinates[0], (int, float)):
+        return [round(value, digits) for value in coordinates]
+    return [_round(part, digits) for part in coordinates]
+
+
+@lru_cache(maxsize=16384)
+def _shape_json(source, zip_code, detail):
+    """Simplify each shape once per worker instead of on every map movement."""
+    tolerance, digits = DETAIL[detail]
+    shape = _geojson_shape(_load(*source)[1][zip_code], tolerance)
+    return json.dumps(
+        {
+            "type": shape["type"],
+            "coordinates": _round(shape["coordinates"], digits),
+        },
+        separators=(",", ":"),
+    )
+
+
+def viewport_json(bounds, detail, properties):
+    """Serialized display shapes for a viewport. properties maps a ZIP to a dict."""
+    if detail not in DETAIL:
+        raise ValueError("Unknown boundary detail.")
+    source = _source()
+    metadata, rows = _load(*source)
+    features = ",".join(
+        '{"type":"Feature","properties":%s,"geometry":%s}'
+        % (json.dumps(properties(code)), _shape_json(source, code, detail))
+        for code in intersect(rows, bounds)
+    )
+    return '{"type":"FeatureCollection","metadata":%s,"features":[%s]}' % (
+        json.dumps(metadata),
+        features,
+    )
+
+
+def _geojson_shape(shape, tolerance=0.0002):
+    simplified = shape.simplify(tolerance, preserve_topology=True)
     if hasattr(simplified, "__geo_interface__"):
         return simplified.__geo_interface__
     return json.loads(simplified.geojson)

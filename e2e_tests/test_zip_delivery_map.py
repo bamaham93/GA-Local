@@ -53,6 +53,8 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
     )
     with override_settings(ZCTA_BOUNDARY_FILE=str(fixture)):
         page.route("https://basemap.nationalmap.gov/**", lambda route: route.abort())
+        # Threads share one test database connection. Avoid colliding with this poll.
+        page.route("**/notifications/api/**", lambda route: route.abort())
         page.goto(live_server.url + "/pos/")
         page.get_by_role("button", name="Management", exact=True).click()
         page.get_by_role("link", name="ZIP Delivery Groups", exact=True).click()
@@ -121,6 +123,8 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
                 delivery_price_group_id=old_id
             ).exists()
         )
+        # The page script loads after Leaflet. Wait for it before changing the form.
+        expect(page.locator("#boundary-status")).to_contain_text("offline-fixture-v1")
         page.locator('input[value="28903"]').uncheck()
         expect(page.locator("#zip-preview")).to_have_count(0)
         page.locator('input[value="28903"]').check()
@@ -158,3 +162,97 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         )
         == old_id
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("native", [True, False])
+def test_map_fullscreen_wheel_zoom_and_boundary_reuse(page, live_server, native):
+    def setup_data():
+        user = User.objects.create_user("zip-map-fullscreen")
+        user.groups.add(Group.objects.get_or_create(name="Management")[0])
+        client = Client()
+        client.force_login(user)
+        group = DeliveryPriceGroup.objects.create(name="Browser", wide_10_12=97)
+        ZipDeliveryRate.objects.create(zip_code="30064", delivery_price_group=group)
+        return client.cookies[settings.SESSION_COOKIE_NAME].value
+
+    page.context.add_cookies(
+        [
+            {
+                "name": settings.SESSION_COOKIE_NAME,
+                "value": database(setup_data),
+                "url": live_server.url,
+            }
+        ]
+    )
+    if not native:
+        page.add_init_script("delete Element.prototype.requestFullscreen")
+    page.route("https://basemap.nationalmap.gov/**", lambda route: route.abort())
+    # Threads share one test database connection. Avoid colliding with this poll.
+    page.route("**/notifications/api/**", lambda route: route.abort())
+    requests = []
+    page.on(
+        "request",
+        lambda request: "/boundaries/" in request.url and requests.append(request.url),
+    )
+    page.goto(live_server.url + "/webtools/zip-delivery-map/")
+    expect(page.locator("#boundary-status")).to_contain_text(
+        "Census ZCTA", timeout=30000
+    )
+    area = page.locator("#zip-map")
+    button = page.locator("#zip-fullscreen")
+    small = area.bounding_box()
+    button.click()
+    expect(button).to_have_text("Exit full screen")
+    expect(button).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("Boolean(document.fullscreenElement)") is native
+    assert area.bounding_box()["height"] > small["height"]
+    expect(page.locator("#lasso")).to_be_in_viewport()
+    expect(page.locator("#zip-legend")).to_be_in_viewport()
+    page.locator("#lasso").click()
+    expect(page.locator("#lasso")).to_have_text("Cancel lasso")
+    page.locator("#lasso").click()
+
+    # The wheel zooms. Going back to a loaded area does not request it again.
+    page.wait_for_timeout(500)
+    before = page.locator("path.leaflet-interactive").count()
+    box = area.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    loaded = len(requests)
+    page.mouse.wheel(0, -120)
+    page.wait_for_function(
+        "n => document.querySelectorAll('path.leaflet-interactive').length < n",
+        arg=before,
+    )
+    page.wait_for_timeout(300)
+    assert len(requests) == loaded
+    page.mouse.wheel(0, 600)
+    page.wait_for_function(
+        "n => document.querySelectorAll('path.leaflet-interactive').length > n",
+        arg=before,
+    )
+    assert len(requests) > loaded
+    assert "detail=coarse" in requests[-1]
+
+    # Leaving full screen cancels an unfinished lasso.
+    page.locator("#lasso").click()
+    button.click()
+    expect(button).to_have_text("Full screen")
+    expect(page.locator("#lasso")).to_have_text("Draw lasso")
+    expect(page.locator("#lasso-mode")).to_be_enabled()
+    button.click()
+    expect(button).to_have_text("Exit full screen")
+
+    # The group form is below the map, so its shortcut leaves full screen.
+    page.evaluate("document.querySelector('input[value=\"30064\"]').click()")
+    page.get_by_role("button", name="Change group for selection").click()
+    expect(button).to_have_text("Full screen")
+    expect(page.locator("#zip-group")).to_be_focused()
+    assert page.evaluate("document.fullscreenElement") is None
+    assert area.bounding_box()["height"] == small["height"]
+    if not native:
+        button.click()
+        expect(button).to_have_text("Exit full screen")
+        page.keyboard.press("Escape")
+        expect(button).to_have_text("Full screen")

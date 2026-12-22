@@ -12,7 +12,7 @@ custom delivery prices explicitly selected for removal. Site prep is independent
 
 The initial view is Marietta (33.9526, -84.5499), zoom 11, with a Marietta marker,
 ZIP/group hover tooltips, current-group fills and a legend. This reuses the Logistics
-Flow Map's Leaflet 1.9.4 with [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer) tiles. A tile error removes the background and keeps the ZIP layer interactive. Selected areas have a magenta inset edge. The panel above the map shows the
+Flow Map's Leaflet 1.9.4 with [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer) tiles. If the first tiles fail, the background is removed and the ZIP layer stays interactive. USGS tiles stop at zoom 16 and are enlarged beyond that. Selected areas have a magenta inset edge. The panel above the map shows the
 most recently clicked ZIP. Detail links open in new tabs to preserve selection.
 The offline `zipcodes` package supplies a primary postal city and state, which
 may differ from municipal boundaries. Missing names do not prevent reassignment.
@@ -21,6 +21,16 @@ An area without a delivery record can be inspected but cannot be assigned here.
 ZIP details allow a single reassignment via the same preview. Group details
 show shared prices and member ZIPs. Admin edit links require the corresponding
 staff and change permissions.
+
+Use the mouse wheel over the map to zoom. **Full screen** shows the map with its
+ZIP details, lasso tools and legend. Escape or **Exit full screen** returns to the
+page. Browsers without full screen support fill the window instead. Leaving full
+screen cancels an unfinished lasso.
+
+The map requests boundaries slightly beyond the view and keeps them, so moving
+within a loaded area makes no request. Below zoom 10 it asks for `detail=coarse`.
+Each worker simplifies a shape once per detail level, and responses are gzipped.
+Lasso selection always uses the full stored boundaries.
 
 **Draw lasso** adds configured ZIPs to the selection. The default requires the
 entire stored boundary, including detached pieces, to fit within the drawing.

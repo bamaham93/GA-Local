@@ -7,6 +7,10 @@
 #zip-map path.leaflet-interactive:focus:not(:focus-visible) { outline: none; }
 #zip-map .zip-selected { filter: url(#zip-inset); }
 #zip-info { border-left: 4px solid #d00083; }
+#zip-map-panel:fullscreen, #zip-map-panel.zip-map-filled { display: flex; flex-direction: column; padding: .5rem 1rem; background: var(--bs-body-bg, #fff); overflow: hidden; }
+#zip-map-panel.zip-map-filled { position: fixed; inset: 0; z-index: 1080; }
+#zip-map-panel:fullscreen #zip-map, #zip-map-panel.zip-map-filled #zip-map { flex: 1 1 0; height: auto; min-height: 0; }
+#zip-map-panel:fullscreen #zip-legend, #zip-map-panel.zip-map-filled #zip-legend { flex: none; max-height: 15vh; overflow: auto; margin: .5rem 0 0 !important; }
  #zip-list { max-height: 380px; overflow: auto; } .zip-swatch { display:inline-block; width:1rem; height:1rem; margin-right:.3rem; border:1px solid #333; }</style>
 {% endblock %}
 {% block section1 %}
@@ -26,6 +30,7 @@
     </filter>
   </defs>
 </svg>
+<div id="zip-map-panel">
 <div id="zip-info" class="d-flex flex-wrap gap-3 align-items-center p-2 my-2" aria-live="polite">Choose a ZIP to see its details.</div>
 <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
   <button type="button" id="lasso" class="btn btn-outline-primary" aria-pressed="false" disabled>Draw lasso</button>
@@ -34,10 +39,12 @@
     <option value="contained">Entire ZIP inside</option>
     <option value="greedy">Greedy · any intersection</option>
   </select>
+  <button type="button" id="zip-fullscreen" class="btn btn-outline-primary" aria-pressed="false">Full screen</button>
   <span id="lasso-status" role="status"></span>
 </div>
 <div id="zip-map" data-lasso-url="{% url 'delivery_lasso' %}" data-boundaries-url="{% url 'webtools_zip_delivery_boundaries' %}" aria-label="ZIP delivery group map"></div>
 <div id="zip-legend" class="d-flex flex-wrap gap-3 my-3" aria-label="Delivery group legend"></div>
+</div>
 {% if preview %}
 <section id="zip-preview" tabindex="-1" aria-label="Assignment preview" class="card p-3 my-3">
 <h2>Review delivery group changes</h2>
