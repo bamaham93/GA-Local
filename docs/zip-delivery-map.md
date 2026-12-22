@@ -1,7 +1,8 @@
 # ZIP delivery group map
 
-Staff with the existing `pos.change_zipdeliveryrate` permission open **Web Tools →
-ZIP Delivery Groups**. Click outlines or use the searchable checkbox list; selection
+Open **Management → ZIP Delivery Groups**. Only members of the Django
+`Management` group can use this editor, the boundaries endpoint or the detail
+pages. Staff and superuser status alone do not grant access. Existing URLs work. Click outlines or use the searchable checkbox list; selection
 works without a polygon (including 28903) and retains text ZIPs/leading zeroes.
 Select up to 500 ZIPs, choose an existing group, Preview, then explicitly Save.
 Cancel/reload before Save makes no changes. A signed, user-bound preview expires
@@ -11,7 +12,15 @@ Site-prep zones, ZIP overrides, group prices, and unselected rows are untouched.
 
 The initial view is Marietta (33.9526, -84.5499), zoom 11, with a Marietta marker,
 ZIP/group hover tooltips, current-group fills and a legend. This reuses the Logistics
-Flow Map's Leaflet 1.9.4 and OpenStreetMap tile source. Selection has no drawing,
+Flow Map's Leaflet 1.9.4 and OpenStreetMap tile source. Selected areas have a magenta inset edge. The panel above the map shows the
+most recently clicked ZIP. Detail links open in new tabs to preserve selection.
+The offline `zipcodes` package supplies a primary postal city and state, which
+may differ from municipal boundaries. Missing names do not prevent reassignment.
+An area without a delivery record can be inspected but cannot be assigned here.
+
+ZIP details allow a single reassignment via the same preview. Group details
+show shared prices and member ZIPs. Admin edit links require the corresponding
+staff and change permissions. Selection has no drawing,
 lasso, overlap assignment, address collection, geocoding or routing.
 
 ## Prepare the real regional dataset
@@ -77,7 +86,7 @@ and preserves multipart areas.
 - **CI (Ubuntu/Python 3.14):** the workflow explicitly installs `libgeos-dev libgdal-dev`.
   Fixture parse, multipart, intersection/non-intersection, unmatched ZIP, malformed
   data and missing-native-library fallback tests run in the ordinary suite. Browser
-  coverage uses test data and enters through the Web Tools menu.
+  coverage uses test data and enters through the Management menu.
 - **Windows dev:** install matching-architecture GEOS and GDAL (e.g. OSGeo4W), ensure its
   dependent DLL directory is on the service process PATH, and optionally set
   `GEOS_LIBRARY_PATH` to the full `geos_c.dll` path and `GDAL_LIBRARY_PATH` to

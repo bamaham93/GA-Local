@@ -1,31 +1,74 @@
-"""Staff editor for existing ZIP delivery assignments."""
+"""Management editor for existing ZIP delivery assignments."""
+
+from functools import cache
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, permission_required
 from django.core import signing
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 from pos import zcta
 from pos.models import DeliveryPriceGroup, ZipDeliveryRate
+from stores.decorators import management_required
 
 SALT = "zip-delivery-map-v1"
 
 
-def staff_required(view):
-    def wrapped(request, *args, **kwargs):
-        if not request.user.is_staff:
-            raise PermissionDenied
-        return view(request, *args, **kwargs)
+@cache
+def postal_places():
+    # Load only in workers that serve the map. Keep the ZIP string intact.
+    import zipcodes
 
-    return wrapped
+    return {
+        entry["zip_code"]: f"{entry['city']}, {entry['state']}"
+        for entry in zipcodes.list_all()
+        if entry.get("city") and entry.get("state")
+    }
 
 
-@login_required
-@permission_required("pos.change_zipdeliveryrate", raise_exception=True)
-@staff_required
+@management_required
+@require_GET
+def zip_detail(request, pk):
+    rate = get_object_or_404(
+        ZipDeliveryRate.objects.select_related(
+            "delivery_price_group", "site_prep_price_group"
+        ),
+        pk=pk,
+    )
+    return render(
+        request,
+        "webtools/delivery_detail.html",
+        {
+            "title": f"Delivery ZIP {rate.zip_code}",
+            "rate": rate,
+            "place": postal_places().get(rate.zip_code),
+            "group": rate.delivery_price_group,
+            "groups": DeliveryPriceGroup.objects.order_by("name"),
+        },
+    )
+
+
+@management_required
+@require_GET
+def group_detail(request, pk):
+    group = get_object_or_404(DeliveryPriceGroup, pk=pk)
+    return render(
+        request,
+        "webtools/delivery_detail.html",
+        {
+            "title": f"Delivery group · {group.name}",
+            "group": group,
+            "prices": [
+                (label, getattr(group, field)) for label, field in group.price_fields()
+            ],
+            "members": group.zip_delivery_rates.order_by("zip_code"),
+        },
+    )
+
+
+@management_required
 @require_http_methods(["GET", "POST"])
 def editor(request):
     error, preview, token = "", [], ""
@@ -108,9 +151,22 @@ def editor(request):
             "rows": rows,
             "groups": groups,
             "map_rows": [
-                {"zip": r.zip_code, "group": r.delivery_price_group_id} for r in rows
+                {
+                    "zip": r.zip_code,
+                    "group": r.delivery_price_group_id,
+                    "place": postal_places().get(r.zip_code),
+                    "url": reverse("delivery_zip_detail", args=[r.pk]),
+                }
+                for r in rows
             ],
-            "map_groups": [{"id": g.pk, "name": g.name} for g in groups],
+            "map_groups": [
+                {
+                    "id": g.pk,
+                    "name": g.name,
+                    "url": reverse("delivery_group_detail", args=[g.pk]),
+                }
+                for g in groups
+            ],
             "selected": selected,
             "selected_group": group_id,
             "preview": preview,
@@ -121,9 +177,7 @@ def editor(request):
     )
 
 
-@login_required
-@permission_required("pos.change_zipdeliveryrate", raise_exception=True)
-@staff_required
+@management_required
 @require_GET
 def boundaries(request):
     try:
@@ -134,6 +188,9 @@ def boundaries(request):
             raise ValueError("Viewport needs four coordinates.")
         metadata, rows = zcta.load()
         result = zcta.geojson(zcta.intersect(rows, bounds))
+        for feature in result["features"]:
+            props = feature["properties"]
+            props["place"] = postal_places().get(props["zip"])
         result["metadata"] = metadata
         return JsonResponse(result)
     except zcta.BoundaryUnavailable as exc:

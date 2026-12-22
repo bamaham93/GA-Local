@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Group, User
 from django.db import connections
 from django.test import Client, override_settings
 from playwright.sync_api import expect
@@ -27,10 +27,8 @@ def database(callback):
 @pytest.mark.django_db(transaction=True)
 def test_webtools_map_click_search_preview_save_reload(page, live_server):
     def setup_data():
-        user = User.objects.create_user("zip-map-browser", is_staff=True)
-        user.user_permissions.add(
-            Permission.objects.get(codename="change_zipdeliveryrate")
-        )
+        user = User.objects.create_user("zip-map-browser")
+        user.groups.add(Group.objects.get_or_create(name="Management")[0])
         client = Client()
         client.force_login(user)
         old = DeliveryPriceGroup.objects.create(name="Browser Old", wide_10_12=97)
@@ -55,7 +53,7 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
     )
     with override_settings(ZCTA_BOUNDARY_FILE=str(fixture)):
         page.goto(live_server.url + "/pos/")
-        page.get_by_role("button", name="Web Tools", exact=True).click()
+        page.get_by_role("button", name="Management", exact=True).click()
         page.get_by_role("link", name="ZIP Delivery Groups", exact=True).click()
         expect(page.locator("#boundary-status")).to_contain_text(
             "offline-fixture-v1", timeout=30000
@@ -69,6 +67,14 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         expect(page.locator(".leaflet-tooltip")).to_contain_text("ZIP 30064")
         shape.click(position={"x": 10, "y": 10})
         expect(page.locator('input[value="30064"]')).to_be_checked()
+        expect(shape).to_have_attribute("fill", "#d00083")
+        expect(page.locator("#zip-info")).to_contain_text("Marietta, GA")
+        expect(page.locator("#zip-info a")).to_have_count(2)
+        expect(shape).to_have_css("filter", 'url("#zip-inset")')
+        with page.expect_popup() as details:
+            page.get_by_role("link", name="ZIP details").click()
+        expect(details.value.locator("h2")).to_contain_text("Marietta, GA")
+        details.value.close()
         page.get_by_label("Search ZIP or current group").fill("28903")
         expect(page.locator('input[value="30064"]')).not_to_be_visible()
         page.locator('input[value="28903"]').check()
@@ -83,6 +89,10 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
                 delivery_price_group_id=old_id
             ).exists()
         )
+        page.locator('input[value="28903"]').uncheck()
+        expect(page.locator("#zip-preview")).to_have_count(0)
+        page.locator('input[value="28903"]').check()
+        page.get_by_role("button", name="Preview changes", exact=True).click()
         page.get_by_role("button", name="Save assignments", exact=True).click()
         expect(page.get_by_text("Saved 2 ZIP delivery assignments.")).to_be_visible()
         page.reload()

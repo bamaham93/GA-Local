@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Group, Permission, User
 from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
@@ -22,8 +22,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.fast]
 
 @pytest.fixture
 def editor(client):
-    user = User.objects.create_user("zip-editor", is_staff=True)
-    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    user = User.objects.create_user("zip-editor")
+    user.groups.add(Group.objects.get_or_create(name="Management")[0])
     client.force_login(user)
     old = DeliveryPriceGroup.objects.create(name="Old", wide_10_12="97.00")
     new = DeliveryPriceGroup.objects.create(name="New", wide_10_12="123.00")
@@ -134,12 +134,26 @@ def test_permissions_all_endpoints(editor):
         reverse("webtools_zip_delivery_map"),
         reverse("webtools_zip_delivery_boundaries"),
     ]
-    user.user_permissions.clear()
+    rate = ZipDeliveryRate.objects.get(zip_code="30064")
+    urls.extend(
+        [
+            reverse("delivery_zip_detail", args=[rate.pk]),
+            reverse("delivery_group_detail", args=[rate.delivery_price_group_id]),
+        ]
+    )
+    response = preview(client, new, ["30064"])
+    assert b"Marietta, GA" in client.get(urls[2]).content
+    assert b"97.00" in client.get(urls[3]).content
+    user.groups.clear()
+    user.is_staff = True
+    user.save()
+    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    assert save(client, response).status_code == 403
+    assert b"ZIP Delivery Groups" not in client.get(reverse("pos:dashboard")).content
     for url in urls:
         assert client.get(url).status_code == 403
     assert preview(client, new, ["30064"]).status_code == 403
-    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
-    user.is_staff = False
+    user.is_superuser = True
     user.save()
     for url in urls:
         assert client.get(url).status_code == 403
