@@ -34,7 +34,7 @@ class SaleCalculatorTests(TestCase):
         cases = [
             ("sale", "$1,200.00", "25%", "Sale price", "$900.00"),
             ("retail", "900", "25", "Estimated original retail price", "$1,200.00"),
-            ("percent", "240", "7.50%", "Calculated amount", "$18.00"),
+            ("sale", "240", "7.50%", "Sale price", "$222.00"),
             ("discount", "1,200", "900", "Discount", "25.00%"),
             ("discount", "900", "990", "Price increase", "10.00%"),
             ("sale", "100", "100", "Sale price", "$0.00"),
@@ -47,6 +47,23 @@ class SaleCalculatorTests(TestCase):
                 response = self.calculate(mode, amount, other)
                 self.assertContains(response, 'role="status"')
                 self.assertEqual(response.context["result"][:2], (label, value))
+
+    def test_sale_calculator_shows_percentage_as_savings(self):
+        response = self.calculate("sale", "240", "7.50%")
+        self.assertEqual(
+            response.context["result"], ("Sale price", "$222.00", "You save $18.00.")
+        )
+
+    def test_old_percent_mode_uses_sale_calculator(self):
+        self.client.force_login(self.user)
+        response = self.client.get(f"{self.url}?mode=percent")
+        self.assertEqual(response.context["mode"], "sale")
+        self.assertNotContains(response, "Find percent of an amount")
+        self.assertNotContains(response, 'href="?mode=percent"')
+        response = self.calculate("percent", "240", "7.50")
+        self.assertEqual(
+            response.context["result"], ("Sale price", "$222.00", "You save $18.00.")
+        )
 
     def test_bad_numbers_and_undefined_values_never_show_a_result(self):
         cases = {
