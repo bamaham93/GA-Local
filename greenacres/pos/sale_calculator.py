@@ -11,7 +11,6 @@ HUNDRED = Decimal("100")
 MODES = {
     "sale": ("Find sale price", "Retail price", "Discount"),
     "retail": ("Find original retail price", "Sale price", "Discount"),
-    "percent": ("Find percent of an amount", "Amount", "Percent"),
     "discount": ("Compare two prices", "Retail price", "Sale price"),
 }
 
@@ -87,8 +86,6 @@ class SaleCalculatorForm(forms.Form):
     def result(self):
         amount = self.cleaned_data["amount"]
         other = self.cleaned_data["other"]
-        if self.mode == "percent":
-            return "Calculated amount", self.money(amount * other / HUNDRED), None
         if self.mode == "sale":
             sale = (amount * (HUNDRED - other) / HUNDRED).quantize(
                 CENT, rounding=ROUND_HALF_UP
