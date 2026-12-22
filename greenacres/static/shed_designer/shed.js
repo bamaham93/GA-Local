@@ -8,6 +8,7 @@ import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPre
 const DEG = Math.PI / 180;
 const VIEW_AZIMUTH = 47 * DEG;   // camera swings from the front wall toward the left gable end
 const VIEW_ELEVATION = 4 * DEG;
+const BACKGROUND = '#f7f7f7';
 
 /* ---------- Canvas textures (grey-scale, tinted by material colour) ---------- */
 function canvasTexture(w, h, draw) {
@@ -28,19 +29,45 @@ function textureFrom(canvas, colorSpace) {
   return t;
 }
 
-/* Seamless value noise: repeats every px x py lattice cells. */
-function periodicNoise(seed) {
-  const hash = (x, y) => {
-    let h = (x * 374761393 + y * 668265263 + seed * 144269504) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+/* One texture object per base texture and tiling. Texture.clone() marks the shared bitmap as changed,
+ * so a fresh clone for every rebuild would upload the same pixels to the GPU again each time. */
+const TILED = new Map();
+function tiled(base, u, v) {
+  if (!TILED.has(base)) TILED.set(base, new Map());
+  const sizes = TILED.get(base), key = `${u}|${v}`;
+  if (!sizes.has(key)) {
+    const t = base.clone();
+    t.repeat.set(u, v);
+    sizes.set(key, t);
+  }
+  return sizes.get(key);
+}
+
+/* Seamless value noise that repeats every px x py lattice cells, sampled where columns xs meet rows ys
+ * (never negative). Returns (column, row) => 0..1. The siding bitmaps read it over a million times, so
+ * everything that depends on only the column or only the row is worked out up front. */
+function periodicNoise(seed, px, py, xs, ys) {
+  const lattice = new Float64Array(px * py);
+  for (let y = 0; y < py; y++) {
+    for (let x = 0; x < px; x++) {
+      let h = (x * 374761393 + y * 668265263 + seed * 144269504) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      lattice[y * px + x] = ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+    }
+  }
+  const axis = (values, period, step) => {
+    const from = new Int32Array(values.length), to = new Int32Array(values.length), mix = new Float64Array(values.length);
+    values.forEach((value, i) => {
+      const cell = Math.floor(value), f = value - cell;
+      from[i] = (cell % period) * step; to[i] = ((cell + 1) % period) * step;
+      mix[i] = f * f * (3 - 2 * f);
+    });
+    return [from, to, mix];
   };
-  const wrap = (a, p) => ((a % p) + p) % p;
-  return (x, y, px, py) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-    const s = xf * xf * (3 - 2 * xf), t = yf * yf * (3 - 2 * yf);
-    const x0 = wrap(xi, px), x1 = wrap(xi + 1, px), y0 = wrap(yi, py), y1 = wrap(yi + 1, py);
-    const a = hash(x0, y0), b = hash(x1, y0), c = hash(x0, y1), d = hash(x1, y1);
+  const [x0, x1, sx] = axis(xs, px, 1), [y0, y1, sy] = axis(ys, py, px);
+  return (i, j) => {
+    const s = sx[i], t = sy[j];
+    const a = lattice[y0[j] + x0[i]], b = lattice[y0[j] + x1[i]], c = lattice[y1[j] + x0[i]], d = lattice[y1[j] + x1[i]];
     return a + (b - a) * s + (c - a) * t + (a - b - c + d) * s * t;
   };
 }
@@ -53,47 +80,48 @@ function periodicNoise(seed) {
  * Returns { color, bump } canvases: colour is grey-scale (tinted by the siding colour), bump gives
  * the grain, grooves and battens their relief without any extra geometry. */
 function sidingBitmaps(kind, size = 512) {
-  const n1 = periodicNoise(11), n2 = periodicNoise(23), n3 = periodicNoise(37);
-  // Grain height at a point: `across` runs across the grain, `along` with it (both 0..1 over the tile)
-  const grainAt = (across, along, board) => {
-    const warp = n1(across * 12 + board * 3.1, along * 3, 48, 3) * 0.7 + n1(across * 24, along * 6, 96, 6) * 0.3;
-    const grain = Math.sin((across * 54 + warp * 2.2 + n2(across * 48, along * 4, 48, 4) * 0.6) * Math.PI * 2);
-    const ridge = Math.pow(0.5 + 0.5 * grain, 3);   // crisp raised grain
-    const fine = n3(across * 160, along * 24, 160, 24); // small pores
-    return 0.75 * ridge + 0.25 * fine + 0.12 * warp;
+  const pitch = size / { lap: 8, batten: 4, panel: 6 }[kind]; // 6" laps, battens every 12", grooves every 8"
+  const shift = kind === 'batten' ? pitch / 2 : 0;           // batten boards are centred on their batten
+  const at = Array.from({ length: size }, (_, i) => i / size);
+  const noise = (seed, px, py, xs = at.map((v) => v * px)) => periodicNoise(seed, px, py, xs, at.map((v) => v * py));
+  const wide = noise(11, 48, 3, at.map((v, i) => v * 12 + Math.floor((i + shift) / pitch) * 3.1)); // differs per board
+  const narrow = noise(11, 96, 6, at.map((v) => v * 24));
+  const wobble = noise(23, 48, 4), pores = noise(37, 160, 24);
+  // Grain height at a pixel: `across` counts across the grain, `along` with it
+  const grainAt = (across, along) => {
+    const warp = wide(across, along) * 0.7 + narrow(across, along) * 0.3;
+    const grain = Math.sin((at[across] * 54 + warp * 2.2 + wobble(across, along) * 0.6) * Math.PI * 2);
+    const swell = 0.5 + 0.5 * grain, ridge = swell * swell * swell; // crisp raised grain
+    return 0.75 * ridge + 0.25 * pores(across, along) + 0.12 * warp; // plus small pores
   };
   const color = document.createElement('canvas'), bump = document.createElement('canvas');
   color.width = bump.width = color.height = bump.height = size;
   const ci = color.getContext('2d').createImageData(size, size);
   const bi = bump.getContext('2d').createImageData(size, size);
+  const cd = ci.data, bd = bi.data;
   const put = (x, y, c, b) => {
     const i = (y * size + x) * 4;
-    ci.data[i] = ci.data[i + 1] = ci.data[i + 2] = Math.round(255 * Math.max(0, Math.min(1, c))); ci.data[i + 3] = 255;
-    bi.data[i] = bi.data[i + 1] = bi.data[i + 2] = Math.round(255 * Math.max(0, Math.min(1, b))); bi.data[i + 3] = 255;
+    cd[i] = cd[i + 1] = cd[i + 2] = Math.round(255 * Math.max(0, Math.min(1, c))); cd[i + 3] = 255;
+    bd[i] = bd[i + 1] = bd[i + 2] = Math.round(255 * Math.max(0, Math.min(1, b))); bd[i + 3] = 255;
   };
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const u = x / size, v = y / size;
       if (kind === 'lap') {
-        const pitch = size / 8;                          // 6" exposure
-        const course = Math.floor(y / pitch);
         const t = (y % pitch) / pitch;                   // 0 at the top of a course, 1 at its bottom edge
-        const g = grainAt(v, u, course);                 // grain runs along the boards (sideways)
+        const g = grainAt(y, x);                         // grain runs along the boards (sideways)
         const h = 0.25 + 0.55 * t + 0.2 * g;             // board thickens toward its bottom edge
         const shadow = t < 0.1 ? 0.74 + 2.2 * t : 1;     // shade cast by the course above
         put(x, y, (0.9 + 0.1 * g) * shadow, h);
       } else if (kind === 'batten') {
-        const pitch = size / 4;                          // battens every 12"
         const half = (2.5 / 48) * size / 2;              // 2½" wide
         const dx = Math.abs(((x + pitch / 2) % pitch) - pitch / 2);
-        const g = grainAt(u, v, Math.floor((x + pitch / 2) / pitch));
+        const g = grainAt(x, y);
         let h = 0.35 + 0.25 * g, c = 0.9 + 0.1 * g;
         if (dx < half) { h = 0.85 + 0.15 * g; c = 0.95 + 0.05 * g; }
         else if (dx < half + 3) { h = 0.35 + (0.5 * (half + 3 - dx)) / 3; c *= 0.8; } // shadowed edge
         put(x, y, c, h);
       } else {
-        const pitch = size / 6;                          // grooves every 8"
-        const g = grainAt(u, v, Math.floor(x / pitch));
+        const g = grainAt(x, y);
         let h = 0.55 + 0.4 * g;
         const dx = Math.abs(((x + pitch / 2) % pitch) - pitch / 2);
         if (dx < 3.5) h *= dx < 1.5 ? 0.15 : 0.15 + (dx - 1.5) * 0.42;
@@ -183,8 +211,22 @@ export function roofProfile(style, W, hb, hf = hb) {
 
 const mat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, ...opts });
 
+/* Boxes of the same size share one geometry, so changing a design only creates the boxes that are new.
+ * Never modify a box's geometry in place. The viewer disposes of sizes the design no longer uses. */
+const BOXES = new Map();
+function boxGeometry(w, h, d) {
+  const key = `${w}|${h}|${d}`;
+  let geometry = BOXES.get(key);
+  if (!geometry) {
+    geometry = new THREE.BoxGeometry(w, h, d);
+    geometry.addEventListener('dispose', () => BOXES.delete(key));
+    BOXES.set(key, geometry);
+  }
+  return geometry;
+}
+
 function box(w, h, d, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  const m = new THREE.Mesh(boxGeometry(w, h, d), material);
   m.position.set(x, y, z);
   m.castShadow = true;
   return m;
@@ -235,8 +277,7 @@ export function buildShed(cfg) {
 
   // Siding: wood-grain bitmap + bump map, tiled every 4 ft (wall UVs are in feet)
   const st = sidingTextures(['lap', 'batten'].includes(cfg.siding) ? cfg.siding : 'panel');
-  const sidingTex = st.map.clone(); sidingTex.needsUpdate = true; sidingTex.repeat.set(1 / 4, 1 / 4);
-  const sidingBump = st.bump.clone(); sidingBump.needsUpdate = true; sidingBump.repeat.set(1 / 4, 1 / 4);
+  const sidingTex = tiled(st.map, 1 / 4, 1 / 4), sidingBump = tiled(st.bump, 1 / 4, 1 / 4);
   const siding = mat(cfg.colors.siding, { map: sidingTex, bumpMap: sidingBump, bumpScale: 1.6, side: THREE.DoubleSide });
   const trim = mat(cfg.colors.trim);
   const dark = mat('#3b4048');
@@ -302,12 +343,8 @@ export function buildShed(cfg) {
     const nz = -uy, ny = ux; // outward normal
     const angle = Math.atan2(-dy, dz);
     const material = roofMat.clone();
-    if (material.map) {
-      material.map = roofMat.map.clone();
-      material.map.needsUpdate = true;
-      material.map.repeat.set(lenTotal / roofMat.userData.tile[0], segLen / roofMat.userData.tile[1]);
-    }
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(lenTotal, t, segLen), material);
+    if (material.map) material.map = tiled(roofMat.map, lenTotal / roofMat.userData.tile[0], segLen / roofMat.userData.tile[1]);
+    const slab = new THREE.Mesh(boxGeometry(lenTotal, t, segLen), material);
     slab.rotation.x = angle;
     slab.position.set(xCenter, (y1 + y2) / 2 + ny * (t / 2), (z1 + z2) / 2 + nz * (t / 2));
     slab.castShadow = true; slab.receiveShadow = true;
@@ -506,8 +543,7 @@ function ventLouvers() {
 function gableVent(type, trim) {
   const grp = new THREE.Group();
   const louver = (w, h) => {
-    const t = ventLouvers().clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, w / 0.6), Math.max(1, h / 0.3));
-    return mat(trim.color, { map: t });
+    return mat(trim.color, { map: tiled(ventLouvers(), Math.max(1, w / 0.6), Math.max(1, h / 0.3)) });
   };
   if (type === 'painted') {            // wide rectangle, three louvered sections
     const w = 2, h = 0.9;
@@ -593,9 +629,8 @@ function addVents(g, cfg, trim, prof, L, ridge) {
     const sink = s;                                  // base runs down into the roof so it sits on any pitch
     g.add(box(s, 0.55 * s + sink, s, body, x, y0 + (0.55 * s - sink) / 2, z));
     g.add(box(s + 0.08, 0.06, s + 0.08, body, x, y0 + 0.55 * s, z));
-    const lt = ventLouvers().clone(); lt.needsUpdate = true; lt.repeat.set(1, 2);
     const ls = 0.8 * s, lh = 0.5 * s, ly = y0 + 0.58 * s + lh / 2;
-    g.add(box(ls, lh, ls, mat(trim.color, { map: lt }), x, ly, z));
+    g.add(box(ls, lh, ls, mat(trim.color, { map: tiled(ventLouvers(), 1, 2) }), x, ly, z));
     for (const [px, pz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) g.add(box(0.08 * s, lh, 0.08 * s, body, x + px * (ls / 2), ly, z + pz * (ls / 2)));
     const capY = ly + lh / 2;
     g.add(box(1.02 * s, 0.07, 1.02 * s, body, x, capY + 0.035, z));
@@ -767,12 +802,12 @@ function addHipRoof(g, cfg, roofMat, trim, L, W, wallTop, o, xc, pitch, below = 
   geo.computeVertexNormals();
   const m = roofMat.clone();
   m.side = THREE.DoubleSide;
-  if (roofMat.map) { m.map = roofMat.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(1, 1); }
+  if (roofMat.map) m.map = tiled(roofMat.map, 1, 1);
   const roof = new THREE.Mesh(geo, m);
   roof.castShadow = true; roof.receiveShadow = true;
   g.add(roof);
   // Soffit under the overhang, level with the deck underside at the eave
-  const soffit = new THREE.Mesh(new THREE.BoxGeometry(2 * hl, 0.08, 2 * hw), trim);
+  const soffit = new THREE.Mesh(boxGeometry(2 * hl, 0.08, 2 * hw), trim);
   soffit.position.set(xc, eaveUnder - 0.04, 0); g.add(soffit);
   // Fascia on all four sides: from the shingle surface down `below` under the deck, mitred corners
   const fd = 0.1, ft = eaveY, fb = eaveUnder - below, fy = (ft + fb) / 2, fh = ft - fb;
@@ -1030,7 +1065,7 @@ function addDoorNE(g, cfg, trim, x, base, z, type, T, dh, underFrieze = false) {
   const two = OPENING_TYPES[type].leaves === 2;
   // Door slab (in the trim colour by default, like the New England photos), with vertical grooves.
   // The recessed panels are shaded a touch darker than the frame boards so the leaves read clearly.
-  const doorTex = T.panel.clone(); doorTex.needsUpdate = true; doorTex.repeat.set(dw / 4, dh / 4);
+  const doorTex = tiled(T.panel, dw / 4, dh / 4);
   const slabColor = new THREE.Color(cfg.colors.door).multiplyScalar(0.95);
   g.add(box(dw, dh, 0.06, mat(slabColor, { map: doorTex }), x, base + dh / 2, z));
   const zc = z + 0.02, zt = z + 0.06;
@@ -1074,7 +1109,7 @@ function addDoor(g, cfg, trim, x, base, z, type, T, dh = 6, ne = false, underFri
   const spec = OPENING_TYPES[type];
   const dw = spec.w;                 // the opening; trim sits outside it
   const two = spec.leaves === 2;
-  const doorTex = T.panel.clone(); doorTex.needsUpdate = true; doorTex.repeat.set(dw / 4, dh / 4);
+  const doorTex = tiled(T.panel, dw / 4, dh / 4);
   const doorMat = mat(cfg.colors.door, { map: doorTex });
   const panel = box(dw, dh, 0.06, doorMat, x, base + dh / 2, z);
   g.add(panel);
@@ -1183,15 +1218,18 @@ function roofMaterial(cfg, T) {
   return m;
 }
 
-/* ---------- Viewer ---------- */
+/* ---------- Viewer ----------
+ * Frames are drawn only when something changed: call invalidate() after changing anything visible.
+ * Camera moves, animations, resizes and new designs already do. */
 export class ShedViewer {
   constructor(container) {
     this.container = container;
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor('#f7f7f7', 1);
+    renderer.setClearColor(BACKGROUND, 1);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // the sun is fixed, so only a new model needs new shadows (see show)
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 
@@ -1215,6 +1253,7 @@ export class ShedViewer {
     this.controls.dampingFactor = 0.12;
     this.controls.maxPolarAngle = 88 * DEG;
     this.controls.enablePan = false;
+    this.controls.addEventListener('change', () => this.invalidate()); // dragging, zooming and damping
 
     this.raycaster = new THREE.Raycaster();
     this.onPick = null;
@@ -1232,45 +1271,87 @@ export class ShedViewer {
       el.style.cursor = this.pick(e) ? 'pointer' : 'grab';
     });
 
+    // The browser can drop the WebGL context (sleep, driver reset). three.js restores it, except for the
+    // background colour, and the picture has to be drawn again.
+    el.addEventListener('webglcontextrestored', () => {
+      renderer.setClearColor(BACKGROUND, 1);
+      renderer.shadowMap.needsUpdate = true;
+      this.invalidate();
+    });
+
     this.mode = '3d';
     this.spin = false;
     this.anim = null;
     this.onFrame = null;
+    this.retired = []; // replaced models and plans, freed after the next frame
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
-    const loop = (t) => {
-      requestAnimationFrame(loop);
-      this.tick(t);
-    };
-    requestAnimationFrame(loop);
+  }
+
+  get spin() { return this.spinning; }
+  set spin(on) { this.spinning = on; this.invalidate(); }
+
+  /** Draw a frame soon. Several calls before the next frame draw it once. */
+  invalidate() {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame((t) => { this.frame = 0; this.tick(t); });
   }
 
   setDesign(cfg, refit = false) {
     const wasFitted = this.fitted;
-    if (this.shed) {
-      this.scene.remove(this.shed);
-      const materials = new Set();
-      for (const root of [this.model, this.plan]) root?.traverse((o) => {
-        o.geometry?.dispose();
-        if (o.material) materials.add(o.material);
-      });
-      for (const material of materials) {
-        if (material.map?.userData.planOwned) material.map.dispose();
-        material.dispose();
-      }
+    const key = JSON.stringify(cfg);
+    // Panel changes that don't affect the building (notes, flooring, open sections) keep the model
+    if (key !== this.designKey) {
+      this.designKey = key;
+      this.cfg = cfg;
+      this.retired.push(...[this.model, this.plan].filter(Boolean));
+      this.model = this.plan = null;
+      this.show();
     }
-    this.model = buildShed(cfg);
-    this.plan = buildPlan(cfg, this.showDoorSwings);
-    this.shed = this.mode === 'top' ? this.plan : this.model;
-    this.scene.add(this.shed);
     if (refit || !wasFitted) this.resetView(false);
+  }
+
+  /** Put the model or plan for the current mode in the scene, building it on first use. */
+  show() {
+    const next = this.mode === 'top'
+      ? (this.plan ??= buildPlan(this.cfg, this.showDoorSwings))
+      : (this.model ??= buildShed(this.cfg));
+    if (next !== this.shed) {
+      if (this.shed) this.scene.remove(this.shed);
+      this.shed = next;
+      this.scene.add(next);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.invalidate();
+  }
+
+  /** Free what replaced designs no longer share with the current one. This has to wait until the new
+   *  design has been drawn: freeing the last material that uses a shader makes three.js compile it again. */
+  freeRetired() {
+    if (!this.retired.length) return;
+    const collect = (roots) => {
+      const used = new Set();
+      for (const root of roots) root?.traverse((o) => {
+        if (o.geometry) used.add(o.geometry);
+        if (o.material) used.add(o.material);
+      });
+      return used;
+    };
+    const current = collect([this.model, this.plan]);
+    for (const item of collect(this.retired)) {
+      if (current.has(item)) continue;
+      if (item.map?.userData.planOwned) item.map.dispose();
+      item.dispose();
+    }
+    this.retired = [];
   }
 
   setDoorSwings(show) {
     this.showDoorSwings = show;
     this.plan?.traverse((o) => { if (o.name === 'door-swings') o.visible = show; });
     if (this.mode === 'top') this.resetView(false);
+    this.invalidate();
   }
 
   resize() {
@@ -1278,7 +1359,9 @@ export class ShedViewer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (this.shed) this.resetView(false);
+    if (!this.shed) return;
+    this.resetView(false);
+    this.draw(); // resizing clears the canvas, so redraw before the browser paints it
   }
 
   bounds() {
@@ -1331,18 +1414,17 @@ export class ShedViewer {
   }
 
   setMode(mode) {
-    if (!this.model) return;
+    if (!this.cfg) return;
     this.mode = mode;
     this.spin = false;
     this.controls.enableRotate = mode !== 'top';
-    this.scene.remove(this.shed);
-    this.shed = mode === 'top' ? this.plan : this.model;
-    this.scene.add(this.shed);
+    this.show();
     this.resetView(false);
   }
 
   flyTo(pos, target, ms = 600) {
     this.anim = { from: this.camera.position.clone(), to: pos, tFrom: this.controls.target.clone(), tTo: target, start: performance.now(), ms };
+    this.invalidate();
   }
 
   rotate(deg) {
@@ -1390,8 +1472,13 @@ export class ShedViewer {
       this.camera.position.copy(this.controls.target).add(off);
     }
     this.controls.update();
+    this.draw();
+    if (this.anim || this.spin) this.invalidate();
+  }
+
+  draw() {
     this.renderer.render(this.scene, this.camera);
+    this.freeRetired();
     if (this.onFrame) this.onFrame();
   }
 }
-

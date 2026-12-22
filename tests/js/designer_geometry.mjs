@@ -39,6 +39,17 @@ assert.equal(leaf.getZ(1),3);   // outward
 assert.equal(swings[1].children.length,4);
 const {buildShed}=await mod('shed.js');
 const model=buildShed(cfg);
+// Rebuilding a design reuses its boxes and bitmaps, so the viewer has nothing new to send to the GPU.
+const boxes=root=>{const found=[];root.traverse(x=>{if(x.geometry?.type==='BoxGeometry')found.push(x.geometry)});return found;};
+const maps=root=>{const found=new Set();root.traverse(x=>{for(const t of [x.material?.map,x.material?.bumpMap])if(t)found.add(t)});return [...found];};
+const versions=maps(model).map(t=>t.source.version);
+const rebuilt=buildShed(cfg);
+assert.deepEqual(boxes(rebuilt).map(g=>g.uuid),boxes(model).map(g=>g.uuid));
+assert.deepEqual(maps(rebuilt).map(t=>t.uuid),maps(model).map(t=>t.uuid));
+assert.deepEqual(maps(model).map(t=>t.source.version),versions);
+// A size that was disposed of is made again instead of handing out the freed geometry.
+const freed=boxes(model)[0];freed.dispose();
+assert.notEqual(boxes(buildShed(cfg))[0],freed);
 const casing=[];model.traverse(x=>{const p=x.geometry?.parameters;if(p?.width===2.2 && p.depth===0.14)casing.push(x);});
 assert.equal(casing.length,2); // matching cap and sill, beyond both side boards
 const doorCanvas=canvases.find(c=>c.width===256&&c.height>400);

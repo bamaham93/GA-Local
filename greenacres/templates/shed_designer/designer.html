@@ -7,6 +7,11 @@
   <title>3D Shed Designer</title>
   <link rel="preload" href="{% static 'shed_designer/fonts/inter-300.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'shed_designer/styles.css' %}">
+  {# main.js imports the 3D viewer once the panel is up. Fetch it early so that import doesn't wait on the network. #}
+  <link rel="modulepreload" href="{% static 'shed_designer/shed.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/plan.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/vendor/OrbitControls.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/vendor/three.module.min.js' %}">
 </head>
 <body data-colors-url="{% url 'designer-colors' %}" data-can-manage-colors="{{ user.is_staff|yesno:'true,false' }}">
 <div class="app" id="app">
@@ -147,4 +152,3 @@
 <script type="module" src="{% static 'shed_designer/auth.js' %}"></script>
 </body>
 </html>
-
