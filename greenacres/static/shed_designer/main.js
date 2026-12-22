@@ -1209,7 +1209,7 @@ $('.toolbar').addEventListener('click', (e) => {
       if (undoStack.length) { state = undoStack.pop(); render(); } else toast('Nothing to undo');
       break;
     case 'spin': viewer.spin = !viewer.spin; b.classList.toggle('on', viewer.spin); break;
-    case 'dims': showDims = !showDims; b.classList.toggle('on', showDims); $('#dims').hidden = !showDims; break;
+    case 'dims': showDims = !showDims; b.classList.toggle('on', showDims); $('#dims').hidden = !showDims; viewer.invalidate(); break;
   }
 });
 
@@ -1261,5 +1261,3 @@ async function boot() {
   if (importPayload && state.unplaced.length) openPlacementGuide();
 }
 boot().catch(err => { toast(err.message); console.error(err); });
-
-
