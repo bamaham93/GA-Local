@@ -209,3 +209,13 @@ class TimeCardEntry(models.Model):
 
     def __str__(self):
         return f"{self.employee_name or 'Unassigned'} — {self.work_date or 'undated'}"
+
+
+class TimeCardReport(models.Model):
+    """Private original and immutable entry-to-page mapping, deleted with the review."""
+
+    batch = models.OneToOneField(
+        TimeCardBatch, on_delete=models.CASCADE, related_name="report"
+    )
+    original = models.BinaryField()
+    layout = models.JSONField()

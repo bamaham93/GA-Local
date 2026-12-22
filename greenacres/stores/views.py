@@ -6,6 +6,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
@@ -21,6 +23,7 @@ from .models import (
     TimeCardBatch,
     TimeCardEmployee,
     TimeCardEntry,
+    TimeCardReport,
 )
 from .revenue_import import parse_manager_sales_summary_csv, save_revenue_import
 from .timecards import calculated_hours, flags_for, parse_time_card_text
@@ -134,6 +137,13 @@ def _time_card_context(batch, agenda_mode="shifts"):
     )
     return {
         "batch": batch,
+        "report_layout": (
+            TimeCardReport.objects.filter(batch=batch)
+            .values_list("layout", flat=True)
+            .first()
+            if batch
+            else None
+        ),
         "batches": TimeCardBatch.objects.all()[:30],
         "entries": entries,
         "employee_totals": sorted(employee_totals.items()),
@@ -158,6 +168,30 @@ def time_card_hours(request):
     if request.method == "POST":
         action = request.POST.get("action")
         delete_entry_id = request.POST.get("delete_entry_id")
+        if action == "export_pdf":
+            from .timecard_pdf import export_report
+
+            report = get_object_or_404(
+                TimeCardReport, batch_id=request.POST.get("batch_id")
+            )
+            try:
+                content = export_report(
+                    report,
+                    json.loads(request.POST.get("placements", "[]")),
+                    request.FILES.get("signature"),
+                )
+            except ValueError as exc:
+                return JsonResponse({"error": str(exc)}, status=400)
+            except (OSError, AssertionError, OverflowError):
+                return JsonResponse(
+                    {"error": "Cannot read this report or signature."}, status=400
+                )
+            response = HttpResponse(content, content_type="application/pdf")
+            response["Content-Disposition"] = (
+                f'attachment; filename="time-cards-{report.batch_id}.pdf"'
+            )
+            response["Cache-Control"] = "private, no-store"
+            return response
         if batch and delete_entry_id:
             batch.entries.filter(pk=delete_entry_id).delete()
         elif action == "import_pdf":
@@ -166,51 +200,70 @@ def time_card_hours(request):
                 messages.error(
                     request, "Choose a Manager Time Card Review PDF to import."
                 )
+            elif uploaded.size > 10 * 1024 * 1024:
+                messages.error(request, "Choose a PDF under 10 MB.")
             else:
                 try:
                     from pypdf import PdfReader
 
+                    from .timecard_pdf import locate_report
+
+                    original = uploaded.read()
+                    uploaded.seek(0)
                     reader = PdfReader(uploaded)
-                    parsed = parse_time_card_text(
+                    fallback = parse_time_card_text(
                         "\n".join(page.extract_text() or "" for page in reader.pages)
                     )
+                    try:
+                        parsed, layout = locate_report(original)
+                    except (ValueError, TypeError):
+                        parsed = []
+                    if not parsed or len(parsed) < len(fallback):
+                        parsed, layout = fallback, None
                 except Exception as exc:
                     messages.error(request, f"The PDF could not be read: {exc}")
                     parsed = []
                 if parsed:
-                    batch = TimeCardBatch.objects.create(
-                        source_filename=uploaded.name, created_by=request.user
-                    )
-                    employees = {}
-                    for item in parsed:
-                        employee = None
-                        if item.employee_code:
-                            employee, _ = TimeCardEmployee.objects.get_or_create(
-                                employee_code=item.employee_code,
-                                defaults={
-                                    "name": item.employee_name or item.employee_code
-                                },
-                            )
-                            if (
-                                item.employee_name
-                                and employee.name != item.employee_name
-                            ):
-                                employee.name = item.employee_name
-                                employee.save(update_fields=["name", "updated_at"])
-                            employees[item.employee_code] = employee
-                        TimeCardEntry.objects.create(
-                            batch=batch,
-                            employee=employee,
-                            employee_name=item.employee_name,
-                            work_date=item.work_date,
-                            weekday=item.weekday,
-                            start_1=item.start_1,
-                            end_1=item.end_1,
-                            start_2=item.start_2,
-                            end_2=item.end_2,
-                            reported_hours=item.reported_hours,
-                            sort_order=len(employees),
+                    with transaction.atomic():
+                        batch = TimeCardBatch.objects.create(
+                            source_filename=uploaded.name, created_by=request.user
                         )
+                        employees = {}
+                        for index, item in enumerate(parsed):
+                            employee = None
+                            if item.employee_code:
+                                employee, _ = TimeCardEmployee.objects.get_or_create(
+                                    employee_code=item.employee_code,
+                                    defaults={
+                                        "name": item.employee_name or item.employee_code
+                                    },
+                                )
+                                if (
+                                    item.employee_name
+                                    and employee.name != item.employee_name
+                                ):
+                                    employee.name = item.employee_name
+                                    employee.save(update_fields=["name", "updated_at"])
+                                employees[item.employee_code] = employee
+                            entry = TimeCardEntry.objects.create(
+                                batch=batch,
+                                employee=employee,
+                                employee_name=item.employee_name,
+                                work_date=item.work_date,
+                                weekday=item.weekday,
+                                start_1=item.start_1,
+                                end_1=item.end_1,
+                                start_2=item.start_2,
+                                end_2=item.end_2,
+                                reported_hours=item.reported_hours,
+                                sort_order=len(employees),
+                            )
+                            if layout:
+                                layout["rows"][index]["id"] = entry.pk
+                        if layout:
+                            TimeCardReport.objects.create(
+                                batch=batch, original=original, layout=layout
+                            )
                     messages.success(
                         request, f"Imported {len(parsed)} time-card row(s)."
                     )
