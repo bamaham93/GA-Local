@@ -12,7 +12,7 @@ custom delivery prices explicitly selected for removal. Site prep is independent
 
 The initial view is Marietta (33.9526, -84.5499), zoom 11, with a Marietta marker,
 ZIP/group hover tooltips, current-group fills and a legend. This reuses the Logistics
-Flow Map's Leaflet 1.9.4 and OpenStreetMap tile source. Selected areas have a magenta inset edge. The panel above the map shows the
+Flow Map's Leaflet 1.9.4 with [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer) tiles. A tile error removes the background and keeps the ZIP layer interactive. Selected areas have a magenta inset edge. The panel above the map shows the
 most recently clicked ZIP. Detail links open in new tabs to preserve selection.
 The offline `zipcodes` package supplies a primary postal city and state, which
 may differ from municipal boundaries. Missing names do not prevent reassignment.
@@ -38,7 +38,25 @@ in integer cents by delivery type. Offline snapshots use negative, snapshot-only
 group IDs for customized matrices so existing group lookups see effective prices.
 Refresh offline data after changing prices.
 
-## Prepare the real regional dataset
+## Default coverage
+
+With an unset or blank `ZCTA_BOUNDARY_FILE`, CrossCut loads the bundled
+`greenacres/pos/data/marietta-2020.geojson.gz`. It includes 882 complete
+2020 Census ZCTAs intersecting the Marietta region. Outside that area the
+ZIP list still works. An explicit file takes precedence. If that file
+is unreadable, the editor reports the failure instead of silently changing coverage.
+
+The bundled extract was retrieved December 22, 2026 from the TIGERweb layer
+below using its /query endpoint with f=geojson, geometry=-86.6,32.4,-82.5,35.6,
+geometryType=esriGeometryEnvelope, inSR=4326, spatialRel=esriSpatialRelIntersects,
+outFields=ZCTA5, outSR=4326, returnGeometry=true and maxAllowableOffset=0.0003.
+An independent returnCountOnly query matched all 882 features. The source
+properties were normalized to a text zip and release metadata added before
+offline preparation with --repair-invalid. Metadata records 77 repairs. The
+prepared GeoJSON was compressed with gzip, mtime=0. Uncompressed SHA-256 is
+`362ef8e9c193df8262b7a30bcb1e787aa79a89595602665d3aa6ebdd42a63943`.
+
+## Optional expanded Southeast coverage
 
 The source is the [official Census TIGERweb 2020 ZCTA layer](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/2).
 It describes the January 1, 2020 vintage. ZCTAs approximate ZIP areas and do not
@@ -88,10 +106,13 @@ and for offline smoke tests only, not a real regional dataset.
 
 ## Native GIS and release checks
 
-GEOS and GDAL (including its OS-packaged dependencies) are required: Django imports
+The map uses GeoDjango when available. Without the native Django GIS libraries,
+it can read and query the same file using Shapely's bundled GEOS wheel.
+Install the updated requirements on each host. For the full preparation
+workflow with topology repair, install GEOS and GDAL. Django imports
 GDAL from its GEOS module and uses OGR for GeoJSON parsing/serialization. SpatiaLite
 and PostGIS are not required. GIS imports are lazy;
-missing native GIS libraries/data produces a map-layer message with working list selection. POS
+missing both geometry engines or missing data produces a map-layer message with working list selection. POS
 lookup/calculation and the editor remain available without the layer. Invalid
 geometry, non-polygons, projected CRS, duplicate/non-text ZIPs and missing release
 metadata are rejected. `pos.zcta.intersect` is a reusable read-only viewport query;

@@ -1,5 +1,6 @@
 """Local, versioned Census boundaries. No models, network or pricing writes."""
 
+import gzip
 import json
 import re
 from functools import lru_cache
@@ -18,22 +19,34 @@ def geometry(value):
     try:
         from django.contrib.gis.geos import GEOSGeometry
         from django.contrib.gis.geos.error import GEOSException
-
-        shape = GEOSGeometry(json.dumps(value), srid=4326)
-        if shape.geom_type not in {"Polygon", "MultiPolygon"}:
-            raise ValueError("Only Polygon/MultiPolygon boundaries are supported.")
-        if shape.empty or not shape.valid:
-            raise ValueError("Boundary must be nonempty and valid.")
-        west, south, east, north = shape.extent
-        if not (-180 <= west <= east <= 180 and -90 <= south <= north <= 90):
-            raise ValueError("Boundary coordinates must be WGS84 longitude/latitude.")
-        return shape
-    except (ImportError, OSError, ImproperlyConfigured) as exc:
-        raise BoundaryUnavailable(
-            "GEOS is unavailable; ZIP list selection still works."
-        ) from exc
-    except GEOSException as exc:
-        raise ValueError("Invalid boundary geometry.") from exc
+    except (ImportError, OSError, ImproperlyConfigured):
+        # Binary Shapely wheels include GEOS and do not require GDAL.
+        try:
+            from shapely import from_geojson
+            from shapely.errors import GEOSException as ShapeError
+        except (ImportError, OSError) as exc:
+            raise BoundaryUnavailable(
+                "No supported geometry library is available."
+            ) from exc
+        try:
+            shape = from_geojson(json.dumps(value))
+        except (ValueError, ShapeError) as exc:
+            raise ValueError("Invalid boundary geometry.") from exc
+        valid = shape is not None and not shape.is_empty and shape.is_valid
+        extent = shape.bounds if valid else ()
+    else:
+        try:
+            shape = GEOSGeometry(json.dumps(value), srid=4326)
+        except GEOSException as exc:
+            raise ValueError("Invalid boundary geometry.") from exc
+        valid = not shape.empty and shape.valid
+        extent = shape.extent if valid else ()
+    if not valid or shape.geom_type not in {"Polygon", "MultiPolygon"}:
+        raise ValueError("Boundary must be a nonempty valid polygon.")
+    west, south, east, north = extent
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise ValueError("Boundary coordinates must be WGS84 longitude/latitude.")
+    return shape
 
 
 def validate(document):
@@ -71,8 +84,12 @@ def validate(document):
 @lru_cache(maxsize=2)
 def _load(path, mtime, size):
     try:
-        return validate(json.loads(Path(path).read_text(encoding="utf-8")))
-    except (ValueError, OSError, TypeError, KeyError) as exc:
+        opener = gzip.open if path.endswith(".gz") else open
+        with opener(path, "rt", encoding="utf-8") as source:
+            return validate(json.load(source))
+    except BoundaryUnavailable:
+        raise
+    except (ValueError, OSError, EOFError, TypeError, KeyError) as exc:
         raise BoundaryUnavailable(
             "Boundary dataset could not be loaded; ZIP list selection still works."
         ) from exc
@@ -119,6 +136,13 @@ def intersect(rows, bounds):
     }
 
 
+def _geojson_shape(shape):
+    simplified = shape.simplify(0.0002, preserve_topology=True)
+    if hasattr(simplified, "__geo_interface__"):
+        return simplified.__geo_interface__
+    return json.loads(simplified.geojson)
+
+
 def geojson(rows):
     return {
         "type": "FeatureCollection",
@@ -126,9 +150,7 @@ def geojson(rows):
             {
                 "type": "Feature",
                 "properties": {"zip": zip_code},
-                "geometry": json.loads(
-                    shape.simplify(0.0002, preserve_topology=True).geojson
-                ),
+                "geometry": _geojson_shape(shape),
             }
             for zip_code, shape in rows.items()
         ],

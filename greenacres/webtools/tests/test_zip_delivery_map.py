@@ -236,8 +236,13 @@ def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
             client.get(reverse("webtools_zip_delivery_boundaries")).status_code == 503
         )
     with patch.dict("sys.modules", {"django.contrib.gis.geos": None}):
-        with pytest.raises(zcta.BoundaryUnavailable):
+        with pytest.raises(ValueError):
             zcta.geometry({"type": "Polygon", "coordinates": []})
+        _, portable = zcta.validate(json.loads(FIXTURE.read_text()))
+        assert "30064" in zcta.intersect(portable, (-85, 33, -84, 35))
+        assert (
+            zcta.geojson(portable)["features"][0]["geometry"]["type"] == "MultiPolygon"
+        )
         assert (
             client.get(reverse("pos:zip_lookup"), {"zip": "28903"}).status_code == 200
         )
@@ -355,3 +360,28 @@ def test_lasso_includes_all_parts_by_default(editor):
     assert draw(points=points[:2]).status_code == 400
     user.groups.clear()
     assert draw().status_code == 403
+
+
+@pytest.mark.parametrize("portable", [False, True])
+def test_bundled_marietta_layer_and_lasso(editor, portable):
+    client, _, _, _ = editor
+    with patch.dict(
+        "sys.modules", {"django.contrib.gis.geos": None} if portable else {}
+    ):
+        zcta._load.cache_clear()
+        try:
+            response = client.get(
+                reverse("webtools_zip_delivery_boundaries"),
+                {"bbox": "-84.7,33.8,-84.4,34.1"},
+            )
+            assert response.status_code == 200
+            codes = {f["properties"]["zip"] for f in response.json()["features"]}
+            assert {"30064", "30060"} <= codes
+            result = client.post(
+                reverse("delivery_lasso"),
+                {"points": [[-85, 33], [-84, 33], [-84, 35], [-85, 35]]},
+                content_type="application/json",
+            )
+            assert "30064" in result.json()["zips"]
+        finally:
+            zcta._load.cache_clear()

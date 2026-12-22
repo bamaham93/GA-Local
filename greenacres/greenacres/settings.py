@@ -685,7 +685,9 @@ CROSSCUT_CA_CERT_PATH = os.environ.get("CROSSCUT_CA_CERT_PATH", "").strip()
 INVENTORY_FORECAST_TRANSIT_DAYS = os.environ.get("INVENTORY_FORECAST_TRANSIT_DAYS", "0")
 
 # Optional local WGS84 Census boundary file; never fetched during requests.
-ZCTA_BOUNDARY_FILE = os.environ.get("ZCTA_BOUNDARY_FILE", "")
+ZCTA_BOUNDARY_FILE = os.environ.get("ZCTA_BOUNDARY_FILE", "").strip() or (
+    BASE_DIR / "pos" / "data" / "marietta-2020.geojson.gz"
+)
 
 # Optional explicit native GEOS DLL/shared-library path (e.g. Windows OSGeo4W).
 if os.environ.get("GEOS_LIBRARY_PATH"):

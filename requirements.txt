@@ -88,6 +88,7 @@ requests==2.32.3
 rpds-py==0.30.0
 ruff==0.14.10
 sentry-sdk==2.69.2
+shapely==2.1.2
 six==1.17.0
 sorl-thumbnail==12.11.0
 soupsieve==2.6

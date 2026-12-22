@@ -85,9 +85,15 @@
   update();
   if (!window.L) {status.textContent = "Map library unavailable. Use ZIP list selection below."; return;}
   const map = L.map("zip-map", {scrollWheelZoom: false}).setView([33.9526, -84.5499], 11);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  const streets = L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}", {
+    opacity: 0.78,
+    maxZoom: 19, attribution: '<a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer">USGS The National Map</a>'
   }).addTo(map);
+  streets.once("tileerror", () => {
+    map.removeLayer(streets);
+    document.getElementById("street-status").textContent =
+      "Base map unavailable. ZIP boundaries load separately.";
+  });
   L.marker([33.9526, -84.5499]).addTo(map).bindTooltip("Marietta, GA").bindPopup("Marietta, GA");
   const draw = document.getElementById("lasso");
   const mode = document.getElementById("lasso-mode");
@@ -194,9 +200,11 @@
         });
       }}).addTo(map);
       update();
-      status.textContent = `Census ZCTA ${data.metadata.release}. Click ZIPs to select; outlines approximate ZIP areas. Missing polygons remain selectable in the list.`;
+      status.textContent = !data.features.length
+        ? "No ZIP boundaries here. Pan toward Marietta or use the ZIP list."
+        : `Census ZCTA ${data.metadata.release}. Click ZIPs to select; outlines approximate ZIP areas. Missing polygons remain selectable in the list.`;
     } catch (error) {
-      if (error.name !== "AbortError") status.textContent = `${error.message} Use ZIP list selection below.`;
+      if (error.name !== "AbortError") status.textContent = `${error.message}`;
     }
   }
   map.on("moveend", load); load();
