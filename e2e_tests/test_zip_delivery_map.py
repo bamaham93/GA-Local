@@ -52,12 +52,15 @@ def test_webtools_map_click_search_preview_save_reload(page, live_server):
         / "greenacres/pos/fixtures/zcta_test.geojson"
     )
     with override_settings(ZCTA_BOUNDARY_FILE=str(fixture)):
+        page.route("https://basemap.nationalmap.gov/**", lambda route: route.abort())
         page.goto(live_server.url + "/pos/")
         page.get_by_role("button", name="Management", exact=True).click()
         page.get_by_role("link", name="ZIP Delivery Groups", exact=True).click()
         expect(page.locator("#boundary-status")).to_contain_text(
             "offline-fixture-v1", timeout=30000
         )
+        expect(page.locator("#street-status")).to_contain_text("Base map unavailable")
+        expect(page.locator(".leaflet-tile-pane img")).to_have_count(0)
         expect(page.locator(".leaflet-marker-icon")).to_have_count(1)
         shape = page.locator("path.leaflet-interactive").first
         old_fill = shape.get_attribute("fill")

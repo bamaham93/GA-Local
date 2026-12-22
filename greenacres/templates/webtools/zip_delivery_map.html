@@ -12,6 +12,7 @@
 {% block section1 %}
 <p>Select ZIPs on the map or in the searchable list, then preview their assignment to an existing delivery group. Prices and site-prep settings are managed separately.</p>
 {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+<div role="status" id="street-status"></div>
 <div id="boundary-status" role="status">Loading ZIP boundaries… List selection is always available.</div>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <defs>
