@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Group, Permission, User
 from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
@@ -22,8 +22,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.fast]
 
 @pytest.fixture
 def editor(client):
-    user = User.objects.create_user("zip-editor", is_staff=True)
-    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    user = User.objects.create_user("zip-editor")
+    user.groups.add(Group.objects.get_or_create(name="Management")[0])
     client.force_login(user)
     old = DeliveryPriceGroup.objects.create(name="Old", wide_10_12="97.00")
     new = DeliveryPriceGroup.objects.create(name="New", wide_10_12="123.00")
@@ -134,12 +134,26 @@ def test_permissions_all_endpoints(editor):
         reverse("webtools_zip_delivery_map"),
         reverse("webtools_zip_delivery_boundaries"),
     ]
-    user.user_permissions.clear()
+    rate = ZipDeliveryRate.objects.get(zip_code="30064")
+    urls.extend(
+        [
+            reverse("delivery_zip_detail", args=[rate.pk]),
+            reverse("delivery_group_detail", args=[rate.delivery_price_group_id]),
+        ]
+    )
+    response = preview(client, new, ["30064"])
+    assert b"Marietta, GA" in client.get(urls[2]).content
+    assert b"97.00" in client.get(urls[3]).content
+    user.groups.clear()
+    user.is_staff = True
+    user.save()
+    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
+    assert save(client, response).status_code == 403
+    assert b"ZIP Delivery Groups" not in client.get(reverse("pos:dashboard")).content
     for url in urls:
         assert client.get(url).status_code == 403
     assert preview(client, new, ["30064"]).status_code == 403
-    user.user_permissions.add(Permission.objects.get(codename="change_zipdeliveryrate"))
-    user.is_staff = False
+    user.is_superuser = True
     user.save()
     for url in urls:
         assert client.get(url).status_code == 403
@@ -268,3 +282,76 @@ def test_failed_preparation_preserves_existing_artifact(tmp_path):
     with pytest.raises(CommandError):
         call_command("prepare_zcta_boundaries", input=str(source), output=str(output))
     assert output.read_text() == "keep existing release"
+
+
+def test_custom_and_group_delivery_prices(editor):
+    from api.offline_reference import build_delivery
+
+    client, _, old, new = editor
+    rate = ZipDeliveryRate.objects.get(zip_code="30064")
+    url = reverse("delivery_zip_detail", args=[rate.pk])
+    group_url = reverse("delivery_group_detail", args=[old.pk])
+    prices = {k: "" for _, k in old.price_fields()}
+    prices.update(
+        wide_10_12="45.67",
+        mule_delivery="0",
+        version=client.get(url).context["version"],
+    )
+    assert client.post(url, prices).status_code == 302
+    assert client.post(url, prices).status_code == 400
+    assert b"45.67" in client.get(reverse("pos:zip_lookup"), {"zip": "30064"}).content
+    snapshot = build_delivery()
+    key = str(snapshot["zips"]["30064"]["group"])
+    assert snapshot["groups"][key]["prices_cents"]["wide_10_12"] == 4567
+    prices.update(
+        wide_10_12="78",
+        mule_delivery="5",
+        version=client.get(group_url).context["version"],
+    )
+    review = client.post(group_url, prices)
+    assert len(review.context["exceptions"]) == 2
+    prices.update(
+        action="save",
+        approval=review.context["approval"],
+        clear=json.dumps([f"{rate.pk}:wide_10_12"]),
+    )
+    assert client.post(group_url, prices).status_code == 302
+    rate.refresh_from_db()
+    assert rate.delivery_price("wide_10_12") == 78
+    assert rate.delivery_price("mule_delivery") == 0
+    move = preview(client, new, ["30064"])
+    assert len(move.context["exceptions"]) == 1
+    assert (
+        client.post(
+            reverse("webtools_zip_delivery_map"),
+            {
+                "action": "save",
+                "token": move.context["token"],
+                "clear": json.dumps([f"{rate.pk}:mule_delivery"]),
+            },
+        ).status_code
+        == 302
+    )
+    rate.refresh_from_db()
+    assert rate.delivery_overrides_cents == {}
+    assert rate.delivery_price("wide_10_12") == 123
+
+
+@override_settings(ZCTA_BOUNDARY_FILE=str(FIXTURE))
+def test_lasso_includes_all_parts_by_default(editor):
+    client, user, _, _ = editor
+    url = reverse("delivery_lasso")
+    points = [[-84.61, 33.89], [-84.54, 33.89], [-84.54, 33.96], [-84.61, 33.96]]
+
+    def draw(**kwargs):
+        return client.post(
+            url, {"points": points, **kwargs}, content_type="application/json"
+        )
+
+    assert draw().json()["zips"] == []
+    assert draw(mode="greedy").json()["zips"] == ["30064"]
+    points[1][0] = points[2][0] = -84.44
+    assert draw().json()["zips"] == ["30064"]
+    assert draw(points=points[:2]).status_code == 400
+    user.groups.clear()
+    assert draw().status_code == 403

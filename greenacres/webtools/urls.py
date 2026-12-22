@@ -3,6 +3,17 @@ from django.urls import path
 from . import views, zip_delivery_map
 
 urlpatterns = [
+    path("zip-delivery-map/lasso/", zip_delivery_map.lasso, name="delivery_lasso"),
+    path(
+        "zip-delivery-map/zip/<int:pk>/",
+        zip_delivery_map.zip_detail,
+        name="delivery_zip_detail",
+    ),
+    path(
+        "zip-delivery-map/group/<int:pk>/",
+        zip_delivery_map.group_detail,
+        name="delivery_group_detail",
+    ),
     path(
         "zip-delivery-map/", zip_delivery_map.editor, name="webtools_zip_delivery_map"
     ),

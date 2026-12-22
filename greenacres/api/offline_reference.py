@@ -168,6 +168,16 @@ def build_delivery() -> dict:
         rate.zip_code: {"group": rate.delivery_price_group_id, "surcharges_cents": {}}
         for rate in zip_rates
     }
+    # Existing offline clients look up prices by integer group ID. Give
+    # custom matrices snapshot-only IDs outside the persisted positive IDs.
+    for rate in zip_rates:
+        if rate.delivery_overrides_cents:
+            base = groups[str(rate.delivery_price_group_id)]
+            groups[str(-rate.pk)] = {
+                "name": base["name"],
+                "prices_cents": {**base["prices_cents"], **rate.delivery_overrides_cents},
+            }
+            zips[rate.zip_code]["group"] = -rate.pk
     # Resolve pricing with the same precedence as the online calculator:
     # an active ZIP override wins; otherwise use the ZIP's site-prep zone.
     zone_surcharges = {

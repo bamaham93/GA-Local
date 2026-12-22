@@ -344,8 +344,8 @@ def _delivery_calculator_context(request):
             {
                 "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
                 "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
-                "value": getattr(rate.delivery_price_group, field),
-                "has_value": getattr(rate.delivery_price_group, field) is not None,
+                "value": rate.delivery_price(field),
+                "has_value": rate.delivery_price(field) is not None,
             }
             for label, field in DeliveryPriceGroup.price_fields()
         ]
@@ -600,7 +600,7 @@ def zip_lookup(request):
             {
                 "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
                 "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
-                "value": getattr(rate.delivery_price_group, field),
+                "value": rate.delivery_price(field),
             }
             for label, field in DeliveryPriceGroup.price_fields()
         ]

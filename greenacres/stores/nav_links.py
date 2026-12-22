@@ -64,6 +64,11 @@ NAV_LINKS: list[dict] = [
         "management_only": True,
     },
     {
+        "label": "ZIP Delivery Groups",
+        "url_name": "webtools_zip_delivery_map",
+        "management_only": True,
+    },
+    {
         "label": "Site Prep ZIP Pricing",
         "url_name": "management:site_prep_pricing",
         "admin_or_management_only": True,
@@ -102,4 +107,3 @@ def get_nav_links_for_user(user: "AbstractBaseUser") -> list[dict]:
             or user_is_management
         )
     ]
-
