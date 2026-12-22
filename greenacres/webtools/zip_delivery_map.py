@@ -9,10 +9,11 @@ from django import forms
 from django.contrib import messages
 from django.core import signing
 from django.db import transaction
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.crypto import salted_hmac
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET, require_http_methods
 from pos import zcta
 from pos.models import DeliveryPriceGroup, ZipDeliveryRate
@@ -338,6 +339,7 @@ def editor(request):
     )
 
 
+@gzip_page
 @management_required
 @require_GET
 def boundaries(request):
@@ -347,13 +349,15 @@ def boundaries(request):
         )
         if len(bounds) != 4:
             raise ValueError("Viewport needs four coordinates.")
-        metadata, rows = zcta.load()
-        result = zcta.geojson(zcta.intersect(rows, bounds))
-        for feature in result["features"]:
-            props = feature["properties"]
-            props["place"] = postal_places().get(props["zip"])
-        result["metadata"] = metadata
-        return JsonResponse(result)
+        places = postal_places()
+        return HttpResponse(
+            zcta.viewport_json(
+                bounds,
+                request.GET.get("detail", "fine"),
+                lambda code: {"zip": code, "place": places.get(code)},
+            ),
+            content_type="application/json",
+        )
     except zcta.BoundaryUnavailable as exc:
         return JsonResponse({"error": str(exc)}, status=503)
     except (ValueError, TypeError):

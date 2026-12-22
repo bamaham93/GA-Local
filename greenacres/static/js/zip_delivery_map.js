@@ -6,7 +6,7 @@
   const color = id => palette[groups.findIndex(g => g.id === id) % palette.length] || "#999";
   const checks = new Map([...document.querySelectorAll('input[name="zips"]')].map(c => [c.value, c]));
   const status = document.getElementById("boundary-status");
-  let layer;
+  const shapes = new Map(); // ZIP polygons currently on the map
   const info = document.getElementById("zip-info");
   const selectedColor = "#d00083";
   const selected = zip => Boolean(checks.get(zip)?.checked);
@@ -38,7 +38,10 @@
       const change = document.createElement("button");
       change.className = "btn btn-sm btn-outline-primary";
       change.textContent = "Change group for selection";
-      change.onclick = () => document.getElementById("zip-group").focus();
+      change.onclick = async () => {
+        await exitFullscreen(); // The group form is below the map.
+        document.getElementById("zip-group").focus();
+      };
       info.append(change);
     } else {
       info.append("Deselected");
@@ -47,11 +50,40 @@
   function update() {
     const count = [...checks.values()].filter(c => c.checked).length;
     document.getElementById("selected-count").textContent = count + (count === 1 ? " ZIP selected" : " ZIPs selected");
-    layer?.eachLayer(polygon => {
-      polygon.setStyle(style(polygon.feature));
-      polygon.getElement()?.classList.toggle("zip-selected", selected(polygon.feature.properties.zip));
-    });
+    shapes.forEach(restyle);
   }
+  function restyle(polygon, zip) {
+    const on = selected(zip);
+    if (polygon.zipSelected === on) return;
+    polygon.zipSelected = on;
+    polygon.setStyle(style(polygon.feature));
+    polygon.getElement()?.classList.toggle("zip-selected", on);
+  }
+  const panel = document.getElementById("zip-map-panel");
+  const full = document.getElementById("zip-fullscreen");
+  const filled = () => panel.classList.contains("zip-map-filled");
+  const isFullscreen = () => document.fullscreenElement === panel || filled();
+  function showFullscreen() {
+    full.textContent = isFullscreen() ? "Exit full screen" : "Full screen";
+    full.setAttribute("aria-pressed", String(isFullscreen()));
+    document.body.style.overflow = filled() ? "hidden" : "";
+  }
+  async function exitFullscreen() {
+    if (document.fullscreenElement === panel) await document.exitFullscreen();
+    panel.classList.remove("zip-map-filled");
+    showFullscreen();
+  }
+  full.onclick = async () => {
+    if (isFullscreen()) return exitFullscreen();
+    try {
+      await panel.requestFullscreen();
+    } catch {
+      // Some browsers, such as Safari on iPhone, cannot do this. Fill the window.
+      panel.classList.add("zip-map-filled");
+    }
+    showFullscreen();
+  };
+  document.addEventListener("fullscreenchange", showFullscreen);
   const preview = document.getElementById("zip-preview");
   preview?.focus();
   document.getElementById("zip-selection").addEventListener("change", e => {
@@ -84,16 +116,21 @@
   legend.prepend(key);
   update();
   if (!window.L) {status.textContent = "Map library unavailable. Use ZIP list selection below."; return;}
-  const map = L.map("zip-map", {scrollWheelZoom: false}).setView([33.9526, -84.5499], 11);
+  const map = L.map("zip-map", {minZoom: 6}).setView([33.9526, -84.5499], 11);
+  new ResizeObserver(() => map.invalidateSize({animate: false})).observe(map.getContainer());
   const streets = L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}", {
     opacity: 0.78,
-    maxZoom: 19, attribution: '<a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer">USGS The National Map</a>'
+    updateWhenZooming: false,
+    maxNativeZoom: 16, maxZoom: 19, attribution: '<a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer">USGS The National Map</a>'
   }).addTo(map);
-  streets.once("tileerror", () => {
+  const dropStreets = () => {
     map.removeLayer(streets);
     document.getElementById("street-status").textContent =
       "Base map unavailable. ZIP boundaries load separately.";
-  });
+  };
+  streets.once("tileerror", dropStreets);
+  // Once the service has answered, one missing tile is not an outage.
+  streets.once("tileload", () => streets.off("tileerror", dropStreets));
   L.marker([33.9526, -84.5499]).addTo(map).bindTooltip("Marietta, GA").bindPopup("Marietta, GA");
   const draw = document.getElementById("lasso");
   const mode = document.getElementById("lasso-mode");
@@ -121,7 +158,13 @@
     feedback.textContent = "Drag around ZIPs to add them. Press Escape to cancel.";
   };
   document.addEventListener("keydown", e => {
-    if (surface.isConnected && e.key === "Escape") stopDrawing();
+    if (e.key !== "Escape") return;
+    if (surface.isConnected) stopDrawing();
+    else if (filled()) exitFullscreen();
+  });
+  // Browsers use Escape to leave full screen without reporting the key press.
+  document.addEventListener("fullscreenchange", () => {
+    if (surface.isConnected && !isFullscreen()) stopDrawing();
   });
   function sample(e) {
     const point = map.mouseEventToContainerPoint(e);
@@ -176,36 +219,69 @@
       draw.disabled = false;
     }
   };
-  let controller;
+  // Shapes and loaded areas are kept per detail level, so only new areas are requested.
+  const cache = {fine: {polygons: new Map(), areas: []}, coarse: {polygons: new Map(), areas: []}};
+  let controller, timer, release;
+  function polygonFor(feature) {
+    const zip = feature.properties.zip, row = rows.get(zip);
+    const polygon = L.GeoJSON.geometryToLayer(feature, {});
+    polygon.feature = feature;
+    const text = document.createElement("span");
+    text.textContent = `ZIP ${zip} — ${groups.find(g => g.id === row?.group)?.name || "No configured delivery ZIP"}`;
+    polygon.bindTooltip(text);
+    polygon.on("click", () => {
+      const check = checks.get(zip);
+      if (check) check.click();
+      else inspect(zip, feature.properties.place);
+    });
+    return polygon;
+  }
+  function show(polygons) {
+    const near = map.getBounds().pad(0.25);
+    shapes.forEach((polygon, zip) => {
+      if (polygons.get(zip) === polygon && near.intersects(polygon.getBounds())) return;
+      polygon.remove();
+      shapes.delete(zip);
+    });
+    polygons.forEach((polygon, zip) => {
+      if (shapes.has(zip) || !near.intersects(polygon.getBounds())) return;
+      shapes.set(zip, polygon);
+      polygon.zipSelected = null; // Its path element is new, so always restyle.
+      polygon.addTo(map);
+      restyle(polygon, zip);
+    });
+    status.textContent = !shapes.size
+      ? "No ZIP boundaries here. Pan toward Marietta or use the ZIP list."
+      : `Census ZCTA ${release}. Click ZIPs to select; outlines approximate ZIP areas. Missing polygons remain selectable in the list.`;
+  }
   async function load() {
-    if (controller) controller.abort();
+    controller?.abort();
+    const view = map.getBounds(), detail = map.getZoom() < 10 ? "coarse" : "fine";
+    const {polygons, areas} = cache[detail];
+    if (areas.some(area => area.contains(view))) return show(polygons);
     controller = new AbortController();
-    const b = map.getBounds(), url = new URL(document.getElementById("zip-map").dataset.boundariesUrl, location.href);
-    url.searchParams.set("bbox", [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(","));
+    const b = view.pad(0.25), url = new URL(map.getContainer().dataset.boundariesUrl, location.href);
+    const west = Math.max(b.getWest(), -180), east = Math.min(b.getEast(), 180);
+    const south = Math.max(b.getSouth(), -90), north = Math.min(b.getNorth(), 90);
+    url.searchParams.set("bbox", [west, south, east, north].join(","));
+    url.searchParams.set("detail", detail);
     try {
       const response = await fetch(url, {signal: controller.signal});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Boundaries unavailable.");
       if (!surface.isConnected && !pending) draw.disabled = false;
-      if (layer) map.removeLayer(layer);
-      layer = L.geoJSON(data, {style, onEachFeature(feature, polygon) {
-        const zip = feature.properties.zip, row = rows.get(zip);
-        const text = document.createElement("span");
-        text.textContent = `ZIP ${zip} — ${groups.find(g => g.id === row?.group)?.name || "No configured delivery ZIP"}`;
-        polygon.bindTooltip(text);
-        polygon.on("click", () => {
-          const check = checks.get(zip);
-          if (check) check.click();
-          else inspect(zip, feature.properties.place);
-        });
-      }}).addTo(map);
-      update();
-      status.textContent = !data.features.length
-        ? "No ZIP boundaries here. Pan toward Marietta or use the ZIP list."
-        : `Census ZCTA ${data.metadata.release}. Click ZIPs to select; outlines approximate ZIP areas. Missing polygons remain selectable in the list.`;
+      release = data.metadata.release;
+      data.features.forEach(feature => {
+        const zip = feature.properties.zip;
+        if (!polygons.has(zip)) polygons.set(zip, polygonFor(feature));
+      });
+      areas.push(L.latLngBounds([south, west], [north, east]));
+      show(polygons);
     } catch (error) {
       if (error.name !== "AbortError") status.textContent = `${error.message}`;
     }
   }
-  map.on("moveend", load); load();
+  // A wheel gesture can end several zooms in a row. Load once it settles.
+  map.on("moveend", () => { clearTimeout(timer); timer = setTimeout(load, 120); });
+  load();
 })();

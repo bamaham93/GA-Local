@@ -251,6 +251,35 @@ def test_boundaries_disabled_refresh_or_missing_geos_never_changes_pricing(
     assert list(ZipDeliveryRate.objects.values()) == before
 
 
+def test_boundaries_detail_is_compressed_and_simplified_once(editor):
+    client, _, _, _ = editor
+    url = reverse("webtools_zip_delivery_boundaries")
+    query = {"bbox": "-84.7,33.8,-84.4,34.1"}
+    zcta._shape_json.cache_clear()
+    fine = client.get(url, query)
+    assert fine.json()["metadata"]["release"]
+    simplified = zcta._shape_json.cache_info().misses
+    assert simplified == len(fine.json()["features"]) > 1
+    assert client.get(url, query).content == fine.content
+    assert zcta._shape_json.cache_info().misses == simplified
+
+    coarse = client.get(url, {**query, "detail": "coarse"})
+    assert len(coarse.content) < len(fine.content) / 2
+    for response in (fine, coarse):
+        features = response.json()["features"]
+        assert len(features) == simplified
+        assert all(f["geometry"]["coordinates"] for f in features)
+    marietta = next(
+        f for f in coarse.json()["features"] if f["properties"]["zip"] == "30064"
+    )
+    assert marietta["properties"]["place"] == "Marietta, GA"
+
+    packed = client.get(url, query, headers={"Accept-Encoding": "gzip"})
+    assert packed.headers["Content-Encoding"] == "gzip"
+    assert len(packed.content) < len(fine.content) / 2
+    assert client.get(url, {**query, "detail": "other"}).status_code == 400
+
+
 def test_preparation_explicit_repair_records_provenance_and_keeps_multipart(tmp_path):
     data = json.loads(FIXTURE.read_text())
     data["features"][0]["geometry"] = {
