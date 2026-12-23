@@ -49,7 +49,7 @@ TRIM_BOARD = 0.1
 WINDOW_SILL = 40 / 12  # above the inside floor
 RIDGE_VENT_HEIGHT = 0.14
 WALL_DEFAULT = 6.5
-GARAGE_MIN_WALL = 8.0
+GARAGE_MIN_WALL = 88 / 12  # 7'4", confirmed by Green Acres, December 2026
 
 # Designer style ID -> roof shape, as in static/shed_designer/data.js.
 PROFILES = {
@@ -73,7 +73,7 @@ STYLE_WALLS = {
     "quaker": (7.0, 6.0),
     "monterey": (6.5, 7.75),
     "studio": (None, 6.0),
-    **{style: (8.0, 8.0) for style in PROFILES if style.endswith("-garage")},
+    **{style: (GARAGE_MIN_WALL, GARAGE_MIN_WALL) for style in PROFILES if style.endswith("-garage")},
 }
 HIP_PITCH = 6 / 12
 GAMBREL_RISE = ((8, 30.7), (10, 36.7), (12, 39.7))  # feet wide, inches of rise

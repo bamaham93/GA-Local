@@ -70,7 +70,7 @@ class GeometryFromDesignTests(SimpleTestCase):
             wall_heights("a-frame", 12, wall_raise_inches=12, settings={}), (7.5, 7.5)
         )
         self.assertEqual(
-            wall_heights("a-frame", 12, has_garage=True, settings={}), (8, 8)
+            wall_heights("a-frame", 12, has_garage=True, settings={}), (88 / 12, 88 / 12)
         )
         self.assertEqual(
             wall_heights("a-frame", 12, settings={"wallDefault": 7}), (7, 7)

@@ -11,13 +11,13 @@ const ft = (f, i = 0) => f + i / 12;
 
 export const DEFAULT_SETTINGS = {
   wallDefault: ft(6, 6),          // Lantz 2026, p. 3
-  garageMinWall: ft(8),           // walls are raised to at least this when a garage door is added
+  garageMinWall: ft(7, 4),           // walls are raised to at least this when a garage door is added
   styleWalls: {
     'mini-barn': { front: ft(4), back: ft(4) },
     quaker: { front: ft(7), back: ft(6) },
     monterey: { front: ft(6, 6), back: ft(7, 9) },
     studio: { back: ft(6) },
-    ...Object.fromEntries(STYLES.filter((s) => s.garage).map((s) => [s.id, { front: ft(8), back: ft(8) }])),
+    ...Object.fromEntries(STYLES.filter((s) => s.garage).map((s) => [s.id, { front: ft(7, 4), back: ft(7, 4) }])),
   },
 };
 
