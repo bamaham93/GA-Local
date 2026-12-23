@@ -17,6 +17,7 @@ A rule sends to an **Always send to** list. It can also have an **Optional recip
 | Event | Raised by | Not raised by |
 | --- | --- | --- |
 | `shed_sold` | The Sold button (`sell_shed`); an admin's **Resend** | Receiving a pre-sold shed, editing status, imports |
+| `load_ordered` | **Send email** on the load-ordered preview | Ordering a load, changing dates, opening the preview |
 
 Load received still uses its own ntfy hook on `TruckLoad` and sends no email. Set Tag sales keep their own workflow and recipients.
 
@@ -49,3 +50,14 @@ Tests cannot reach live services: `conftest.py` blocks outgoing `requests` calls
 ## Not built yet
 
 Load-received emails (Phase 3), the template editor (4), a transactional outbox with a worker (5) and customer messages (6). Delivery is still synchronous.
+
+## Load ordered email
+
+Issue #651. On an ordered load, **Send Load Ordered Email** on Load Review opens a preview of the exact email and trailer picture. Nothing is sent until someone presses **Send email**. Ordering the load or changing its dates never sends.
+
+- **Setup:** add addresses to **Load ordered: always send to** and **Load ordered: optional recipients** under Admin → Notifications → Recipient lists. Both start empty, so nothing can be sent before that.
+- **Who can send:** staff, Management, Admin, or anyone allowed to change truck loads.
+- **If the load changes after the preview opens**, CrossCut sends nothing and shows the updated preview.
+- **Sending again** needs a tick in **Send it again**. The history shows earlier sends, who sent them and who received them.
+- Everyone on one email can see the other addresses.
+- The picture is drawn on the server from the same plan as Load Review. Cargo that is not on the plan is named, never drawn.

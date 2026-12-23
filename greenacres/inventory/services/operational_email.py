@@ -4,9 +4,10 @@ from __future__ import annotations
 import logging
 import smtplib
 import socket
+from email.message import MIMEPart
 
 from django.conf import settings
-from django.core.mail import get_connection, send_mail
+from django.core.mail import EmailMultiAlternatives, get_connection, send_mail
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +164,41 @@ def record_operational_email_attempt(
         logger.exception("Failed to record operational email attempt")
 
 
+def _send_with_images(
+    subject, body, from_email, recipients, connection, html_body, images
+):
+    connection = connection or get_connection(fail_silently=False)
+    message = EmailMultiAlternatives(
+        subject, body, from_email, recipients, connection=connection
+    )
+    if html_body:
+        message.attach_alternative(html_body, "text/html")
+    for image in images:
+        inline = MIMEPart()
+        inline.set_content(
+            image.content,
+            maintype="image",
+            subtype=image.subtype,
+            disposition="inline",
+            cid=f"<{image.cid}>",
+        )
+        message.attach(inline)
+        message.attach(image.filename, image.content, f"image/{image.subtype}")
+    try:
+        # Connect first: a failure here is certain, because nothing was sent yet.
+        connection.open()
+    except Exception as exc:
+        exc.before_send = True
+        raise
+    try:
+        return message.send(fail_silently=False)
+    finally:
+        try:
+            connection.close()
+        except Exception:  # the message was already answered; closing cannot undo it
+            logger.warning("SMTP connection did not close cleanly", exc_info=True)
+
+
 def send_operational_email(
     *,
     subject: str,
@@ -174,8 +210,13 @@ def send_operational_email(
     smtp_username: str | None = None,
     smtp_password: str | None = None,
     attempt_details: dict[str, object] | None = None,
+    images=(),
 ) -> tuple[bool, int, str, dict[str, object]]:
-    """Send one operational email and return structured SMTP-attempt details."""
+    """Send one operational email and return structured SMTP-attempt details.
+
+    ``images`` are ``notifications.events.InlineImage`` values. Each one is embedded
+    for the HTML body and attached as an ordinary file.
+    """
     subject = apply_environment_subject_suffix(subject)
     recipients = _recipient_list(recipient)
     recipient_label = ", ".join(recipients)
@@ -215,18 +256,23 @@ def send_operational_email(
         "smtp_username": effective_smtp_username,
     }
     try:
-        sent_count = send_mail(
-            subject,
-            body,
-            from_email,
-            recipients,
-            fail_silently=False,
-            connection=connection,
-            html_message=html_body,
-        )
+        if images:
+            sent_count = _send_with_images(
+                subject, body, from_email, recipients, connection, html_body, images
+            )
+        else:
+            sent_count = send_mail(
+                subject,
+                body,
+                from_email,
+                recipients,
+                fail_silently=False,
+                connection=connection,
+                html_message=html_body,
+            )
     except Exception as exc:
         details = {**(attempt_details or {}), **smtp_exception_details(exc)}
-        if smtp_outcome_is_uncertain(exc):
+        if smtp_outcome_is_uncertain(exc) and not getattr(exc, "before_send", False):
             details["uncertain"] = True
         error_message = smtp_user_error_message(exc)
         record_operational_email_attempt(

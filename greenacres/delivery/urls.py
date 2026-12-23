@@ -2,6 +2,7 @@ from django.urls import path
 from inventory.views import add_extra_load_item
 
 from . import views
+from .load_email_views import load_ordered_email
 
 urlpatterns = [
     path(
@@ -93,6 +94,11 @@ urlpatterns = [
         "loads/<int:load_id>/mark-ordered/",
         views.mark_load_ordered,
         name="mark_load_ordered",
+    ),
+    path(
+        "loads/<int:load_id>/ordered-email/",
+        load_ordered_email,
+        name="load_ordered_email",
     ),
     path(
         "loads/<int:load_id>/advance-lane/",

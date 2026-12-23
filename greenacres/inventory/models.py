@@ -1621,6 +1621,7 @@ class NotificationDelivery(models.Model):
         SHED_SOLD = "shed_sold", _("Shed sold")
         LOAD_RECEIVED = "load_received", _("Load received")
         SET_TAG_SOLD = "set_tag_sold", _("Set Tag / Set Invoice sold")
+        LOAD_ORDERED = "load_ordered", _("Load ordered")
 
     class Channel(models.TextChoices):
         EMAIL = "email", _("Email")
