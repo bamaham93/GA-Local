@@ -93,6 +93,12 @@
             el.style.width = element.w / width * 100 + "%";
             el.style.height = element.h / height * 100 + "%";
             el.style.fontSize = (element.font_size || 10) / width * 100 + "cqw";
+            el.style.fontWeight = element.bold ? "700" : "400";
+            el.style.fontStyle = element.italic ? "italic" : "normal";
+            el.classList.toggle("is-underlined", Boolean(element.underline));
+            if (element.stroke_width_pt) {
+                el.style.setProperty("--stroke", element.stroke_width_pt / width * 100 + "cqw");
+            }
 
             if (element.type === "table") {
                 const headerWidth = Math.min(45, 160 / (element.columns.length + 1));
@@ -203,6 +209,47 @@
             grid.append(col);
         }
         parent.append(grid);
+    }
+
+    const textStyles = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["underline", "U", "Underline"]];
+
+    function styleSettings(parent, element) {
+        const group = node("div", "btn-group mb-2 me-2");
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", element.type === "table" ? "Heading text style" : "Text style");
+        for (const [key, caption, name] of textStyles) {
+            const toggle = button(caption, () => {
+                element[key] = !element[key];
+                toggle.classList.toggle("active", element[key]);
+                toggle.setAttribute("aria-pressed", String(element[key]));
+                changed();
+            });
+            toggle.classList.toggle("active", Boolean(element[key]));
+            toggle.setAttribute("aria-pressed", String(Boolean(element[key])));
+            toggle.setAttribute("aria-label", name);
+            toggle.title = name;
+            group.append(toggle);
+        }
+        parent.append(group);
+        // Plain text has no outline, mark or grid to thicken.
+        if (element.type === "text") return;
+        const input = node("input", "form-control form-control-sm");
+        input.type = "number";
+        input.min = 0.25;
+        input.max = 6;
+        input.step = 0.25;
+        input.placeholder = "Default (0.7)";
+        input.value = element.stroke_width_pt ?? "";
+        input.addEventListener("change", () => {
+            if (input.value === "") {
+                delete element.stroke_width_pt;
+            } else {
+                element.stroke_width_pt = Math.min(6, Math.max(0.25, Math.round(input.valueAsNumber * 4) / 4));
+                input.value = element.stroke_width_pt;
+            }
+            changed();
+        });
+        labeled(parent, "Line width (pt)", input);
     }
 
     function ruleSettings(parent, rule) {
@@ -366,6 +413,7 @@
             tokensSelect.value = "";
             label.focus();
         });
+        styleSettings(properties, element);
         if (element.type === "box") dropdown(properties, "Box style", marks.slice(1), element.style, value => {
             element.style = value;
             changed();
@@ -472,7 +520,8 @@
     preview.addEventListener("submit", () => {
         preview.elements.layout_data.value = JSON.stringify(documentData());
     });
-    save.addEventListener("click", async () => {
+    // Resolves true only when everything on screen has been saved.
+    async function saveLayout() {
         const payload = JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
         save.disabled = true;
         setStatus("Saving…");
@@ -486,16 +535,18 @@
             if (!response.ok) throw new Error(result.error || "Save failed.");
             dirty = payload !== JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
             setStatus(dirty ? "Layout saved. Newer edits are unsaved." : "Layout saved.");
+            return !dirty;
         } catch (error) {
             setStatus("Could not save layout. " + error.message, true);
+            return false;
         } finally {
             save.disabled = false;
         }
-    });
+    }
+    save.addEventListener("click", saveLayout);
+    window.buildsheetEditor = { isDirty: () => dirty, save: saveLayout, discard: () => { dirty = false; } };
     window.addEventListener("beforeunload", event => {
         if (dirty) event.preventDefault();
     });
     renderEditor();
 })();
-
-

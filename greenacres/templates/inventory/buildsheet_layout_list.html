@@ -101,6 +101,8 @@
                 <td class="text-end">
                     <a href="{% url 'buildsheet_layout_editor' pk=layout.pk %}"
                        class="btn btn-sm btn-outline-primary me-1">Edit</a>
+                    <a href="{% url 'duplicate_native_buildsheet' pk=layout.pk %}"
+                       class="btn btn-sm btn-outline-secondary me-1">Make a Copy</a>
                     <form method="post" action="{% url 'buildsheet_layout_delete' pk=layout.pk %}"
                           class="d-inline"
                           onsubmit="return confirm('Delete layout \'{{ layout.name|escapejs }}\'? This cannot be undone.');">
