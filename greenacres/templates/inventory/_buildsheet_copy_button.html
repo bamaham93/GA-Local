@@ -1,0 +1,12 @@
+{% load static %}
+<a href="{% url 'duplicate_native_buildsheet' layout.pk %}" class="btn btn-outline-secondary" data-copy-layout>Make a Copy</a>
+<dialog id="copy-unsaved" aria-labelledby="copy-unsaved-title">
+    <h5 id="copy-unsaved-title">You have unsaved changes</h5>
+    <p>Which version should be copied?</p>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-success" data-copy-choice="save">Save and copy</button>
+        <button type="button" class="btn btn-outline-secondary" data-copy-choice="saved">Copy saved version</button>
+        <button type="button" class="btn btn-link" data-copy-choice="cancel">Cancel</button>
+    </div>
+</dialog>
+<script src="{% static 'inventory/buildsheet_copy.js' %}" defer></script>
