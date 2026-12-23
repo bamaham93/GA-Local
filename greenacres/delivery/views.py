@@ -60,6 +60,8 @@ from inventory.views import _get_checklist_payload
 from stores.decorators import management_required
 from stores.helpers import is_admin, is_management
 
+from greenacres.responses import form_errors, save_response
+
 # Constants
 TOP_DECK_LENGTH = Decimal(10)
 TOP_DECK_OVERHANG_MAX = Decimal(
@@ -600,14 +602,6 @@ def review_load(request, load_id):
     return render(request, "delivery/review_load.html", context)
 
 
-def _plan_response(request, return_to, message, *, error=False):
-    """Inline feedback for the planner, redirects for ordinary form submissions."""
-    if request.headers.get("Accept") == "application/json":
-        return JsonResponse({"message": message}, status=400 if error else 200)
-    (messages.error if error else messages.success)(request, message)
-    return redirect(return_to)
-
-
 @management_required
 @require_POST
 def update_shed_height_override(request, shed_id):
@@ -622,7 +616,7 @@ def update_shed_height_override(request, shed_id):
             feet_value = int(feet)
             inches_value = int(inches or "0")
         except (TypeError, ValueError):
-            return _plan_response(
+            return save_response(
                 request,
                 _safe_return_url(request),
                 "Enter a valid height in feet and inches.",
@@ -630,7 +624,7 @@ def update_shed_height_override(request, shed_id):
             )
         total_inches = feet_value * 12 + inches_value
         if feet_value < 0 or not 0 <= inches_value < 12 or not 1 <= total_inches <= 360:
-            return _plan_response(
+            return save_response(
                 request,
                 _safe_return_url(request),
                 "Overall height must be between 1 inch and 30 feet.",
@@ -641,7 +635,7 @@ def update_shed_height_override(request, shed_id):
             request.POST.get("height_override_note") or ""
         ).strip()[:240]
     shed.save(update_fields=["overall_height_override_inches", "height_override_note"])
-    return _plan_response(
+    return save_response(
         request,
         _safe_return_url(request),
         f"Overall height updated for shed {shed.serial}.",
@@ -658,7 +652,7 @@ def update_shed_height_profile(request):
         feet = int(request.POST.get("height_feet", ""))
         inches = int(request.POST.get("height_inches", ""))
     except (TypeError, ValueError):
-        return _plan_response(
+        return save_response(
             request,
             return_to,
             "Enter a valid default height in feet and inches.",
@@ -667,11 +661,11 @@ def update_shed_height_profile(request):
     if style not in dict(Shed.Style.choices) or (
         width and width not in dict(Shed.Width.choices)
     ):
-        return _plan_response(
+        return save_response(
             request, return_to, "Choose a valid shed style and width.", error=True
         )
     if feet < 0 or not 0 <= inches < 12 or not 1 <= feet * 12 + inches <= 360:
-        return _plan_response(
+        return save_response(
             request,
             return_to,
             "Default height must be between 1 inch and 30 feet.",
@@ -683,7 +677,7 @@ def update_shed_height_profile(request):
         width=width,
         defaults={"base_height_ft": encoded_height},
     )
-    return _plan_response(request, return_to, "Shed height default saved.")
+    return save_response(request, return_to, "Shed height default saved.")
 
 
 @management_required
@@ -706,14 +700,14 @@ def update_height_alert_settings(request):
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):
-            return _plan_response(
+            return save_response(
                 request,
                 return_to,
                 "Height thresholds and adjustments must be whole inches.",
                 error=True,
             )
         if not 0 <= value <= 360:
-            return _plan_response(
+            return save_response(
                 request,
                 return_to,
                 "Height thresholds and adjustments must be 0-360 inches.",
@@ -725,7 +719,7 @@ def update_height_alert_settings(request):
         < settings["warning_threshold_inches"]
         < settings["danger_threshold_inches"]
     ):
-        return _plan_response(
+        return save_response(
             request,
             return_to,
             "Caution must be below Warning, and Warning below Danger.",
@@ -734,7 +728,7 @@ def update_height_alert_settings(request):
     for name in ("caution_message", "warning_message", "danger_message"):
         message = (request.POST.get(name) or "").strip()
         if not message:
-            return _plan_response(
+            return save_response(
                 request, return_to, "Each height alert needs a message.", error=True
             )
         settings[name] = message[:240]
@@ -749,7 +743,7 @@ def update_height_alert_settings(request):
     )
     rule.config = {**(rule.config or {}), **settings}
     rule.save(update_fields=["config", "updated_at"])
-    return _plan_response(
+    return save_response(
         request, return_to, "Height alert thresholds and adjustments saved."
     )
 
@@ -839,14 +833,14 @@ def update_load_visualization_defaults(request, load_id):
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):
-            return _plan_response(
+            return save_response(
                 request,
                 return_to,
                 f"{name.replace('_', ' ').title()} must be 0-120 inches.",
                 error=True,
             )
         if not 0 <= value <= 120:
-            return _plan_response(
+            return save_response(
                 request,
                 return_to,
                 f"{name.replace('_', ' ').title()} must be 0-120 inches.",
@@ -856,7 +850,7 @@ def update_load_visualization_defaults(request, load_id):
     configs = dict(load.item_configs or {})
     configs["_defaults"] = defaults
     TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
-    return _plan_response(
+    return save_response(
         request, return_to, "Load visualization length defaults updated."
     )
 
@@ -955,11 +949,12 @@ def update_load_driver(request, load_id):
     if form.is_valid():
         # Tracking only: don't run date propagation, notifications or calendar hooks.
         TruckLoad.objects.filter(pk=load.pk).update(driver=form.cleaned_data["driver"])
-        messages.success(request, "Load driver updated.")
-    else:
-        for error in form.errors.get("driver", []):
-            messages.error(request, error)
-    return redirect("review_load", load_id=load_id)
+    return save_response(
+        request,
+        reverse("review_load", args=[load_id]),
+        form_errors(form) or "Load driver updated.",
+        error=not form.is_valid(),
+    )
 
 
 @require_POST
@@ -967,23 +962,18 @@ def update_load_dates(request, load_id):
     load = get_object_or_404(TruckLoad, id=load_id)
     old_order_date = load.order_date
     old_ordered = load.ordered
+    return_to = reverse("review_load", args=[load_id])
     form = TruckLoadDatesForm(request.POST, instance=load)
-    if form.is_valid():
-        load = form.save(commit=False)
-        load.save(
-            update_fields=["ordered", "order_date", "pickup_date", "received_date"]
-        )
-        if load.ordered and (not old_ordered or load.order_date != old_order_date):
-            mark_load_ordered_service(
-                load, ordered_date=load.order_date, user=request.user
-            )
-    else:
-        for error in form.non_field_errors():
-            messages.error(request, error)
-        for field in form:
-            for error in field.errors:
-                messages.error(request, f"{field.label}: {error}")
-    return redirect("review_load", load_id=load_id)
+    if not form.is_valid():
+        return save_response(request, return_to, form_errors(form), error=True)
+    load = form.save(commit=False)
+    if form.changed_data:
+        load.save(update_fields=form.changed_data)
+    if load.ordered and (not old_ordered or load.order_date != old_order_date):
+        mark_load_ordered_service(load, ordered_date=load.order_date, user=request.user)
+    # Ordering a load without a date fills in today, so report what was stored.
+    values = {name: getattr(load, name) for name in form.fields}
+    return save_response(request, return_to, "Load dates updated.", values=values)
 
 
 @require_POST
@@ -1458,8 +1448,15 @@ def load_planning_dashboard(request):
     """
     scope = normalize_load_planning_scope(request.GET.get("scope"))
 
+    # A card refreshes itself after its dates are saved, even when the new dates
+    # take it out of the current scope or window.
+    card_id = request.GET.get("card", "")
+    if card_id.isdecimal():
+        shown = Q(pk=card_id)
+    else:
+        shown = load_planning_window_filter() & load_planning_scope_filter(scope)
     qs = (
-        TruckLoad.objects.filter(load_planning_window_filter())
+        TruckLoad.objects.filter(shown)
         .order_by("-year", "-load_number")
         .prefetch_related(
             "shed_set",
@@ -1468,8 +1465,6 @@ def load_planning_dashboard(request):
             "shed_shipment_parts",
         )
     )
-
-    qs = qs.filter(load_planning_scope_filter(scope))
     loads = list(qs)
     calendar_dates_by_load_id = _dashboard_delivery_dates()
 

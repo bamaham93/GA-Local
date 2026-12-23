@@ -194,6 +194,21 @@ class LeadTimeIndexTests(TestCase):
         lead_time.refresh_from_db()
         self.assertEqual(lead_time.lead_time, "6-8")
 
+    def test_autosave_returns_the_stored_lead_time_or_the_reason(self):
+        self.user.groups.add(Group.objects.create(name="Management"))
+        lead_time = LeadTime.objects.get(manufacturer=self.active)
+        url = reverse("update_lead_time", args=[lead_time.pk])
+        headers = {"Accept": "application/json"}
+
+        response = self.client.post(url, {"lead_time": " 6-8 "}, headers=headers)
+        self.assertEqual(response.json()["values"], {"lead_time": "6-8"})
+
+        response = self.client.post(url, {"lead_time": "soon"}, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("such as 6 or 6-8", response.json()["message"])
+        lead_time.refresh_from_db()
+        self.assertEqual(lead_time.lead_time, "6-8")
+
     def test_non_management_user_cannot_update_lead_time(self):
         lead_time = LeadTime.objects.get(manufacturer=self.active)
 

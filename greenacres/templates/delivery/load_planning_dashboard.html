@@ -16,6 +16,10 @@
     border-left: 6px solid var(--load-dark);
     overflow: hidden;
   }
+  /* The outline follows the warning badges, which refresh after dates are saved. */
+  .load-card:not(:has(.load-card-header .badge)) { border: 0; }
+  .load-card:has(.load-card-header .badge) { border-color: var(--bs-warning); }
+  .load-card:has(.load-card-header .badge.bg-danger) { border-color: var(--bs-danger); }
   .load-card .load-card-header {
     background: var(--load-dark);
     color: #fff;
@@ -111,7 +115,7 @@
   </div>
 
   <!-- Summary stats bar -->
-  <div class="row g-3 mb-4">
+  <div class="row g-3 mb-4" id="load-summary">
     <div class="col-6 col-lg">
       <a href="?scope=active" class="text-decoration-none">
         <div class="card text-center {% if scope == 'active' %}border-primary{% endif %}">
@@ -165,7 +169,7 @@
   </div>
 
   <!-- Scope filter tabs -->
-  <ul class="nav nav-tabs mb-4">
+  <ul class="nav nav-tabs mb-4" id="load-scopes">
     <li class="nav-item">
       <a class="nav-link {% if scope == 'active' %}active{% endif %}" href="?scope=active">
         Active Work
@@ -196,8 +200,14 @@
   <!-- Load cards -->
   {% for meta in loads_with_meta %}
   {% with load=meta.load %}
-  <div class="card load-card {{ meta.palette_class }} mb-4 {% if meta.max_warning_level == 'danger' %}border-danger{% elif meta.max_warning_level == 'warning' %}border-warning{% else %}border-0{% endif %} shadow-sm">
-    <div class="card-header load-card-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+  <div class="card load-card {{ meta.palette_class }} mb-4 shadow-sm">
+    {# After the dates are saved, refresh what this card and the counts show but leave the date fields alone. #}
+    <div class="card-header load-card-header d-flex justify-content-between align-items-start flex-wrap gap-2"
+         id="load-{{ load.id }}-header"
+         hx-get="{% url 'load_planning_dashboard' %}?scope={{ scope }}&amp;card={{ load.id }}"
+         hx-trigger="autosave:saved from:#load-{{ load.id }}-dates" hx-swap="outerHTML"
+         hx-select="#load-{{ load.id }}-header"
+         hx-select-oob="#load-{{ load.id }}-items,#load-summary,#load-scopes,#operational-process">
       <div>
         <h5 class="mb-0">
           <a href="{% url 'review_load' load.id %}" class="text-decoration-none fw-bold">
@@ -267,28 +277,51 @@
     <!-- Collapsible date form -->
     <div class="collapse" id="dates-form-{{ load.id }}">
       <div class="card-body border-bottom bg-light">
-        <form method="post" action="{% url 'update_load_dates' load.id %}" class="row g-2 align-items-end">
+        <form method="post" action="{% url 'update_load_dates' load.id %}" class="row g-2 align-items-end" id="load-{{ load.id }}-dates"
+              hx-post="{% url 'update_load_dates' load.id %}" hx-trigger="autosave" hx-swap="none" data-autosave>
           {% csrf_token %}
           <div class="col-auto">
-            <label class="form-label small mb-0">Pickup Date</label>
+            <label class="form-label small mb-0" for="{{ meta.dates_form.pickup_date.id_for_label }}">Pickup Date</label>
             {{ meta.dates_form.pickup_date }}
           </div>
           <div class="col-auto">
-            <label class="form-label small mb-0">Received Date</label>
+            <label class="form-label small mb-0" for="{{ meta.dates_form.received_date.id_for_label }}">Received Date</label>
             {{ meta.dates_form.received_date }}
           </div>
-          <div class="col-auto">
-            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+          <div class="col-auto pb-2">
+            <span class="small text-muted" data-autosave-status role="status">Changes save automatically</span>
           </div>
         </form>
-        {% for error in meta.dates_form.non_field_errors %}
-          <div class="text-danger small mt-1">{{ error }}</div>
-        {% endfor %}
       </div>
     </div>
 
     <!-- Assigned items -->
-    <div class="card-body p-0">
+    <div class="card-body p-0" id="load-{{ load.id }}-items">
+      {% if meta.historical_warnings %}
+      <div class="modal fade" id="past-alerts-modal-{{ load.id }}" tabindex="-1"
+           aria-labelledby="past-alerts-label-{{ load.id }}" aria-hidden="true">
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="past-alerts-label-{{ load.id }}">
+                Past Alerts — {{ load.year }} Load #{{ load.load_number }}
+              </h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              {% for warning in meta.historical_warnings %}
+                <div class="alert alert-{{ warning.level }} py-2" role="alert">
+                  {{ warning.message }}
+                </div>
+              {% endfor %}
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
       {% if meta.total_items == 0 %}
         <div class="p-3 text-muted fst-italic">No items assigned to this load.</div>
       {% else %}
@@ -457,37 +490,6 @@
   {% endwith %}
   {% empty %}
   <div class="text-muted fst-italic py-4 text-center">No loads found for the selected filter.</div>
-  {% endfor %}
-
-  <!-- Past-alerts modals for received loads -->
-  {% for meta in loads_with_meta %}
-  {% if meta.historical_warnings %}
-  {% with load=meta.load %}
-  <div class="modal fade" id="past-alerts-modal-{{ load.id }}" tabindex="-1"
-       aria-labelledby="past-alerts-label-{{ load.id }}" aria-hidden="true">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="past-alerts-label-{{ load.id }}">
-            Past Alerts — {{ load.year }} Load #{{ load.load_number }}
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          {% for warning in meta.historical_warnings %}
-            <div class="alert alert-{{ warning.level }} py-2" role="alert">
-              {{ warning.message }}
-            </div>
-          {% endfor %}
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  {% endwith %}
-  {% endif %}
   {% endfor %}
 
 </div>

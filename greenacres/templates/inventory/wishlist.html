@@ -23,7 +23,10 @@
 {% if ENABLE_REVIEW_TASK_HUB %}
 {% include 'inventory/partials/review_task_hub.html' %}
 {% endif %}
-<div class="d-flex justify-content-end mb-3">
+{# Assigning a shed to a load changes the audit and the process strip, so refresh both. #}
+<div class="d-flex justify-content-end mb-3" id="load-audit-summary"
+     hx-get="" hx-trigger="autosave:saved from:body" hx-swap="outerHTML"
+     hx-select="#load-audit-summary" hx-select-oob="#load-audit-body,#operational-process">
     <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#loadAuditModal">
         {% cc_icon "warning" "warning" %}
         Load Audit

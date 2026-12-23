@@ -19,6 +19,8 @@ from django.views.decorators.http import require_GET, require_POST
 from stores.decorators import management_required
 from stores.helpers import get_default_store
 
+from greenacres.responses import save_response
+
 from .buildsheet_native import (
     NATIVE_FORMAT,
     PAGE_HEIGHT,
@@ -754,34 +756,36 @@ def wishlist(request):
 @require_POST
 def update_to_order_load(request, shed_id):
     shed = get_object_or_404(Shed, pk=shed_id, status=Shed.Status.TO_ORDER)
+    return_to = f"{reverse('wishlist')}#to-order-stage"
     if POShippingShedLink.objects.filter(shed=shed, received_quantity__gt=0).exists():
-        messages.error(
+        return save_response(
             request,
+            return_to,
             "This shed has a received quantity on its PO and cannot be assigned to a load.",
+            error=True,
         )
-        return redirect(f"{reverse('wishlist')}#to-order-stage")
     load_id = (request.POST.get("load") or "").strip()
     if load_id:
         try:
             load = TruckLoad.objects.get(pk=int(load_id))
         except (TypeError, ValueError, TruckLoad.DoesNotExist):
-            messages.error(request, "Select a valid unreceived load.")
-            return redirect(f"{reverse('wishlist')}#to-order-stage")
-        if load.received_date and load.pk != shed.load_id:
-            messages.error(request, "Select a valid unreceived load.")
-            return redirect(f"{reverse('wishlist')}#to-order-stage")
+            load = None
+        if load is None or (load.received_date and load.pk != shed.load_id):
+            return save_response(
+                request, return_to, "Select a valid unreceived load.", error=True
+            )
         shed.load = load
         shed.pickup_date = load.pickup_date
         shed.save(update_fields=["load", "pickup_date"])
-        messages.success(request, f"Assigned {shed.serial} to {load}.")
+        message = f"Assigned {shed.serial} to {load}."
     else:
         shed.load = None
         shed.pickup_date = None
         shed.planner_assigned_deck = None
         shed.save(update_fields=["load", "pickup_date", "planner_assigned_deck"])
-        messages.success(request, f"Cleared load assignment for {shed.serial}.")
+        message = f"Cleared load assignment for {shed.serial}."
 
-    return redirect(f"{reverse('wishlist')}#to-order-stage")
+    return save_response(request, return_to, message)
 
 
 @login_required()

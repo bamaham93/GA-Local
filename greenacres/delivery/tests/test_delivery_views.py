@@ -849,6 +849,83 @@ class UpdateLoadDatesViewTests(TestCase):
         self.load.refresh_from_db()
         self.assertEqual(self.load.pickup_date, original_pickup)
 
+    def autosave(self, data):
+        return self.client.post(
+            reverse("update_load_dates", args=[self.load.id]),
+            data,
+            headers={"Accept": "application/json"},
+        )
+
+    def test_dates_without_order_fields_keep_the_order(self):
+        """The planning dashboard only posts pickup and received dates."""
+        self.load.ordered = True
+        self.load.order_date = date(2025, 5, 1)
+        self.load.save()
+
+        resp = self.autosave({"pickup_date": "2025-07-15", "received_date": ""})
+
+        self.assertEqual(resp.status_code, 200)
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.pickup_date, date(2025, 7, 15))
+        self.assertTrue(self.load.ordered)
+        self.assertEqual(self.load.order_date, date(2025, 5, 1))
+
+    def test_unchecking_ordered_is_saved(self):
+        self.load.ordered = True
+        self.load.order_date = date(2025, 5, 1)
+        self.load.save()
+
+        resp = self.autosave(
+            {
+                "order_date": "2025-05-01",
+                "pickup_date": "2025-06-01",
+                "received_date": "",
+            }
+        )
+
+        self.assertIs(resp.json()["values"]["ordered"], False)
+        self.load.refresh_from_db()
+        self.assertFalse(self.load.ordered)
+        self.assertEqual(self.load.order_date, date(2025, 5, 1))
+
+    def test_autosave_returns_the_filled_in_order_date(self):
+        resp = self.autosave(
+            {
+                "ordered": "on",
+                "order_date": "",
+                "pickup_date": "2025-06-01",
+                "received_date": "",
+            }
+        )
+
+        self.assertEqual(
+            resp.json()["values"],
+            {
+                "ordered": True,
+                "order_date": timezone.localdate().isoformat(),
+                "pickup_date": "2025-06-01",
+                "received_date": None,
+            },
+        )
+
+    def test_autosave_explains_rejected_dates(self):
+        for pickup, message in (
+            ("2025-08-05", "Received Date: Cannot be before the pickup date."),
+            ("", "Received Date: Set the pickup date first."),
+        ):
+            with self.subTest(pickup=pickup):
+                resp = self.autosave(
+                    {
+                        "order_date": "",
+                        "pickup_date": pickup,
+                        "received_date": "2025-08-01",
+                    }
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(resp.json()["message"].lower(), message.lower())
+        self.load.refresh_from_db()
+        self.assertIsNone(self.load.received_date)
+
     def test_404_for_nonexistent_load(self):
         resp = self.client.post(
             reverse("update_load_dates", args=[99999]),
@@ -1113,4 +1190,3 @@ class NextLoadNumberViewTests(TestCase):
         resp = self.client.get(reverse("next_load_number") + "?year=")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["next_number"], 1)
-

@@ -33,7 +33,7 @@ These features behave like mini-apps and benefit from fine-grained JS control.
 
 ## Rule 3 — JS is allowed for drag/drop coordination
 
-Drag-and-drop UX (e.g. delivery load planning) requires browser-native drag events which HTMX does not handle natively.  
+Drag-and-drop UX (e.g. delivery load planning) requires browser-native drag events which HTMX does not handle natively.
 Pattern:
 1. Attach drag events in JS.
 2. On drop, fire the assignment `fetch()` POST.
@@ -49,6 +49,40 @@ Inline scripts in templates are acceptable only for:
 - Third-party library calls that have no HTMX equivalent
 
 Business logic (API calls, rendering, data processing) belongs in static JS files under `greenacres/static/js/`.
+
+---
+
+## Rule 5 — Small inline forms save on change
+
+A form that edits a few fields of one record in place (assign a load, set a date,
+pick a driver) has no Save button. Changing a field saves it. Use HTMX with
+`static/js/autosave.js`, which `base.html` loads:
+
+```html
+<form method="post" action="{% url 'update_thing' thing.pk %}"
+      hx-post="{% url 'update_thing' thing.pk %}" hx-trigger="autosave" hx-swap="none"
+      data-autosave>
+  {% csrf_token %}
+  <select name="load">…</select>
+  <span data-autosave-status role="status"></span>
+</form>
+```
+
+- The view returns `greenacres.responses.save_response(...)`. It answers an
+  auto-save with JSON and an ordinary submission with a redirect. Pass `values`
+  when the stored value can differ from the posted one.
+- The script waits until a typed date is finished, shows Saving, Saved or the
+  error, and puts a rejected list or checkbox back to its stored value.
+- Only read fields that were posted. A page that shows part of a form must not
+  clear the rest.
+- Add `data-autosave-confirm="Question?"` to a field when setting it starts
+  something that clearing it would not undo.
+- Other parts of the page can refresh with
+  `hx-trigger="autosave:saved from:#the-form"`. Never replace the form itself,
+  because that loses focus and half-typed input.
+
+Keep an explicit button for forms that create a record, send something, change
+many records at once, or need several fields to be valid together.
 
 ---
 
