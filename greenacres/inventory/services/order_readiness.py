@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 from django.db.models import Q
 from django.urls import reverse
-from greenacres.designer_colors import PART_FIELDS
 from inventory.models import OrderVerification, Shed
 from inventory.services.order_spec import (
     PLACED,
@@ -20,6 +19,8 @@ from inventory.services.order_spec import (
     preview_exceptions,
     spec_fingerprint,
 )
+
+from greenacres.designer_colors import PART_FIELDS
 
 READY, REVIEW, BLOCKED = "ready", "review", "blocked"
 NOT_APPLICABLE, NOT_TRACKED = "na", "untracked"
