@@ -9,10 +9,7 @@
         <h2>{{ layout.name }}</h2>
         {% if layout.description %}<p class="text-muted mb-0">{{ layout.description }}</p>{% endif %}
     </div>
-    <form method="post" action="{% url 'duplicate_native_buildsheet' layout.pk %}">
-        {% csrf_token %}
-        <button class="btn btn-outline-secondary" id="duplicate-layout">Duplicate Saved Layout</button>
-    </form>
+    <div>{% include "inventory/_buildsheet_copy_button.html" %}</div>
 </div>
 
 <div id="native-buildsheet" data-save-url="{% url 'buildsheet_layout_save' layout.pk %}">
@@ -96,5 +93,3 @@
 {{ rule_fields|json_script:"native-fields" }}
 <script src="{% static 'inventory/buildsheet_native_editor.js' %}" defer></script>
 {% endblock %}
-
-
