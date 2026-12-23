@@ -101,7 +101,9 @@ def _extra_rows(load, positions):
         if hosts:
             placement = "Inside " + ", ".join(sorted(hosts))
         elif position:
-            placement = f"On the {'top' if position[0] == 'T' else 'lower'} deck ({position})"
+            placement = (
+                f"On the {'top' if position[0] == 'T' else 'lower'} deck ({position})"
+            )
         elif item.is_received:
             placement = "Already received"
         else:
@@ -175,7 +177,14 @@ def preview_html(message: RenderedMessage) -> str:
 def message_fingerprint(message: RenderedMessage, always, optional) -> str:
     """Changes when the content, the picture or either saved list changes."""
     digest = hashlib.sha256()
-    for part in (message.subject, message.body, message.html_body, *always, "|", *optional):
+    for part in (
+        message.subject,
+        message.body,
+        message.html_body,
+        *always,
+        "|",
+        *optional,
+    ):
         digest.update(part.encode() + b"\0")
     for image in message.images:
         digest.update(image.content)

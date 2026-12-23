@@ -7,9 +7,21 @@ from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
 from .designer_layout import designer_layout, floorplan_route
 from .designer_update import designer_update
+from .order_views import load_order_readiness, order_readiness, order_verification
 from .views_search import search_sheds
 
 urlpatterns = [
+    path("order-readiness/", order_readiness, name="order_readiness"),
+    path(
+        "order-readiness/loads/<int:load_id>/",
+        load_order_readiness,
+        name="load_order_readiness",
+    ),
+    path(
+        "sheds/<int:shed_id>/compare-order/",
+        order_verification,
+        name="order_verification",
+    ),
     path("set-tags/audit/", set_tag_audit_views.audit, name="set_tag_audit"),
     path("set-tags/audit/pdf/", set_tag_audit_views.audit_pdf, name="set_tag_audit_pdf"),
     path("set-tags/", set_tag_views.set_tag_list, name="set_tag_list"),

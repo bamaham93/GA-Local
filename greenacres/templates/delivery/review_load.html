@@ -5,7 +5,10 @@
   {% with active_load_workspace_tab="planning" %}
     {% include "partials/load_workspace_tabs.html" %}
   {% endwith %}
-  <h1 class="mb-4">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <h1 class="mb-0">Review Load #{{ load.load_number }} ({{ load.year }})</h1>
+    <a class="btn btn-outline-primary" href="{% url 'load_order_readiness' load.id %}">Order readiness</a>
+  </div>
 
   <div class="card mb-4">
     <div class="card-header">

@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container-xl py-4">
+  {% if load %}
+    <p class="mb-2"><a href="{% url 'review_load' load.id %}">← Back to load review</a></p>
+  {% else %}
+    {% with active_load_workspace_tab="orders" %}{% include "partials/load_workspace_tabs.html" %}{% endwith %}
+  {% endif %}
+  <h1 class="h2 mb-1">{{ heading }}</h1>
+  <p class="text-muted">{% if load %}The load and every shed on it.{% else %}Every shed in To Order.{% endif %} These checks do not stop ordering or printing.</p>
+
+  {% if load_readiness %}
+    <section class="border rounded bg-white p-3 mb-4">
+      <h2 class="h5">Load <span class="badge {{ load_readiness.badge }}">{{ load_readiness.label }}</span></h2>
+      <ul class="list-unstyled mb-0">
+        {% for check in load_readiness.checks %}
+          {% if show == "all" or check.open %}
+          <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span> <strong>{{ check.name }}.</strong> {{ check.detail }}
+            {% if check.open and check.url %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <div class="btn-group" role="group" aria-label="Filter">
+      <a class="btn btn-sm {% if show == 'all' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?show=all">All</a>
+      <a class="btn btn-sm {% if show == 'open' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?show=open">Needs attention</a>
+    </div>
+    {% for label, count in counts %}<span class="small">{{ label }}: <strong>{{ count }}</strong></span>{% endfor %}
+  </div>
+
+  {% for row in rows %}
+    {% with shed=row.subject %}
+    <section class="border rounded bg-white p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <h2 class="h5 mb-1">{{ shed.serial }} <span class="badge {{ row.badge }}">{{ row.label }}</span></h2>
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'order_verification' shed.id %}">Compare order</a>
+      </div>
+      <p class="mb-2">{{ shed.width }} × {{ shed.length }} {{ shed.get_style_display }}{% if not shed.NED %} · Signature{% endif %}
+        · Customer {{ shed.customer_code|default:"not set" }}
+        {% if row.verification.invoice_number %}· Invoice {{ row.verification.invoice_number }}{% endif %}
+        · {{ shed.manufacturer|default:"Manufacturer not set" }}
+        {% if not load %}· {% if shed.load %}<a href="{% url 'load_order_readiness' shed.load_id %}">{{ shed.load }}</a>{% else %}No load{% endif %}{% endif %}</p>
+      <ul class="list-unstyled mb-0">
+        {% for check in row.checks %}
+          {% if show == "all" or check.open %}
+          <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span> <strong>{{ check.name }}.</strong> {{ check.detail }}
+            {% if check.open and check.url %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </section>
+    {% endwith %}
+  {% empty %}
+    <p>{% if total %}Nothing needs attention.{% else %}No sheds here.{% endif %}</p>
+  {% endfor %}
+</div>
+{% endblock %}

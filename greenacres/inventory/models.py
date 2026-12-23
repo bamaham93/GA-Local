@@ -2101,3 +2101,6 @@ class FloorplanPlacement(models.Model):
             f"{self.shed.serial} · {self.option_assignment.option.name}"
             f" #{self.placement_index} @ ({self.pos_x:.1f}, {self.pos_y:.1f}) ft"
         )
+
+
+from .order_verification_models import OrderVerification  # noqa: E402,F401
