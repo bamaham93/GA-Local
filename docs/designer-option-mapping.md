@@ -23,8 +23,12 @@ remain attached on Designer updates.
   consolidates it into "Window: 24x36", preserving shed quantities and floorplan
   placements. Incompatible per-shed metadata is retained on an uncoded, unmapped
   legacy record and logged for review rather than discarded.
-- Per-window trim: SPOWT (Signature/Miratec), SONEDWT (Deluxe); shutters:
-  SOVS (one pair per selected window).
+- Per-window trim: SPOWT (Miratec) on Signature sheds. Deluxe sheds include New
+  England window trim, so the Designer adds no trim option to them. SONEDWT is
+  for New England trim on a Signature shed; it is added in CrossCut, and a
+  Designer update keeps it. Shutters: SOVS (one pair per selected window).
+- Custom swatch colors: saved to CrossCut as Custom. The exact shade is kept in
+  the saved Designer configuration and is reused while CrossCut still says Custom.
 - Treated floor: SOTF, not SOPT. Loft selection now requires one of SOL4,
   SOR4S, SOL6, SOL6-2X4; workbench: SOWB2.
 - Fixed wall raises: SORW6/12/18/24. Do not infer an inch amount from a

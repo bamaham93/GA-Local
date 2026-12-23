@@ -187,6 +187,21 @@ def _design_option_ids():
     }
 
 
+def _ned_trim_windows(shed):
+    """Windows of a Signature shed ordered with New England trim.
+
+    The Designer has one trim choice, so keep that product on an update. A
+    Deluxe shed includes the trim, so any row it has is not carried over.
+    """
+    if shed.NED:
+        return 0
+    return sum(
+        assignment.quantity
+        for assignment in shed.option_links.select_related("option")
+        if option_mapping(assignment.option)[0] == "ned_window_trim"
+    )
+
+
 def _update_forms(shed, design, rows):
     """Bind CrossCut's own shed and option forms, as the edit page does.
 
@@ -307,7 +322,12 @@ def designer_update(request, shed_id):
                 )
             _validate_config(config)
             stores = list(get_user_stores(request.user))
-            design_form, _, rows = _forms(config, shed.status, shed.store or stores[0])
+            design_form, _, rows = _forms(
+                config,
+                shed.status,
+                shed.store or stores[0],
+                ned_trim_windows=_ned_trim_windows(shed),
+            )
             design = {key: design_form.cleaned_data[key] for key in DESIGN_FIELDS}
             form, formset = _update_forms(shed, design, rows)
 

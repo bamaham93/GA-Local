@@ -118,6 +118,37 @@ class PosDashboardTests(TestCase):
         self.assertContains(response, "48 ft")
         self.assertContains(response, "128 sq ft")
 
+    def test_designer_estimate_shows_only_the_rates_for_this_shed(self):
+        group = DeliveryPriceGroup.objects.create(
+            name="Designer Group", wide_6_8="101.00", wide_10_12="202.00", bos="303.00"
+        )
+        ZipDeliveryRate.objects.create(
+            zip_code="30008", delivery_price_group=group, site_prep_price_group=group
+        )
+        prep = SitePrepType.objects.create(
+            name="Designer Gravel", base_price="100.00", price_per_square_foot="1.00"
+        )
+        url = reverse("pos:designer_delivery_estimate")
+        size = {"zip": "30008", "width": "10", "length": "16"}
+
+        response = self.client.get(url, size)
+        self.assertContains(response, "$202.00")
+        self.assertContains(response, prep.name)
+        self.assertContains(response, "$260.00")
+        self.assertNotContains(response, "$101.00")
+        self.assertNotContains(response, "$303.00")
+
+        response = self.client.get(url, {**size, "build_on_site": "1"})
+        self.assertContains(response, "$303.00")
+        self.assertContains(
+            self.client.get(url, {**size, "width": "24"}), "No standard rate"
+        )
+        self.assertContains(
+            self.client.get(url, {**size, "zip": "00000"}), "No delivery rates found"
+        )
+        self.client.logout()
+        self.assertEqual(self.client.get(url, size).status_code, 302)
+
     def test_delivery_calculator_updates_delivery_prices_with_only_a_zip(self):
         group = DeliveryPriceGroup.objects.create(
             name="Furniture Delivery Group", **DELIVERY_PRICES

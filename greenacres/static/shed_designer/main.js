@@ -3,8 +3,9 @@ import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROO
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
 import { initSourceSave } from './source-save.js';
+import { initDeliveryEstimate } from './delivery-estimate.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
-import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, clean } from './colors.js';
+import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, isCustomColor, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
@@ -129,7 +130,7 @@ function fixChoices(s) {
     s.colors = { ...s.colors, [part]: colorIdOf(s.colors[part], part) };
     const list = availableColors(part, s.trimLevel, colorTypes);
     if (!list.length) continue;
-    if (!list.some(([, id]) => id === s.colors[part]) && !/^#[0-9a-f]{6}$/i.test(s.colors[part])) {
+    if (!list.some(([, id]) => id === s.colors[part]) && !isCustomColor(s.colors[part])) {
       s.colors = { ...s.colors, [part]: part === 'door' ? 'match' : list[0][1] };
     }
   }
@@ -504,6 +505,7 @@ function render() {
   renderSections();
   panel.scrollTop = top;
   $('#zipLink').textContent = zip || 'Enter zip code';
+  refreshDelivery();
   $('#favBtn').classList.toggle('on', isFavorite());
   if (viewer) {
     const key = `${state.style}|${state.width}|${state.length}|${state.porch}`;
@@ -541,7 +543,7 @@ $('#sections').addEventListener('click', (e) => {
     if (sidingMaterial === state.sidingMaterial) return;
     const list = availableColors('siding', state.trimLevel, { siding: sidingMaterial });
     const current = state.colors.siding;
-    const color = list.some(([, id]) => id === current) || /^#[0-9a-f]{6}$/i.test(current) ? current : list[0]?.[1];
+    const color = list.some(([, id]) => id === current) || isCustomColor(current) ? current : list[0]?.[1];
     if (!color) { toast('Set up the siding colors before switching materials.'); return; }
     change({ sidingMaterial, siding: sidingMaterial === 'vinyl' ? 'lap' : 'panel', colors: { ...state.colors, siding: color } });
     return;
@@ -1097,6 +1099,7 @@ function setZip(v) {
   zip = (v || '').trim();
   localStorage.setItem('shed.zip', zip);
   $('#zipLink').textContent = zip || 'Enter zip code';
+  refreshDelivery();
 }
 
 document.addEventListener('click', (e) => {
@@ -1124,6 +1127,8 @@ $('#welcomeForm').addEventListener('submit', (e) => {
   if (email || f['lead-name'].value.trim()) localStorage.setItem('shed.lead', JSON.stringify({ email, name: f['lead-name'].value.trim() }));
   $('#welcome').hidden = true;
 });
+
+const refreshDelivery = initDeliveryEstimate(() => ({ zip, width: state.width, length: state.length, buildOnSite: !!state.buildOnSite }));
 
 const createPanel = $('#inventory-create');
 function createRequestId() {

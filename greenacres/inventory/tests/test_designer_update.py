@@ -311,6 +311,63 @@ class DesignerUpdateTests(TestCase):
                 self.assertEqual(state["notes"], shed.notes)
                 self.assertTrue(reopened.context["designer_source"]["can_update"])
 
+    def test_custom_colors_update_and_survive_a_crosscut_edit(self):
+        shed = self.create_source()
+        self.config["roof"] = "shingles"
+        self.config["colors"].update(siding="#123456", roof="#654321")
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 200, response.content)
+        shed.refresh_from_db()
+        self.assertEqual(shed.siding_color, "custom")
+        self.assertEqual(shed.roofing_color, "custom")
+        self.assertEqual(shed.door_color, "custom")
+
+        # An unrelated CrossCut edit reopens from inventory, with the same shades.
+        Shed.objects.filter(pk=shed.pk).update(notes="New note")
+        payload = self.open(shed).context["designer_import"]
+        state = payload["configuration"]
+        self.assertEqual(state["colors"], self.config["colors"])
+        self.assertEqual(state["roof"], "shingles")
+        self.assertNotIn("Custom", str(payload["exceptions"]))
+
+        # A color since changed in CrossCut wins over the saved shade.
+        Shed.objects.filter(pk=shed.pk).update(siding_color="LGray")
+        state = self.open(shed).context["designer_import"]["configuration"]
+        self.assertEqual(state["colors"]["siding"], "paint:LGray")
+        self.assertEqual(state["colors"]["roof"], "#654321")
+
+    def test_custom_chosen_in_crosscut_can_be_saved_back(self):
+        shed = self.create_source()
+        Shed.objects.filter(pk=shed.pk).update(siding_color="custom")
+        reopened = self.open(shed)
+        state = reopened.context["designer_import"]["configuration"]
+        self.assertEqual(state["colors"]["siding"], "paint:custom")
+        self.config["colors"]["siding"] = state["colors"]["siding"]
+        token = reopened.context["designer_source"]["token"]
+        response = self.update(shed, token)
+        self.assertEqual(response.status_code, 200, response.content)
+        shed.refresh_from_db()
+        self.assertEqual(shed.siding_color, "custom")
+
+    def test_ned_window_trim_is_kept_only_on_signature_sheds(self):
+        miratec = ShedOption.objects.create(name="Miratec Trim", code="SPOWT")
+        ned_trim = ShedOption.objects.create(name="NED Trim", code="SONEDWT")
+        shed = self.create_source()
+        shed.option_links.create(option=ned_trim, quantity=1)
+        for window in self.config["walls"]["front"]:
+            window["windowTrim"] = True
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(shed.option_links.get(option=ned_trim).quantity, 1)
+        self.assertEqual(shed.option_links.get(option=miratec).quantity, 1)
+
+        self.config["trimLevel"] = "newengland"
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(
+            shed.option_links.filter(option__in=[miratec, ned_trim]).exists()
+        )
+
     def test_inventory_opening_edit_uses_current_options_and_bound_fallback(self):
         shed = self.create_source()
         self.assertEqual(self.update(shed, self.token(shed)).status_code, 200)

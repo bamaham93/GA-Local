@@ -94,6 +94,8 @@ export function colorValueOf(value) {
   if (typeof value === 'string' && HEX.test(value)) return value;
   return catalog.find(c => c.id === value)?.hex || '#888888';
 }
+/** A shade from the Custom swatch, or CrossCut's Custom choice with no shade recorded. */
+export const isCustomColor = value => typeof value === 'string' && (HEX.test(value) || /^(paint|roof):custom$/.test(value));
 export function colorIdOf(value, part) {
   if (catalog.some(c => c.id === value && c.use[part] !== 'off')) return value;
   return catalog.find(c => c.hex && c.hex === value && c.use[part] !== 'off')?.id || value;

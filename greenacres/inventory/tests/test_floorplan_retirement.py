@@ -347,6 +347,20 @@ class FloorplanRetirementTests(TestCase):
         self.assertIn("18 × 27 window", response.json()["error"])
         self.assertIn("copy", response.json()["error"])
 
+    def test_layout_save_accepts_custom_colors_and_included_deluxe_trim(self):
+        self.config["trimLevel"] = "newengland"
+        self.config["colors"].update(siding="#123456", roof="#654321")
+        self.config["walls"]["front"][0]["windowTrim"] = True
+        shed = self.create(stage=Shed.Status.ORDERED)
+        # Older Deluxe orders still list the trim that is now included.
+        trim = ShedOption.objects.create(name="NED Trim", code="SONEDWT")
+        link = shed.option_links.create(option=trim, quantity=1)
+        token = self.binding(shed)["token"]
+        self.config["walls"]["front"][0]["x"] = -5
+        response = self.post("designer_layout", shed, token)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(shed.option_links.filter(pk=link.pk).exists())
+
     def test_layout_correction_refuses_shutter_changes(self):
         shed = self.create(Shed.Status.SOLD)
         token = self.binding(shed)["token"]

@@ -36,6 +36,15 @@ from .sale_calculator import MODES, SaleCalculatorForm
 from .site_prep_pricing import calculate_site_prep_price
 
 
+# Shed widths with a standard delivery rate. Double-wides are quoted separately.
+DESIGNER_WIDTH_RATES = {
+    "6": "wide_6_8",
+    "8": "wide_6_8",
+    "10": "wide_10_12",
+    "12": "wide_10_12",
+    "14": "wide_14",
+}
+
 DELIVERY_RATE_METADATA = {
     "furniture_no_setup": {
         "tooltip": "Used for outdoor furniture delivery without on-site setup.",
@@ -323,6 +332,18 @@ def delivery_calculator_results(request):
     )
 
 
+def designer_delivery_estimate(request):
+    """The calculator's prices that apply to the shed in the 3D Designer."""
+    context = _delivery_calculator_context(request)
+    fields = {DESIGNER_WIDTH_RATES.get(context["selected_width"])}
+    if request.GET.get("build_on_site"):
+        fields.add("bos")
+    context["designer_delivery_rows"] = [
+        row for row in context["delivery_rows"] if row["field"] in fields
+    ]
+    return render(request, "pos/partials/designer_delivery_estimate.html", context)
+
+
 def _delivery_calculator_context(request):
     zip_code = request.GET.get("zip", "").strip()
     selected_width = request.GET.get("width", "").strip()
@@ -342,6 +363,7 @@ def _delivery_calculator_context(request):
     if rate:
         delivery_rows = [
             {
+                "field": field,
                 "label": DELIVERY_RATE_METADATA.get(field, {}).get("label", label),
                 "tooltip": DELIVERY_RATE_METADATA.get(field, {}).get("tooltip", ""),
                 "value": rate.delivery_price(field),

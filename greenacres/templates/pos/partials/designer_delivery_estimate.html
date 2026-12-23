@@ -1,0 +1,19 @@
+{% if not rate %}
+<p class="desc">No delivery rates found for ZIP code {{ zip_code }}.</p>
+{% else %}
+<dl class="spec">
+  {% for row in designer_delivery_rows %}
+  <dt>{{ row.label }}</dt><dd>{% if row.has_value %}${{ row.value }}{% else %}Not available{% endif %}</dd>
+  {% empty %}
+  <dt>Delivery</dt><dd>No standard rate for this width</dd>
+  {% endfor %}
+</dl>
+{% if prep_rows %}
+<p class="desc">Site prep options</p>
+<dl class="spec">
+  {% for row in prep_rows %}
+  <dt>{{ row.prep_type.name }}</dt><dd>${{ row.pricing.final_price }}</dd>
+  {% endfor %}
+</dl>
+{% endif %}
+{% endif %}

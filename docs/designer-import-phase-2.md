@@ -46,8 +46,8 @@ identity, decoration flags and explanation. The notice offers a retry after
 adjusting the size or openings. Later design edits recheck placements and move
 invalid ones into that list rather than discarding them. Browser saves, undo
 and shared working-copy URLs retain the pending features and source context.
-Unrecognized/custom colors stay unresolved and visible; they use a neutral
-preview swatch. An unresolved roof material is explicitly marked for review.
+Unrecognized colors stay unresolved and visible; they use a neutral preview
+swatch. Custom stays Custom, in its saved Designer shade when there is one. An unresolved roof material is explicitly marked for review.
 
 Saving back to the source shed was added in #615; see `designer-source-update.md`.
 The existing Save Design/email action retains its existing meaning.
