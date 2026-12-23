@@ -76,3 +76,12 @@ def test_blank_customer_id_comes_from_the_shed(client, staff):
     Shed.objects.create(serial="LS123", customer_code="smith42")
     response = client.post(reverse("designer-report"), form(customer_id=""))
     assert "SMITH42" in PdfReader(BytesIO(response.content)).pages[0].extract_text()
+
+
+def test_row_taller_than_a_page_splits(client, staff):
+    value = "One feature\n" * 330 + "LAST"
+    details = json.dumps([["Imported Options", value]])
+    response = client.post(reverse("designer-report"), form(details=details))
+    assert response.status_code == 200
+    pages = PdfReader(BytesIO(response.content)).pages
+    assert len(pages) > 2 and "LAST" in pages[-1].extract_text()

@@ -93,6 +93,8 @@ def build_report(view_3d, view_top, rows, notes, serial, customer_id):
             for label, value in rows
         ],
         colWidths=[1.6 * inch, CONTENT_WIDTH - 1.6 * inch],
+        # A long options note can be taller than a page.
+        splitInRow=1,
     )
     table.setStyle(
         TableStyle(
