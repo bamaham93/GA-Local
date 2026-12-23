@@ -18,13 +18,31 @@ OPENING_WIDTHS = {
 }
 
 
+def wall_point(wall, offset, length, width):
+    """Top-view point for a position along a wall.
+
+    ``offset`` is feet from the wall's middle, left to right as seen from outside
+    (the Designer's convention). The point is feet from the left gable and feet
+    from the front wall.
+    """
+    return {
+        "front": (length / 2 + offset, 0),
+        "back": (length / 2 - offset, width),
+        "left": (0, width / 2 - offset),
+        "right": (length, width / 2 + offset),
+    }[wall]
+
+
 def floorplan_geometry(shed):
     """Return length, width and actual saved features in top-view coordinates.
 
     Designer's front is the bottom long wall and left gable is at the left.
-    FloorplanPlacement.pos_y is distance from the left gable; pos_x is
-    distance from front. No unsaved or suggested positions are fabricated.
+    Wall positions go through ``convert_placement``, the Designer's own reading of
+    a saved placement, so the printed plan and the 3D model cannot disagree.
+    Interior items are saved as distances from the left gable and front wall.
+    No unsaved or suggested positions are fabricated.
     """
+    from .designer_import import convert_placement
     from .designer_option_mapping import OPENINGS, option_mapping
 
     length, width = float(shed.length), float(shed.width)
@@ -41,22 +59,17 @@ def floorplan_geometry(shed):
         opening = spec[1]["type"] if spec else None
         if "window box" in name.lower():
             continue
-        x, y = float(placement.pos_y), float(placement.pos_x)
-        if not (0 <= x <= length and 0 <= y <= width):
-            continue
-        wall = {"left": "front", "right": "back", "front": "left", "back": "right"}.get(
-            placement.wall, "interior"
-        )
-        if (
-            wall != "interior"
-            and not {
-                "front": y == 0,
-                "back": y == width,
-                "left": x == 0,
-                "right": x == length,
-            }[wall]
-        ):
-            continue
+        if placement.wall in {"front", "back", "left", "right"}:
+            position = convert_placement(placement, width, length)
+            if position is None:
+                continue
+            wall = position["wall"]
+            x, y = wall_point(wall, position["x"], length, width)
+        else:
+            wall = "interior"
+            x, y = float(placement.pos_y), float(placement.pos_x)
+            if not (0 <= x <= length and 0 <= y <= width):
+                continue
         kind = (
             "window"
             if opening and opening.startswith("win")
