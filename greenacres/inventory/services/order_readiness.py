@@ -1,0 +1,329 @@
+"""Is this shed, or this load, ready to order? (issue #686)
+
+Checks only report. They do not change a shed's stage and they do not stop the
+existing ordering, printing or load actions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from django.db.models import Q
+from django.urls import reverse
+from inventory.models import OrderVerification, Shed
+from inventory.services.order_spec import (
+    PLACED,
+    build_order_spec,
+    color_name,
+    is_stock,
+    preview_exceptions,
+    spec_fingerprint,
+)
+
+from greenacres.designer_colors import PART_FIELDS
+
+READY, REVIEW, BLOCKED = "ready", "review", "blocked"
+NOT_APPLICABLE, NOT_TRACKED = "na", "untracked"
+LABELS = {
+    READY: "Ready",
+    REVIEW: "Review required",
+    BLOCKED: "Blocked",
+    NOT_APPLICABLE: "Not applicable",
+    NOT_TRACKED: "Not tracked yet",
+}
+BADGES = {
+    READY: "text-bg-success",
+    REVIEW: "text-bg-warning",
+    BLOCKED: "text-bg-danger",
+    NOT_APPLICABLE: "text-bg-light border",
+    NOT_TRACKED: "text-bg-light border",
+}
+_ORDER = {BLOCKED: 0, REVIEW: 1, READY: 2}
+
+
+@dataclass(frozen=True)
+class Check:
+    key: str
+    name: str
+    state: str
+    detail: str
+    url: str = ""
+    action: str = ""
+
+    @property
+    def label(self):
+        return LABELS[self.state]
+
+    @property
+    def badge(self):
+        return BADGES[self.state]
+
+    @property
+    def open(self):
+        return self.state in (REVIEW, BLOCKED)
+
+
+@dataclass
+class Readiness:
+    subject: object
+    checks: list[Check]
+    lines: list = None
+    verification: object = None
+
+    @property
+    def state(self):
+        states = [check.state for check in self.checks if check.state in _ORDER]
+        return min(states, key=_ORDER.get, default=READY)
+
+    @property
+    def label(self):
+        return LABELS[self.state]
+
+    @property
+    def badge(self):
+        return BADGES[self.state]
+
+    @property
+    def open_checks(self):
+        return [check for check in self.checks if check.open]
+
+
+def verification_check(shed, verification, fingerprint):
+    url, stock = reverse("order_verification", args=[shed.pk]), is_stock(shed)
+    name = "Stock specification reviewed" if stock else "Invoice verified"
+    if not (shed.customer_code or "").strip():
+        return Check(
+            "verified",
+            name,
+            BLOCKED,
+            "No customer ID. Enter the customer's ID, or GAGA for a stock shed.",
+            reverse("edit_shed", args=[shed.pk]),
+            "Edit shed",
+        )
+    wanted = "stock" if stock else "invoice"
+    if verification is None or verification.basis != wanted:
+        detail = (
+            "Nobody has reviewed this stock specification yet."
+            if stock
+            else "Nobody has compared this shed with its invoice yet."
+        )
+        return Check("verified", name, REVIEW, detail, url, "Compare")
+    who = verification.verified_by
+    by = (who.get_full_name() or who.username) if who else "a former user"
+    when = f"{verification.verified_at:%b %d, %Y}"
+    if verification.fingerprint != fingerprint:
+        return Check(
+            "verified",
+            name,
+            REVIEW,
+            f"The shed changed after {by} checked it on {when}. Compare it again.",
+            url,
+            "Compare again",
+        )
+    if verification.result == OrderVerification.Result.DIFFERS:
+        return Check(
+            "verified",
+            name,
+            BLOCKED,
+            f"{by} recorded differences on {when}. Correct them, then compare again.",
+            url,
+            "See differences",
+        )
+    reference = "" if stock else f" against invoice {verification.invoice_number}"
+    return Check("verified", name, READY, f"Checked{reference} by {by}, {when}.", url)
+
+
+def details_check(shed, lines):
+    """Facts the manufacturer needs that are missing or contradict each other."""
+    blocked, review = [], []
+    for label, value in (
+        ("siding color", shed.siding_color),
+        ("trim color", shed.trim_color),
+        ("roof color", shed.roofing_color),
+    ):
+        if not value:
+            blocked.append(f"{label} is not set")
+    custom = [
+        label
+        for label, name in (
+            ("siding", "siding_color"),
+            ("trim", "trim_color"),
+            ("window trim", "window_trim_color"),
+            ("shutter", "shutter_color"),
+            ("door", "door_color"),
+            ("roof", "roofing_color"),
+        )
+        if getattr(shed, name) == "custom"
+    ]
+    if custom:
+        target = review if (shed.notes or "").strip() else blocked
+        target.append(
+            f"custom {', '.join(custom)} color: "
+            + ("check that the notes name it" if shed.notes else "name it in the notes")
+        )
+    if not shed.door_location:
+        review.append("door location is not set")
+    uncoded = [
+        line.title
+        for line in lines
+        if line.key.startswith("option") and not line.item_id
+    ]
+    if uncoded:
+        review.append(f"no EBMS code for {', '.join(uncoded)}")
+    for item in preview_exceptions(shed):
+        name = item["field"]
+        if name in PART_FIELDS.values() and item["value"] != "custom":
+            if getattr(shed, name) != "custom":
+                review.append(
+                    f"{color_name(shed, name)} is not offered as a "
+                    f"{name.removesuffix('_color').replace('_', ' ')} color "
+                    "for this material in the Designer"
+                )
+        elif name == "style":
+            review.append("this style is not in the Designer")
+    problems = blocked + review
+    state = BLOCKED if blocked else REVIEW if review else READY
+    detail = "; ".join(problems)
+    return Check(
+        "details",
+        "Construction details",
+        state,
+        (detail[:1].upper() + detail[1:] + ".") if detail else "Nothing missing.",
+        reverse("edit_shed", args=[shed.pk]) if problems else "",
+        "Edit shed",
+    )
+
+
+def placement_check(shed, lines):
+    needed = [line for line in lines if line.placement == PLACED]
+    url = reverse("designer_open", args=[shed.pk])
+    if not needed:
+        return Check(
+            "placed", "Features placed", NOT_APPLICABLE, "Nothing needs a position."
+        )
+    missing = [line for line in needed if line.missing]
+    if missing:
+        text = ", ".join(
+            f"{line.title} ({line.missing} of {line.required})" for line in missing
+        )
+        return Check(
+            "placed",
+            "Features placed",
+            BLOCKED,
+            f"Not placed: {text}.",
+            url,
+            "Place in Designer",
+        )
+    total = sum(line.required for line in needed)
+    return Check("placed", "Features placed", READY, f"All {total} placed.", url)
+
+
+def approval_check(shed):
+    url = reverse("edit_shed", args=[shed.pk])
+    if shed.reviewed_by_1_id and shed.reviewed_by_2_id:
+        return Check("approved", "Staff approval", READY, "Both reviews are recorded.")
+    detail = (
+        "Needs a second review." if shed.reviewed_by_1_id else "Needs both reviews."
+    )
+    return Check("approved", "Staff approval", REVIEW, detail, url, "Open shed")
+
+
+def shed_readiness(shed):
+    lines = build_order_spec(shed)
+    verification = shed.order_verifications.select_related("verified_by").first()
+    checks = [
+        verification_check(shed, verification, spec_fingerprint(shed)),
+        details_check(shed, lines),
+        placement_check(shed, lines),
+        approval_check(shed),
+        Check(
+            "buildsheet",
+            "Final buildsheet",
+            NOT_TRACKED,
+            "Print it from the current record. CrossCut does not keep an approved copy yet.",
+            reverse("filled_form", args=[shed.pk]),
+            "Buildsheet",
+        ),
+    ]
+    return Readiness(shed, checks, lines=lines, verification=verification)
+
+
+def load_sheds(load):
+    return (
+        Shed.objects.filter(Q(load=load) | Q(contained_in_shed__load=load))
+        .select_related("reviewed_by_1", "reviewed_by_2")
+        .prefetch_related("options")
+        .order_by("serial")
+        .distinct()
+    )
+
+
+def load_readiness(load, visualization):
+    """Checks for the load itself. Each shed keeps its own list."""
+    from delivery.services.load_ordered_email import load_ordered_rule
+
+    review = reverse("review_load", args=[load.pk])
+    boxes = [box for deck in visualization["decks"] for box in deck["boxes"]]
+    plan_state, plan = READY, []
+    if visualization["unplaced"]:
+        plan_state = BLOCKED
+        plan.append("Not placed: " + ", ".join(visualization["unplaced"]) + ".")
+    for alert in visualization["overhang_alerts"]:
+        plan_state = BLOCKED
+        plan.append(f"{alert['item_label']} extends past the trailer.")
+    for alert in visualization["height_alerts"]:
+        plan.append(f"{alert['item_label']}: {alert['message']}")
+        # A caution covers most ordinary loads, so it is shown but does not hold one up.
+        if alert["key"] != "caution" and plan_state != BLOCKED:
+            plan_state = REVIEW
+    if not boxes and not visualization["unplaced"]:
+        plan_state, plan = BLOCKED, ["Nothing is assigned to this load."]
+
+    undecided = [
+        box["label"]
+        for box in boxes
+        if box["kind"] == "shed" and not box["clamps_reviewed"]
+    ]
+    rule = load_ordered_rule()
+    recipients = bool(rule and rule.enabled and rule.recipients())
+    checks = [
+        Check(
+            "plan",
+            "Trailer plan",
+            plan_state,
+            " ".join(plan) or "Everything is placed.",
+            review,
+            "Open load",
+        ),
+        Check(
+            "clamps",
+            "Roof clamps",
+            REVIEW if undecided else READY if boxes else NOT_APPLICABLE,
+            (
+                "No decision yet for " + ", ".join(undecided) + "."
+                if undecided
+                else "Every shed has a decision."
+            ),
+            review,
+            "Open load",
+        ),
+        Check(
+            "pickup",
+            "Pickup date",
+            READY if load.pickup_date else REVIEW,
+            f"{load.pickup_date:%b %d, %Y}" if load.pickup_date else "Not set.",
+            "" if load.pickup_date else review,
+            "Open load",
+        ),
+        Check(
+            "recipients",
+            "Load email recipients",
+            READY if recipients else REVIEW,
+            (
+                "Set up."
+                if recipients
+                else "No one is on the load-ordered list. An administrator can add people."
+            ),
+        ),
+    ]
+    return Readiness(load, checks)

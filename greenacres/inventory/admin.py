@@ -32,6 +32,7 @@ from .models import (
     HistoricalInventoryItem,
     NotificationDelivery,
     OperationalEmailAttempt,
+    OrderVerification,
     PalletEstimate,
     POLineItem,
     POShippingShedLink,
@@ -1138,3 +1139,19 @@ class FloorplanPlacementAdmin(admin.ModelAdmin):
 class SetTagPhotoRootAdmin(admin.ModelAdmin):
     list_display = ("name", "folder_id", "collection", "active")
     list_filter = ("active", "collection")
+
+
+@admin.register(OrderVerification)
+class OrderVerificationAdmin(admin.ModelAdmin):
+    """Read-only audit. Comparisons are recorded from the shed's compare page."""
+
+    list_display = ("shed", "basis", "result", "invoice_number", "verified_by", "verified_at")
+    list_filter = ("basis", "result")
+    search_fields = ("shed__serial", "invoice_number")
+    list_select_related = ("shed", "verified_by")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

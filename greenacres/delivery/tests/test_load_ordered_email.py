@@ -28,7 +28,11 @@ from inventory.models import (
 from notifications.models import RecipientListMember
 from PIL import Image
 
-DRIVER, DISPATCH, SPARE = "driver@example.test", "dispatch@example.test", "x@example.test"
+DRIVER, DISPATCH, SPARE = (
+    "driver@example.test",
+    "dispatch@example.test",
+    "x@example.test",
+)
 RENDER = "delivery.services.load_ordered_email.render_load_image"
 
 
@@ -267,7 +271,11 @@ class LoadOrderedEmailTests(TestCase):
     def test_extra_items_get_one_card_each_wherever_they_are(self):
         other = self.shed("LS264172", "10", "12", deck="lower")
         inside = ExtraLoadItem.objects.create(
-            name="Chair boxes", load=self.load, width="4", length="6", notes="<b>Top</b>"
+            name="Chair boxes",
+            load=self.load,
+            width="4",
+            length="6",
+            notes="<b>Top</b>",
         )
         inside.contained_in_sheds.set([self.low, other])
         ExtraLoadItem.objects.create(name="Pergola posts", load=self.load)
@@ -320,4 +328,6 @@ class LoadOrderedEmailTests(TestCase):
     def test_preview_matches_with_a_browser_readable_picture(self):
         page = self.client.get(self.url)
         self.assertNotIn("cid:", page.context["preview"])
-        self.assertTrue(re.search(r"data:image/png;base64,\w+", page.context["preview"]))
+        self.assertTrue(
+            re.search(r"data:image/png;base64,\w+", page.context["preview"])
+        )

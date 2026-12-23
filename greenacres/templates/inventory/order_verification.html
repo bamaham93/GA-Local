@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<style>
+  .order-spec th, .order-spec td { vertical-align: top; white-space: normal; }
+  .order-spec td { overflow-wrap: break-word; }
+  .order-plan svg { width: 100%; height: auto; max-height: 340px; color: #1f2a24; }
+  .order-plan svg text { font-size: 11px; }
+  @media screen and (max-width: 575.98px) {
+    .order-spec thead { display: none; }
+    .order-spec tr { display: grid; grid-template-columns: 2.5rem 1fr auto; }
+    .order-spec td:nth-last-child(-n+2) { grid-column: 1 / -1; }
+  }
+  @media print {
+    nav, .no-print, .operational-process-strip { display: none !important; }
+    .order-spec { font-size: 10.5pt; }
+    .order-spec tr { break-inside: avoid; }
+  }
+</style>
+<div class="container-xl py-4">
+  <p class="mb-2 no-print">
+    <a href="{% url 'order_readiness' %}">← Order readiness</a>
+    {% if shed.load_id %} · <a href="{% url 'load_order_readiness' shed.load_id %}">{{ shed.load }}</a>{% endif %}
+  </p>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <h1 class="h2 mb-0">Compare {{ shed.serial }} with its {% if stock %}stock specification{% else %}invoice{% endif %}</h1>
+    <span class="badge {{ readiness.badge }}">{{ readiness.label }}</span>
+  </div>
+  <p class="text-muted">CrossCut's construction record. This is not an invoice.</p>
+
+  {% if problem %}<div class="alert alert-warning" role="alert">{{ problem }}</div>{% endif %}
+
+  <ul class="list-unstyled mb-4 no-print">
+    {% for check in readiness.checks %}
+      <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span>
+        <strong>{{ check.name }}.</strong> {{ check.detail }}
+        {% if check.url and check.action and check.key != "verified" %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+
+  <form method="post" class="row g-4">
+    {% csrf_token %}
+    <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+    <div class="col-lg-8">
+      <dl class="row mb-2 small border rounded mx-0 py-2">
+        {% if not stock %}<dt class="col-4 col-md-2">Invoice</dt><dd class="col-8 col-md-4 mb-1">{{ current.invoice_number|default:"Not entered" }}</dd>
+        <dt class="col-4 col-md-2">Date</dt><dd class="col-8 col-md-4 mb-1">{{ current.invoice_date|date:"m/d/Y"|default:"Not entered" }}</dd>
+        <dt class="col-4 col-md-2">Salesperson</dt><dd class="col-8 col-md-4 mb-1">{{ current.salesperson|default:"Not entered" }}</dd>{% endif %}
+        <dt class="col-4 col-md-2">Customer ID</dt><dd class="col-8 col-md-4 mb-1">{{ shed.customer_code|default:"Not set" }}</dd>
+        <dt class="col-4 col-md-2">Serial</dt><dd class="col-8 col-md-4 mb-1">{{ shed.serial }}</dd>
+        <dt class="col-4 col-md-2">Store</dt><dd class="col-8 col-md-4 mb-1">{{ shed.store.name|default:"Not set" }}</dd>
+      </dl>
+      <p class="small mb-2 no-print">Column layout:
+        {% if layout == "quan" %}<strong>Quan / ID / WH</strong> · <a href="?layout=shipped">Shipped / Warehouse</a>
+        {% else %}<a href="?layout=quan">Quan / ID / WH</a> · <strong>Shipped / Warehouse</strong>{% endif %}
+      </p>
+      <div class="table-responsive">
+      <table class="table table-sm table-bordered order-spec">
+        <thead class="table-light"><tr>
+          {% if layout == "quan" %}<th>Quan</th><th>ID</th><th>WH</th><th>Description</th>
+          {% else %}<th>Shipped</th><th>Warehouse</th><th>Description</th>{% endif %}
+          <th class="no-print" style="width: 10.5rem; min-width: 9rem;">Compared with {% if stock %}plan{% else %}invoice{% endif %}</th>
+        </tr></thead>
+        <tbody>
+        {% for line, answer in rows %}
+          <tr id="line-{{ line.key }}"{% if line.missing %} class="table-danger"{% endif %}>
+            <td>{% if line.key != "notes" %}{{ line.quantity }}{% endif %}</td>
+            {% if layout == "quan" %}<td class="text-nowrap">{{ line.item_id|default:"—" }}</td>{% endif %}
+            <td>{{ shed.store.code|default:"—" }}</td>
+            <td>
+              {% if layout == "shipped" and line.item_id %}<div>{{ line.item_id }}</div>{% endif %}
+              <strong>{{ line.title }}</strong>
+              {% for detail in line.details %}<div>{{ detail }}</div>{% endfor %}
+              {% for place in line.where %}<div class="text-muted small">{{ place|capfirst }}</div>{% endfor %}
+              {% if line.missing %}<div class="fw-semibold">{{ line.missing }} of {{ line.required }} not placed</div>
+              {% elif line.placement_label and line.key != "base" and line.key != "notes" %}<div class="text-muted small">{{ line.placement_label }}</div>{% endif %}
+              {% for flag in line.flags %}<div class="text-danger-emphasis small">{{ flag }}</div>{% endfor %}
+              <a class="small no-print" href="{{ line.edit_url }}">{% if line.required %}Open in Designer{% else %}Edit{% endif %}</a>
+            </td>
+            <td class="no-print">
+              <select class="form-select form-select-sm" name="answer-{{ line.key }}" aria-label="Result for {{ line.title }}"{% if not can_verify %} disabled{% endif %}>
+                <option value="">Choose…</option>
+                {% for value, label in answers %}<option value="{{ value }}"{% if answer.answer == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+              <input class="form-control form-control-sm mt-1" name="comment-{{ line.key }}" maxlength="300" placeholder="Comment"
+                     aria-label="Comment on {{ line.title }}" value="{{ answer.comment|default:'' }}"{% if not can_verify %} disabled{% endif %}>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="small text-muted">CrossCut lists every door and window on its own line. The invoice may name included ones only in the base description, and it may show credits as negative lines. Compare the total of each kind.</p>
+    </div>
+
+    <div class="col-lg-4">
+      <section class="order-plan border rounded p-3 mb-3 bg-white">
+        <div class="d-flex justify-content-between align-items-center">
+          <h2 class="h5 mb-0">Saved floorplan</h2>
+          <a class="btn btn-sm btn-outline-primary no-print" href="{% url 'designer_open' shed.id %}">Open in 3D</a>
+        </div>
+        {% if floorplan %}{{ floorplan }}<p class="small text-muted mb-0">Front wall at the bottom, left gable on the left. Same drawing as the buildsheet.</p>
+        {% else %}<p class="mb-0">This shed's size cannot be drawn.</p>{% endif %}
+        {% if unplaced %}
+          <h3 class="h6 mt-3 text-danger">Not placed, so not drawn</h3>
+          <ul class="mb-0">{% for line in unplaced %}<li><a href="#line-{{ line.key }}">{{ line.title }}</a>: {{ line.missing }} of {{ line.required }}</li>{% endfor %}</ul>
+        {% endif %}
+      </section>
+
+      {% if can_verify %}
+      <section class="no-print">
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+          </div>
+        {% endfor %}
+        <button class="btn btn-success w-100" type="submit">Record comparison</button>
+        <p class="small text-muted mt-2">Recording does not change the shed or its stage.</p>
+      </section>
+      {% else %}<p class="text-muted no-print">You need access to this shed's store to record a comparison.</p>{% endif %}
+
+      <section class="no-print">
+        <h2 class="h5 mt-4">History</h2>
+        {% for item in history %}
+          <div class="border-top py-2 small">
+            <strong>{{ item.get_result_display }}</strong> · {{ item.verified_at|date:"M j, Y g:i A" }}
+            · {{ item.verified_by.get_full_name|default:item.verified_by.username|default:"former user" }}
+            {% if item.fingerprint != fingerprint %}<div class="text-muted">The shed has changed since.</div>{% endif %}
+            {% if item.missing_from_crosscut %}<div>Not in CrossCut: {{ item.missing_from_crosscut|linebreaksbr }}</div>{% endif %}
+          </div>
+        {% empty %}<p class="text-muted">No comparisons yet.</p>{% endfor %}
+        <button type="button" class="btn btn-outline-secondary btn-sm mt-2" onclick="window.print()">Print this view</button>
+      </section>
+    </div>
+  </form>
+</div>
+{% endblock %}
