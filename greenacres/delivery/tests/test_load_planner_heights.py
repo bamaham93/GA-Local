@@ -47,8 +47,11 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertEqual(box["shed_size"], "8 x 10 ft")
 
     def test_suggestions_account_for_wall_raise_assignment_note(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
+            width=None,
             defaults={"base_height_ft": Decimal("13.50")},
         )
         wall_raise = ShedOption.objects.create(name="Wall Raise", code="SORW")
@@ -64,8 +67,11 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertNotIn(shed, suggestions)
 
     def test_suggestions_account_for_wall_raise_assignment_without_inches(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
+            width=None,
             defaults={"base_height_ft": Decimal("13.20")},
         )
         wall_raise = ShedOption.objects.create(name="Wall Raise", code="SORW")
@@ -81,6 +87,8 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertNotIn(shed, suggestions)
 
     def test_width_specific_height_profile_is_used_over_style_default(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,
@@ -102,6 +110,8 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertNotIn(shed, suggestions)
 
     def test_style_default_height_profile_used_when_width_profile_missing(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,
@@ -118,6 +128,8 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertNotIn(shed, suggestions)
 
     def test_13ft_6in_base_height_with_cupola_hits_max_height_boundary(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,

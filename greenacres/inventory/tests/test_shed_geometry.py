@@ -26,6 +26,7 @@ from inventory.shed_geometry import (
     wall_heights,
     wall_to_plan,
 )
+from inventory.shed_height_reference import CATALOG_PEAKS
 
 
 def design(style="a-frame", width=10, length=16, **extra):
@@ -75,11 +76,22 @@ class GeometryFromDesignTests(SimpleTestCase):
             wall_heights("a-frame", 12, settings={"wallDefault": 7}), (7, 7)
         )
 
-    def test_vents_raise_the_highest_point(self):
+    def test_cupola_is_drawn_but_left_out_of_shipping_height(self):
         plain = geometry_from_config(design()).bounds["height"].value
         cupola = geometry_from_config(design(vents={"cupola": "medium"}))
-        self.assertGreater(cupola.bounds["height"].value, plain + 2)
-        self.assertEqual(cupola.protrusions[0]["basis"], "estimate")
+        self.assertEqual(cupola.bounds["height"].value, plain)
+        self.assertGreater(cupola.protrusions[0]["top"], plain + 2)
+        vent = geometry_from_config(design(vents={"ridge": True}))
+        self.assertGreater(vent.bounds["height"].value, plain)
+
+    def test_barn_roofs_match_the_catalog_peaks(self):
+        for style, code in (("dutch-barn", "DBarn"), ("mini-barn", "MBarn")):
+            for width, inches in CATALOG_PEAKS[code].items():
+                drawn = geometry_from_config(design(style, int(width), 16))
+                with self.subTest(style=style, width=width):
+                    self.assertAlmostEqual(
+                        drawn.bounds["height"].value * 12, inches, delta=0.5
+                    )
 
     def test_unknown_values_stay_unknown(self):
         geometry = geometry_from_config(design(style=None))

@@ -6,8 +6,12 @@ from inventory.models import ShedOption
 
 class ShedOptionAssignmentFormDefaultsTests(TestCase):
     def test_default_note_is_applied_when_note_left_blank(self):
-        option = ShedOption.objects.create(name="Ridge Vent", code="SORV", default_note="Install centered")
-        form = ShedOptionAssignmentForm(data={"option": option.pk, "quantity": "", "note": ""})
+        option = ShedOption.objects.create(
+            name="Ridge Vent", code="SORV", default_note="Install centered"
+        )
+        form = ShedOptionAssignmentForm(
+            data={"option": option.pk, "quantity": "", "note": ""}
+        )
 
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["quantity"], 1)
@@ -37,7 +41,12 @@ class ShedOptionAssignmentFormDefaultsTests(TestCase):
 
         self.assertEqual(
             choices,
-            [("", "---------"), ("Whi", "White"), ("Brown", "Brown"), ("Black", "Black")],
+            [
+                ("", "---------"),
+                ("Whi", "White"),
+                ("Brown", "Brown"),
+                ("Black", "Black"),
+            ],
         )
 
     def test_window_grid_color_is_kept_for_window_box(self):

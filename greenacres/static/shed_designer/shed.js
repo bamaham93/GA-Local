@@ -178,6 +178,17 @@ function textures() {
   return TEX;
 }
 
+// Dutch Barn and Mini Barn roofs barely gain height with width, so they cannot be scaled from it.
+// Rise (inches) above the walls that gives the 2024 Marietta catalog peaks: Dutch Barn 10'0", 10'6"
+// and 10'9", Mini Barn 7'6", 8'0" and 8'3". Mirrored in inventory/shed_geometry.py.
+const GAMBREL_RISE = [[8, 30.7], [10, 36.7], [12, 39.7]];
+export function gambrelRise(W) {
+  let i = GAMBREL_RISE.findIndex(([w]) => W <= w);
+  i = i < 0 ? GAMBREL_RISE.length - 1 : Math.max(1, i);
+  const [w1, r1] = GAMBREL_RISE[i - 1], [w2, r2] = GAMBREL_RISE[i];
+  return (r1 + (r2 - r1) * (W - w1) / (w2 - w1)) / 12;
+}
+
 /* ---------- Roof profiles: points (z, y) from back eave to front eave ---------- */
 // hb / hf: back and front wall heights (feet), from the wall height settings.
 export function roofProfile(style, W, hb, hf = hb) {
@@ -198,11 +209,15 @@ export function roofProfile(style, W, hb, hf = hb) {
   const h = hf;
   let prof;
   switch (style) {
-    case 'gambrel': prof = [[-half, h], [-half + W * 0.17, h + W * 0.27], [0, h + W * 0.37], [half - W * 0.17, h + W * 0.27], [half, h]]; break;
-    case 'barn': prof = [[-half, h], [-half + W * 0.2, h + W * 0.22], [0, h + W * 0.3], [half - W * 0.2, h + W * 0.22], [half, h]]; break;
+    case 'gambrel':
+    case 'barn': {
+      const rise = gambrelRise(W), inset = W * (style === 'barn' ? 0.2 : 0.17), knee = rise * 0.73;
+      prof = [[-half, h], [-half + inset, h + knee], [0, h + rise], [half - inset, h + knee], [half, h]];
+      break;
+    }
     case 'cape': prof = [[-half, h], [0, h + half * (6 / 12)], [half, h]]; break; // 6/12 gable
     case 'classic': prof = [[-half, h], [0, h + half * (8 / 12)], [half, h]]; break; // 8/12 gable
-    case 'low': prof = [[-half, h], [0, h + half * 0.36], [half, h]]; break;
+    case 'low': prof = [[-half, h], [0, h + half * (3 / 12)], [half, h]]; break;
     default: prof = [[-half, h], [0, h + half * (5 / 12)], [half, h]];
   }
   prof[0] = [-half, Math.min(hb, prof[1][1] - 0.1)];

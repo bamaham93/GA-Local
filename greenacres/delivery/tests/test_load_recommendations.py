@@ -149,6 +149,8 @@ class LoadRecommendationTests(TestCase):
         self.assertTrue(item.recommended)
 
     def test_overheight_candidate_is_not_recommended(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style=Shed.Style.CLASSIC,
             width=None,

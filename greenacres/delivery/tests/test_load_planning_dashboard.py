@@ -321,6 +321,8 @@ class LoadPlanningDashboardViewTests(TestCase):
 
     def test_shed_height_failure_appears_as_warning_badge(self):
         """Loads with overheight sheds should surface a validation warning."""
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,

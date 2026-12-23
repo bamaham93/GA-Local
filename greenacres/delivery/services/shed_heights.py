@@ -13,7 +13,7 @@ DEFAULT_HEIGHT_SETTINGS = {
     "warning_message": "Verify the permitted route and overhead clearance.",
     "danger_message": "This shed reaches the configured danger height.",
     "ridge_vent_add_inches": 3,
-    "cupola_add_inches": 6,
+    "cupola_add_inches": 0,  # cupolas ship unmounted
     "wall_raise_default_inches": 12,
     "metal_roof_add_inches": 0,
     "top_deck_height_inches": TOP_DECK_HEIGHT_INCHES,

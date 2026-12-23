@@ -82,10 +82,14 @@ def test_server_geometry_matches_the_designer(page, live_server):
         assert (front, back) == pytest.approx((model["front"], model["back"])), name
         shape = roof_profile(PROFILES[case["style"]], case["width"], back, front)
         assert [list(p) for p in shape] == [pytest.approx(p) for p in model["profile"]]
-        bounds = geometry_from_config(case).bounds
+        geometry = geometry_from_config(case)
+        bounds = {name: item.value for name, item in geometry.bounds.items()}
+        # The Designer draws a cupola in place; the shipping height leaves it out.
+        tops = [item["top"] for item in geometry.protrusions if item.get("top")]
+        bounds["height"] = max(bounds["height"], *tops, 0)
         for label, drawn in zip(("length", "width", "height"), model["box"]):
             # Decorative caps, ridge trim and hip-cap ends are left out on purpose.
-            difference = bounds[label].value - drawn
+            difference = bounds[label] - drawn
             if not abs(difference) <= 0.12:
                 problems.append((name, label, round(difference, 3)))
     assert not problems

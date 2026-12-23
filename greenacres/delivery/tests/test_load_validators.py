@@ -317,6 +317,8 @@ class LoadValidatorTest(TestCase):
         self.assertIsNone(result)
 
     def test_configured_height_constraint_uses_shed_planning_height(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style=Shed.Style.CLASSIC,
             width=None,
@@ -342,6 +344,8 @@ class LoadValidatorTest(TestCase):
         self.assertIn("14.0 feet", result.message)
 
     def test_height_constraint_can_use_deck_specific_limits(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style=Shed.Style.CLASSIC,
             width=None,

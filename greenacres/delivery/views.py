@@ -679,7 +679,16 @@ def update_shed_height_profile(request):
         width=width,
         defaults={"base_height_ft": encoded_height},
     )
-    return save_response(request, return_to, "Shed height default saved.")
+    message = "Shed height default saved."
+    if width is None:
+        own = ShedHeightProfile.objects.filter(style=style).exclude(width=None)
+        widths = sorted(own.values_list("width", flat=True), key=int)
+        if widths:
+            message += (
+                f" Widths {', '.join(widths)} have their own heights, "
+                "so this does not change them."
+            )
+    return save_response(request, return_to, message)
 
 
 @management_required
