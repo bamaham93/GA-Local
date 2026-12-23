@@ -13,7 +13,7 @@
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/OrbitControls.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/three.module.min.js' %}">
 </head>
-<body data-colors-url="{% url 'designer-colors' %}" data-can-manage-colors="{{ user.is_staff|yesno:'true,false' }}">
+<body data-colors-url="{% url 'designer-colors' %}" data-can-manage-colors="{{ user.is_staff|yesno:'true,false' }}"{% if designer_crosscut_access %} data-report-url="{% url 'designer-report' %}"{% endif %}>
 <div class="app" id="app">
   {% if designer_import %}
   <div class="import-notice" id="importNotice" role="status"></div>

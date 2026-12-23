@@ -9,6 +9,7 @@ import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCa
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
+import { initReport } from './report.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -333,7 +334,8 @@ function renderSections() {
   const flooring = `<div class="group">${label('Flooring:', nameOf(FLOORING, state.flooring))}${radios('flooring', FLOORING, state.flooring)}</div>`;
 
   const details = `<div class="group">${specList()}</div>
-    <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>`;
+    <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>
+    ${document.body.dataset.reportUrl ? '<div class="group"><button class="link-btn" data-report>Download PDF report</button></div>' : ''}`;
 
   $('#sections').innerHTML =
     section('size', 'Size', size) + section('style', 'Style', style) + section('doors', 'Doors &amp; Windows', doors) +
@@ -1189,6 +1191,11 @@ function setViewToggle(mode) {
   document.querySelectorAll('.vt-btn').forEach((b) => { const on = b.dataset.view === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', () => { setViewToggle(b.dataset.view); viewer?.setMode(b.dataset.view); }));
+
+initReport({
+  dialog, closeDialog, toast, esc,
+  getViewer: () => viewer, getRows: specRows, getState: () => state,
+});
 
 function downloadImage() {
   if (!viewer) return;
