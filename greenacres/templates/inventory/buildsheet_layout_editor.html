@@ -885,6 +885,11 @@
             .resizable({
                 edges: { right: ".resize-handle", bottom: ".resize-handle" },
                 listeners: {
+                    move(event) {
+                        // Follow the pointer so the saved box matches what is shown.
+                        event.target.style.width = `${event.rect.width}px`;
+                        event.target.style.height = `${event.rect.height}px`;
+                    },
                     end(event) {
                         const t    = event.target;
                         const name = t.dataset.name;
