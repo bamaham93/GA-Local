@@ -619,6 +619,8 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, "validation-alerts-modal")
 
     def test_review_load_shows_modal_trigger_when_shed_exceeds_height(self):
+        # A width's own height would win over the all-widths default set here.
+        ShedHeightProfile.objects.exclude(width=None).delete()
         ShedHeightProfile.objects.update_or_create(
             style="M",
             width=None,

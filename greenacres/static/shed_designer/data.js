@@ -1,6 +1,7 @@
 // Catalogue of choices shown in the side panel.
 // profile: roof shape used by the 3D model (see roofProfile in shed.js).
 // garage: starts with a garage door on the left gable; wide: offered in double-wide sizes.
+// lowGarageDoor: walls are low enough that the garage door may be 6'6" instead of 7' (see minGarageHeight in openings.js).
 // doorsOnAnyWall: standard doors are made to fit under this style's lowest wall (see minDoorHeight in openings.js).
 
 const std = (id, name, profile, extra = {}) => ({ id, name, profile, ...extra });
@@ -22,7 +23,7 @@ export const STYLES = [
   std('dutch-barn-garage', 'Dutch Barn Garage', 'gambrel', { garage: true, minWidth: 12, minLength: 16 }),
   std('double-wide-garage', 'Double-Wide Garage', 'low', { garage: true, wide: true,
     sizes: [[20, 20], ...Array.from({ length: 9 }, (_, i) => [24, 20 + 2 * i])] }),
-  std('classic-garage', 'Classic Garage', 'classic', { garage: true, minWidth: 12, minLength: 16 }),
+  std('classic-garage', 'Classic Garage', 'classic', { garage: true, lowGarageDoor: true, doorsOnAnyWall: true, minWidth: 12, minLength: 16 }),
   std('studio', 'Studio', 'lean', { doorsOnAnyWall: true }),
 ];
 export const DEFAULT_STYLE = 'a-frame';

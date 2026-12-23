@@ -49,7 +49,7 @@ TRIM_BOARD = 0.1
 WINDOW_SILL = 40 / 12  # above the inside floor
 RIDGE_VENT_HEIGHT = 0.14
 WALL_DEFAULT = 6.5
-GARAGE_MIN_WALL = 8.0
+GARAGE_MIN_WALL = 88 / 12  # 7'4", confirmed by Green Acres, December 2026
 
 # Designer style ID -> roof shape, as in static/shed_designer/data.js.
 PROFILES = {
@@ -73,9 +73,15 @@ STYLE_WALLS = {
     "quaker": (7.0, 6.0),
     "monterey": (6.5, 7.75),
     "studio": (None, 6.0),
-    **{style: (8.0, 8.0) for style in PROFILES if style.endswith("-garage")},
+    **{
+        style: (GARAGE_MIN_WALL, GARAGE_MIN_WALL)
+        for style in PROFILES
+        if style.endswith("-garage")
+    },
+    "classic-garage": (76 / 12, 76 / 12),  # checked on a 12 ft wide one, December 2026
 }
 HIP_PITCH = 6 / 12
+GAMBREL_RISE = ((8, 30.7), (10, 36.7), (12, 39.7))  # feet wide, inches of rise
 # Clear opening sizes in feet, as in static/shed_designer/openings.js.
 OPENING_SIZES = {
     "win18x27": ("window", 1.5, 2.25),
@@ -176,13 +182,22 @@ def wall_heights(style, width, *, has_garage=False, wall_raise_inches=0, setting
     standard = _height(settings.get("wallDefault")) or WALL_DEFAULT
     front = _height(saved.get("front")) or front or standard
     back = _height(saved.get("back")) or back or standard
-    if has_garage:
+    # Garage styles always have a garage door; their own height allows for it.
+    if has_garage and not style.endswith("-garage"):
         minimum = _height(settings.get("garageMinWall")) or GARAGE_MIN_WALL
         front, back = max(front, minimum), max(back, minimum)
     if style == "studio":
         front = back + width * 3 / 12
     extra = (wall_raise_inches or 0) / 12
     return front + extra, back + extra
+
+
+def gambrel_rise(width):
+    """Barn roof height above the walls, from the 2024 catalog peaks. See shed.js."""
+    points = GAMBREL_RISE
+    i = next((n for n, (w, _) in enumerate(points) if width <= w), len(points) - 1)
+    (w1, r1), (w2, r2) = points[max(1, i) - 1], points[max(1, i)]
+    return (r1 + (r2 - r1) * (width - w1) / (w2 - w1)) / 12
 
 
 def roof_profile(profile, width, back, front):
@@ -198,18 +213,18 @@ def roof_profile(profile, width, back, front):
         return [(-half, front), (half, front)]
     h = front
     if profile in {"gambrel", "barn"}:
-        inset, knee, peak = (
-            (0.17, 0.27, 0.37) if profile == "gambrel" else (0.2, 0.22, 0.3)
-        )
+        rise = gambrel_rise(width)
+        inset = width * (0.17 if profile == "gambrel" else 0.2)
+        knee = rise * 0.73
         points = [
             (-half, h),
-            (-half + width * inset, h + width * knee),
-            (0.0, h + width * peak),
-            (half - width * inset, h + width * knee),
+            (-half + inset, h + knee),
+            (0.0, h + rise),
+            (half - inset, h + knee),
             (half, h),
         ]
     else:
-        pitch = {"cape": 6 / 12, "classic": 8 / 12, "low": 0.36, "gable": 5 / 12}[
+        pitch = {"cape": 6 / 12, "classic": 8 / 12, "low": 3 / 12, "gable": 5 / 12}[
             profile
         ]
         points = [(-half, h), (0.0, h + half * pitch), (half, h)]
@@ -393,6 +408,7 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
                 "type": f"{vents['cupola']} cupola",
                 "top": top + 1.64 * cupola + 0.11,
                 "base_width": cupola,
+                "ships_loose": True,
                 "basis": ESTIMATE,
             }
         )
@@ -406,7 +422,12 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
             {"type": "porch", "wall": "left", "depth": PORCH_DEPTH, "basis": ESTIMATE}
         )
 
-    tops = [item["top"] for item in geometry.protrusions if item.get("top")]
+    # Cupolas are fitted on site, so they do not count toward the shipping height.
+    tops = [
+        item["top"]
+        for item in geometry.protrusions
+        if item.get("top") and not item.get("ships_loose")
+    ]
     overhang = roof["overhang"]
 
     def edge(pitch):
