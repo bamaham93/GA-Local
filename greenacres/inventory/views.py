@@ -30,6 +30,7 @@ from .buildsheet_native import (
     rule_fields,
     validate_native,
 )
+from .buildsheet_style import style_values
 from .buildsheet_text import dynamic_text_editor_fields
 from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
 from .forms import (
@@ -2308,6 +2309,11 @@ def buildsheet_layout_save(request, pk):
     for elem in new_layout_data.values():
         if elem.get("type") != "text":
             elem.setdefault("shed_option_ids", [])
+    try:
+        for elem in new_layout_data.values():
+            style_values(elem)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
     option_selection_error = _validate_layout_option_selections(new_layout_data)
     if option_selection_error:
         return JsonResponse({"error": option_selection_error}, status=400)

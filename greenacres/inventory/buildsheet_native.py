@@ -6,6 +6,7 @@ from reportlab.lib.colors import HexColor, black, white
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from .buildsheet_floorplan import draw_floorplan
+from .buildsheet_style import STROKE_KEY, draw_underline, font_name, style_values
 from .buildsheet_text import dynamic_text_values, substitute_dynamic_text
 from .models import Shed, ShedOption
 
@@ -145,6 +146,7 @@ def validate_native(data):
         if kind == "floorplan":
             normalized.append(element)
             continue
+        element.update(style_values(raw))
         if kind == "table":
             for axis in ("rows", "columns"):
                 labels = raw.get(axis)
@@ -235,11 +237,11 @@ def selected_marks(elements, shed):
     return selected
 
 
-def _label(pdf, text, rect, font_size, *, centered=True, ink=black):
+def _label(pdf, text, rect, font_size, *, style, centered=True, ink=black):
     if not text:
         return
     x, y, w, h = rect
-    font = "Helvetica"
+    font = font_name(style.get("bold", False), style.get("italic", False))
     lines = text.splitlines()
     longest = max(stringWidth(line, font, 1) for line in lines) or 1
     size = min(font_size, max(1, w - 6) / longest, (h - 2) / (len(lines) * 1.2))
@@ -249,8 +251,12 @@ def _label(pdf, text, rect, font_size, *, centered=True, ink=black):
     for line in lines:
         if centered:
             pdf.drawCentredString(x + w / 2, baseline, line)
+            start = x + w / 2 - stringWidth(line, font, size) / 2
         else:
             pdf.drawString(x + 3, baseline, line)
+            start = x + 3
+        if style.get("underline", False):
+            draw_underline(pdf, line, start, baseline, font, size, ink)
         baseline -= size * 1.2
 
 
@@ -297,6 +303,7 @@ def _table(pdf, element, index, selected, rect, values):
                     substitute_dynamic_text(top if column else heading, values),
                     cell,
                     10,
+                    style=element,
                 )
             elif is_selected:
                 # Keep a visible wireframe over the selected cell's dark fill.
@@ -309,32 +316,49 @@ def draw_native_page(pdf, data, shed=None):
     elements = data["elements"]
     values = dynamic_text_values(shed) if shed else {}
     selected = selected_marks(elements, shed)
-    pdf.setLineWidth(0.7)
     for index, element in enumerate(elements):
-        kind = element["type"]
-        rect = (
-            element["x"],
-            PAGE_HEIGHT - element["y"] - element["h"],
-            element["w"],
-            element["h"],
-        )
-        if kind == "floorplan":
-            draw_floorplan(pdf, rect, shed)
-            continue
-        if kind == "table":
-            _table(pdf, element, index, selected, rect, values)
-            continue
+        # Each element gets its own graphics state so styles cannot leak.
+        pdf.saveState()
+        pdf.setLineWidth(element.get(STROKE_KEY, 0.7))
+        _draw_element(pdf, element, index, shed, selected, values)
+        pdf.restoreState()
 
-        label = substitute_dynamic_text(element["text"], values)
-        ink = black
-        if kind == "box":
-            filled = element["style"] == "filled"
-            pdf.setStrokeColor(black)
-            pdf.setFillColor(black)
-            pdf.rect(*rect, fill=filled)
-            ink = white if filled else black
-        elif kind == "option" and (index, None) in selected:
-            mark = element["rule"]["mark"]
-            _mark(pdf, rect, mark)
-            ink = white if mark == "filled" else black
-        _label(pdf, label, rect, element["font_size"], centered=kind != "text", ink=ink)
+
+def _draw_element(pdf, element, index, shed, selected, values):
+    kind = element["type"]
+    rect = (
+        element["x"],
+        PAGE_HEIGHT - element["y"] - element["h"],
+        element["w"],
+        element["h"],
+    )
+    if kind == "floorplan":
+        # The floorplan keeps its own linework.
+        pdf.setLineWidth(0.7)
+        draw_floorplan(pdf, rect, shed)
+        return
+    if kind == "table":
+        _table(pdf, element, index, selected, rect, values)
+        return
+
+    label = substitute_dynamic_text(element["text"], values)
+    ink = black
+    if kind == "box":
+        filled = element["style"] == "filled"
+        pdf.setStrokeColor(black)
+        pdf.setFillColor(black)
+        pdf.rect(*rect, fill=filled)
+        ink = white if filled else black
+    elif kind == "option" and (index, None) in selected:
+        mark = element["rule"]["mark"]
+        _mark(pdf, rect, mark)
+        ink = white if mark == "filled" else black
+    _label(
+        pdf,
+        label,
+        rect,
+        element["font_size"],
+        style=element,
+        centered=kind != "text",
+        ink=ink,
+    )

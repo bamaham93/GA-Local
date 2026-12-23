@@ -1,5 +1,4 @@
 import logging
-import os
 from io import BytesIO
 
 from django.conf import settings
@@ -8,9 +7,16 @@ from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import black, red, white
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from .buildsheet_native import draw_native_page, is_native
+from .buildsheet_style import (
+    STROKE_KEY,
+    TEXT_STYLE_KEYS,
+    draw_underline,
+    font_name,
+)
 from .buildsheet_text import render_dynamic_text
 from .models import Shed
 
@@ -95,15 +101,12 @@ OPTION_CODE_TO_FORM_KEY = {
     "SOJ8": "J8",
     "SOJ12OC": "J12",
     "SOJ8OC": "J8",
-
     # --- vents ---
     "SODGV": "Deluxe Vent - Half Moon",  # Deluxe Gable Vent - Half Moon
     "SOGV": "Garden Gable Vent",  # Deluxe Garden Gable Vent
     "SPOGV": "Gable Vent",
     "SORV": "Ridge Vent",
     "SORVENT": "Roll Vent",
-    # --- floors ---
-    "SOTF": "PT Floor",
     # --- cupolas ---
     "SOC21": "Medium Cupola",
     "SOC25": "Large Cupola",
@@ -134,7 +137,9 @@ OPTION_NAME_TO_FORM_KEY = {
 
 def validate_option_mapping_keys() -> list[str]:
     """Return mapped form keys that do not exist in Buildsheet.option_coords_painted."""
-    mapped_keys = set(OPTION_CODE_TO_FORM_KEY.values()) | set(OPTION_NAME_TO_FORM_KEY.values())
+    mapped_keys = set(OPTION_CODE_TO_FORM_KEY.values()) | set(
+        OPTION_NAME_TO_FORM_KEY.values()
+    )
     valid_keys = set(Buildsheet.option_coords_painted.keys())
     return sorted(key for key in mapped_keys if key not in valid_keys)
 
@@ -150,8 +155,10 @@ def legacy_element_key_for_option(option) -> str | None:
         return OPTION_CODE_TO_FORM_KEY[code]
 
     name = (
-        getattr(option, "name", None) or getattr(option, "title", None) or ""
-    ).strip().lower()
+        (getattr(option, "name", None) or getattr(option, "title", None) or "")
+        .strip()
+        .lower()
+    )
     return OPTION_NAME_TO_FORM_KEY.get(name) if name else None
 
 
@@ -207,15 +214,87 @@ class Buildsheet:
     # generate().  These are represented as normal layout elements so users can
     # reposition them in the visual editor.
     SHED_ATTRIBUTE_LAYOUT_ELEMENTS = {
-        "attr_load_number": {"type": "box", "anchor": "bottom_left", "x": 1420, "y": 3025, "w": 240, "h": 75, "text": ""},
-        "attr_order_date": {"type": "box", "anchor": "bottom_left", "x": 1900, "y": 3025, "w": 240, "h": 75, "text": ""},
-        "attr_pickup_date": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2930, "w": 240, "h": 75, "text": ""},
-        "attr_serial": {"type": "box", "anchor": "bottom_left", "x": 1825, "y": 2925, "w": 360, "h": 100, "text": ""},
-        "attr_customer_code": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2760, "w": 300, "h": 90, "text": ""},
-        "attr_size": {"type": "box", "anchor": "bottom_left", "x": 1175, "y": 2680, "w": 300, "h": 90, "text": ""},
-        "attr_reviewer_1": {"type": "box", "anchor": "bottom_left", "x": 1700, "y": 2840, "w": 180, "h": 70, "text": ""},
-        "attr_reviewer_2": {"type": "box", "anchor": "bottom_left", "x": 2175, "y": 2840, "w": 180, "h": 70, "text": ""},
-        "attr_serial_whiteout": {"type": "box", "anchor": "bottom_left", "x": 1802, "y": 2922, "w": 500, "h": 75, "text": ""},
+        "attr_load_number": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1420,
+            "y": 3025,
+            "w": 240,
+            "h": 75,
+            "text": "",
+        },
+        "attr_order_date": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1900,
+            "y": 3025,
+            "w": 240,
+            "h": 75,
+            "text": "",
+        },
+        "attr_pickup_date": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1175,
+            "y": 2930,
+            "w": 240,
+            "h": 75,
+            "text": "",
+        },
+        "attr_serial": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1825,
+            "y": 2925,
+            "w": 360,
+            "h": 100,
+            "text": "",
+        },
+        "attr_customer_code": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1175,
+            "y": 2760,
+            "w": 300,
+            "h": 90,
+            "text": "",
+        },
+        "attr_size": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1175,
+            "y": 2680,
+            "w": 300,
+            "h": 90,
+            "text": "",
+        },
+        "attr_reviewer_1": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1700,
+            "y": 2840,
+            "w": 180,
+            "h": 70,
+            "text": "",
+        },
+        "attr_reviewer_2": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 2175,
+            "y": 2840,
+            "w": 180,
+            "h": 70,
+            "text": "",
+        },
+        "attr_serial_whiteout": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 1802,
+            "y": 2922,
+            "w": 500,
+            "h": 75,
+            "text": "",
+        },
     }
 
     option_coords_painted = {
@@ -345,7 +424,11 @@ class Buildsheet:
         elif layout and layout.background_image:
             self.img = ImageReader(layout.background_image.path)
         else:
-            self.image_path = settings.BASE_DIR / "inventory" / "T1-11 Build Sheet - Lantz_page-0001.jpg"
+            self.image_path = (
+                settings.BASE_DIR
+                / "inventory"
+                / "T1-11 Build Sheet - Lantz_page-0001.jpg"
+            )
             self.img = ImageReader(self.image_path)
 
         # Calculate scale factors for coordinate translation
@@ -517,7 +600,15 @@ class Buildsheet:
             x, y = coords[0], coords[1]
             w = coords[2] if len(coords) > 2 else cls.DEFAULT_ELEMENT_WIDTH
             h = coords[3] if len(coords) > 3 else cls.DEFAULT_ELEMENT_HEIGHT
-            return {"type": "circle", "anchor": "center", "x": x, "y": y, "w": w, "h": h, "text": ""}
+            return {
+                "type": "circle",
+                "anchor": "center",
+                "x": x,
+                "y": y,
+                "w": w,
+                "h": h,
+                "text": "",
+            }
         if isinstance(raw, dict):
             result = {
                 "type": raw.get("type", "circle"),
@@ -528,6 +619,9 @@ class Buildsheet:
                 "h": raw.get("h", cls.DEFAULT_ELEMENT_HEIGHT),
                 "text": raw.get("text", ""),
             }
+            for key in (*TEXT_STYLE_KEYS, STROKE_KEY):
+                if key in raw:
+                    result[key] = raw[key]
             if "shed_option_ids" in raw:
                 option_ids = raw.get("shed_option_ids")
                 if not isinstance(option_ids, (list, tuple)):
@@ -541,8 +635,13 @@ class Buildsheet:
                 )
             return result
         return {
-            "type": "circle", "anchor": "center", "x": 0, "y": 0,
-            "w": cls.DEFAULT_ELEMENT_WIDTH, "h": cls.DEFAULT_ELEMENT_HEIGHT, "text": "",
+            "type": "circle",
+            "anchor": "center",
+            "x": 0,
+            "y": 0,
+            "w": cls.DEFAULT_ELEMENT_WIDTH,
+            "h": cls.DEFAULT_ELEMENT_HEIGHT,
+            "text": "",
         }
 
     @classmethod
@@ -580,8 +679,39 @@ class Buildsheet:
 
         scaled_x, scaled_y, scaled_w, scaled_h = self.translate_coords(x, y, w, h)
 
+        c.saveState()
+        try:
+            self._draw_typed_element(
+                c,
+                elem,
+                force,
+                elem_type,
+                anchor,
+                text,
+                scaled_x,
+                scaled_y,
+                scaled_w,
+                scaled_h,
+            )
+        finally:
+            c.restoreState()
+
+    def _draw_typed_element(
+        self,
+        c,
+        elem,
+        force,
+        elem_type,
+        anchor,
+        text,
+        scaled_x,
+        scaled_y,
+        scaled_w,
+        scaled_h,
+    ):
         c.setStrokeColor(black)
-        c.setLineWidth(10 * self.scale_x)
+        # Stored widths are physical points; the default scales with the page.
+        c.setLineWidth(elem.get(STROKE_KEY, 10 * self.scale_x))
 
         if elem_type == "floorplan":
             from .buildsheet_floorplan import draw_floorplan
@@ -600,12 +730,18 @@ class Buildsheet:
             # 0.7 factor: approximately 70% of the element height as cap-height.
             # Range 6–24 pt keeps text legible without overflowing small elements.
             font_size = max(6, min(int(scaled_h * 0.7), 24))
-            c.setFont("Helvetica-Bold", font_size)
+            font = font_name(elem.get("bold", True), elem.get("italic", False))
+            c.setFont(font, font_size)
             c.setFillColor(black)
             if anchor == "bottom_left":
-                c.drawString(scaled_x, scaled_y, text or "")
+                c.drawString(scaled_x, scaled_y, text)
+                start, baseline = scaled_x, scaled_y
             else:
-                c.drawCentredString(scaled_x, scaled_y - font_size / 2, text or "")
+                baseline = scaled_y - font_size / 2
+                c.drawCentredString(scaled_x, baseline, text)
+                start = scaled_x - stringWidth(text, font, font_size) / 2
+            if elem.get("underline", False):
+                draw_underline(c, text, start, baseline, font, font_size, black)
         else:
             # Default: circle / ellipse
             if anchor == "bottom_left":
@@ -631,6 +767,17 @@ class Buildsheet:
         if anchor == "bottom_left":
             return scaled_x, scaled_y, scaled_w, scaled_h
         return scaled_x - scaled_w / 2, scaled_y - scaled_h / 2, scaled_w, scaled_h
+
+    def _draw_attribute(self, c, key, default_xy, text, size, bold=False):
+        """Print a shed field at its layout anchor using that anchor's style."""
+        elem = (self._effective_elements or {}).get(key) or {}
+        x, y = self.translate_coords(*self._resolve_anchor_xy(key, *default_xy))
+        font = font_name(elem.get("bold", bold), elem.get("italic", False))
+        size *= self.scale_x
+        c.setFont(font, size)
+        c.drawString(x, y, text)
+        if elem.get("underline", False):
+            draw_underline(c, text, x, y, font, size, black)
 
     def circle_option(self, c, item):
         # Prefer the per-instance merged map (set when a BuildsheetLayout is active),
@@ -667,20 +814,26 @@ class Buildsheet:
         if self.show_layout_bounds:
             self.draw_color_layout_bounds(c)
         for name, elem in self._effective_elements.items():
-            if name.startswith("attr_color_column_") or name.startswith("attr_color_row_"):
+            if name.startswith("attr_color_column_") or name.startswith(
+                "attr_color_row_"
+            ):
                 continue
             # elem is already a normalised dict (built in __init__)
             if not isinstance(elem, dict):
                 continue
             elem_type = elem.get("type")
-            if elem_type in {"text", "floorplan"} or (elem_type == "box" and self.show_layout_bounds):
+            if elem_type in {"text", "floorplan"} or (
+                elem_type == "box" and self.show_layout_bounds
+            ):
                 self.draw_element(c, elem)
 
     def draw_color_layout_bounds(self, c) -> None:
         """Draw the same color cells that selected shed colors use."""
         for item in item_x_values:
             for color in color_y_values:
-                self.draw_element(c, self.get_color_box_element(color, item), force=True)
+                self.draw_element(
+                    c, self.get_color_box_element(color, item), force=True
+                )
 
     def draw_color_selection(self, c, color: str, item: str) -> None:
         x, y, w, h = self.element_rect_bounds(self.get_color_box_element(color, item))
@@ -727,7 +880,7 @@ class Buildsheet:
         Draw page 2: Options list for invoice verification.
         """
         shed = self.shed
-        page_width, page_height = (self.TARGET_WIDTH, self.TARGET_HEIGHT)
+        page_height = self.TARGET_HEIGHT
 
         # Header - positioned with proper margin from top
         c.setFont("Helvetica-Bold", 40)
@@ -841,7 +994,9 @@ class Buildsheet:
             return self.buffer
 
         if self.img is not None:
-            c.drawImage(self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT)
+            c.drawImage(
+                self.img, 0, 0, width=self.TARGET_WIDTH, height=self.TARGET_HEIGHT
+            )
 
         # Debug where we're trying to circle
         # self.debug_dot(c, 240, 2000, label="NED")
@@ -989,17 +1144,19 @@ class Buildsheet:
         # ]:
         #     self.circle_option(c, key)
 
-        c.setFont("Helvetica", 50 * self.scale_x)
-
         if shed.load:
-            attr_x, attr_y = self._resolve_anchor_xy("attr_load_number", 1420, 3025)
-            x, y = self.translate_coords(attr_x, attr_y)
-            c.drawString(x, y, f"{shed.load.load_number}")
+            self._draw_attribute(
+                c, "attr_load_number", (1420, 3025), f"{shed.load.load_number}", 50
+            )
 
         if shed.order_date:
-            attr_x, attr_y = self._resolve_anchor_xy("attr_order_date", 1900, 3025)
-            x, y = self.translate_coords(attr_x, attr_y)
-            c.drawString(x, y, shed.order_date.strftime("%m/%d/%Y"))
+            self._draw_attribute(
+                c,
+                "attr_order_date",
+                (1900, 3025),
+                shed.order_date.strftime("%m/%d/%Y"),
+                50,
+            )
 
         c.setFillColor(white)
         ax, ay, aw, ah = self._resolve_anchor_xywh(
@@ -1010,30 +1167,27 @@ class Buildsheet:
         c.setFillColor(black)
 
         if shed.pickup_date:
-            attr_x, attr_y = self._resolve_anchor_xy("attr_pickup_date", 1175, 2930)
-            x, y = self.translate_coords(attr_x, attr_y)
-            c.drawString(x, y, shed.pickup_date.strftime("%m/%d/%Y"))
+            self._draw_attribute(
+                c,
+                "attr_pickup_date",
+                (1175, 2930),
+                shed.pickup_date.strftime("%m/%d/%Y"),
+                50,
+            )
 
-        c.setFont("Helvetica-Bold", 75 * self.scale_x)
-        attr_x, attr_y = self._resolve_anchor_xy("attr_serial", 1825, 2925)
-        x, y = self.translate_coords(attr_x, attr_y)
-        c.drawString(x, y, shed.serial)
-        attr_x, attr_y = self._resolve_anchor_xy("attr_customer_code", 1175, 2760)
-        x, y = self.translate_coords(attr_x, attr_y)
-        c.drawString(x, y, shed.customer_code or "")
-        attr_x, attr_y = self._resolve_anchor_xy("attr_size", 1175, 2680)
-        x, y = self.translate_coords(attr_x, attr_y)
-        c.drawString(x, y, f"{shed.width}x{shed.length}")
-        c.setFont("Helvetica", 50 * self.scale_x)
+        for key, default_xy, text in (
+            ("attr_serial", (1825, 2925), shed.serial),
+            ("attr_customer_code", (1175, 2760), shed.customer_code or ""),
+            ("attr_size", (1175, 2680), f"{shed.width}x{shed.length}"),
+        ):
+            self._draw_attribute(c, key, default_xy, text, 75, bold=True)
 
-        if shed.reviewer_1_initials:
-            attr_x, attr_y = self._resolve_anchor_xy("attr_reviewer_1", 1700, 2840)
-            x, y = self.translate_coords(attr_x, attr_y)
-            c.drawString(x, y, f"{shed.reviewer_1_initials}")
-        if shed.reviewer_2_initials:
-            attr_x, attr_y = self._resolve_anchor_xy("attr_reviewer_2", 2175, 2840)
-            x, y = self.translate_coords(attr_x, attr_y)
-            c.drawString(x, y, f"{shed.reviewer_2_initials}")
+        for key, default_xy, text in (
+            ("attr_reviewer_1", (1700, 2840), shed.reviewer_1_initials),
+            ("attr_reviewer_2", (2175, 2840), shed.reviewer_2_initials),
+        ):
+            if text:
+                self._draw_attribute(c, key, default_xy, f"{text}", 50)
 
         # --- Color Selections ---
         if shed.siding_color and shed.siding_color != Shed.Color.CUSTOM:
