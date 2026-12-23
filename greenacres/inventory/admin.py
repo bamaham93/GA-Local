@@ -16,6 +16,7 @@ from leadtime.models import Manufacturer
 from maintenance.ca_certificate import CaCertificateError, load_public_ca_certificate
 from maintenance.forms import CaCertificateEmailForm, DatabaseBackupEmailForm
 from maintenance.services import send_ca_certificate_email, send_sqlite_backup_email
+from notifications.models import RecipientList
 from stores.helpers import is_admin, is_management
 
 from .forms import ExtraLoadItemForm
@@ -58,20 +59,26 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
     list_display = (
         "event_type",
         "channel",
+        "rule_key",
         "status",
         "priority",
         "target",
+        "actor",
         "error",
         "created_at",
     )
-    list_filter = ("event_type", "channel", "status", "priority")
+    list_select_related = ("actor",)
+    list_filter = ("event_type", "channel", "status", "rule_key", "priority")
     search_fields = ("event_key", "target", "error")
     readonly_fields = (
         "event_key",
         "event_type",
         "channel",
+        "rule_key",
         "status",
         "target",
+        "recipients",
+        "actor",
         "priority",
         "error",
         "created_at",
@@ -404,10 +411,29 @@ class OperationalEmailAttemptAdmin(admin.ModelAdmin):
 
 @admin.register(SoldShedEmailRecipient)
 class SoldShedEmailRecipientAdmin(admin.ModelAdmin):
-    list_display = ("email", "name", "updated_at")
-    search_fields = ("email", "name")
-    fields = ("email", "name", "created_at", "updated_at")
-    readonly_fields = ("created_at", "updated_at")
+    """Old bookmark. Sold-shed recipients are now a shared recipient list."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        recipient_list = RecipientList.objects.filter(slug="sold-shed").first()
+        self.message_user(
+            request,
+            "Sold-shed email recipients are now managed here, as a recipient list.",
+            level=messages.INFO,
+        )
+        if recipient_list:
+            return redirect(
+                "admin:notifications_recipientlist_change", recipient_list.pk
+            )
+        return redirect("admin:notifications_recipientlist_changelist")
 
 
 @admin.register(SetTagEmailRecipient)

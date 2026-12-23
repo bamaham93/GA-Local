@@ -1632,12 +1632,33 @@ class NotificationDelivery(models.Model):
         SENT = "sent", _("Sent")
         FAILED = "failed", _("Failed")
         SKIPPED = "skipped", _("Skipped")
+        # The connection dropped after sending began. Never retried on its own.
+        UNCERTAIN = "uncertain", _("Outcome unknown")
 
     event_key = models.CharField(max_length=160)
     event_type = models.CharField(max_length=32, choices=EventType.choices)
     channel = models.CharField(max_length=16, choices=Channel.choices)
+    rule_key = models.CharField(
+        max_length=80,
+        blank=True,
+        default="",
+        help_text="Notification rule that sent this. Blank for channels without rules.",
+    )
     status = models.CharField(max_length=16, choices=Status.choices)
     target = models.CharField(max_length=255, blank=True)
+    recipients = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Addresses resolved for this delivery. Later list edits do not change it.",
+    )
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notification_deliveries",
+        help_text="Person whose action caused this delivery.",
+    )
     priority = models.CharField(max_length=16, blank=True)
     error = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1646,8 +1667,8 @@ class NotificationDelivery(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["event_key", "channel"],
-                name="uniq_notification_delivery_event_channel",
+                fields=["event_key", "channel", "rule_key"],
+                name="uniq_notification_delivery_event_channel_rule",
             )
         ]
         ordering = ["-created_at"]
@@ -1690,7 +1711,11 @@ class OperationalEmailAttempt(models.Model):
 
 
 class SoldShedEmailRecipient(models.Model):
-    """Admin-managed recipient for sold-shed notification emails."""
+    """Superseded by the "sold-shed" ``notifications.RecipientList`` (issue #590).
+
+    Its addresses were copied there by notifications migration 0003. The table is
+    kept, unread, so a rollback still finds the original recipients.
+    """
 
     email = models.EmailField(unique=True)
     name = models.CharField(max_length=120, blank=True)

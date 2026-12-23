@@ -1,4 +1,5 @@
 """Fault-isolated delivery of shed activity notifications."""
+
 from __future__ import annotations
 
 import logging
@@ -14,7 +15,6 @@ from accounts.services import resolve_operational_smtp_sender
 from inventory.models import (
     NotificationDelivery,
     Shed,
-    SoldShedEmailRecipient,
     build_sold_email_context,
     build_sold_email_text,
 )
@@ -22,6 +22,13 @@ from inventory.services.operational_email import (
     record_operational_email_attempt,
     send_operational_email,
 )
+from inventory.notification_events import SHED_SOLD
+from notifications.dispatch import (
+    dedupe_addresses,
+    dispatch_event,
+    prepare_deliveries,
+)
+from notifications.events import Event
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +55,10 @@ def _create_delivery_once(*, event_key: str, event_type: str, channel: str, **fi
             )
         return delivery, created
     except IntegrityError:
-        return NotificationDelivery.objects.get(
-            event_key=event_key, channel=channel
-        ), False
+        return (
+            NotificationDelivery.objects.get(event_key=event_key, channel=channel),
+            False,
+        )
 
 
 def _ntfy_event_feature_flag(event_type: str) -> str:
@@ -191,44 +199,28 @@ def notify_load_received(load) -> str:
     return event_key
 
 
-def track_sold_email(event_key: str | None) -> None:
-    """Track the sold-shed email channel before the SMTP attempt is made."""
-    if not event_key:
-        return
-    _create_delivery_once(
-        event_key=event_key,
-        event_type=NotificationDelivery.EventType.SHED_SOLD,
-        channel=NotificationDelivery.Channel.EMAIL,
-        status=NotificationDelivery.Status.PREPARED,
-        target=_format_targets(_sold_shed_native_email_targets()),
+def _sold_shed_event(event_key: str, shed, *, user=None, **audit) -> Event:
+    return Event(
+        type=SHED_SOLD,
+        key=event_key,
+        actor=user,
+        data={"shed": shed},
+        audit={"shed_id": shed.pk, "shed_serial": shed.serial, **audit},
     )
+
+
+def track_sold_email(event_key: str | None) -> None:
+    """Record the planned sold-shed emails before any SMTP attempt is made."""
+    if event_key:
+        prepare_deliveries(Event(type=SHED_SOLD, key=event_key))
 
 
 def _sold_shed_email_subject(shed) -> str:
     return f"{shed.serial} {shed.get_style_display()} {shed.width}x{shed.length}"
 
 
-def _sold_shed_native_email_targets() -> list[str]:
-    return list(
-        SoldShedEmailRecipient.objects.order_by("email").values_list(
-            "email", flat=True
-        )
-    )
-
-
 def _format_targets(targets: list[str]) -> str:
     return ", ".join(targets)
-
-
-def _dedupe_targets(targets: list[str]) -> list[str]:
-    deduped = []
-    seen = set()
-    for target in targets:
-        key = target.strip().lower()
-        if key and key not in seen:
-            seen.add(key)
-            deduped.append(target.strip())
-    return deduped
 
 
 def _sold_shed_attempt_serial(attempt) -> str:
@@ -321,9 +313,7 @@ def _send_sold_shed_email_messages(
             "target": target_label,
             "targets": targets,
             "sender_source": smtp_sender["sender_source"],
-            "message": (
-                f"SMTP server accepted the sold-shed email to {target_label}."
-            ),
+            "message": (f"SMTP server accepted the sold-shed email to {target_label}."),
         }
 
     return {
@@ -336,65 +326,52 @@ def _send_sold_shed_email_messages(
     }
 
 
+def _sold_email_outcome(results) -> dict[str, object]:
+    """Summarize every rule's delivery for the one message staff see."""
+    if not results:
+        return {
+            "attempted": False,
+            "accepted": False,
+            "target": "",
+            "targets": [],
+            "message": "No sold-shed email rule is turned on in Django Admin.",
+        }
+    problems = [result for result in results if not result.accepted]
+    targets = dedupe_addresses(
+        address for result in results for address in result.targets
+    )
+    return {
+        "attempted": True,
+        "accepted": not problems,
+        "sent_count": sum(result.sent_count for result in results),
+        "target": _format_targets(targets),
+        "targets": targets,
+        "sender_source": next(
+            (result.sender_source for result in results if result.sender_source), ""
+        ),
+        "message": (
+            " ".join(result.message for result in problems)
+            if problems
+            else f"SMTP server accepted the sold-shed email to {_format_targets(targets)}."
+        ),
+    }
+
+
 def send_sold_shed_native_email(
     event_key: str | None, shed, *, user=None
 ) -> dict[str, object]:
-    """Send and track the native SMTP sold-shed email without blocking the sale."""
+    """Send the sold-shed email once per sale, without blocking the sale."""
     if not event_key:
         return {"attempted": False, "accepted": False, "message": ""}
 
     _notify_sold_shed_email_mirror(event_key, shed)
-
-    delivery, _created = _create_delivery_once(
-        event_key=event_key,
-        event_type=NotificationDelivery.EventType.SHED_SOLD,
-        channel=NotificationDelivery.Channel.EMAIL,
-        status=NotificationDelivery.Status.PREPARED,
-        target=_format_targets(_sold_shed_native_email_targets()),
+    return _sold_email_outcome(
+        dispatch_event(_sold_shed_event(event_key, shed, user=user))
     )
-
-    targets = _sold_shed_native_email_targets()
-    target_label = _format_targets(targets)
-    delivery.target = target_label
-    if not targets:
-        message = "No sold-shed email recipients are configured in Django Admin."
-        delivery.status = NotificationDelivery.Status.FAILED
-        delivery.error = message
-        delivery.save(update_fields=["target", "status", "error", "updated_at"])
-        return {
-            "attempted": True,
-            "accepted": False,
-            "target": target_label,
-            "targets": targets,
-            "message": message,
-        }
-
-    result = _send_sold_shed_email_messages(
-        shed=shed,
-        user=user,
-        targets=targets,
-        log_label=SOLD_SHED_EMAIL_LOG_LABEL,
-        attempt_details={
-            "event_key": event_key,
-            "shed_id": shed.pk,
-            "shed_serial": shed.serial,
-            "recipients": targets,
-        },
-    )
-    if not result["accepted"]:
-        delivery.status = NotificationDelivery.Status.FAILED
-        delivery.error = str(result["message"])[:500]
-        delivery.save(update_fields=["target", "status", "error", "updated_at"])
-        return result
-
-    delivery.status = NotificationDelivery.Status.SENT
-    delivery.error = ""
-    delivery.save(update_fields=["target", "status", "error", "updated_at"])
-    return result
 
 
 def sold_shed_workflow_test_targets(extra_targets: list[str]) -> list[str]:
-    return _dedupe_targets([SOLD_SHED_WORKFLOW_TEST_RECIPIENT, *extra_targets])
+    return dedupe_addresses([SOLD_SHED_WORKFLOW_TEST_RECIPIENT, *extra_targets])
 
 
 def _build_sold_shed_workflow_test_shed() -> Shed:
@@ -437,8 +414,7 @@ def send_sold_shed_workflow_test_email(
     targets = sold_shed_workflow_test_targets(extra_targets)
     test_shed = _build_sold_shed_workflow_test_shed()
     event_key = (
-        "shed_sold_email_workflow_test:"
-        f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
+        "shed_sold_email_workflow_test:" f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
     )
     _notify_sold_shed_email_mirror(
         event_key,
@@ -470,53 +446,21 @@ def resend_sold_shed_email_from_attempt(attempt, *, user) -> dict[str, object]:
             "message": "Could not find a CrossCut shed for this sold-shed email attempt.",
         }
 
-    targets = _sold_shed_native_email_targets()
-    target_label = _format_targets(targets)
+    # A new key makes this a deliberate resend, separate from duplicate handling.
     event_key = (
         f"shed_sold_resend:{shed.pk}:{attempt.pk}:"
         f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}"
     )
-    delivery, _created = _create_delivery_once(
-        event_key=event_key,
-        event_type=NotificationDelivery.EventType.SHED_SOLD,
-        channel=NotificationDelivery.Channel.EMAIL,
-        status=NotificationDelivery.Status.PREPARED,
-        target=target_label,
+    results = dispatch_event(
+        _sold_shed_event(
+            event_key,
+            shed,
+            user=user,
+            resend=True,
+            resend_of_attempt_id=attempt.pk,
+        ),
+        only_rule=(attempt.details or {}).get("rule"),
     )
-    if not targets:
-        message = "No sold-shed email recipients are configured in Django Admin."
-        delivery.status = NotificationDelivery.Status.FAILED
-        delivery.error = message
-        delivery.save(update_fields=["status", "error", "updated_at"])
-        return {
-            "attempted": True,
-            "accepted": False,
-            "target": target_label,
-            "targets": targets,
-            "message": message,
-        }
-
-    _notify_sold_shed_email_mirror(event_key, shed)
-
-    result = _send_sold_shed_email_messages(
-        shed=shed,
-        user=user,
-        targets=targets,
-        log_label=SOLD_SHED_EMAIL_LOG_LABEL,
-        attempt_details={
-            "event_key": event_key,
-            "shed_id": shed.pk,
-            "shed_serial": shed.serial,
-            "recipients": targets,
-            "resend": True,
-            "resend_of_attempt_id": attempt.pk,
-        },
-    )
-    if result["accepted"]:
-        delivery.status = NotificationDelivery.Status.SENT
-        delivery.error = ""
-    else:
-        delivery.status = NotificationDelivery.Status.FAILED
-        delivery.error = str(result["message"])[:500]
-    delivery.save(update_fields=["status", "error", "updated_at"])
-    return result
+    if any(result.targets for result in results):
+        _notify_sold_shed_email_mirror(event_key, shed)
+    return _sold_email_outcome(results)

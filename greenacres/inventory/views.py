@@ -943,7 +943,8 @@ def sell_shed(request, shed_id):
     """
     Mark a shed as sold with customer code.
     Handles POST requests from the modal form.
-    Email notification is sent via signal.
+    The sold-shed email is sent by an explicit call below, not by a signal. Other
+    ways of reaching Sold (receiving a pre-sold shed, edits, imports) send nothing.
 
     HTMX requests receive:
       - Success: empty 204 response with HX-Redirect header to /inventory/
