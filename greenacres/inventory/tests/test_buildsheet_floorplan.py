@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from inventory.buildsheet_floorplan import draw_floorplan, floorplan_geometry
 from inventory.buildsheet_native import draw_native_page, validate_native
+from inventory.designer_layout import to_legacy
 from pypdf import PdfReader
 from reportlab.pdfgen.canvas import Canvas
 
@@ -56,3 +57,35 @@ class BuildsheetFloorplanTests(SimpleTestCase):
         reader = PdfReader(buffer)
         self.assertEqual(len(reader.pages), 1)
         self.assertIn(b" re W* n", reader.pages[0].get_contents().get_data())
+
+    def test_off_center_features_are_not_mirrored(self):
+        """A centered feature cannot show which way a wall runs."""
+        option = SimpleNamespace(
+            name="18x27 window",
+            code="SOW1827",
+            floorplan_width_ft=None,
+            floorplan_depth_ft=None,
+        )
+        # Designer wall and offset -> feet from the left gable, feet from the front.
+        # The browser test checks the same numbers against the Designer's plan view.
+        for wall, offset, expected in (
+            ("front", 5, (13, 0)),
+            ("back", 5, (3, 10)),
+            ("left", 3, (0, 2)),
+            ("right", 3, (16, 8)),
+        ):
+            placement = SimpleNamespace(
+                option_assignment=SimpleNamespace(option=option),
+                **to_legacy(wall, offset, 10, 16),
+            )
+            manager = SimpleNamespace(
+                select_related=lambda *args, p=placement: SimpleNamespace(
+                    all=lambda: [p]
+                )
+            )
+            shed = SimpleNamespace(
+                width="10", length="16", floorplan_placements=manager
+            )
+            feature = floorplan_geometry(shed)[2][0]
+            with self.subTest(wall=wall):
+                self.assertEqual((feature[0], feature[1:3]), (wall, expected))
