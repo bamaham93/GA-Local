@@ -2,13 +2,12 @@ from datetime import date
 from unittest.mock import patch
 
 import pytest
+from delivery.forms import TruckLoadDriverForm
 from django.contrib import admin
 from django.contrib.auth.models import Group, User
 from django.db.models.deletion import ProtectedError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
-
-from delivery.forms import TruckLoadDriverForm
 from inventory.models import TruckLoad, TruckLoadDriver
 from inventory.services.shed_transitions import receive_load
 
@@ -39,6 +38,7 @@ class TruckLoadDriverTests(TestCase):
         self.client.force_login(self.staff)
         response = self.client.get(self.review)
         self.assertContains(response, "Unassigned")
+        self.assertContains(response, self.url)
         self.assertContains(response, self.first.display_name)
         self.assertNotContains(response, self.inactive.display_name)
         self.assign(self.first.pk)
@@ -61,7 +61,7 @@ class TruckLoadDriverTests(TestCase):
         self.assertEqual(
             self.client.post(self.url, {"driver": self.first.pk}).status_code, 403
         )
-        self.assertNotContains(self.client.get(self.review), "Save Driver")
+        self.assertNotContains(self.client.get(self.review), self.url)
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(self.url).status_code, 405)
         self.load.refresh_from_db()
@@ -81,7 +81,7 @@ class TruckLoadDriverTests(TestCase):
         self.assertEqual(self.load.driver_id, self.first.pk)
         self.client.force_login(self.reader)
         self.assertContains(self.client.get(self.review), self.first.display_name)
-        self.assertNotContains(self.client.get(self.review), "Save Driver")
+        self.assertNotContains(self.client.get(self.review), self.url)
         self.client.force_login(self.staff)
         self.assign(self.second.pk)
         self.assertEqual(self.load.driver_id, self.second.pk)
@@ -119,6 +119,22 @@ class TruckLoadDriverTests(TestCase):
         self.assertEqual(self.load.driver_id, self.first.pk)
         with self.assertRaises(ProtectedError):
             self.first.delete()
+
+    def test_autosave_reports_result_without_queueing_page_messages(self):
+        self.client.force_login(self.staff)
+        headers = {"Accept": "application/json"}
+        response = self.client.post(
+            self.url, {"driver": self.first.pk}, headers=headers
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(
+            self.url, {"driver": self.inactive.pk}, headers=headers
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Driver:", response.json()["message"])
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.driver_id, self.first.pk)
+        self.assertEqual(list(self.client.get(self.review).context["messages"]), [])
 
     def test_driver_assignment_does_not_run_load_save_hooks(self):
         self.client.force_login(self.staff)

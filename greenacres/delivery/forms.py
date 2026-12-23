@@ -1,8 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from django.utils import timezone
-
 from inventory.models import TrailerProfile, TruckLoad, TruckLoadDriver
 
 US_DATE_INPUT_FORMATS = ["%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d"]
@@ -18,7 +16,9 @@ class TruckLoadCreateForm(forms.ModelForm):
     )
     load_number = forms.IntegerField(
         min_value=1,
-        widget=forms.NumberInput(attrs={"class": "form-control", "id": "id_load_number"}),
+        widget=forms.NumberInput(
+            attrs={"class": "form-control", "id": "id_load_number"}
+        ),
     )
     pickup_date = forms.DateField(
         required=False,
@@ -66,7 +66,16 @@ class TruckLoadDatesForm(forms.ModelForm):
     ordered = forms.BooleanField(
         required=False,
         label="Ordered",
-        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        # Unticking later does not move the sheds back, so ask before saving.
+        widget=forms.CheckboxInput(
+            attrs={
+                "class": "form-check-input",
+                "data-autosave-confirm": (
+                    "Mark this load as ordered? "
+                    "Its To Order sheds will move to Ordered."
+                ),
+            }
+        ),
     )
     order_date = forms.DateField(
         required=False,
@@ -97,12 +106,23 @@ class TruckLoadDatesForm(forms.ModelForm):
         model = TruckLoad
         fields = ["ordered", "order_date", "pickup_date", "received_date"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The planning dashboard only shows pickup and received dates. An unchecked
+        # box is never posted, so order_date tells us whether the order fields were
+        # on the page. Without this, saving there would clear them.
+        if self.is_bound and self.add_prefix("order_date") not in self.data:
+            del self.fields["ordered"], self.fields["order_date"]
+
     def clean(self):
         cleaned_data = super().clean()
         pickup = cleaned_data.get("pickup_date")
         received = cleaned_data.get("received_date")
-        if received and pickup and received < pickup:
-            raise ValidationError("Received date cannot be before pickup date.")
+        if received and "pickup_date" not in self.errors:
+            if not pickup:
+                self.add_error("received_date", "Set the pickup date first.")
+            elif received < pickup:
+                self.add_error("received_date", "Cannot be before the pickup date.")
         return cleaned_data
 
 

@@ -57,17 +57,16 @@
   <section class="card mt-4 shadow-sm">
     <div class="card-body">
       <h2 class="h4">Next Order Dates</h2>
-      <p class="text-muted">Update the upcoming order date for manufacturers with a recurring order schedule.</p>
+      <p class="text-muted">Update the upcoming order date for manufacturers with a recurring order schedule. Changes save automatically.</p>
       <div class="row row-cols-1 row-cols-md-2 g-3">
         {% for manufacturer in next_order_manufacturers %}
         <div class="col">
-          <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100">
+          <form method="post" action="{% url 'update_next_order_date' manufacturer.pk %}" class="border rounded p-3 h-100"
+                hx-post="{% url 'update_next_order_date' manufacturer.pk %}" hx-trigger="autosave" hx-swap="none" data-autosave>
             {% csrf_token %}
             <label for="next-order-{{ manufacturer.pk }}" class="form-label fw-semibold">{{ manufacturer.name }}</label>
-            <div class="input-group">
-              <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
-              <button class="btn btn-primary" type="submit">Save</button>
-            </div>
+            <input id="next-order-{{ manufacturer.pk }}" class="form-control" type="date" name="next_order_date" value="{{ manufacturer.next_order_date|date:'Y-m-d' }}" required>
+            <span class="small" data-autosave-status role="status"></span>
           </form>
         </div>
         {% endfor %}

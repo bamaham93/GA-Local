@@ -97,6 +97,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  document.addEventListener('autosave:saved', function () {
+    calendar.refetchEvents();
+  });
+
   syncDateModeClass();
   calendar.render();
 });

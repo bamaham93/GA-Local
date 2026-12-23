@@ -3,13 +3,13 @@ import json
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
+from accounts.models import UserEmailCredential
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from accounts.models import UserEmailCredential
 from inventory.forms import ShedOptionFormSet
 from inventory.models import (
     ChecklistItemState,
@@ -820,6 +820,25 @@ class ToOrderLoadAssignmentViewTests(TestCase):
         self.assertIsNone(self.shed.load)
         self.assertIsNone(self.shed.pickup_date)
         self.assertIsNone(self.shed.planner_assigned_deck)
+
+    def test_autosave_reports_result_without_queueing_page_messages(self):
+        url = reverse("update_to_order_load", args=[self.shed.pk])
+        headers = {"Accept": "application/json"}
+
+        response = self.client.post(url, {"load": self.load.pk}, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["message"], "Assigned LOADPLAN1 to 2026 Load #12."
+        )
+
+        response = self.client.post(url, {"load": "999999"}, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["message"], "Select a valid unreceived load.")
+
+        self.shed.refresh_from_db()
+        self.assertEqual(self.shed.load, self.load)
+        page = self.client.get(reverse("wishlist"))
+        self.assertEqual(list(page.context["messages"]), [])
 
     def test_post_rejects_non_to_order_shed(self):
         self.shed.status = Shed.Status.WISH_LIST

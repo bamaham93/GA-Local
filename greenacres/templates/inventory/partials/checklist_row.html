@@ -22,10 +22,12 @@
     hx-post="{% url 'checklist_assign_template' row.target_type row.object.id %}"
     hx-target="#checklist-row-{{ row.target_type }}-{{ row.object.id }}"
     hx-swap="outerHTML"
-    class="d-flex gap-2 mb-2"
+    hx-trigger="change delay:500ms"
+    class="mb-2"
   >
     {% csrf_token %}
-    <select name="template_id" class="form-select form-select-sm">
+    {# The delay lets keyboard users arrow past options before one is assigned. #}
+    <select name="template_id" class="form-select form-select-sm" aria-label="Assign checklist">
       <option value="">Assign checklist...</option>
       {% for template in row.available_templates %}
         {% if template.id not in row.assigned_template_ids %}
@@ -33,7 +35,6 @@
         {% endif %}
       {% endfor %}
     </select>
-    <button type="submit" class="btn btn-outline-primary btn-sm">Assign</button>
   </form>
 
   {% if row.assigned_template_ids %}
