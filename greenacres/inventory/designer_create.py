@@ -12,6 +12,7 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from greenacres.designer_colors import crosscut_color
 from stores.helpers import get_default_store, get_user_stores
 
 from .designer_import import STYLE_IDS, inventory_signature, shed_preview
@@ -83,7 +84,12 @@ def _position(wall, offset, width, length):
     return dict(wall=side, pos_x=x, pos_y=y)
 
 
-def _mapped_rows(config):
+def _mapped_rows(config, ned_trim_windows=0):
+    """Option rows for a design.
+
+    ``ned_trim_windows`` is how many trimmed windows of a Signature shed were
+    already ordered with New England trim; the rest get Miratec trim.
+    """
     catalog = OptionCatalog(ShedOption.objects.all().order_by("pk"))
     rows = defaultdict(list)
     errors = []
@@ -123,11 +129,11 @@ def _mapped_rows(config):
             if target == field and option_value == value
         ]
         if field == "windowTrim":
-            candidates = (
-                ["ned_window_trim", "window_trim"]
-                if config.get("trimLevel") == "newengland"
-                else ["window_trim"]
-            )
+            nonlocal ned_trim_windows
+            candidates = ["window_trim"]
+            if ned_trim_windows > 0:
+                candidates = ["ned_window_trim"]
+                ned_trim_windows -= 1
         elif field == "siding" and value == "lap":
             candidates = [
                 (
@@ -162,16 +168,9 @@ def _mapped_rows(config):
     return rows
 
 
-def _forms(config, stage, store):
-    colors = config["colors"]
-
-    def color(key):
-        val = colors.get(key) or ""
-        if val == "match":
-            val = colors.get(
-                "trim" if config.get("trimLevel") == "newengland" else "siding", ""
-            )
-        return val.partition(":")[2]
+def _forms(config, stage, store, *, ned_trim_windows=0):
+    def color(part):
+        return crosscut_color(config, part)
 
     windows = [
         opening
@@ -223,7 +222,7 @@ def _forms(config, stage, store):
     form = ShedForm(data)
     if not form.is_valid():
         raise ValueError(form.errors.as_text())
-    rows = _mapped_rows(config)
+    rows = _mapped_rows(config, ned_trim_windows)
     prefix = ShedOptionFormSet.get_default_prefix()
     fields = {f"{prefix}-TOTAL_FORMS": len(rows), f"{prefix}-INITIAL_FORMS": 0}
     for i, (pk, occurrences) in enumerate(rows.items()):

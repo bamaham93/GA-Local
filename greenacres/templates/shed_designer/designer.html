@@ -103,6 +103,13 @@
           <div class="meta-row"><i data-icon="calendar"></i><span>Delivery to <button class="link" id="zipLink">Enter zip code</button></span></div>
           <div class="meta-row"><i data-icon="badge"></i><button class="link" data-action="install">Installation Requirements</button></div>
         </div>
+        {% if designer_crosscut_access %}
+        <section id="delivery-estimate" aria-label="Delivery and site prep" data-url="{% url 'pos:designer_delivery_estimate' %}">
+          <h2>Delivery &amp; Site Prep <small>Staff only</small></h2>
+          <div data-results aria-live="polite"></div>
+          <a class="link" data-full-calculator data-base="{% url 'pos:delivery_calculator' %}" href="{% url 'pos:delivery_calculator' %}" target="_blank" rel="noopener">Open full calculator</a>
+        </section>
+        {% endif %}
       </div>
       <div id="sections"></div>
     </aside>

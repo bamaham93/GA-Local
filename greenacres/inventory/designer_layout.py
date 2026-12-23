@@ -31,6 +31,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from greenacres.designer_colors import crosscut_color
 
 from .designer_import import STYLE_IDS, inventory_signature, shed_preview
 from .designer_option_mapping import (OPENINGS, SETTINGS, feature_label,
@@ -299,6 +300,8 @@ def _layout_problem(shed, config):
         if part == "door" and current == "match":
             if value in {mapped.get("siding"), mapped.get("trim")}:
                 continue
+        if value.endswith(":custom") and crosscut_color(config, part) == "custom":
+            continue
         if current != value:
             return "its colors"
     return ""
@@ -316,6 +319,9 @@ def _option_problem(shed, design):
         before, after = current.get(key, 0), design.get(key, 0)
         if isinstance(key, tuple):
             field, _ = key
+            # Deluxe includes window trim. Older sheds may still list it.
+            if field == "windowTrim" and shed.NED:
+                return False
             # Legacy sheds can have a roof material with no roof option; the
             # roof itself is checked separately by _layout_problem.
             if field == "roof" and not before:

@@ -14,8 +14,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from greenacres.designer_colors import (
     PAINT_COLOR_IDS,
+    PART_FIELDS,
+    ROOF_TYPES,
     SHINGLE_ROOF_IDS,
     VINYL_COLOR_IDS,
+    crosscut_color,
 )
 from inventory.models import Shed
 
@@ -55,7 +58,8 @@ def _color(shed, field, material, exceptions):
                 "reason": "Custom color requires review",
             }
         )
-        return None
+        # Keep the choice so that saving back does not lose it.
+        return "roof:custom" if field == "roofing_color" else "paint:custom"
     if field == "roofing_color":
         roof_values = {code for code, _ in Shed.RoofingColor.choices}
         allowed = value in roof_values and (
@@ -122,7 +126,7 @@ def shed_preview(shed):
     colors = {
         "siding": _color(shed, "siding_color", siding, exceptions),
         "trim": _color(shed, "trim_color", siding, exceptions),
-        "roof": _color(shed, "roofing_color", roof, exceptions) if roof else None,
+        "roof": _color(shed, "roofing_color", roof, exceptions),
         "door": _color(shed, "door_color", siding, exceptions),
         "shutter": _color(shed, "shutter_color", siding, exceptions),
     }
@@ -232,6 +236,25 @@ def shed_preview(shed):
     }
 
 
+def restore_custom_colors(payload, saved):
+    """Reuse the saved Designer shades of colors CrossCut still holds as Custom."""
+    config = payload["configuration"]
+    restored = set()
+    for part, value in config["colors"].items():
+        if (
+            value in ("paint:custom", "roof:custom")
+            and crosscut_color(saved, part) == "custom"
+        ):
+            config["colors"][part] = saved["colors"][part]
+            restored.add(PART_FIELDS[part])
+    if "roofing_color" in restored and saved.get("roof") in ROOF_TYPES:
+        config["roof"] = saved["roof"]
+        restored.add("roof")
+    payload["exceptions"] = [
+        item for item in payload["exceptions"] if item["field"] not in restored
+    ]
+
+
 def inventory_signature(shed, preview):
     """Detect inventory edits affecting the Designer without treating a stage change as a design edit."""
     options = sorted(preview["options"], key=lambda option: option["assignment_id"])
@@ -312,6 +335,7 @@ def designer_open(request, shed_id):
         # Preserve original per-opening treatments only where the current
         # inventory still has that same opening at that exact valid position.
         payload["fallback_configuration"] = saved.configuration
+        restore_custom_colors(payload, saved.configuration)
     return designer(
         request, import_payload=payload, source=source_binding(request, shed)
     )

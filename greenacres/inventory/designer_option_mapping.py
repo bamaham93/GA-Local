@@ -74,7 +74,7 @@ SETTINGS = {
     "workbench": ("Workbench", "interior", "workbench"),
     "shutters": ("Shutters", "shutters", True),
     "window_trim": ("Miratec window trim", "windowTrim", True),
-    "ned_window_trim": ("New England window trim", "windowTrim", True),
+    "ned_window_trim": ("New England window trim (Signature sheds)", "windowTrim", True),
     "porch": ("Front porch", "porch", True),
     "build_on_site": ("Build on site", "buildOnSite", True),
     "gable_painted": ("Painted shed gable vent", "vents.gable", "painted"),
@@ -414,9 +414,15 @@ def setting_selections(config, openings):
             raise ValueError("Dormers require New England Deluxe trim.")
         yield "dormer", dormer, 1
     garage_count = sum(o["type"] == "garage" for o in openings)
+    # Deluxe sheds include New England window trim, so it is never an option there.
+    flags = (
+        ("shutters",)
+        if config.get("trimLevel") == "newengland"
+        else ("shutters", "windowTrim")
+    )
     for opening in openings:
         if opening["type"].startswith("win"):
-            for flag in ("shutters", "windowTrim"):
+            for flag in flags:
                 if opening.get(flag):
                     yield flag, True, 1
     if garage_count:

@@ -19,5 +19,10 @@ urlpatterns = [
         views.delivery_calculator_results,
         name="delivery_calculator_results",
     ),
+    path(
+        "delivery-calculator/designer/",
+        views.designer_delivery_estimate,
+        name="designer_delivery_estimate",
+    ),
     path("delivery-calculator/lookup/", views.zip_lookup, name="zip_lookup"),
 ]

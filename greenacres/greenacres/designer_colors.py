@@ -29,6 +29,24 @@ SIDING_MATERIALS = frozenset({"vinyl", "paint"})
 ROOF_TYPES = frozenset({"shingles", "metal"})
 
 
+def crosscut_color(config, part):
+    """Shed color code for a Designer color, or "" when none is chosen.
+
+    A shade picked with the Custom swatch is a bare hex value. CrossCut records
+    it as Custom; the exact shade stays in the saved Designer configuration.
+    """
+    colors = config.get("colors") or {}
+    value = colors.get(part) or ""
+    if value == "match":
+        value = (
+            colors.get("trim" if config.get("trimLevel") == "newengland" else "siding")
+            or ""
+        )
+    if HEX.fullmatch(value):
+        return "custom"
+    return value.partition(":")[2]
+
+
 def color_definitions():
     from inventory.models import Shed
 

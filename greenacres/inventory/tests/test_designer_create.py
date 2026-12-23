@@ -183,7 +183,29 @@ class DesignerCreateTests(TestCase):
             )
             self.assertEqual(FloorplanPlacement.objects.filter(shed=shed).count(), 3)
 
-    def test_deluxe_door_and_trim_use_distinct_catalog_products(self):
+    def test_custom_swatches_save_as_custom(self):
+        self.config["colors"] = {
+            "siding": "#123456",
+            "trim": "#ABCDEF",
+            "roof": "#654321",
+            "door": "match",
+            "shutter": "#0f0f0f",
+        }
+        response = self.create(Shed.Status.WISH_LIST)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        for field in (
+            "siding_color",
+            "trim_color",
+            "roofing_color",
+            "door_color",
+            "shutter_color",
+        ):
+            self.assertEqual(getattr(shed, field), "custom", field)
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertEqual(reopened.context["designer_saved_state"], self.config)
+
+    def test_deluxe_door_is_distinct_and_deluxe_trim_is_not_an_option(self):
         for name, code in (
             ("5' Painted Door", "SPODD5"),
             ("5' Deluxe Double Door", "SODDD5"),
@@ -198,8 +220,9 @@ class DesignerCreateTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         shed = Shed.objects.get(pk=response.json()["shed_id"])
         codes = set(shed.option_links.values_list("option__code", flat=True))
-        self.assertTrue({"SODDD5", "SONEDWT"} <= codes)
-        self.assertFalse({"SPODD5", "SPOWT"} & codes)
+        self.assertIn("SODDD5", codes)
+        self.assertFalse({"SPODD5", "SPOWT", "SONEDWT"} & codes)
+        self.assertEqual(shed.window_trim_color, shed.trim_color)
 
     def test_upgrades_map_to_codes_and_seeded_features(self):
         from importlib import import_module
