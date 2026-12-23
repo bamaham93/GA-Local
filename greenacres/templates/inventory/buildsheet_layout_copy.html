@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+
+{% block section1 %}
+<a href="{% url 'buildsheet_layout_list' %}">Buildsheet layouts</a>
+<h2>Copy “{{ source.name }}”</h2>
+<p class="text-muted">The copy is independent and is not used for downloads until you choose it.</p>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+<form method="post" action="{% url 'duplicate_native_buildsheet' source.pk %}" style="max-width:32rem"
+      onsubmit="this.querySelector('[type=submit]').disabled = true;">
+    {% csrf_token %}
+    <div class="mb-3">
+        <label for="copy-name" class="form-label">Name of the copy</label>
+        <input id="copy-name" name="name" class="form-control" maxlength="{{ name_limit }}" value="{{ name }}" required autofocus>
+    </div>
+    <div class="mb-3">
+        <label for="copy-description" class="form-label">Description (optional)</label>
+        <textarea id="copy-description" name="description" class="form-control" rows="2">{{ description }}</textarea>
+    </div>
+    <button type="submit" class="btn btn-success">Make a Copy</button>
+    <a href="{% url 'buildsheet_layout_list' %}" class="btn btn-outline-secondary">Cancel</a>
+</form>
+{% endblock %}
