@@ -46,7 +46,8 @@ def _cases():
             yield base
             yield {**base, "wallRaise": 12, "vents": {"ridge": True, "cupola": "large"}}
     garage = {**empty, "left": [{"type": "garage", "x": 0}]}
-    yield {"style": "a-frame", "width": 12, "length": 24, "walls": garage}
+    for style in ("a-frame", "a-frame-garage", "classic-garage"):
+        yield {"style": style, "width": 12, "length": 24, "walls": garage}
     yield {
         "style": "classic",
         "width": 12,

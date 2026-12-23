@@ -70,11 +70,29 @@ class GeometryFromDesignTests(SimpleTestCase):
             wall_heights("a-frame", 12, wall_raise_inches=12, settings={}), (7.5, 7.5)
         )
         self.assertEqual(
-            wall_heights("a-frame", 12, has_garage=True, settings={}), (88 / 12, 88 / 12)
+            wall_heights("a-frame", 12, has_garage=True, settings={}),
+            (88 / 12, 88 / 12),
         )
         self.assertEqual(
             wall_heights("a-frame", 12, settings={"wallDefault": 7}), (7, 7)
         )
+
+    def test_garage_walls_differ_from_sheds_of_the_same_style(self):
+        for style, inches in (
+            ("a-frame-garage", 88),
+            ("cape-cod-garage", 88),
+            ("dutch-barn-garage", 88),
+            ("double-wide-garage", 88),
+            ("classic-garage", 76),
+            ("classic", 78),
+        ):
+            for has_garage in (False, True):
+                if style == "classic" and has_garage:
+                    continue
+                walls = wall_heights(style, 12, has_garage=has_garage, settings={})
+                with self.subTest(style=style, has_garage=has_garage):
+                    self.assertAlmostEqual(walls[0] * 12, inches)
+                    self.assertAlmostEqual(walls[1] * 12, inches)
 
     def test_cupola_is_drawn_but_left_out_of_shipping_height(self):
         plain = geometry_from_config(design()).bounds["height"].value

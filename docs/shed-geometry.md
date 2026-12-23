@@ -76,7 +76,9 @@ A-Frame Garage 126. Cape Cod and Dutch Barn garages 129. Double-Wide 137 at 24 w
 ## Still open
 
 - Lantz's own peak heights, and every italic value above.
-- Garage walls are 7'4" by default on every style, confirmed by Green Acres in December 2026. The 2024 catalog lists the Cape Cod and Dutch Barn garages with 6'4" walls and a 10'9" peak, which is the planner's 129. With 7'4" walls that peak may be up to 12 in too low. Confirm it.
+- Garage walls are 7'4" by default, confirmed by Green Acres in December 2026. The Classic Garage is the exception at 6'4", checked on a 12 ft wide one. Garages and sheds of the same style have different walls.
+- Classic Garage door size to confirm. The Designer lets a garage door as short as 6'6" fit there, the size the catalog lists for the Cape Cod Garage with 6'4" walls.
+- Garage peaks to confirm: Classic Garage (planner 131, not in the catalog; walls and roof work out to about 136), and Cape Cod and Dutch Barn garages (planner 129, the catalog peak with 6'4" walls; up to 12 in more with 7'4" walls).
 - The catalog's walls and pitches differ from Lantz 2026 (6'4" against 6'6"; Cape Cod 7/12 against 6/12; Classic 9/12 against 8/12, with 5'9" walls at 12 wide). Lantz is kept.
 
 The Dutch Barn, Mini Barn and Double-Wide roof shapes had no source. They now match the catalog.

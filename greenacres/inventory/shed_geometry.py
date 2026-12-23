@@ -73,7 +73,12 @@ STYLE_WALLS = {
     "quaker": (7.0, 6.0),
     "monterey": (6.5, 7.75),
     "studio": (None, 6.0),
-    **{style: (GARAGE_MIN_WALL, GARAGE_MIN_WALL) for style in PROFILES if style.endswith("-garage")},
+    **{
+        style: (GARAGE_MIN_WALL, GARAGE_MIN_WALL)
+        for style in PROFILES
+        if style.endswith("-garage")
+    },
+    "classic-garage": (76 / 12, 76 / 12),  # checked on a 12 ft wide one, December 2026
 }
 HIP_PITCH = 6 / 12
 GAMBREL_RISE = ((8, 30.7), (10, 36.7), (12, 39.7))  # feet wide, inches of rise
@@ -177,7 +182,8 @@ def wall_heights(style, width, *, has_garage=False, wall_raise_inches=0, setting
     standard = _height(settings.get("wallDefault")) or WALL_DEFAULT
     front = _height(saved.get("front")) or front or standard
     back = _height(saved.get("back")) or back or standard
-    if has_garage:
+    # Garage styles always have a garage door; their own height allows for it.
+    if has_garage and not style.endswith("-garage"):
         minimum = _height(settings.get("garageMinWall")) or GARAGE_MIN_WALL
         front, back = max(front, minimum), max(back, minimum)
     if style == "studio":

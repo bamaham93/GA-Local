@@ -78,6 +78,9 @@ export function minDoorHeight(o, style) {
   return style.doorsOnAnyWall ? SHORTEST_DOOR : doorHeight(o);
 }
 
+/** Garage door height (feet) a wall has to clear. The Classic Garage isn't in the catalog; 6'6" is the door the catalog lists for the Cape Cod Garage with the same 6'4" walls. */
+export const minGarageHeight = (style) => (style.lowGarageDoor ? 6.5 : OPENING_TYPES.garage.h);
+
 /** Fill in / correct a door's options for its size. */
 export function normalizeDoor(o) {
   if (!isDoor(o.type)) return o;
