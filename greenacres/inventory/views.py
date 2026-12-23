@@ -15,12 +15,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from stores.decorators import management_required
 from stores.helpers import get_default_store
 
 from greenacres.responses import save_response
 
+from .buildsheet_copy import NAME_LIMIT, CopyError, copy_layout, suggested_name
 from .buildsheet_native import (
     NATIVE_FORMAT,
     PAGE_HEIGHT,
@@ -2171,16 +2172,36 @@ def _create_native_buildsheet(request, name, description, elements):
 
 
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def duplicate_native_buildsheet(request, pk):
+    """Copy any layout. GET shows the name form; only POST creates. Staff only."""
     if not request.user.is_staff:
         return HttpResponse("Permission denied.", status=403)
     source = get_object_or_404(BuildsheetLayout, pk=pk)
-    if not is_native(source.layout_data):
-        raise Http404("Only generated layouts can be duplicated here.")
-    name = request.POST.get("name", "").strip() or f"Copy of {source.name}"
-    return _create_native_buildsheet(
-        request, name[:100], source.description, source.layout_data["elements"]
+    name, description = suggested_name(source), source.description
+    error = None
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip() or name
+        description = request.POST.get("description", description).strip()
+        try:
+            duplicate = copy_layout(source.pk, name, description, request.user)
+        except CopyError as exc:
+            error = str(exc)
+        else:
+            messages.success(request, f"Layout '{duplicate.name}' created.")
+            return redirect("buildsheet_layout_editor", pk=duplicate.pk)
+    return render(
+        request,
+        "inventory/buildsheet_layout_copy.html",
+        {
+            "source": source,
+            "name": name,
+            "description": description,
+            "name_limit": NAME_LIMIT,
+            "error": error,
+            "title": "Copy Buildsheet Layout",
+        },
+        status=400 if error else 200,
     )
 
 

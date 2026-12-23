@@ -13,6 +13,7 @@
         {% endif %}
     </div>
     <div class="d-flex gap-2">
+        {% include "inventory/_buildsheet_copy_button.html" %}
         <button id="btn-save" class="btn btn-success">
             Save Layout
         </button>
@@ -928,10 +929,9 @@
         if (modal) modal.show();
     });
 
-    document.getElementById("btn-confirm-save").addEventListener("click", async () => {
-        const note = document.getElementById("save-note").value.trim();
-        const modal = getSaveModal();
-        if (modal) modal.hide();
+    // Resolves true when the save succeeded.
+    async function saveLayout(note) {
+        let saved = false;
         btnSave.disabled = true;
         btnSave.textContent = "Saving…";
 
@@ -948,6 +948,7 @@
             const data = await resp.json();
             if (resp.ok && data.success) {
                 clearDirty();
+                saved = true;
                 showStatus(data.message || "Saved.", "success");
             } else {
                 showStatus(data.error || "Save failed.", "danger");
@@ -957,7 +958,15 @@
         }
         btnSave.textContent = "Save Layout";
         btnSave.disabled = false;
+        return saved;
+    }
+
+    document.getElementById("btn-confirm-save").addEventListener("click", () => {
+        const modal = getSaveModal();
+        if (modal) modal.hide();
+        saveLayout(document.getElementById("save-note").value.trim());
     });
+    window.buildsheetEditor = { isDirty: () => isDirty, save: () => saveLayout(""), discard: clearDirty };
 
     // -----------------------------------------------------------------------
     // Reset

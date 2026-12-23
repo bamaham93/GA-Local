@@ -520,7 +520,8 @@
     preview.addEventListener("submit", () => {
         preview.elements.layout_data.value = JSON.stringify(documentData());
     });
-    save.addEventListener("click", async () => {
+    // Resolves true only when everything on screen has been saved.
+    async function saveLayout() {
         const payload = JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
         save.disabled = true;
         setStatus("Saving…");
@@ -534,12 +535,16 @@
             if (!response.ok) throw new Error(result.error || "Save failed.");
             dirty = payload !== JSON.stringify({ layout_data: documentData(), is_default: defaultToggle.checked });
             setStatus(dirty ? "Layout saved. Newer edits are unsaved." : "Layout saved.");
+            return !dirty;
         } catch (error) {
             setStatus("Could not save layout. " + error.message, true);
+            return false;
         } finally {
             save.disabled = false;
         }
-    });
+    }
+    save.addEventListener("click", saveLayout);
+    window.buildsheetEditor = { isDirty: () => dirty, save: saveLayout, discard: () => { dirty = false; } };
     window.addEventListener("beforeunload", event => {
         if (dirty) event.preventDefault();
     });
