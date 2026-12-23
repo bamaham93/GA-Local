@@ -21,10 +21,21 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class InlineImage:
+    """A picture shown in the HTML as ``cid:<cid>`` and also attached as a file."""
+
+    cid: str
+    filename: str
+    content: bytes
+    subtype: str = "png"
+
+
+@dataclass(frozen=True)
 class RenderedMessage:
     subject: str
     body: str
     html_body: str = ""
+    images: tuple[InlineImage, ...] = ()
 
 
 @dataclass(frozen=True)

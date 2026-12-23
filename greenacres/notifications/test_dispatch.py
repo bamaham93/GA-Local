@@ -210,7 +210,7 @@ class SoldShedCutoverTests(DispatchBase):
         )
         migration.copy_recipients(apps, None)
         migration.copy_recipients(apps, None)
-        rule = NotificationRule.objects.get()
+        rule = NotificationRule.objects.get(slug="sold-shed")
         self.assertTrue(rule.enabled)
         self.assertEqual(
             [e.lower() for e in rule.recipients()],
@@ -250,7 +250,7 @@ class SoldShedCutoverTests(DispatchBase):
         )
         self.assertContains(response, "Jacob@greenacres.info")
         self.assertEqual(response.status_code, 200)
-        rule = NotificationRule.objects.get()
+        rule = NotificationRule.objects.get(slug="sold-shed")
         self.assertContains(
             self.client.get(
                 reverse("admin:notifications_notificationrule_change", args=[rule.pk])

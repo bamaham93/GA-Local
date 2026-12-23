@@ -215,6 +215,7 @@ def deliver(
         smtp_username=sender["smtp_username"],
         smtp_password=sender["smtp_password"],
         attempt_details=details,
+        **({"images": message.images} if message.images else {}),
     )
     if accepted:
         return finish(

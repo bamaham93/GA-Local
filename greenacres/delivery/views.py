@@ -18,6 +18,7 @@ from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
 )
 from delivery.services.load_recommendations import generate_load_recommendations
+from delivery.services.load_summary import load_footprint
 from delivery.services.load_visualization import build_load_visualization, deck_lengths
 from delivery.services.logistics_graph import (
     available_logistics_stores,
@@ -213,7 +214,7 @@ def get_item_serial(item):
     return getattr(item, "serial", None) or getattr(item, "name", "N/A")
 
 
-def _can_assign_load_driver(user):
+def can_manage_load(user):
     return user.is_authenticated and (
         user.is_staff
         or is_management(user)
@@ -382,7 +383,7 @@ def review_load(request, load_id):
     dates_form = TruckLoadDatesForm(instance=load)
     driver_form = (
         TruckLoadDriverForm(load=load)
-        if _can_assign_load_driver(request.user)
+        if can_manage_load(request.user)
         else None
     )
     next_logistics_lanes = (
@@ -516,6 +517,7 @@ def review_load(request, load_id):
         "trailer_length": trailer_length,
         "load": load,
         "dates_form": dates_form,
+        "can_send_load_email": can_manage_load(request.user),
         "driver_form": driver_form,
         "top_deck": top_deck,
         "lower_deck": lower_deck,
@@ -942,7 +944,7 @@ def reassign_shed(request, shed_id, deck):
 @require_POST
 @transaction.atomic
 def update_load_driver(request, load_id):
-    if not _can_assign_load_driver(request.user):
+    if not can_manage_load(request.user):
         raise PermissionDenied
     load = get_object_or_404(TruckLoad.objects.select_for_update(), id=load_id)
     form = TruckLoadDriverForm(request.POST, load=load, lock=True)
@@ -1008,40 +1010,6 @@ def advance_load_logistics_lane(request, load_id):
     return redirect("review_load", load_id=load_id)
 
 
-def _load_contents_footprint(load):
-    """Nominal width and length used by the Contents cards, not loaded geometry."""
-    widths, lengths = [0], [0]
-    for items in (
-        load.shed_set.all(),
-        load.shade_structures.all(),
-        load.shed_shipment_parts.all(),
-    ):
-        for item in items:
-            if getattr(item, "contained_in_shed_id", None) or (
-                isinstance(item, ShedShipmentPart) and not item.on_deck
-            ):
-                continue
-            kit = isinstance(item, ShadeStructure) and item.kit
-            try:
-                width = int(item.kit_width if kit and item.kit_width else item.width)
-                length = int(
-                    item.kit_length if kit and item.kit_length else item.length
-                )
-            except (TypeError, ValueError):
-                continue
-            widths.append(width)
-            lengths.append(length)
-    for item in load.extra_load_items.all():
-        if not item.on_deck:
-            continue
-        for value, target in ((item.width, widths), (item.length, lengths)):
-            try:
-                target.append(int(float(value)))
-            except (TypeError, ValueError, OverflowError):
-                pass
-    return max(widths), sum(lengths)
-
-
 def _dashboard_delivery_dates():
     """Use the active dashboard's cohort, independent of the selected UI filter."""
     loads = TruckLoad.objects.filter(
@@ -1058,7 +1026,7 @@ def loading_guide_pdf(request, load_id):
 
     load = get_object_or_404(TruckLoad, pk=load_id)
     *_, visualization = _build_review_plan(load)
-    width, length = _load_contents_footprint(load)
+    width, length = load_footprint(load)
     delivery = load.received_date or _dashboard_delivery_dates().get(load.pk)
     pdf = build_loading_guide(load, visualization, width, length, delivery)
     return FileResponse(
@@ -1128,7 +1096,7 @@ def load_contents(request):
         )
 
     for load in truck_loads:
-        widest_width, total_length = _load_contents_footprint(load)
+        widest_width, total_length = load_footprint(load)
         total_items = 0
         incomplete_checklist_tasks = 0
 

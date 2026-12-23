@@ -1,0 +1,28 @@
+{% autoescape off %}{{ label }} has been ordered.
+
+Pickup: {% if pickup_date %}{{ pickup_date|date:"F j, Y" }}{% else %}Not set{% endif %}
+{% if width %}Width: {{ width }} ft
+{% endif %}Length: {{ length }} ft
+{% if notes %}Load notes: {{ notes }}
+{% endif %}
+Planned trailer layout: see the attached picture. It is for reference. It is not a loading instruction, or a clearance or weight sign-off.
+{% if unplaced %}Not placed on the plan: {{ unplaced|join:", " }}
+{% endif %}
+SHEDS ({{ sheds|length }})
+{% for shed in sheds %}
+{{ shed.serial }}
+  Customer ID: {{ shed.customer }}
+  Style: {{ shed.style }}
+  Size: {{ shed.size }}
+{% if shed.placement %}  Placement: {{ shed.placement }}
+{% endif %}{% if shed.notes %}  Notes: {{ shed.notes }}
+{% endif %}{% empty %}
+No sheds on this load.
+{% endfor %}{% if extras %}
+EXTRA LOAD ITEMS ({{ extras|length }})
+{% for item in extras %}
+{{ item.name }}{% if item.serial %} ({{ item.serial }}){% endif %}
+{% if item.size %}  Size: {{ item.size }}
+{% endif %}  Placement: {{ item.placement }}
+{% if item.notes %}  Notes: {{ item.notes }}
+{% endif %}{% endfor %}{% endif %}{% endautoescape %}

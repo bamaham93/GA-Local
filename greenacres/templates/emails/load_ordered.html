@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ label }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2ef;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2ef" style="background-color:#eef2ef;">
+<tr><td align="center" style="padding:12px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:640px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1f2a24;">
+
+<tr><td bgcolor="#3a6e2e" style="background-color:#3a6e2e;color:#ffffff;padding:18px 20px;">
+<h1 style="margin:0;font-size:24px;line-height:30px;color:#ffffff;">{{ label }}</h1>
+<p style="margin:6px 0 0;font-size:17px;line-height:25px;color:#ffffff;"><strong>Pickup:</strong> {% if pickup_date %}{{ pickup_date|date:"F j, Y" }}{% else %}Not set{% endif %}<br>
+{% if width %}<strong>Width:</strong> {{ width }} ft &nbsp; {% endif %}<strong>Length:</strong> {{ length }} ft</p>
+{% if notes %}<p style="margin:10px 0 0;font-size:15px;line-height:22px;color:#ffffff;"><strong>Load notes:</strong> {{ notes|linebreaksbr }}</p>{% endif %}
+</td></tr>
+
+<tr><td style="padding:16px 12px 4px;">
+<img src="cid:{{ image_cid }}" width="616" alt="Picture of the planned trailer layout. The same picture is attached. Every item is also listed below." style="display:block;width:100%;max-width:616px;height:auto;border:0;font-size:15px;line-height:22px;color:#1f2a24;">
+<p style="margin:8px 4px 0;font-size:14px;line-height:20px;color:#4b5a51;"><strong>Planned trailer layout.</strong> For reference. It is not a loading instruction, or a clearance or weight sign-off. The full-size picture is attached.</p>
+{% if unplaced %}<p style="margin:8px 4px 0;font-size:15px;line-height:21px;color:#9a3412;"><strong>Not placed on the plan:</strong> {{ unplaced|join:", " }}</p>{% endif %}
+</td></tr>
+
+<tr><td style="padding:12px 16px 0;"><h2 style="margin:0;font-size:18px;line-height:24px;color:#1f2a24;">Sheds ({{ sheds|length }})</h2></td></tr>
+{% for shed in sheds %}
+<tr><td style="padding:10px 12px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #cfc3ab;">
+<tr><td bgcolor="#7d6234" style="background-color:#7d6234;color:#ffffff;padding:9px 12px;font-size:18px;line-height:24px;font-weight:bold;">{{ shed.serial }}</td></tr>
+<tr><td style="padding:10px 12px;font-size:16px;line-height:24px;color:#1f2a24;"><strong>Customer ID:</strong> {{ shed.customer }}<br>
+<strong>Style:</strong> {{ shed.style }}<br>
+<strong>Size:</strong> {{ shed.size }}{% if shed.placement %}<br>
+<strong style="color:#9a3412;">{{ shed.placement }}</strong>{% endif %}{% if shed.notes %}<br>
+<strong>Notes:</strong> {{ shed.notes|linebreaksbr }}{% endif %}</td></tr>
+</table>
+</td></tr>
+{% empty %}
+<tr><td style="padding:8px 16px;font-size:16px;line-height:24px;color:#1f2a24;">No sheds on this load.</td></tr>
+{% endfor %}
+
+{% if extras %}
+<tr><td style="padding:20px 16px 0;"><h2 style="margin:0;font-size:18px;line-height:24px;color:#1f2a24;">Extra load items ({{ extras|length }})</h2></td></tr>
+{% for item in extras %}
+<tr><td style="padding:10px 12px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #b9c7d3;">
+<tr><td bgcolor="#3f5b73" style="background-color:#3f5b73;color:#ffffff;padding:9px 12px;font-size:17px;line-height:23px;font-weight:bold;">{{ item.name }}{% if item.serial %} · {{ item.serial }}{% endif %}</td></tr>
+<tr><td style="padding:10px 12px;font-size:16px;line-height:24px;color:#1f2a24;">{% if item.size %}<strong>Size:</strong> {{ item.size }}<br>
+{% endif %}<strong>Placement:</strong> {{ item.placement }}{% if item.notes %}<br>
+<strong>Notes:</strong> {{ item.notes|linebreaksbr }}{% endif %}</td></tr>
+</table>
+</td></tr>
+{% endfor %}
+{% endif %}
+
+<tr><td style="padding:20px 16px 18px;font-size:13px;line-height:19px;color:#4b5a51;">Green Acres Outdoor Living</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
