@@ -18,9 +18,9 @@ from inventory.models import (
     NotificationDelivery,
     OperationalEmailAttempt,
     Shed,
-    SoldShedEmailRecipient,
     TruckLoad,
 )
+from notifications.models import RecipientList, RecipientListMember
 from inventory.services.operational_notifications import (
     notify_load_received,
     resend_sold_shed_email_from_attempt,
@@ -63,7 +63,8 @@ class ShedSoldNotificationTests(TestCase):
             siding_painted=True,
             status=Shed.Status.INVENTORY,
         )
-        SoldShedEmailRecipient.objects.update_or_create(
+        RecipientListMember.objects.update_or_create(
+            recipient_list=RecipientList.objects.get(slug="sold-shed"),
             email=SOLD_SHED_RECIPIENT,
             defaults={"name": "Jacob"},
         )
@@ -169,7 +170,9 @@ class ShedSoldNotificationTests(TestCase):
     @patch("inventory.services.operational_notifications.requests.post")
     def test_ntfy_failure_does_not_block_sale_or_email_channel(self, post):
         post.side_effect = RuntimeError("ntfy unavailable")
-        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+        self._create_smtp_credential(
+            self.user, sender_email="notify-user@greenacres.info"
+        )
 
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
@@ -204,7 +207,9 @@ class ShedSoldNotificationTests(TestCase):
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     )
     def test_sold_shed_native_email_sends_to_admin_recipients(self):
-        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+        self._create_smtp_credential(
+            self.user, sender_email="notify-user@greenacres.info"
+        )
 
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
@@ -264,7 +269,8 @@ class ShedSoldNotificationTests(TestCase):
         self._create_smtp_credential(
             self.user, sender_email="user-sender@greenacres.info"
         )
-        SoldShedEmailRecipient.objects.update_or_create(
+        RecipientListMember.objects.update_or_create(
+            recipient_list=RecipientList.objects.get(slug="sold-shed"),
             email="replyall@greenacres.info",
             defaults={"name": "Reply All"},
         )
@@ -404,7 +410,9 @@ class ShedSoldNotificationTests(TestCase):
         side_effect=smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials"),
     )
     def test_sold_shed_native_failure_warns_and_does_not_block_sale(self, send_mail):
-        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+        self._create_smtp_credential(
+            self.user, sender_email="notify-user@greenacres.info"
+        )
 
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),
@@ -547,7 +555,9 @@ class ShedSoldNotificationTests(TestCase):
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     )
     def test_sold_shed_email_sends_without_gmail_compose(self):
-        self._create_smtp_credential(self.user, sender_email="notify-user@greenacres.info")
+        self._create_smtp_credential(
+            self.user, sender_email="notify-user@greenacres.info"
+        )
 
         response = self.client.post(
             reverse("sell_shed", args=[self.shed.pk]),

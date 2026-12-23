@@ -4,7 +4,7 @@ Service layer for Shed status-transition workflows.
 
 Business rules that span more than a single model save live here so
 that views stay thin.  Model-level side effects (audit logging,
-marketing emails, load auto-close) are handled by the @hook decorators
+load auto-close) are handled by the @hook decorators
 on Shed/TruckLoad in models.py.
 """
 from __future__ import annotations

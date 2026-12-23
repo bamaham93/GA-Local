@@ -1,5 +1,73 @@
+from django import forms
 from django.contrib import admin
-from .models import Notification
+
+from .events import event_choices, template_choices
+from .models import (
+    Notification,
+    NotificationRule,
+    RecipientList,
+    RecipientListMember,
+)
+
+
+class RecipientListMemberInline(admin.TabularInline):
+    model = RecipientListMember
+    extra = 1
+    fields = ("email", "name", "active")
+
+
+@admin.register(RecipientList)
+class RecipientListAdmin(admin.ModelAdmin):
+    list_display = ("name", "active_count", "description", "updated_at")
+    search_fields = ("name", "description", "members__email", "members__name")
+    inlines = (RecipientListMemberInline,)
+
+    @admin.display(description="Active addresses")
+    def active_count(self, obj):
+        return len(obj.active_emails())
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("slug",) if obj else ()
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else {"slug": ("name",)}
+
+
+class NotificationRuleForm(forms.ModelForm):
+    event_type = forms.ChoiceField(label="Event")
+    template_key = forms.ChoiceField(label="Template")
+
+    class Meta:
+        model = NotificationRule
+        fields = (
+            "name",
+            "slug",
+            "event_type",
+            "template_key",
+            "recipient_list",
+            "optional_recipient_list",
+            "enabled",
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["event_type"].choices = event_choices()
+        self.fields["template_key"].choices = template_choices()
+
+
+@admin.register(NotificationRule)
+class NotificationRuleAdmin(admin.ModelAdmin):
+    form = NotificationRuleForm
+    list_display = ("name", "event_type", "recipient_list", "enabled", "updated_at")
+    list_filter = ("event_type", "enabled")
+    search_fields = ("name", "slug")
+
+    def get_readonly_fields(self, request, obj=None):
+        # Delivery history refers to the slug.
+        return ("slug",) if obj else ()
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else {"slug": ("name",)}
 
 
 @admin.register(Notification)

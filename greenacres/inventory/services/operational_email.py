@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import socket
 
 from django.conf import settings
 from django.core.mail import get_connection, send_mail
@@ -92,6 +93,19 @@ def smtp_exception_details(exc: Exception) -> dict[str, object]:
             for recipient, (code, error) in exc.recipients.items()
         }
     return details
+
+
+def smtp_outcome_is_uncertain(exc: Exception) -> bool:
+    """True when the connection died without the server giving an answer.
+
+    A refused login, sender, recipient or message is a definite failure. A
+    dropped connection or timeout may follow a message the server already took.
+    """
+    if isinstance(exc, (ConnectionRefusedError, socket.gaierror)):
+        return False
+    return isinstance(
+        exc, (smtplib.SMTPServerDisconnected, TimeoutError, ConnectionError)
+    )
 
 
 def smtp_user_error_message(exc: Exception) -> str:
@@ -212,6 +226,8 @@ def send_operational_email(
         )
     except Exception as exc:
         details = {**(attempt_details or {}), **smtp_exception_details(exc)}
+        if smtp_outcome_is_uncertain(exc):
+            details["uncertain"] = True
         error_message = smtp_user_error_message(exc)
         record_operational_email_attempt(
             log_label=log_label,

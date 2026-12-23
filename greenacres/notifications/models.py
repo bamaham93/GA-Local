@@ -1,4 +1,6 @@
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Lower
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -91,3 +93,117 @@ class Notification(models.Model):
         self.dismissed = True
         self.dismissed_at = timezone.now()
         self.save(update_fields=["dismissed", "dismissed_at"])
+
+
+class RecipientList(models.Model):
+    """A named, reusable list of internal email recipients."""
+
+    name = models.CharField(max_length=120, unique=True)
+    slug = models.SlugField(max_length=80, unique=True)
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def active_emails(self) -> list[str]:
+        from .dispatch import dedupe_addresses
+
+        return dedupe_addresses(
+            self.members.filter(active=True).values_list("email", flat=True)
+        )
+
+
+class RecipientListMember(models.Model):
+    recipient_list = models.ForeignKey(
+        RecipientList, on_delete=models.CASCADE, related_name="members"
+    )
+    email = models.EmailField()
+    name = models.CharField(max_length=120, blank=True)
+    active = models.BooleanField(
+        default=True, help_text="Turn off to pause email without losing the address."
+    )
+
+    class Meta:
+        ordering = ["email"]
+        constraints = [
+            models.UniqueConstraint(
+                "recipient_list",
+                Lower("email"),
+                name="uniq_recipient_list_email_ci",
+                violation_error_message="This address is already on the list.",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} <{self.email}>" if self.name else self.email
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or "").strip()
+        super().save(*args, **kwargs)
+
+
+class NotificationRule(models.Model):
+    """Connects one event to one template and audience. Off until turned on."""
+
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(
+        max_length=80,
+        unique=True,
+        help_text="Identifies this rule in delivery history. Do not reuse a slug.",
+    )
+    event_type = models.CharField(max_length=32, db_index=True)
+    template_key = models.CharField(max_length=80)
+    enabled = models.BooleanField(default=False)
+    recipient_list = models.ForeignKey(
+        RecipientList,
+        on_delete=models.PROTECT,
+        related_name="rules",
+        verbose_name="Always send to",
+    )
+    optional_recipient_list = models.ForeignKey(
+        RecipientList,
+        on_delete=models.PROTECT,
+        related_name="optional_rules",
+        null=True,
+        blank=True,
+        verbose_name="Optional recipients",
+        help_text="Offered as unchecked choices when staff send this message by hand.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["event_type", "name"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        from .events import get_event
+
+        try:
+            definition = get_event(self.event_type)
+        except LookupError as exc:
+            raise ValidationError({"event_type": str(exc)}) from exc
+        if self.template_key not in definition.templates:
+            raise ValidationError(
+                {"template_key": f"Choose a template made for {definition.label}."}
+            )
+
+    def recipients(self) -> list[str]:
+        return self.recipient_list.active_emails()
+
+    def optional_recipients(self) -> list[str]:
+        """Optional addresses that are not already always included."""
+        if self.optional_recipient_list is None:
+            return []
+        always = {email.lower() for email in self.recipients()}
+        return [
+            email
+            for email in self.optional_recipient_list.active_emails()
+            if email.lower() not in always
+        ]

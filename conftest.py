@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -48,15 +49,36 @@ def pytest_ignore_collect(
     return False
 
 
-
 def pytest_collection_modifyitems(items) -> None:
     """Classify un-tiered non-browser tests as slow integration coverage."""
     for item in items:
         if item.get_closest_marker("e2e"):
             continue
         if any(
-            item.get_closest_marker(marker)
-            for marker in ("ultra_fast", "fast", "slow")
+            item.get_closest_marker(marker) for marker in ("ultra_fast", "fast", "slow")
         ):
             continue
         item.add_marker(pytest.mark.slow)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_http(monkeypatch):
+    """Tests must never reach a real service, such as the live ntfy server.
+
+    Code under test sees an ordinary connection error. Tests that need a reply
+    patch ``requests`` themselves, which replaces this guard for that test.
+    """
+    if not _has_module("requests"):
+        return
+    import requests
+
+    original = requests.sessions.Session.request
+
+    def guarded(self, method, url, *args, **kwargs):
+        if urlsplit(str(url)).hostname in {"localhost", "127.0.0.1", "::1"}:
+            return original(self, method, url, *args, **kwargs)
+        raise requests.exceptions.ConnectionError(
+            f"Blocked a live request to {urlsplit(str(url)).hostname} during tests."
+        )
+
+    monkeypatch.setattr(requests.sessions.Session, "request", guarded)

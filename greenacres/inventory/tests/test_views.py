@@ -22,9 +22,9 @@ from inventory.models import (
     Shed,
     ShedOption,
     ShedOptionAssignment,
-    SoldShedEmailRecipient,
     TruckLoad,
 )
+from notifications.models import RecipientList, RecipientListMember
 
 User = get_user_model()
 
@@ -416,7 +416,8 @@ class SellShedViewTests(TestCase):
         credential.set_app_password("test user app password")
         credential.save()
         self.recipient = "Jacob@greenacres.info"
-        SoldShedEmailRecipient.objects.update_or_create(
+        RecipientListMember.objects.update_or_create(
+            recipient_list=RecipientList.objects.get(slug="sold-shed"),
             email=self.recipient,
             defaults={"name": "Jacob"},
         )
