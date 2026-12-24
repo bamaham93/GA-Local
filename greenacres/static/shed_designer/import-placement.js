@@ -1,6 +1,6 @@
 // CrossCut working copies. This module never writes to CrossCut or browser storage.
 import { STYLES } from './data.js';
-import { roofProfile } from './shed.js';
+import { heightAt as roofHeightAt, roofProfile } from './geometry.js';
 import { wallHeights } from './settings.js';
 import { OPENING_TYPES, WALLS, fits, wallLength, openingWidth, isWindow, minDoorHeight, minGarageHeight, normalizeDoor } from './openings.js';
 
@@ -19,12 +19,7 @@ function heightAt(s, wall, x) {
   if (wall === 'front') return front;
   if (wall === 'back') return back;
   const z = wall === 'left' ? x : -x;
-  const profile = roofProfile(styleOf(s).profile, s.width, back, front);
-  for (let i = 1; i < profile.length; i++) {
-    const [a, h] = profile[i - 1], [b, k] = profile[i];
-    if (z >= a - 1e-6 && z <= b + 1e-6) return h + (k - h) * (z - a) / (b - a || 1);
-  }
-  return 0;
+  return roofHeightAt(roofProfile(styleOf(s).profile, s.width, back, front), z, 0);
 }
 
 export function placementProblem(s, wall, opening, ignore = -1) {

@@ -1,0 +1,60 @@
+export default {
+  "version": 1,
+  "about": "The only place shed sizes are defined. geometry.js and inventory/shed_geometry.py both read it. Inches unless the name says otherwise; pitches are rise per 12. Everything after 'export default' must stay plain JSON. See docs/shed-geometry.md.",
+  "floorHeight": 8.625,
+  "roofThickness": 2.64,
+  "overhang": 6,
+  "porchDepth": 48,
+  "trimBoard": 1.2,
+  "windowSill": 40,
+  "ridgeVentHeight": 1.68,
+  "cupolas": { "medium": 21, "large": 25 },
+  "skids": {
+    "6": [-28.5, 28.5],
+    "8": [-36, 36],
+    "10": [-59.25, -34.25, 0, 34.25, 59.25],
+    "12": [-69, -34.5, 0, 34.5, 69]
+  },
+  "walls": { "standard": 78, "garageMinimum": 88 },
+  "barnRise": [[8, 30.7], [10, 36.7], [12, 39.7]],
+  "roofs": {
+    "gable": { "shape": "gable", "pitch": 5 },
+    "cape": { "shape": "gable", "pitch": 6 },
+    "classic": { "shape": "gable", "pitch": 8 },
+    "low": { "shape": "gable", "pitch": 3 },
+    "monterey": { "shape": "offset-ridge", "pitch": 6 },
+    "quaker": { "shape": "offset-ridge", "pitch": 7, "frontOverhang": 15 },
+    "gambrel": { "shape": "barn", "kneeInset": 0.17, "kneeHeight": 0.73 },
+    "barn": { "shape": "barn", "kneeInset": 0.2, "kneeHeight": 0.73 },
+    "hip": { "shape": "hip", "pitch": 6 },
+    "lean": { "shape": "lean", "pitch": 3 }
+  },
+  "styles": {
+    "monterey": { "roof": "monterey", "front": 78, "back": 93 },
+    "cape-cod": { "roof": "cape" },
+    "a-frame": { "roof": "gable" },
+    "classic": { "roof": "classic" },
+    "provincial": { "roof": "hip" },
+    "quaker": { "roof": "quaker", "front": 84, "back": 72 },
+    "dutch-barn": { "roof": "gambrel" },
+    "mini-barn": { "roof": "barn", "front": 48, "back": 48 },
+    "a-frame-garage": { "roof": "gable", "garage": true, "front": 88, "back": 88 },
+    "cape-cod-garage": { "roof": "cape", "garage": true, "front": 88, "back": 88 },
+    "dutch-barn-garage": { "roof": "gambrel", "garage": true, "front": 88, "back": 88 },
+    "double-wide-garage": { "roof": "low", "garage": true, "front": 88, "back": 88 },
+    "classic-garage": { "roof": "classic", "garage": true, "front": 76, "back": 76 },
+    "studio": { "roof": "lean", "back": 72 }
+  },
+  "openings": {
+    "win18x27": { "kind": "window", "width": 18, "height": 27 },
+    "win18x36": { "kind": "window", "width": 18, "height": 36 },
+    "win24x36": { "kind": "window", "width": 24, "height": 36 },
+    "win30x36": { "kind": "window", "width": 30, "height": 36 },
+    "win24x47": { "kind": "window", "width": 24, "height": 47 },
+    "single": { "kind": "door", "width": 36, "height": 72 },
+    "double5": { "kind": "door", "width": 60, "height": 72 },
+    "double6": { "kind": "door", "width": 72, "height": 72 },
+    "garage": { "kind": "garage", "width": 108, "height": 84 }
+  },
+  "prehungDoors": { "ph76": 76, "ph80": 80 }
+}

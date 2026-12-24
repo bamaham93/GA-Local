@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
 const DEG = Math.PI / 180;
@@ -178,52 +179,6 @@ function textures() {
   return TEX;
 }
 
-// Dutch Barn and Mini Barn roofs barely gain height with width, so they cannot be scaled from it.
-// Rise (inches) above the walls that gives the 2024 Marietta catalog peaks: Dutch Barn 10'0", 10'6"
-// and 10'9", Mini Barn 7'6", 8'0" and 8'3". Mirrored in inventory/shed_geometry.py.
-const GAMBREL_RISE = [[8, 30.7], [10, 36.7], [12, 39.7]];
-export function gambrelRise(W) {
-  let i = GAMBREL_RISE.findIndex(([w]) => W <= w);
-  i = i < 0 ? GAMBREL_RISE.length - 1 : Math.max(1, i);
-  const [w1, r1] = GAMBREL_RISE[i - 1], [w2, r2] = GAMBREL_RISE[i];
-  return (r1 + (r2 - r1) * (W - w1) / (w2 - w1)) / 12;
-}
-
-/* ---------- Roof profiles: points (z, y) from back eave to front eave ---------- */
-// hb / hf: back and front wall heights (feet), from the wall height settings.
-export function roofProfile(style, W, hb, hf = hb) {
-  const half = W / 2;
-  switch (style) {
-    // Equal slopes put the ridge towards the higher wall. Quaker extends
-    // the front slope beyond that wall with the overhang below.
-    case 'monterey':
-    case 'quaker': {
-      const p = style === 'quaker' ? 7 / 12 : 6 / 12;
-      const zp = Math.max(-half * 0.8, Math.min(half * 0.8, (hf - hb) / (2 * p)));
-      return [[-half, hb], [zp, hb + p * (zp + half)], [half, hf]];
-    }
-    case 'lean': return [[-half, hb], [half, hf]];
-    case 'hip': return [[-half, hf], [half, hf]]; // flat-topped walls; the roof is built by addHipRoof
-  }
-  // Symmetric shapes are drawn from the front wall height; the back eave follows the back wall.
-  const h = hf;
-  let prof;
-  switch (style) {
-    case 'gambrel':
-    case 'barn': {
-      const rise = gambrelRise(W), inset = W * (style === 'barn' ? 0.2 : 0.17), knee = rise * 0.73;
-      prof = [[-half, h], [-half + inset, h + knee], [0, h + rise], [half - inset, h + knee], [half, h]];
-      break;
-    }
-    case 'cape': prof = [[-half, h], [0, h + half * (6 / 12)], [half, h]]; break; // 6/12 gable
-    case 'classic': prof = [[-half, h], [0, h + half * (8 / 12)], [half, h]]; break; // 8/12 gable
-    case 'low': prof = [[-half, h], [0, h + half * (3 / 12)], [half, h]]; break;
-    default: prof = [[-half, h], [0, h + half * (5 / 12)], [half, h]];
-  }
-  prof[0] = [-half, Math.min(hb, prof[1][1] - 0.1)];
-  return prof;
-}
-
 const mat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, ...opts });
 
 /* Boxes of the same size share one geometry, so changing a design only creates the boxes that are new.
@@ -254,41 +209,13 @@ function shapeMesh(points, material) {
   return m;
 }
 
-/* ---------- Skids ----------
- * Centre-to-centre spacing from the shop drawings, in inches from the middle of the building:
- *   6 ft wide:  2 skids, 57" apart          8 ft wide:  2 skids, 72" apart
- *  10 ft wide:  5 skids, 25 / 34¼ / 34¼ / 25   12 ft wide: 5 skids, 34½" apart
- */
-const SKIDS_IN = {
-  6: [-28.5, 28.5],
-  8: [-36, 36],
-  10: [-59.25, -34.25, 0, 34.25, 59.25],
-  12: [-69, -34.5, 0, 34.5, 69],
-};
-
-/** Skid centre positions across the width, in feet from the middle. */
-export function skidOffsets(widthFt) {
-  const table = SKIDS_IN[widthFt];
-  if (table) return table.map((v) => v / 12);
-  // Other widths (double-wides etc.) aren't specified: estimate with outer skids 3" in from
-  // each side and the rest evenly spaced no more than 34½" apart.
-  const half = widthFt * 6 - 3;
-  const gaps = Math.max(1, Math.ceil((2 * half) / 34.5));
-  return Array.from({ length: gaps + 1 }, (_, i) => (-half + (i * 2 * half) / gaps) / 12);
-}
-
-// Heights are measured from the bottoms of the skids. Wall heights start at the inside floor.
-const FLOOR_HEIGHT = 8.625 / 12;
-const WINDOW_SILL_HEIGHT = 40 / 12; // default bottom of the window opening above the inside floor
-
 /* ---------- Building ---------- */
 export function buildShed(cfg) {
   const T = textures();
   const g = new THREE.Group();
   const L = cfg.length, W = cfg.width;
-  const base = FLOOR_HEIGHT;
-  const prof = roofProfile(cfg.style, W, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + base]);
-  const backH = prof[0][1], frontH = prof[prof.length - 1][1];
+  const geo = shedGeometry(cfg); // every physical size comes from here
+  const { floorHeight: base, profile: prof, backWallTop: backH, frontWallTop: frontH } = geo;
 
   // Siding: wood-grain bitmap + bump map, tiled every 4 ft (wall UVs are in feet)
   const st = sidingTextures(['lap', 'batten'].includes(cfg.siding) ? cfg.siding : 'panel');
@@ -333,30 +260,15 @@ export function buildShed(cfg) {
   }
 
   // Roof
-  const porch = cfg.porch ? 4 : 0;
-  const o = 0.5, t = 0.22;
-  const oFront = cfg.style === 'quaker' ? 1.25 : o; // Quaker roof runs out well past the front wall
+  const { porch } = geo;
+  const { thickness: t, length: lenTotal, xCenter } = geo.roof;
   const roofMat = roofMaterial(cfg, T);
-  const lenTotal = L + 2 * o + porch;
-  const xCenter = -porch / 2;
-  let eaveBack = null, eaveFront = null; // roof underside at each eave, after the overhang
   let hip = null;                        // hip roof ridge, for vents and cupola
-  if (cfg.style === 'hip') hip = addHipRoof(g, cfg, roofMat, trim, lenTotal - 2 * o, W, frontH, o, xCenter, HIP_PITCH, ne ? 0.4 : 0.23);
-  else for (let i = 0; i < prof.length - 1; i++) {
-    let [z1, y1] = prof[i];
-    let [z2, y2] = prof[i + 1];
-    let dz = z2 - z1, dy = y2 - y1;
-    const len = Math.hypot(dz, dy);
-    const ux = dz / len, uy = dy / len;
-    if (i === 0) { z1 -= ux * o; y1 -= uy * o; }
-    if (i === prof.length - 2) {
-      const ext = oFront > o ? oFront / ux : o; // deep overhang: reach oFront horizontally past the wall
-      z2 += ux * ext; y2 += uy * ext;
-      if (oFront > o) addOverhangBrackets(g, siding, trim, L, W, frontH, z2, y2);
-    }
+  if (geo.roof.hip) hip = addHipRoof(g, cfg, roofMat, trim, geo.roof, ne ? 0.4 : 0.23);
+  else for (const { from: [z1, y1], to: [z2, y2], along: [uz, uy], angle } of geo.roof.slopes) {
+    if (geo.deepFront && z2 > W / 2) addOverhangBrackets(g, siding, trim, L, W, frontH, z2, y2);
     const segLen = Math.hypot(z2 - z1, y2 - y1);
-    const nz = -uy, ny = ux; // outward normal
-    const angle = Math.atan2(-dy, dz);
+    const nz = -uy, ny = uz; // outward normal
     const material = roofMat.clone();
     if (material.map) material.map = tiled(roofMat.map, lenTotal / roofMat.userData.tile[0], segLen / roofMat.userData.tile[1]);
     const slab = new THREE.Mesh(boxGeometry(lenTotal, t, segLen), material);
@@ -364,11 +276,9 @@ export function buildShed(cfg) {
     slab.position.set(xCenter, (y1 + y2) / 2 + ny * (t / 2), (z1 + z2) / 2 + nz * (t / 2));
     slab.castShadow = true; slab.receiveShadow = true;
     g.add(slab);
-    if (i === 0) eaveBack = [z1, y1];
-    if (i === prof.length - 2) eaveFront = [z2, y2];
   }
   // Rake boards and fascia, shaped from this style's roof line so they meet cleanly at any pitch
-  if (cfg.style !== 'hip') addRakesAndFascia(g, trim, prof, eaveBack, eaveFront, t, ne ? 0.4 : 0.23, lenTotal, xCenter);
+  if (!hip) addRakesAndFascia(g, trim, prof, geo.roof.slopes[0].from, geo.roof.slopes.at(-1).to, t, ne ? 0.4 : 0.23, lenTotal, xCenter);
   if (ne) {
     // Frieze boards: a wide band along the top of the long walls and across each gable end at eave height
     g.add(box(L, FRIEZE, 0.06, trim, 0, frontH - FRIEZE / 2, W / 2 + 0.04));
@@ -402,18 +312,11 @@ export function buildShed(cfg) {
   }
 
   // Openings on every wall, built in wall-local space (x along the wall seen from outside, z out of the wall)
-  const heightAtZ = (z) => {
-    for (let i = 0; i < prof.length - 1; i++) {
-      const [z1, y1] = prof[i], [z2, y2] = prof[i + 1];
-      if (z >= z1 - 1e-6 && z <= z2 + 1e-6) return y1 + ((y2 - y1) * (z - z1)) / (z2 - z1 || 1);
-    }
-    return Math.min(backH, frontH);
-  };
   const frames = {
-    front: { pos: [0, 0, W / 2], rot: 0, top: () => frontH },
-    back: { pos: [0, 0, -W / 2], rot: Math.PI, top: () => backH },
-    left: { pos: [-L / 2, 0, 0], rot: -Math.PI / 2, top: (u) => heightAtZ(u) },
-    right: { pos: [L / 2, 0, 0], rot: Math.PI / 2, top: (u) => heightAtZ(-u) },
+    front: { pos: [0, 0, W / 2], rot: 0 },
+    back: { pos: [0, 0, -W / 2], rot: Math.PI },
+    left: { pos: [-L / 2, 0, 0], rot: -Math.PI / 2 },
+    right: { pos: [L / 2, 0, 0], rot: Math.PI / 2 },
   };
   for (const [wall, list] of Object.entries(cfg.walls || {})) {
     const f = frames[wall];
@@ -425,8 +328,8 @@ export function buildShed(cfg) {
     for (const o of list) {
       const spec = OPENING_TYPES[o.type];
       if (!spec) continue;
-      const w = o.type === 'garage' ? Math.min(9, len - 2) : spec.w;
-      const wallTop = Math.min(f.top(o.x - w / 2), f.top(o.x + w / 2)); // lowest wall top over the opening
+      const w = openingSpan(o.type, len);
+      const wallTop = Math.min(geo.wallTop(wall, o.x - w / 2), geo.wallTop(wall, o.x + w / 2)); // lowest wall top over the opening
       // New England: openings on the long walls stop under the frieze board
       const frieze = ne && (wall === 'front' || wall === 'back');
       const top = frieze ? wallTop - FRIEZE : wallTop;
@@ -608,15 +511,8 @@ function addVents(g, cfg, trim, prof, L, ridge) {
     for (const p of prof) if (p[1] > peak[1]) peak = p;
     const half = Math.abs(prof[0][0]);
     const zc = Math.max(-half + 1.4, Math.min(half - 1.4, peak[0]));   // stay clear of the corners (lean-to)
-    const heightAt = (z) => {
-      for (let i = 0; i < prof.length - 1; i++) {
-        const [z1, y1] = prof[i], [z2, y2] = prof[i + 1];
-        if (z >= z1 && z <= z2) return y1 + ((y2 - y1) * (z - z1)) / (z2 - z1 || 1);
-      }
-      return peak[1];
-    };
     const eave = Math.min(prof[0][1], prof[prof.length - 1][1]);
-    const room = heightAt(zc) - eave;
+    const room = heightAt(prof, zc, peak[1]) - eave;
     for (const sx of [-1, 1]) {
       const [vent, h] = gableVent(v.gable, trim);
       if (!vent) break;
@@ -633,11 +529,11 @@ function addVents(g, cfg, trim, prof, L, ridge) {
   // Ridge vent: a low, wide cap along the ridge, stopping short of the ends, with a dark vent slot
   if (v.ridge && ridge.x1 - ridge.x0 > 1) {
     const len = ridge.x1 - ridge.x0 - 0.8, cx = (ridge.x0 + ridge.x1) / 2;
-    g.add(box(len, 0.14, 1.0, mat(roofColor.clone().multiplyScalar(0.75)), cx, ridge.y + 0.07, ridge.z));
+    g.add(box(len, RIDGE_VENT_HEIGHT, 1.0, mat(roofColor.clone().multiplyScalar(0.75)), cx, ridge.y + RIDGE_VENT_HEIGHT / 2, ridge.z));
     g.add(box(len, 0.04, 1.04, mat('#15171a'), cx, ridge.y + 0.01, ridge.z));
   }
   // Cupola centred on the ridge
-  const cup = { medium: 21 / 12, large: 25 / 12 }[v.cupola];
+  const cup = CUPOLA_SIZE[v.cupola];
   if (cup) {
     const s = cup, x = ridge.cx, z = ridge.z, y0 = ridge.y;
     const body = trim;
@@ -775,18 +671,8 @@ function addOverhangBrackets(g, siding, trim, L, W, wallTop, tipZ, tipY) {
 }
 
 /* Four-sided hip roof (Provincial): Cape Cod pitch on every side, short ridge along the length. */
-const HIP_PITCH = 6 / 12; // Provincial (Lantz Villa)
-
-function addHipRoof(g, cfg, roofMat, trim, L, W, wallTop, o, xc, pitch, below = 0.23) {
-  const hw = W / 2 + o, hl = L / 2 + o;          // eave outline incl. overhang
-  // The roof deck has real thickness: its underside passes through the wall tops, and the shingle
-  // surface sits a deck-thickness above, so trim boards at the top of the walls stay hidden under it.
-  const deck = 0.22 * Math.hypot(1, pitch);       // vertical thickness of a 0.22 ft deck at this pitch
-  const eaveUnder = wallTop - o * pitch;          // underside at the eave line (drops with the overhang)
-  const eaveY = eaveUnder + deck;                 // shingle surface at the eave line
-  const run = Math.min(hw, hl);
-  const ridgeY = eaveY + run * pitch;
-  const rl = Math.max(0, hl - run);               // half ridge length (0 = pyramid)
+function addHipRoof(g, cfg, roofMat, trim, { hip, xCenter: xc }, below = 0.23) {
+  const { halfWidth: hw, halfLength: hl, eaveUnder, eaveY, ridgeY, ridgeHalf: rl } = hip;
   const E = (sx, sz) => new THREE.Vector3(xc + sx * hl, eaveY, sz * hw);
   const R = (sx) => new THREE.Vector3(xc + sx * rl, ridgeY, 0);
   const faces = [

@@ -5,17 +5,10 @@ from math import isfinite
 from reportlab.lib.colors import black
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from .shed_geometry import OPENING_SIZES
+
 # Designer opening widths in feet, keyed by the shared Designer opening IDs.
-OPENING_WIDTHS = {
-    "win18x27": 1.5,
-    "win24x36": 2,
-    "win30x36": 2.5,
-    "win24x47": 2,
-    "single": 3,
-    "double5": 5,
-    "double6": 6,
-    "garage": 9,
-}
+OPENING_WIDTHS = {key: width for key, (_, width, _) in OPENING_SIZES.items()}
 
 
 def wall_point(wall, offset, length, width):

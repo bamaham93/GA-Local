@@ -16,9 +16,10 @@ Conventions
 Every size says where it came from. Something nobody recorded is ``unknown`` and is
 listed in ``missing``. It is never replaced by zero or by a likely value.
 
-The roof shapes repeat ``roofProfile`` in ``static/shed_designer/shed.js`` until the
-Designer reads this contract (Phase 2). ``e2e_tests/test_shed_geometry_parity.py``
-fails if the two ever differ.
+Every number is in ``static/shed_designer/geometry-spec.js``, which the Designer reads
+too. The few formulas that turn those numbers into a roof are also in
+``static/shed_designer/geometry.js``, because the Designer redraws without asking the
+server. ``e2e_tests/test_shed_geometry_parity.py`` fails if the two ever differ.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from typing import Any
 
 from django.conf import settings as django_settings
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 
 MEASURED = "measured"  # recorded for this serial number
 CATALOG = "catalog"  # published manufacturer or product size
@@ -40,62 +41,35 @@ CALCULATED = "calculated"  # worked out from the other values here
 ESTIMATE = "estimate"  # the Designer's drawing value, not confirmed by anyone
 UNKNOWN = "unknown"
 
-FLOOR_HEIGHT = 8.625 / 12  # skid bottom to inside floor
-ROOF_THICKNESS = 0.22
-OVERHANG = 0.5
-QUAKER_FRONT_OVERHANG = 1.25
-PORCH_DEPTH = 4
-TRIM_BOARD = 0.1
-WINDOW_SILL = 40 / 12  # above the inside floor
-RIDGE_VENT_HEIGHT = 0.14
-WALL_DEFAULT = 6.5
-GARAGE_MIN_WALL = 88 / 12  # 7'4", confirmed by Green Acres, December 2026
 
-# Designer style ID -> roof shape, as in static/shed_designer/data.js.
-PROFILES = {
-    "monterey": "monterey",
-    "cape-cod": "cape",
-    "a-frame": "gable",
-    "classic": "classic",
-    "provincial": "hip",
-    "quaker": "quaker",
-    "dutch-barn": "gambrel",
-    "mini-barn": "barn",
-    "a-frame-garage": "gable",
-    "cape-cod-garage": "cape",
-    "dutch-barn-garage": "gambrel",
-    "double-wide-garage": "low",
-    "classic-garage": "classic",
-    "studio": "lean",
-}
-STYLE_WALLS = {
-    "mini-barn": (4.0, 4.0),
-    "quaker": (7.0, 6.0),
-    "monterey": (6.5, 7.75),
-    "studio": (None, 6.0),
-    **{
-        style: (GARAGE_MIN_WALL, GARAGE_MIN_WALL)
-        for style in PROFILES
-        if style.endswith("-garage")
-    },
-    "classic-garage": (76 / 12, 76 / 12),  # checked on a 12 ft wide one, December 2026
-}
-HIP_PITCH = 6 / 12
-GAMBREL_RISE = ((8, 30.7), (10, 36.7), (12, 39.7))  # feet wide, inches of rise
-# Clear opening sizes in feet, as in static/shed_designer/openings.js.
+def _load_spec():
+    path = Path(__file__).resolve().parent.parent / "static/shed_designer"
+    text = (path / "geometry-spec.js").read_text(encoding="utf-8")
+    return json.loads(text.removeprefix("export default").strip())
+
+
+SPEC = _load_spec()
+FLOOR_HEIGHT = SPEC["floorHeight"] / 12  # skid bottom to inside floor
+ROOF_THICKNESS = SPEC["roofThickness"] / 12
+OVERHANG = SPEC["overhang"] / 12
+PORCH_DEPTH = SPEC["porchDepth"] / 12
+TRIM_BOARD = SPEC["trimBoard"] / 12
+WINDOW_SILL = SPEC["windowSill"] / 12  # above the inside floor
+RIDGE_VENT_HEIGHT = SPEC["ridgeVentHeight"] / 12
+WALL_DEFAULT = SPEC["walls"]["standard"] / 12
+GARAGE_MIN_WALL = SPEC["walls"]["garageMinimum"] / 12
+STYLES = SPEC["styles"]  # by Designer style ID
+ROOFS = SPEC["roofs"]
+PROFILES = {style: spec["roof"] for style, spec in STYLES.items()}
+# Clear opening sizes in feet.
 OPENING_SIZES = {
-    "win18x27": ("window", 1.5, 2.25),
-    "win18x36": ("window", 1.5, 3.0),
-    "win24x36": ("window", 2.0, 3.0),
-    "win30x36": ("window", 2.5, 3.0),
-    "win24x47": ("window", 2.0, 47 / 12),
-    "single": ("door", 3.0, 6.0),
-    "double5": ("door", 5.0, 6.0),
-    "double6": ("door", 6.0, 6.0),
-    "garage": ("garage", 9.0, 7.0),
+    key: (item["kind"], item["width"] / 12, item["height"] / 12)
+    for key, item in SPEC["openings"].items()
 }
-PREHUNG_HEIGHT = {"ph76": 76 / 12, "ph80": 80 / 12}
-CUPOLA_SIZE = {"medium": 21 / 12, "large": 25 / 12}
+PREHUNG_HEIGHT = {key: value / 12 for key, value in SPEC["prehungDoors"].items()}
+CUPOLA_SIZE = {key: value / 12 for key, value in SPEC["cupolas"].items()}
+# The Designer draws every dormer on the front wall's side of the roof.
+DORMER_WALL = "front"
 WALLS = ("front", "back", "left", "right")
 
 
@@ -122,6 +96,7 @@ class ShedGeometry:
     interior: list[dict[str, Any]] = field(default_factory=list)
     bounds: dict[str, Measure] = field(default_factory=dict)
     kit: dict[str, Any] | None = None
+    loading: dict[str, Any] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
     version: int = CONTRACT_VERSION
 
@@ -146,8 +121,8 @@ def wall_to_plan(wall, offset, length, width):
 def plan_to_trailer(x, z, *, length, front_of_shed, center_line=0.0, start=0.0):
     """Place a shed point on a trailer.
 
-    ``front_of_shed`` is the gable nearest the hitch, ``left`` or ``right``. It is
-    required because CrossCut does not record it yet. The result is feet behind the
+    ``front_of_shed`` is the gable nearest the hitch, ``left`` or ``right``, as given
+    by ``loading_direction``. The result is feet behind the
     start of the deck and feet to the driver's right of the center line.
     """
     if front_of_shed == "left":
@@ -178,23 +153,26 @@ def wall_heights(style, width, *, has_garage=False, wall_raise_inches=0, setting
         return None
     settings = _wall_settings() if settings is None else settings
     saved = (settings.get("styleWalls") or {}).get(style) or {}
-    front, back = STYLE_WALLS.get(style, (None, None))
+    front, back = (
+        value / 12 if value else None
+        for value in (STYLES[style].get("front"), STYLES[style].get("back"))
+    )
     standard = _height(settings.get("wallDefault")) or WALL_DEFAULT
     front = _height(saved.get("front")) or front or standard
     back = _height(saved.get("back")) or back or standard
     # Garage styles always have a garage door; their own height allows for it.
-    if has_garage and not style.endswith("-garage"):
+    if has_garage and not STYLES[style].get("garage"):
         minimum = _height(settings.get("garageMinWall")) or GARAGE_MIN_WALL
         front, back = max(front, minimum), max(back, minimum)
-    if style == "studio":
-        front = back + width * 3 / 12
+    if PROFILES[style] == "lean":
+        front = back + width * ROOFS["lean"]["pitch"] / 12
     extra = (wall_raise_inches or 0) / 12
     return front + extra, back + extra
 
 
-def gambrel_rise(width):
-    """Barn roof height above the walls, from the 2024 catalog peaks. See shed.js."""
-    points = GAMBREL_RISE
+def barn_rise(width):
+    """Barn roof height above the walls, from the 2024 catalog peaks."""
+    points = SPEC["barnRise"]
     i = next((n for n, (w, _) in enumerate(points) if width <= w), len(points) - 1)
     (w1, r1), (w2, r2) = points[max(1, i) - 1], points[max(1, i)]
     return (r1 + (r2 - r1) * (width - w1) / (w2 - w1)) / 12
@@ -203,46 +181,44 @@ def gambrel_rise(width):
 def roof_profile(profile, width, back, front):
     """Roof underside as (z, height) from the back wall to the front wall."""
     half = width / 2
-    if profile in {"monterey", "quaker"}:
-        pitch = 7 / 12 if profile == "quaker" else 6 / 12
+    spec = ROOFS[profile]
+    shape, pitch = spec["shape"], spec.get("pitch", 0) / 12
+    if shape == "lean":
+        return [(-half, back), (half, front)]
+    if shape == "hip":
+        return [(-half, front), (half, front)]
+    if shape == "offset-ridge":
         ridge = max(-half * 0.8, min(half * 0.8, (front - back) / (2 * pitch)))
         return [(-half, back), (ridge, back + pitch * (ridge + half)), (half, front)]
-    if profile == "lean":
-        return [(-half, back), (half, front)]
-    if profile == "hip":
-        return [(-half, front), (half, front)]
-    h = front
-    if profile in {"gambrel", "barn"}:
-        rise = gambrel_rise(width)
-        inset = width * (0.17 if profile == "gambrel" else 0.2)
-        knee = rise * 0.73
+    if shape == "barn":
+        rise = barn_rise(width)
+        inset = width * spec["kneeInset"]
+        knee = rise * spec["kneeHeight"]
         points = [
-            (-half, h),
-            (-half + inset, h + knee),
-            (0.0, h + rise),
-            (half - inset, h + knee),
-            (half, h),
+            (-half, front),
+            (-half + inset, front + knee),
+            (0.0, front + rise),
+            (half - inset, front + knee),
+            (half, front),
         ]
     else:
-        pitch = {"cape": 6 / 12, "classic": 8 / 12, "low": 3 / 12, "gable": 5 / 12}[
-            profile
-        ]
-        points = [(-half, h), (0.0, h + half * pitch), (half, h)]
+        points = [(-half, front), (0.0, front + half * pitch), (half, front)]
     points[0] = (-half, min(back, points[1][1] - 0.1))
     return points
 
 
-def _roof(profile, style, width, length, back, front, porch):
+def _roof(profile, width, length, back, front, porch):
     """Outer roof surface, eaves and ridges, all above the skid bottoms."""
     left_overhang = OVERHANG + (PORCH_DEPTH if porch else 0)
-    if profile == "hip":
+    if ROOFS[profile]["shape"] == "hip":
+        pitch = ROOFS[profile]["pitch"] / 12
         wall_top = FLOOR_HEIGHT + front
-        deck = ROOF_THICKNESS * math.hypot(1, HIP_PITCH)
-        eave = wall_top - OVERHANG * HIP_PITCH + deck
+        deck = ROOF_THICKNESS * math.hypot(1, pitch)
+        eave = wall_top - OVERHANG * pitch + deck
         half_width = width / 2 + OVERHANG
         half_length = (length + (PORCH_DEPTH if porch else 0)) / 2 + OVERHANG
         run = min(half_width, half_length)
-        ridge = eave + run * HIP_PITCH
+        ridge = eave + run * pitch
         surface = [(-half_width, eave), (0.0, ridge), (half_width, eave)]
         center = -(PORCH_DEPTH if porch else 0) / 2
         ridges = [
@@ -253,7 +229,7 @@ def _roof(profile, style, width, length, back, front, porch):
                 "x_to": center + max(0, half_length - run),
             }
         ]
-        pitches = [HIP_PITCH, HIP_PITCH]
+        pitches = [pitch, pitch]
         overhang = {"front": OVERHANG, "back": OVERHANG}
         underside = {"front": eave - deck, "back": eave - deck}
     else:
@@ -266,8 +242,8 @@ def _roof(profile, style, width, length, back, front, porch):
         # The Designer measures the standard overhang along the slope.
         back_out = OVERHANG / math.hypot(1, slopes[0])
         front_out = (
-            QUAKER_FRONT_OVERHANG
-            if style == "quaker"
+            ROOFS[profile]["frontOverhang"] / 12
+            if "frontOverhang" in ROOFS[profile]
             else OVERHANG / math.hypot(1, slopes[-1])
         )
         start = (points[0][0] - back_out, points[0][1] - slopes[0] * back_out)
@@ -330,6 +306,59 @@ def _opening(wall, item, length):
     }
 
 
+def loading_direction(openings, unplaced=(), *, dormer=None):
+    """Which gable faces the rear of the truck, by Green Acres' loading rules.
+
+    The first rule that applies decides, in this order:
+
+    1. A garage door goes to the rear.
+    2. A dormer goes to the vehicle's right.
+    3. A door in a side wall goes to the vehicle's right.
+    4. A gable door goes to the rear.
+
+    A rule that points both ways, such as a door in each side, decides nothing and the
+    next one is tried. If a door that could change the answer has no recorded wall, the
+    direction stays unknown rather than being guessed. ``unmet`` lists later rules that
+    the chosen direction cannot also satisfy.
+    """
+
+    def walls_with(*kinds):
+        return {item["wall"] for item in openings if item["kind"] in kinds}
+
+    # Seen from above with the right gable at the hitch, the front wall is on the right.
+    rear_for = {"left": "left", "right": "right"}
+    right_for = {"front": "left", "back": "right"}
+    unplaced_kinds = {item["kind"] for item in unplaced}
+    garage = walls_with("garage")
+    rules = (
+        ("garage door to the rear", garage, rear_for, {"garage"}),
+        ("dormer to the right", {DORMER_WALL} if dormer else set(), right_for, set()),
+        (
+            "side door to the right",
+            walls_with("garage", "door"),
+            right_for,
+            {"garage", "door"},
+        ),
+        ("gable door to the rear", walls_with("door"), rear_for, {"door"}),
+    )
+    result = {"rear": None, "front_of_shed": None, "rule": None, "unmet": []}
+    for name, walls, direction, needs in rules:
+        choices = {direction[wall] for wall in walls if wall in direction}
+        if result["rear"]:
+            if choices and result["rear"] not in choices:
+                result["unmet"].append(name)
+        elif not choices and needs & unplaced_kinds:
+            result["reason"] = "A door has no recorded wall"
+            return result
+        elif len(choices) == 1:
+            result["rear"] = choices.pop()
+            result["front_of_shed"] = {"left": "right", "right": "left"}[result["rear"]]
+            result["rule"] = name
+    if not result["rear"]:
+        result["reason"] = "No loading rule decides the direction"
+    return result
+
+
 def _number(value):
     ok = isinstance(value, (int, float)) and not isinstance(value, bool)
     return float(value) if ok and math.isfinite(value) and value > 0 else None
@@ -369,6 +398,12 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
         for value in dict.fromkeys(config.get("interior") or [])
     ]
 
+    dormer = config.get("dormer")
+    dormer = None if dormer == "none" else dormer
+    geometry.loading = loading_direction(
+        geometry.openings, geometry.unplaced, dormer=dormer
+    )
+
     style = config.get("style")
     profile = PROFILES.get(style)
     raise_inches = config.get("wallRaise") or 0
@@ -388,7 +423,7 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
         "back": Measure(back, CATALOG, detail),
     }
     porch = bool(config.get("porch"))
-    roof = _roof(profile, style, width, length, back, front, porch)
+    roof = _roof(profile, width, length, back, front, porch)
     roof["material"] = config.get("roof")
     if roof["material"] is None:
         geometry.missing.append("roof material")
@@ -412,7 +447,7 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
                 "basis": ESTIMATE,
             }
         )
-    if (dormer := config.get("dormer")) and dormer != "none":
+    if dormer:
         geometry.protrusions.append(
             {"type": f"{dormer} dormer", "top": None, "basis": UNKNOWN}
         )
@@ -509,6 +544,13 @@ def geometry_for_shed(shed) -> ShedGeometry:
             "height": None,
         }
         geometry.missing.append("packed kit height")
+        geometry.loading = {
+            "rear": None,
+            "front_of_shed": None,
+            "rule": None,
+            "unmet": [],
+            "reason": "A kit travels in pieces",
+        }
     return geometry
 
 

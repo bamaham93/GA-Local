@@ -1,30 +1,32 @@
 // Catalogue of choices shown in the side panel.
-// profile: roof shape used by the 3D model (see roofProfile in shed.js).
-// garage: starts with a garage door on the left gable; wide: offered in double-wide sizes.
+import { roofOf, isGarageStyle } from './geometry.js';
+
+// Roof shapes, garage styles and wall heights are in geometry-spec.js. Garage styles start with a garage door on the left gable.
+// wide: offered in double-wide sizes.
 // lowGarageDoor: walls are low enough that the garage door may be 6'6" instead of 7' (see minGarageHeight in openings.js).
 // doorsOnAnyWall: standard doors are made to fit under this style's lowest wall (see minDoorHeight in openings.js).
 
-const std = (id, name, profile, extra = {}) => ({ id, name, profile, ...extra });
+const std = (id, name, extra = {}) => ({ id, name, profile: roofOf(id), ...(isGarageStyle(id) && { garage: true }), ...extra });
 
 // The style line-up (one list, no categories).
 // Provincial = Cape Cod with a four-sided hip roof. Quaker = 7' front / 6' back wall with a deep front overhang.
 // Lantz 2026, p. 3. Provincial and Dutch Barn retain the Green Acres names.
 export const STYLES = [
-  std('monterey', 'Monterey', 'monterey', { minWidth: 8, doorsOnAnyWall: true }), // starts at 8x8
-  std('cape-cod', 'Cape Cod', 'cape'),
-  std('a-frame', 'A-Frame', 'gable'),
-  std('classic', 'Classic', 'classic'),
-  std('provincial', 'Provincial', 'hip', { minWidth: 8, minLength: 10 }),        // Signature or Deluxe, from 8x10 up
-  std('quaker', 'Quaker', 'quaker', { doorsOnAnyWall: true }),
-  std('dutch-barn', 'Dutch Barn', 'gambrel'),
-  std('mini-barn', 'Mini Barn', 'barn', { maxLength: 20, nedUnavailable: true, sideOpenings: false, windowTrimDefault: false }), // up to 12x20
-  std('a-frame-garage', 'A-Frame Garage', 'gable', { garage: true, minWidth: 12, minLength: 16 }),
-  std('cape-cod-garage', 'Cape Cod Garage', 'cape', { garage: true, minWidth: 12, minLength: 16 }),
-  std('dutch-barn-garage', 'Dutch Barn Garage', 'gambrel', { garage: true, minWidth: 12, minLength: 16 }),
-  std('double-wide-garage', 'Double-Wide Garage', 'low', { garage: true, wide: true,
+  std('monterey', 'Monterey', { minWidth: 8, doorsOnAnyWall: true }), // starts at 8x8
+  std('cape-cod', 'Cape Cod'),
+  std('a-frame', 'A-Frame'),
+  std('classic', 'Classic'),
+  std('provincial', 'Provincial', { minWidth: 8, minLength: 10 }),        // Signature or Deluxe, from 8x10 up
+  std('quaker', 'Quaker', { doorsOnAnyWall: true }),
+  std('dutch-barn', 'Dutch Barn'),
+  std('mini-barn', 'Mini Barn', { maxLength: 20, nedUnavailable: true, sideOpenings: false, windowTrimDefault: false }), // up to 12x20
+  std('a-frame-garage', 'A-Frame Garage', { minWidth: 12, minLength: 16 }),
+  std('cape-cod-garage', 'Cape Cod Garage', { minWidth: 12, minLength: 16 }),
+  std('dutch-barn-garage', 'Dutch Barn Garage', { minWidth: 12, minLength: 16 }),
+  std('double-wide-garage', 'Double-Wide Garage', { wide: true,
     sizes: [[20, 20], ...Array.from({ length: 9 }, (_, i) => [24, 20 + 2 * i])] }),
-  std('classic-garage', 'Classic Garage', 'classic', { garage: true, lowGarageDoor: true, doorsOnAnyWall: true, minWidth: 12, minLength: 16 }),
-  std('studio', 'Studio', 'lean', { doorsOnAnyWall: true }),
+  std('classic-garage', 'Classic Garage', { lowGarageDoor: true, doorsOnAnyWall: true, minWidth: 12, minLength: 16 }),
+  std('studio', 'Studio', { doorsOnAnyWall: true }),
 ];
 export const DEFAULT_STYLE = 'a-frame';
 

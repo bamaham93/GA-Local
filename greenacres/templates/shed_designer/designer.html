@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="{% static 'shed_designer/styles.css' %}">
   {# main.js imports the 3D viewer once the panel is up. Fetch it early so that import doesn't wait on the network. #}
   <link rel="modulepreload" href="{% static 'shed_designer/shed.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/geometry.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/geometry-spec.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/plan.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/OrbitControls.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/three.module.min.js' %}">

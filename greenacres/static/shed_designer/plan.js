@@ -1,5 +1,6 @@
 // Floor-plan symbols use the same feet and outside-facing wall coordinates as the 3D model.
 import * as THREE from './vendor/three.module.min.js';
+import { openingSpan } from './geometry.js';
 import { OPENING_TYPES, wallLength } from './openings.js';
 
 let floorTexture;
@@ -54,7 +55,7 @@ export function buildPlan(cfg, showSwings = false) {
     group.add(local);
     const length = wallLength(wall, L, W);
     const openings = (cfg.walls?.[wall] || []).filter((o) => OPENING_TYPES[o.type]).map((o) => ({
-      ...o, width: o.type === 'garage' ? Math.min(9, length - 2) : OPENING_TYPES[o.type].w,
+      ...o, width: openingSpan(o.type, length),
     })).sort((a, b) => a.x - b.x);
     let start = -length / 2;
     const wallLine = (a, b) => {

@@ -1,8 +1,20 @@
 # Shared shed geometry
 
-Issue #684, Phase 1. `inventory/shed_geometry.py` is one physical description of a shed that does not need a browser. **It does not change any load decision yet.** The Load Review heights, eaves, clamps and warnings are exactly as before.
+Issue #684, Phases 1 and 2. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
 
-## Contract, version 1
+| File | Holds |
+| --- | --- |
+| `static/shed_designer/geometry-spec.js` | **Every size**: roof pitches, wall heights, overhangs, openings, skids. Change a size here and nowhere else. |
+| `static/shed_designer/geometry.js` | Turns those numbers into a building for the Designer. No drawing code. |
+| `inventory/shed_geometry.py` | The same for the server, with where each value came from. |
+
+The few roof formulas exist in both languages because the Designer redraws while someone drags a door and cannot wait for the server. `e2e_tests/test_shed_geometry_parity.py` fails if the two, or the drawn model, differ.
+
+Trim boards, brackets, dormers and other decoration stay in `shed.js`.
+
+**None of this changes a load decision yet.** The Load Review heights, eaves, clamps and warnings are exactly as before.
+
+## Contract, version 2
 
 Lengths are feet. Heights are above the bottom of the skids. The origin is the middle of the footprint.
 
@@ -21,9 +33,26 @@ A wall position is feet from that wall's middle, left to right **as seen from ou
 | Wall position → `x`, `z` | `shed_geometry.wall_to_plan` |
 | `x`, `z` → trailer | `shed_geometry.plan_to_trailer` |
 
-The trailer conversion needs to know which gable faces the hitch. CrossCut does not record that, so the caller must supply it.
+The trailer conversion needs to know which gable faces the hitch. `loading_direction` works that out.
 
-`as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (surface, ridges, pitches, overhang at each edge, material), `protrusions`, `openings`, `unplaced`, `interior`, `bounds`, `kit` and `missing`.
+## Which way a shed faces on the truck
+
+Green Acres' rules, December 2026. The first one that applies decides:
+
+1. A garage door goes to the rear.
+2. A dormer goes to the vehicle's right.
+3. A door in a side wall goes to the vehicle's right.
+4. A gable door goes to the rear.
+
+- A rule that points both ways, such as a door in each side wall, is skipped.
+- A garage door in a side wall cannot face the rear, so rule 3 covers it.
+- Dormers are on the front wall's side, where the Designer draws them.
+- If a door with no recorded wall could change the answer, the direction is unknown. Kits have none.
+- `unmet` lists lower rules the shed cannot also satisfy, so a planner can be told.
+
+Nothing shows or uses this yet. Load Review will in Phase 3.
+
+`as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (surface, ridges, pitches, overhang at each edge, material), `protrusions`, `openings`, `unplaced`, `interior`, `bounds`, `kit`, `loading` and `missing`.
 
 ## Where each value comes from
 
@@ -35,20 +64,20 @@ The trailer conversion needs to know which gable faces the hitch. CrossCut does 
 | `estimate` | The Designer's drawing value. No one has confirmed it. |
 | `unknown` | Not recorded. Also listed in `missing`. |
 
-An entered overall height always replaces the calculated one. Roof thickness, overhangs, floor depth and ridge-vent heights are estimates. Cupolas ship unmounted, so they are left out of `bounds`. Door swing, dormer size, packed kit height and which gable faces the hitch are unknown. No tolerances are recorded because none have been supplied.
+An entered overall height always replaces the calculated one. Roof thickness, overhangs, floor depth and ridge-vent heights are estimates. Cupolas ship unmounted, so they are left out of `bounds`. Door swing, dormer size and packed kit height are unknown. No tolerances are recorded because none have been supplied.
 
 ## Audit: where sizes live today
 
 | Fact | Designer | Load planner | Floorplan and buildsheet |
 | --- | --- | --- | --- |
-| Wall height | `settings.js`, by style | Not used | Not used |
+| Wall height | Shared spec, or heights saved in the browser | Not used | Not used |
 | Overall height | From the roof shape | `ShedHeightProfile` by style (optional width) plus add-ons | Not used |
 | Eaves | 6 in along the slope on every shed; Quaker front 15 in | 7 in per end on Deluxe, **0 on Signature** | Not used |
 | Cupola | Drawn about 35 in (medium) or 41 in (large) above the ridge | 0. They ship unmounted | Not used |
 | Wall raise | 6, 12, 18 or 24 in | From the option or notes; 12 in default | Not used |
-| Opening widths | `openings.js` | Not used | `buildsheet_floorplan.OPENING_WIDTHS` |
+| Opening widths | Shared spec | Not used | Shared spec |
 
-The roof shapes exist twice until the Designer reads this contract (Phase 2). `e2e_tests/test_shed_geometry_parity.py` compares them for every style, several widths, a wall raise, vents and a cupola, and fails if length, width or height differ by more than about 1½ in.
+Wall heights someone saved in the Designer's **Wall Height Settings** apply only in that browser. The server cannot see them.
 
 ## Which height is used
 

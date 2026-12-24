@@ -3,7 +3,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
-from inventory.buildsheet_floorplan import draw_floorplan, floorplan_geometry
+from inventory.buildsheet_floorplan import (
+    OPENING_WIDTHS,
+    draw_floorplan,
+    floorplan_geometry,
+)
 from inventory.buildsheet_native import draw_native_page, validate_native
 from inventory.designer_layout import to_legacy
 from pypdf import PdfReader
@@ -57,6 +61,11 @@ class BuildsheetFloorplanTests(SimpleTestCase):
         reader = PdfReader(buffer)
         self.assertEqual(len(reader.pages), 1)
         self.assertIn(b" re W* n", reader.pages[0].get_contents().get_data())
+
+    def test_every_designer_opening_has_its_width(self):
+        # 18 x 36 windows were missing and drew 3 ft wide.
+        self.assertEqual(OPENING_WIDTHS["win18x36"], 1.5)
+        self.assertEqual(OPENING_WIDTHS["garage"], 9)
 
     def test_off_center_features_are_not_mirrored(self):
         """A centered feature cannot show which way a wall runs."""

@@ -6,7 +6,7 @@ A height entered for one serial number, or edited under Shed heights & alerts,
 always wins.
 
 Lantz 2026 wall heights and roof pitches live in the Designer
-(``static/shed_designer/settings.js`` and ``shed.js``) and are not changed here.
+(``static/shed_designer/geometry-spec.js``) and are not changed here.
 """
 
 CATALOG_2024 = "Green Acres 2024 Marietta catalog"

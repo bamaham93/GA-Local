@@ -1,0 +1,132 @@
+// Shed sizes for the Designer, in feet, with no drawing code. The numbers are in geometry-spec.js.
+// inventory/shed_geometry.py reads the same numbers; e2e_tests/test_shed_geometry_parity.py
+// checks that the two work them out the same way.
+import SPEC from './geometry-spec.js';
+
+const ft = (inches) => inches / 12;
+const mapValues = (object, change) => Object.fromEntries(Object.entries(object).map(([k, v]) => [k, change(v)]));
+
+export { SPEC };
+export const FLOOR_HEIGHT = ft(SPEC.floorHeight);      // skid bottoms to the inside floor
+export const WINDOW_SILL_HEIGHT = ft(SPEC.windowSill); // bottom of a window opening above the inside floor
+export const RIDGE_VENT_HEIGHT = ft(SPEC.ridgeVentHeight);
+export const CUPOLA_SIZE = mapValues(SPEC.cupolas, ft);
+export const PREHUNG_HEIGHT = mapValues(SPEC.prehungDoors, ft);
+export const OPENING_SIZE = mapValues(SPEC.openings, (o) => ({ kind: o.kind, w: ft(o.width), h: ft(o.height) }));
+
+export const roofOf = (styleId) => SPEC.styles[styleId]?.roof;
+export const isGarageStyle = (styleId) => !!SPEC.styles[styleId]?.garage;
+
+/** Built-in wall heights: { front, back }, leaving out a side that uses the standard height. */
+export function builtInWalls(styleId) {
+  const { front, back } = SPEC.styles[styleId] || {};
+  return { ...(front && { front: ft(front) }), ...(back && { back: ft(back) }) };
+}
+
+/** A garage door is narrowed to leave a foot each side of it on a short wall. */
+export const openingSpan = (type, wallLen) => (OPENING_SIZE[type].kind === 'garage'
+  ? Math.min(OPENING_SIZE[type].w, wallLen - 2) : OPENING_SIZE[type].w);
+
+/** How much higher the front wall of a lean-to roof is than its back wall. */
+export const leanRise = (W) => W * (SPEC.roofs.lean.pitch / 12);
+
+/** Skid centre positions across the width, in feet from the middle. The spec has the shop drawings' spacing:
+ *  6 ft wide: 2 skids, 57" apart.  8 ft: 2 skids, 72" apart.  10 ft: 5 skids, 25 / 34¼ / 34¼ / 25.
+ *  12 ft: 5 skids, 34½" apart. */
+export function skidOffsets(W) {
+  const table = SPEC.skids[W];
+  if (table) return table.map(ft);
+  // Other widths (double-wides etc.) aren't specified: estimate with outer skids 3" in from
+  // each side and the rest evenly spaced no more than 34½" apart.
+  const half = W * 6 - 3;
+  const gaps = Math.max(1, Math.ceil((2 * half) / 34.5));
+  return Array.from({ length: gaps + 1 }, (_, i) => (-half + (i * 2 * half) / gaps) / 12);
+}
+
+// Dutch Barn and Mini Barn roofs barely gain height with width, so they cannot be scaled from it.
+// barnRise gives the 2024 Marietta catalog peaks: Dutch Barn 10'0", 10'6" and 10'9", Mini Barn 7'6", 8'0" and 8'3".
+export function barnRise(W) {
+  const table = SPEC.barnRise;
+  let i = table.findIndex(([w]) => W <= w);
+  i = i < 0 ? table.length - 1 : Math.max(1, i);
+  const [w1, r1] = table[i - 1], [w2, r2] = table[i];
+  return ft(r1 + (r2 - r1) * (W - w1) / (w2 - w1));
+}
+
+/** Roof underside as points (z, y) from the back wall to the front wall.
+ *  hb / hf: back and front wall heights in feet, from the wall height settings. */
+export function roofProfile(roof, W, hb, hf = hb) {
+  const half = W / 2;
+  const spec = SPEC.roofs[roof] || SPEC.roofs.gable;
+  const pitch = spec.pitch / 12;
+  if (spec.shape === 'lean') return [[-half, hb], [half, hf]];
+  if (spec.shape === 'hip') return [[-half, hf], [half, hf]]; // flat-topped walls; hipRoof gives the roof
+  if (spec.shape === 'offset-ridge') {
+    // Equal slopes put the ridge towards the higher wall. Quaker extends the front slope past that wall.
+    const zp = Math.max(-half * 0.8, Math.min(half * 0.8, (hf - hb) / (2 * pitch)));
+    return [[-half, hb], [zp, hb + pitch * (zp + half)], [half, hf]];
+  }
+  // Symmetric shapes are drawn from the front wall height; the back eave follows the back wall.
+  let points;
+  if (spec.shape === 'barn') {
+    const rise = barnRise(W), inset = W * spec.kneeInset, knee = rise * spec.kneeHeight;
+    points = [[-half, hf], [-half + inset, hf + knee], [0, hf + rise], [half - inset, hf + knee], [half, hf]];
+  } else points = [[-half, hf], [0, hf + half * pitch], [half, hf]];
+  points[0] = [-half, Math.min(hb, points[1][1] - 0.1)];
+  return points;
+}
+
+/** Height of a roof line at z, or `outside` when z is past either end. */
+export function heightAt(points, z, outside) {
+  for (let i = 1; i < points.length; i++) {
+    const [z1, y1] = points[i - 1], [z2, y2] = points[i];
+    if (z >= z1 - 1e-6 && z <= z2 + 1e-6) return y1 + ((y2 - y1) * (z - z1)) / (z2 - z1 || 1);
+  }
+  return outside;
+}
+
+/** Four-sided roof: eave and ridge heights and half the ridge length. `length` includes any porch. */
+function hipRoof(length, W, wallTop, overhang, thickness, pitch) {
+  const halfWidth = W / 2 + overhang, halfLength = length / 2 + overhang;
+  // The underside passes through the wall tops; the surface sits a roof thickness above it.
+  const eaveUnder = wallTop - overhang * pitch;
+  const eaveY = eaveUnder + thickness * Math.hypot(1, pitch);
+  const run = Math.min(halfWidth, halfLength);
+  return { halfWidth, halfLength, eaveUnder, eaveY, ridgeY: eaveY + run * pitch, ridgeHalf: Math.max(0, halfLength - run) };
+}
+
+/** Physical shape of the building. Heights are above the skid bottoms.
+ *  cfg: { style: roof shape, width, length, wallFront, wallBack, porch } */
+export function shedGeometry(cfg) {
+  const { length, width } = cfg;
+  const spec = SPEC.roofs[cfg.style] || SPEC.roofs.gable;
+  const profile = roofProfile(cfg.style, width, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + FLOOR_HEIGHT]);
+  const porch = cfg.porch ? ft(SPEC.porchDepth) : 0;
+  const overhang = ft(SPEC.overhang), thickness = ft(SPEC.roofThickness);
+  const frontOverhang = ft(spec.frontOverhang ?? SPEC.overhang); // measured level when it is a deep one
+  const backWallTop = profile[0][1], frontWallTop = profile.at(-1)[1];
+  const roof = { thickness, overhang, length: length + 2 * overhang + porch, xCenter: -porch / 2, hip: null, slopes: [] };
+  if (spec.shape === 'hip') {
+    roof.hip = hipRoof(length + porch, width, frontWallTop, overhang, thickness, spec.pitch / 12);
+  } else {
+    // Each slope's underside, run out past the walls by the overhang. The standard one is measured along the slope.
+    roof.slopes = profile.slice(1).map(([z2, y2], i) => {
+      let [z1, y1] = profile[i];
+      const dz = z2 - z1, dy = y2 - y1, len = Math.hypot(dz, dy), uz = dz / len, uy = dy / len;
+      if (i === 0) { z1 -= uz * overhang; y1 -= uy * overhang; }
+      if (i === profile.length - 2) {
+        const out = frontOverhang > overhang ? frontOverhang / uz : overhang;
+        z2 += uz * out; y2 += uy * out;
+      }
+      return { from: [z1, y1], to: [z2, y2], along: [uz, uy], angle: Math.atan2(-dy, dz) };
+    });
+  }
+  return {
+    length, width, porch, profile, backWallTop, frontWallTop, roof,
+    floorHeight: FLOOR_HEIGHT,
+    deepFront: frontOverhang > overhang,
+    /** Wall top at x along a wall, seen from outside. */
+    wallTop: (wall, x) => (wall === 'front' ? frontWallTop : wall === 'back' ? backWallTop
+      : heightAt(profile, wall === 'left' ? x : -x, Math.min(backWallTop, frontWallTop))),
+  };
+}
