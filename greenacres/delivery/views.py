@@ -14,6 +14,7 @@ from delivery.forms import (
 )
 from delivery.models import LoadRule, LogisticsLane
 from delivery.services.load_lifecycle import validate_assignment
+from delivery.services.load_models import load_models
 from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
 )
@@ -40,6 +41,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from inventory.calendar_utils import (
     assign_load_calendar_dates,
@@ -1025,6 +1027,14 @@ def _dashboard_delivery_dates():
         load_planning_window_filter(), received_date__isnull=True
     )
     return assign_load_calendar_dates(list(loads))
+
+
+@login_required
+@never_cache
+@require_GET
+def load_shed_models(request, load_id):
+    """Shed designs for the real-shapes view. Reads only."""
+    return JsonResponse(load_models(get_object_or_404(TruckLoad, pk=load_id)))
 
 
 @login_required

@@ -27,6 +27,8 @@ function accept(payload) {
   const embedded = document.getElementById?.('designer-color-catalog');
   if (embedded) embedded.textContent = JSON.stringify(payload);
 }
+/** Use a palette the page fetched itself. */
+export const useCatalog = accept;
 function initial() {
   const embedded = document.getElementById?.('designer-color-catalog');
   if (embedded) accept(JSON.parse(embedded.textContent));

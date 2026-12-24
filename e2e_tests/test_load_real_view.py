@@ -1,0 +1,247 @@
+"""Load Review's real-shapes view draws the planned load with the Designer's models."""
+
+import re
+
+import pytest
+from inventory.designer_layout import to_legacy
+from inventory.models import (
+    FloorplanPlacement,
+    Shed,
+    ShedOption,
+    ShedOptionAssignment,
+    TruckLoad,
+)
+from webtools.models import DesignerColorCatalog
+
+from .designer_helpers import designer_session_cookie
+from .test_designer_import import in_database
+
+pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
+
+
+def make_shed(load, serial, style, width, length, deck="lower", options=(), **extra):
+    shed = Shed.objects.create(
+        serial=serial,
+        style=style,
+        width=width,
+        length=length,
+        load=load,
+        planner_assigned_deck=deck,
+        status=Shed.Status.ORDERED,
+        siding_painted=True,
+        siding_color=extra.pop("siding_color", "LGray"),
+        trim_color="Black",
+        roofing_color="CGray",
+        **extra,
+    )
+    for code, name, wall, offset in options:
+        option, _ = ShedOption.objects.get_or_create(code=code, defaults={"name": name})
+        assignment = ShedOptionAssignment.objects.create(
+            shed=shed, option=option, quantity=1
+        )
+        if wall:
+            FloorplanPlacement.objects.create(
+                shed=shed,
+                option_assignment=assignment,
+                placement_index=1,
+                **to_legacy(wall, offset, int(width), int(length)),
+            )
+    return shed
+
+
+def make_load():
+    shades = {
+        "paint:LGray": "#b9bcb8",
+        "paint:Blue": "#2c3e55",
+        "paint:Black": "#26282b",
+        "roof:CGray": "#4b4d50",
+    }
+    DesignerColorCatalog.objects.update_or_create(
+        pk=1, defaults={"colors": [{"id": k, "hex": v} for k, v in shades.items()]}
+    )
+    load = TruckLoad.objects.create(load_number=77, year=2026)
+    door = ("SPODD5", "5' Double Door")
+    make_shed(
+        load,
+        "TOP-1",
+        "AFram",
+        "8",
+        "10",
+        "top",
+        door_location="gable",
+        options=[(*door, None, 0)],
+    )
+    make_shed(
+        load,
+        "DORMER-2",
+        "Class",
+        "10",
+        "14",
+        NED=True,
+        door_location="side",
+        siding_color="Blue",
+        options=[
+            ("SOTD", "Transom Dormer", None, 0),
+            (*door, "front", 0),
+            ("SOCM", "Medium Cupola", None, 0),
+        ],
+    )
+    make_shed(load, "BARN-3", "DBarn", "10", "12", options=[(*door, "right", 0)])
+    kit = make_shed(
+        load, "KIT-4", "AFram", "8", "8", options=[("SOBOS", "Build On Site", None, 0)]
+    )
+    kit.kit_width, kit.kit_length = "8", "6"
+    kit.save()
+    return load
+
+
+@pytest.fixture
+def review(page, live_server):
+    load = in_database(make_load)
+    cookie = designer_session_cookie("load-reviewer", staff=True)
+    page.context.add_cookies(
+        [{"name": "sessionid", "value": cookie, "url": live_server.url}]
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"{live_server.url}/delivery/loads/{load.pk}/review/")
+    yield page
+    assert errors == []
+
+
+def open_real(page):
+    page.get_by_role("button", name="Real shapes").click()
+    page.locator("#load-real-comparison table").wait_for()
+
+
+def row(page, serial):
+    return page.locator("#load-real-comparison tbody tr").filter(has_text=serial)
+
+
+def test_real_shapes_are_optional_and_remembered(review):
+    page = review
+    schematic = page.locator("#load-visualization")
+    real = page.locator("#load-real-view")
+    assert schematic.is_visible() and not real.is_visible()
+    open_real(page)
+    assert real.locator("canvas").is_visible() and not schematic.is_visible()
+    page.reload()
+    page.locator("#load-real-comparison table").wait_for()
+    page.get_by_role("button", name="Schematic").click()
+    assert schematic.is_visible() and not real.is_visible()
+    page.reload()
+    assert schematic.is_visible() and not real.is_visible()
+
+
+def test_comparison_explains_direction_and_keeps_the_planned_numbers(review):
+    page = review
+    highest = page.locator("#load-visualization-data").text_content()
+    open_real(page)
+    assert "Dormer to the right." in row(page, "DORMER-2").inner_text()
+    assert "Gable door to the rear." in row(page, "BARN-3").inner_text()
+    top = row(page, "TOP-1").inner_text()
+    assert "Gable door to the rear." in top
+    assert "1 door or window position not saved" in top
+    assert "A kit travels in pieces" in row(page, "KIT-4").inner_text()
+    assert page.locator("#load-visualization-data").text_content() == highest
+
+
+def test_selection_is_shared_with_the_details_below(review):
+    page = review
+    open_real(page)
+    page.locator("button.load-tag", has_text="BARN-3").dispatch_event("click")
+    assert "BARN-3" in page.locator("#load-visualization-detail").inner_text()
+    assert "selected" in page.locator(
+        "button.load-tag", has_text="BARN-3"
+    ).get_attribute("class")
+    page.locator("[data-select-shed]", has_text="DORMER-2").click()
+    assert "selected" in page.locator(
+        "button.load-tag", has_text="DORMER-2"
+    ).get_attribute("class")
+    assert "selected" not in page.locator(
+        "button.load-tag", has_text="BARN-3"
+    ).get_attribute("class")
+    for name in (
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "side",
+        "passenger",
+        "in",
+        "out",
+        "reset",
+    ):
+        page.locator(f"#load-view-{name}").click()
+
+
+def test_a_failure_falls_back_to_the_schematic(review):
+    page = review
+    page.route("**/shed-models/", lambda route: route.abort())
+    page.get_by_role("button", name="Real shapes").click()
+    page.get_by_text("could not be shown").wait_for()
+    assert page.locator("#load-visualization").is_visible()
+
+
+PLACED = """async (facts) => {
+  const { LoadScene } = await import('/static/delivery/load_scene.js');
+  const THREE = await import('/static/shed_designer/vendor/three.module.min.js');
+  const scene = new LoadScene(), data = JSON.parse(document.getElementById('load-visualization-data').textContent);
+  const url = document.getElementById('load-real-view').dataset.url;
+  scene.setModels(await (await fetch(url)).json());
+  const view = document.createElement('div'), table = document.createElement('div');
+  view.style.cssText = 'width:600px;height:400px';
+  document.body.append(view, table);
+  scene.attach(view, table, data);
+  const result = {};
+  for (const deck of data.decks) for (const box of deck.boxes) {
+    const { group } = scene.items.get(`${box.kind}-${box.id}`);
+    const size = new THREE.Box3().setFromObject(group), walls = {};
+    const names = [];
+    group.traverse(o => {
+      if (o.name.startsWith('dormer-')) names.push([o.name, new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).z]);
+      // An opening's parts carry its wall. A bare wall is the group's direct child.
+      if (o.userData.wall && o.isMesh && o.parent !== group.children[0]) (walls[o.userData.wall] ??= new THREE.Box3()).expandByObject(o);
+    });
+    result[box.label] = { from: size.min.x, to: size.max.x, bottom: size.min.y, middle: (size.min.x + size.max.x) / 2,
+      planned: [(deck.name === 'top' ? 0 : data.decks[0].length) + box.x, box.length, deck.height_inches / 12], names,
+      doors: Object.fromEntries(Object.entries(walls).map(([w, b]) => { const c = b.getCenter(new THREE.Vector3()); return [w, [c.x, c.z]]; })) };
+  }
+  return result;
+}"""
+
+
+def test_sheds_sit_where_planned_and_face_the_right_way(review):
+    sheds = review.evaluate(PLACED)
+    for label, shed in sheds.items():
+        start, length, deck = shed["planned"]
+        assert shed["bottom"] == pytest.approx(deck, abs=0.02), label
+        assert shed["middle"] == pytest.approx(start + length / 2, abs=0.05), label
+        # Eaves and trim reach about 7 in past each end.
+        assert start - 0.8 < shed["from"] <= start + 0.01, label
+    # z is negative on the passenger side.
+    dormer = sheds["DORMER-2"]
+    assert dormer["names"][0][0] == "dormer-transom" and dormer["names"][0][1] < -1
+    assert dormer["doors"]["front"][1] < -4
+    # Gable doors face the rear, wherever they were saved.
+    for label, wall in (("BARN-3", "right"), ("TOP-1", "left")):
+        assert sheds[label]["doors"][wall][0] > sheds[label]["middle"] + 4, label
+
+
+REFRESH = """async () => {
+  const text = await (await fetch(location.pathname + '?panel=visualization')).text();
+  const next = new DOMParser().parseFromString(text, 'text/html').getElementById('load-plan');
+  document.getElementById('load-plan').replaceWith(next);
+  initLoadVisualization();
+}"""
+
+
+def test_the_real_view_survives_a_plan_refresh(review):
+    """Moving a shed replaces the drawing, as load_edits.js does."""
+    page = review
+    open_real(page)
+    page.locator("button.load-tag", has_text="BARN-3").dispatch_event("click")
+    page.evaluate(REFRESH)
+    page.locator("#load-real-comparison table").wait_for()
+    assert page.locator("#load-real-view canvas").is_visible()
+    assert page.locator("button.load-tag.selected", has_text="BARN-3").count() == 1

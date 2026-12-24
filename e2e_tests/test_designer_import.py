@@ -1,5 +1,6 @@
 """Exercise real source launches and the browser-only guided placement flow."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -11,11 +12,26 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
 
 def in_database(fn):
-    def wrapped():
-        from django.db import connections
+    """Run database work outside Playwright's event-loop thread.
 
+    Tests and the live server share one in-memory database, where SQLite refuses a
+    write to any table a page is still reading. Each try is one transaction, so
+    retrying cannot repeat part of the work.
+    """
+
+    def wrapped():
+        from django.db import OperationalError, connections, transaction
+
+        deadline = time.monotonic() + 10
         try:
-            return fn()
+            while True:
+                try:
+                    with transaction.atomic():
+                        return fn()
+                except OperationalError as error:
+                    if "locked" not in str(error) or time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.05)
         finally:
             connections.close_all()
 

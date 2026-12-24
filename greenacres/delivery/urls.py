@@ -50,6 +50,9 @@ urlpatterns = [
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
     path(
+        "loads/<int:load_id>/shed-models/", views.load_shed_models, name="load_shed_models"
+    ),
+    path(
         "loads/<int:load_id>/loading-guide.pdf",
         views.loading_guide_pdf,
         name="loading_guide_pdf",

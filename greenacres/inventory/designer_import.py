@@ -255,6 +255,17 @@ def restore_custom_colors(payload, saved):
     ]
 
 
+def apply_saved_design(payload, saved):
+    """Keep window treatments and custom shades from the shed's saved design.
+
+    Per-opening treatments carry over only where the inventory still has that same
+    opening at that exact valid position.
+    """
+    if saved and saved.version == 1:
+        payload["fallback_configuration"] = saved.configuration
+        restore_custom_colors(payload, saved.configuration)
+
+
 def inventory_signature(shed, preview):
     """Detect inventory edits affecting the Designer without treating a stage change as a design edit."""
     options = sorted(preview["options"], key=lambda option: option["assignment_id"])
@@ -331,11 +342,7 @@ def designer_open(request, shed_id):
             },
             status=422,
         )
-    if saved and saved.version == 1:
-        # Preserve original per-opening treatments only where the current
-        # inventory still has that same opening at that exact valid position.
-        payload["fallback_configuration"] = saved.configuration
-        restore_custom_colors(payload, saved.configuration)
+    apply_saved_design(payload, saved)
     return designer(
         request, import_payload=payload, source=source_binding(request, shed)
     )

@@ -237,6 +237,24 @@ def loading_direction(openings, unplaced=(), *, dormer=None):
     return result
 
 
+def _walls_from_door_location(geometry, door_location):
+    """Use the shed's recorded door location for doors with no saved position.
+
+    CrossCut records gable, side or both for every shed, but not which gable or side.
+    A side door is taken as the front wall and a gable door as the left gable, which is
+    where the Designer puts them. With both, a garage door is taken as the gable one.
+    """
+    for item in geometry.unplaced:
+        if item["kind"] == "garage" and door_location in {"gable", "both"}:
+            item["wall"] = "left"
+        elif item["kind"] == "door" and door_location in {"gable", "side", "both"}:
+            item["wall"] = "left" if door_location == "gable" else "front"
+    known = [item for item in geometry.unplaced if item["wall"]]
+    return geometry.openings + known, [
+        item for item in geometry.unplaced if not item["wall"]
+    ]
+
+
 def _number(value):
     ok = isinstance(value, (int, float)) and not isinstance(value, bool)
     return float(value) if ok and math.isfinite(value) and value > 0 else None
@@ -352,6 +370,11 @@ def geometry_for_shed(shed) -> ShedGeometry:
     except (TypeError, ValueError):
         config = {}
     geometry = geometry_from_config(config, source=source)
+    if geometry.unplaced:
+        geometry.loading = loading_direction(
+            *_walls_from_door_location(geometry, shed.door_location),
+            dormer=None if config.get("dormer") == "none" else config.get("dormer"),
+        )
     override = shed.overall_height_override_inches
     if override is not None:
         geometry.measured_height = Measure(

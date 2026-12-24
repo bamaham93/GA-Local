@@ -1,6 +1,6 @@
 # Shared shed geometry
 
-Issue #684, Phases 1 and 2. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
+Issue #684, Phases 1 to 3. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
 
 | File | Holds |
 | --- | --- |
@@ -8,7 +8,7 @@ Issue #684, Phases 1 and 2. One physical description of a shed, used by the 3D D
 | `static/shed_designer/geometry.js` | **The only place the building's shape is worked out**: roof lines, eaves and overall size. Runs in the browser. No drawing code. |
 | `inventory/shed_geometry.py` | What only the server knows: saved placements, a height entered for one serial, and which way the shed faces on a truck. **No roof math.** |
 
-Any page that shows a shed imports `geometry.js`: the Designer now, Load Review in Phase 3. If the server ever needs a shape, for a PDF for example, have the browser work it out and send it, or run `geometry.js` on the server. Do not write it again in Python.
+`model-config.js` turns a design into what `shed.js` draws. The Designer and Load Review both use it, so a dormer or color added for one shows in the other. If the server ever needs a shape, for a PDF for example, have the browser work it out and send it, or run `geometry.js` on the server. Do not write it again in Python.
 
 The wall height lookup (style, garage door, wall raise) is the one small rule on both sides. The order view shows wall heights without a browser, and the Designer adds heights saved in that browser. `e2e_tests/test_shed_geometry_parity.py` checks that they agree.
 
@@ -52,7 +52,21 @@ Green Acres' rules, confirmed December 2026. The first one that applies decides:
 - If a door with no recorded wall could change the answer, the direction is unknown. Kits have none.
 - `unmet` lists lower rules the shed cannot also satisfy, so a planner can be told.
 
-Nothing shows or uses this yet. Load Review will in Phase 3.
+When a door has no saved position, the shed's **Door location** stands in: a side door is taken as the front wall and a gable door as the left gable, where the Designer puts them. With **Both**, a garage door is taken as the gable one.
+
+## Load Review: real shapes
+
+**Real shapes** on Load Review draws each shed with the Designer's own model, at the planner's positions and deck heights, facing the way the rules above say. **Schematic** is unchanged and is the default. Each browser remembers its choice.
+
+- `delivery/services/load_models.py` sends facts (options, saved positions, colors, direction). It sends no notes and no shapes.
+- `static/delivery/load_scene.js` draws. It loads only when someone opens the view. If it fails, the schematic comes back.
+- Doors and windows with no saved position go where the Designer suggests, and the table says so.
+- Kits, sheds with no Designer style, and other cargo are boxes at the planned height.
+- Cupolas are left off. They ship unmounted.
+- The trailer is drawn 8.5 ft wide. CrossCut does not record a width.
+- Wall heights saved in someone's own browser are ignored here.
+
+The table under the drawing compares drawn and planned sizes. **It is for checking only.** The planner's heights and allowances still decide every alert.
 
 `as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (shape, pitch, material), `openings`, `unplaced`, `interior`, `measured_height`, `kit`, `loading` and `missing`.
 
@@ -115,7 +129,7 @@ A-Frame Garage 126. Cape Cod and Dutch Barn garages 129. Double-Wide 137 at 24 w
 
 The Dutch Barn, Mini Barn and Double-Wide roof shapes had no source. They now match the catalog.
 
-Load Review will compare drawn sheds with the planner's figures in Phase 3. That replaces the old `compare_shed_geometry` command.
+To compare drawn sheds with the planner's figures, open **Real shapes** on Load Review. That replaces the old `compare_shed_geometry` command.
 
 ## Not certified
 
