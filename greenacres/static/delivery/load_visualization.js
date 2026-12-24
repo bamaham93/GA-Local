@@ -377,6 +377,8 @@ function initLoadVisualization() {
     });
   });
   draw();
+  // load_real_view.js adds the real-shapes view to each new plan.
+  document.dispatchEvent(new Event('load-visualization:ready'));
 }
 initLoadVisualization();
 document.body.addEventListener('htmx:afterSettle', event => {

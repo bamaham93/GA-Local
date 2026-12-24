@@ -9,22 +9,13 @@ import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCa
 import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
+import { DEFAULT_DESIGN as DEFAULT, designWalls, modelConfigOf } from './model-config.js';
 import { initReport } from './report.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---------- State ---------- */
-const DEFAULT = {
-  category: 'all', style: DEFAULT_STYLE, width: 10, length: 16,
-  dormer: 'none', sidingMaterial: 'paint', siding: 'panel', trimLevel: 'signature', porch: false, wallRaise: 0, roof: 'shingles', buildOnSite: false,
-  garageDoor: { style: 'standard', panel: 'sp', windows: 'none', color: 'white' },
-  vents: { gable: 'none', ridge: false, cupola: 'none', copper: false },
-  shutters: false, windowOptionsVersion: 2,
-  walls: defaultWalls(16, 10, false, false, true),
-  colors: { siding: 'paint:IrOre', trim: 'paint:LGray', roof: 'roof:CGray', door: 'match', shutter: 'paint:Black' },
-  interior: [], flooring: 'standard', notes: '',
-};
 const offers = JSON.parse($('#designer-offers').textContent);
 const dormersFor = style => offers.dormers.filter(d => d.styles.includes(style));
 const selectedDormer = () => dormersFor(state.style).find(d => d.id === state.dormer);
@@ -103,12 +94,7 @@ const open = new Set(['style']);
 let zip = localStorage.getItem('shed.zip') || '';
 let selectedWall = 'front';
 
-/** Front/back wall heights for the design: style height (settings) + wall raise, raised for a garage door. */
-function currentWalls(s = state) {
-  const base = wallHeights(s.style, hasGarage(s.walls), s.width);
-  const r = (s.wallRaise || 0) / 12;
-  return { front: base.front + r, back: base.back + r };
-}
+const currentWalls = (s = state) => designWalls(s);
 
 /** Siding types and colours offered at the chosen trim level. */
 const sidingChoices = (s = state) => SIDING.filter(o => s.sidingMaterial === 'vinyl'
@@ -192,28 +178,7 @@ function change(patch, quiet = false) {
 }
 
 /* ---------- Model config derived from state ---------- */
-function modelConfig() {
-  const st = styleOf(state.style);
-  const sidingColor = colorValueOf(state.colors.siding);
-  return {
-    style: st.flat ? 'low' : st.profile,
-    width: state.width, length: state.length,
-    ...(() => { const h = currentWalls(); return { wallFront: h.front, wallBack: h.back }; })(),
-    dormer: selectedDormer()?.id,
-    siding: state.sidingMaterial === 'vinyl' && state.siding === 'panel' ? 'lap' : state.siding, trimLevel: state.trimLevel, windowTrim: st.windowTrimDefault !== false, porch: state.porch, roof: state.roof,
-    walls: state.walls, shutters: state.shutters, vents: state.vents,
-    garageDoor: { ...state.garageDoor, hex: (GARAGE_COLORS.find((c) => c.id === state.garageDoor.color) || GARAGE_COLORS[0]).hex },
-    highlight: open.has('doors') ? selectedWall : null,
-    colors: {
-      siding: sidingColor, trim: colorValueOf(state.colors.trim), roof: colorValueOf(state.colors.roof),
-      door: state.colors.door !== 'match' ? colorValueOf(state.colors.door)
-        : state.trimLevel === 'newengland' ? colorValueOf(state.colors.trim) : sidingColor,
-      shutter: colorValueOf(state.colors.shutter),
-      // fiberglass doors: white unless a door colour is picked
-      fiberglass: state.colors.door === 'match' ? '#f4f4f2' : colorValueOf(state.colors.door),
-    },
-  };
-}
+const modelConfig = () => modelConfigOf({ ...state, dormer: selectedDormer()?.id }, open.has('doors') ? selectedWall : null);
 
 // Resolve alongside the module so static URL prefixes work on every Designer route.
 function stylePhoto(style) {
