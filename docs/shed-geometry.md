@@ -68,6 +68,18 @@ When a door has no saved position, the shed's **Door location** stands in: a sid
 
 The table under the drawing compares drawn and planned sizes. **It is for checking only.** The planner's heights and allowances still decide every alert.
 
+## Loading Guide PDF and load email
+
+The server cannot draw a shed, so the browser draws the picture with the same models and posts it.
+
+1. The page fetches `load_shed_models`: the plan, the shed facts and a `key` made from both.
+2. `static/delivery/load_pictures.js` draws the plan. The guide gets a flat driver's side view and a passenger side view. The email gets the passenger side view with T1 and L1 positions.
+3. `delivery/services/load_pictures.py` checks the picture and that `key` still matches the saved plan, then saves the picture again as a plain JPEG. If the plan changed, the picture is not used and staff are told.
+
+Pictures are not stored. The email preview signs its picture, so what is sent is what was previewed. **If drawing fails or takes over 20 seconds, both use the schematic.**
+
+The guide's **Facing** column comes from the loading rules above. **Not known** means no rule applied or a door has no recorded wall.
+
 `as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (shape, pitch, material), `openings`, `unplaced`, `interior`, `measured_height`, `kit`, `loading` and `missing`.
 
 `shedGeometry()` in `geometry.js` returns the shape: `profile`, `surface`, `roof`, `protrusions`, wall tops and `bounds` (overall length, width and height as shipped).

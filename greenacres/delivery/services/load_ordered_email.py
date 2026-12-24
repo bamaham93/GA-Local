@@ -130,7 +130,8 @@ def _extra_rows(load, positions):
     return sorted(rows, key=lambda row: row["rank"])
 
 
-def render_load_ordered_message(load) -> RenderedMessage:
+def render_load_ordered_message(load, *, picture=None) -> RenderedMessage:
+    """``picture`` is the browser's JPEG of the real sheds. Without it, the schematic."""
     from delivery.views import _build_review_plan
 
     *_, visualization = _build_review_plan(load)
@@ -156,8 +157,10 @@ def render_load_ordered_message(load) -> RenderedMessage:
         images=(
             InlineImage(
                 cid=IMAGE_CID,
-                filename=f"Load-{load.year}-{load.load_number}-trailer-plan.png",
-                content=render_load_image(visualization, label),
+                filename=f"Load-{load.year}-{load.load_number}-trailer-plan."
+                + ("jpg" if picture else "png"),
+                content=picture or render_load_image(visualization, label),
+                subtype="jpeg" if picture else "png",
             ),
         ),
     )

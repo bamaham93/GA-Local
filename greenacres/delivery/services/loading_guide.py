@@ -3,12 +3,16 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 
+from delivery.services.load_pictures import picture_frame
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.utils import ImageReader
 from reportlab.platypus import (
     Flowable,
+    Image,
     LongTable,
+    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -37,7 +41,7 @@ def _positions(visualization):
     }
 
 
-def _draw_box_label(canvas, box, cx, cy, width, height):
+def _draw_box_label(canvas, box, cx, cy, width, height, *, plate=False):
     """Fit centered lines within the cargo box, keeping the serial prominent."""
     lines = [(str(box["label"]), "Helvetica-Bold", 10)]
     if box["kind"] == "shed":
@@ -67,6 +71,27 @@ def _draw_box_label(canvas, box, cx, cy, width, height):
     total_height = sum(leading for _, _, _, leading in fitted)
     vertical_scale = min(1, max(height - 4, 1) / total_height)
     top = cy + total_height * vertical_scale / 2
+    if plate:
+        # Over a drawn shed, dark text needs a light background.
+        plate_width = (
+            max(canvas.stringWidth(text, font, size) for text, font, size, _ in fitted)
+            * vertical_scale
+            + 5
+        )
+        plate_height = total_height * vertical_scale + 3
+        canvas.saveState()
+        canvas.setFillColor(colors.white)
+        canvas.setFillAlpha(0.86)
+        canvas.roundRect(
+            cx - plate_width / 2,
+            cy - plate_height / 2 - 1,
+            plate_width,
+            plate_height,
+            2,
+            fill=1,
+            stroke=0,
+        )
+        canvas.restoreState()
     canvas.setFillColor(INK)
     for label, font, size, leading in fitted:
         canvas.setFont(font, size * vertical_scale)
@@ -77,9 +102,10 @@ def _draw_box_label(canvas, box, cx, cy, width, height):
 class SideElevation(Flowable):
     """Orthographic side view: one scale for horizontal and vertical feet."""
 
-    def __init__(self, visualization, width):
+    def __init__(self, visualization, width, picture=None):
         super().__init__()
         self.data = visualization
+        self.picture = picture  # browser-drawn side view covering picture_frame()
         self.width = width
         self.height = 230
 
@@ -115,9 +141,23 @@ class SideElevation(Flowable):
         c.setStrokeColor(colors.HexColor("#A5ADB5"))
         c.setLineWidth(0.5)
         line(-2, 0, farthest, 0)
+        if self.picture:
+            frame = picture_frame(self.data)
+            c.saveState()
+            outline = c.beginPath()
+            outline.rect(0, y0 - 1, self.width, self.height - y0 + 1)
+            c.clipPath(outline, stroke=0, fill=0)
+            c.drawImage(
+                ImageReader(BytesIO(self.picture)),
+                *point(frame["x_from"], 0),
+                (frame["x_to"] - frame["x_from"]) * scale,
+                frame["height"] * scale,
+            )
+            c.restoreState()
         for deck, offset, prefix in ((top, 0, "TOP"), (lower, top["length"], "LOWER")):
             z = deck["height_inches"] / 12
-            rect(offset, z - 0.5, deck["length"], 0.5, "#8192A0")
+            if not self.picture:
+                rect(offset, z - 0.5, deck["length"], 0.5, "#8192A0")
             c.setFillColor(INK)
             c.setFont("Helvetica-Bold", 9)
             c.drawCentredString(
@@ -125,20 +165,29 @@ class SideElevation(Flowable):
                 f"{prefix} DECK  {deck['length']:g} ft",
             )
         c.setStrokeColor(INK)
-        line(
-            top["length"],
-            lower["height_inches"] / 12,
-            top["length"],
-            top["height_inches"] / 12 - 0.5,
-        )
-        line(0, top["height_inches"] / 12 - 0.5, -2, top["height_inches"] / 12 - 1.3)
-        line(-2, top["height_inches"] / 12 - 1.3, -2, top["height_inches"] / 12 - 2.5)
+        if not self.picture:
+            nose = top["height_inches"] / 12
+            line(top["length"], lower["height_inches"] / 12, top["length"], nose - 0.5)
+            line(0, nose - 0.5, -2, nose - 1.3)
+            line(-2, nose - 1.3, -2, nose - 2.5)
 
         for deck, box in boxes:
             offset = 0 if deck["name"] == "top" else top["length"]
             x, z = offset + box["x"], deck["height_inches"] / 12
             roof = box.get("ground_height_inches", deck["height_inches"] + 43.2) / 12
             length = box["length"]
+            if self.picture:
+                cx, cy = point(x + length / 2, z + (roof - z) * 0.4)
+                _draw_box_label(
+                    c,
+                    box,
+                    cx,
+                    cy,
+                    length * scale,
+                    (roof - z) * scale * 0.75,
+                    plate=True,
+                )
+                continue
             rect(x, z, length, roof - z, PALETTE.get(box["kind"], "#A6B0B9"))
             for start, inches, fill in (
                 (
@@ -180,7 +229,7 @@ class SideElevation(Flowable):
         c.setFont("Helvetica-Bold", 8)
         c.drawString(5, 6, "HITCH / FRONT")
         c.drawRightString(point(farthest, 0)[0], 6, "REAR")
-        for fraction in (0.30, 0.19):
+        for fraction in () if self.picture else (0.30, 0.19):
             radius = min(1.4, lower["height_inches"] / 24)
             c.setFillColor(INK)
             c.circle(
@@ -196,6 +245,23 @@ class SideElevation(Flowable):
                 fill=1,
                 stroke=0,
             )
+
+
+FACING = {
+    "garage door to the rear": "Garage door rear",
+    "dormer to the right": "Dormer passenger side",
+    "side door to the right": "Side door passenger side",
+    "gable door to the rear": "Gable door rear",
+}
+
+
+def _facing(shed):
+    """How Green Acres' loading rules turn this shed on the truck."""
+    from inventory.shed_geometry import geometry_for_shed
+
+    if shed.is_kit:
+        return "—"
+    return FACING.get(geometry_for_shed(shed).loading.get("rule"), "Not known")
 
 
 def cargo_rows(load, visualization):
@@ -313,6 +379,7 @@ def cargo_rows(load, visualization):
                     roof,
                     customer or "—",
                     clamps,
+                    _facing(item) if kind == "shed" and position else "—",
                 )
             )
 
@@ -333,8 +400,13 @@ def cargo_rows(load, visualization):
     return result
 
 
-def build_loading_guide(load, visualization, widest, length, delivery):
-    """Return a seekable ReportLab PDF. Large manifests expand onto extra pages."""
+def build_loading_guide(
+    load, visualization, widest, length, delivery, *, pictures=None
+):
+    """Return a seekable ReportLab PDF. Large manifests expand onto extra pages.
+
+    ``pictures`` holds the browser's ``side`` and ``view`` pictures of this same plan.
+    """
     from django.utils import timezone
 
     buffer = BytesIO()
@@ -393,10 +465,20 @@ def build_loading_guide(load, visualization, widest, length, delivery):
             meta,
         ),
         Spacer(1, 5),
-        SideElevation(visualization, doc.width - 12),
+        SideElevation(
+            visualization,
+            doc.width - 12,
+            picture=pictures["side"] if pictures else None,
+        ),
         para(
             "Cargo listed front to rear within each deck. "
             "Non-shed heights are schematic. P = painted; V = vinyl."
+            + (
+                " Driver's side shown. Drawn shed shapes are standard sizes; "
+                "the dashed line is the planned highest point."
+                if pictures
+                else ""
+            )
         ),
         Spacer(1, 5),
     ]
@@ -426,12 +508,13 @@ def build_loading_guide(load, visualization, widest, length, delivery):
         "Roof",
         "Customer ID",
         "Clamps",
+        "Facing",
     )
     rows = cargo_rows(load, visualization)
     table = LongTable(
         [[para(h, header) for h in headings]]
         + [[para(v) for v in row] for row in rows],
-        colWidths=[82, 75, 120, 75, 84, 75, 80, 67, 58],
+        colWidths=[62, 72, 108, 66, 84, 70, 74, 62, 54, 88],
         repeatRows=1,
         hAlign="LEFT",
     )
@@ -453,6 +536,16 @@ def build_loading_guide(load, visualization, widest, length, delivery):
         )
     )
     story.append(table)
+    if pictures:
+        view = ImageReader(BytesIO(pictures["view"]))
+        across, down = view.getSize()
+        fitted = min((doc.width - 12) / across, 430 / down)
+        story += [
+            PageBreak(),
+            Image(
+                BytesIO(pictures["view"]), width=across * fitted, height=down * fitted
+            ),
+        ]
     generated = timezone.localtime().strftime("%b %d, %Y %I:%M %p")
 
     def footer(canvas, document):

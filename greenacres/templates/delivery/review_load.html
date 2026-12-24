@@ -174,7 +174,7 @@
   <section class="card mb-4" aria-labelledby="load-visualization-heading">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <strong id="load-visualization-heading">Trailer load visualization</strong>
-      <a class="btn btn-sm btn-primary" href="{% url 'loading_guide_pdf' load.pk %}">Loading Guide PDF</a>
+      <a class="btn btn-sm btn-primary" id="loading-guide-link" href="{% url 'loading_guide_pdf' load.pk %}">Loading Guide PDF</a>
       {% if is_management %}
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-sm btn-outline-primary"
@@ -894,6 +894,10 @@
   });
 </script>
 <script defer src="{% static 'delivery/load_visualization.js' %}"></script>
+<form method="post" id="loading-guide-form" action="{% url 'loading_guide_pdf' load.pk %}" data-url="{% url 'load_shed_models' load.pk %}" hidden>
+  {% csrf_token %}<input type="hidden" name="key"><input type="hidden" name="side"><input type="hidden" name="view">
+</form>
 <script type="module" src="{% static 'delivery/load_real_view.js' %}"></script>
+<script type="module" src="{% static 'delivery/loading_guide.js' %}"></script>
 {% if is_management %}<script defer src="{% static 'delivery/load_edits.js' %}"></script>{% endif %}
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block section1 %}
 <div class="container py-4">
   <p class="mb-2"><a href="{% url 'review_load' load.id %}">← Back to load review</a></p>
@@ -12,6 +13,8 @@
         {% csrf_token %}
         <input type="hidden" name="after_delivery" value="{{ latest_id }}">
         <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+        <input type="hidden" name="picture" value="{{ picture }}">
+        <input type="hidden" name="picture_signature" value="{{ picture_signature }}">
         <h2 class="h5">Always sent to</h2>
         {% if always %}
           <ul class="list-unstyled text-break">{% for address in always %}<li>{{ address }}</li>{% endfor %}</ul>
@@ -39,7 +42,7 @@
           </div>
         {% endif %}
         {% if can_send %}
-          <button type="submit" class="btn btn-success w-100">Send email</button>
+          <button type="submit" class="btn btn-success w-100" id="send-load-email-button">Send email</button>
           <p class="small text-muted mt-2">Everyone on this email can see the other addresses.</p>
         {% endif %}
       </form>
@@ -58,6 +61,7 @@
     <div class="col-lg-8">
       {% if message %}
         <h2 class="h5">Preview</h2>
+        <p id="load-picture-status" class="small text-muted" role="status"></p>
         <p class="mb-2"><strong>Subject:</strong> {{ message.subject }}</p>
         <iframe title="Email preview" sandbox srcdoc="{{ preview }}" class="w-100 border rounded bg-white"
                 style="height: 75vh; min-height: 420px;"></iframe>
@@ -68,5 +72,16 @@
       {% endif %}
     </div>
   </div>
+  {% if draw_picture %}
+    <form method="post" id="draw-load-picture" data-url="{% url 'load_shed_models' load.id %}" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="step" value="preview">
+      <input type="hidden" name="key">
+      <input type="hidden" name="picture">
+      {% if changed %}<input type="hidden" name="changed" value="1">{% endif %}
+      {% for address in chosen %}<input type="hidden" name="optional" value="{{ address }}">{% endfor %}
+    </form>
+    <script type="module" src="{% static 'delivery/load_email_picture.js' %}"></script>
+  {% endif %}
 </div>
 {% endblock %}

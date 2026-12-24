@@ -14,7 +14,6 @@ from delivery.forms import (
 )
 from delivery.models import LoadRule, LogisticsLane
 from delivery.services.load_lifecycle import validate_assignment
-from delivery.services.load_models import load_models
 from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
 )
@@ -42,7 +41,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import (
+    require_GET,
+    require_http_methods,
+    require_POST,
+)
 from inventory.calendar_utils import (
     assign_load_calendar_dates,
     build_google_calendar_event_link,
@@ -1034,12 +1037,21 @@ def _dashboard_delivery_dates():
 @require_GET
 def load_shed_models(request, load_id):
     """Shed designs for the real-shapes view. Reads only."""
-    return JsonResponse(load_models(get_object_or_404(TruckLoad, pk=load_id)))
+    from delivery.services.load_pictures import load_drawing
+
+    return JsonResponse(load_drawing(get_object_or_404(TruckLoad, pk=load_id)))
 
 
 @login_required
-@require_GET
+@require_http_methods(["GET", "POST"])
 def loading_guide_pdf(request, load_id):
+    """The printable guide. POST adds shed pictures drawn by the browser; saves nothing."""
+    from delivery.services.load_pictures import (
+        BadPicture,
+        StalePlan,
+        accept_pictures,
+        load_drawing,
+    )
     from delivery.services.loading_guide import build_loading_guide
     from django.http import FileResponse
 
@@ -1047,7 +1059,21 @@ def loading_guide_pdf(request, load_id):
     *_, visualization = _build_review_plan(load)
     width, length = load_footprint(load)
     delivery = load.received_date or _dashboard_delivery_dates().get(load.pk)
-    pdf = build_loading_guide(load, visualization, width, length, delivery)
+    pictures = None
+    if request.method == "POST":
+        key = load_drawing(load, visualization)["key"]
+        try:
+            pictures = accept_pictures(load, request.POST, ("side", "view"), key=key)
+        except StalePlan:
+            messages.warning(
+                request, "The load changed while its guide was drawn. Open it again."
+            )
+            return redirect("review_load", load_id=load.pk)
+        except BadPicture:
+            pass  # the guide still has its schematic drawing
+    pdf = build_loading_guide(
+        load, visualization, width, length, delivery, pictures=pictures
+    )
     return FileResponse(
         pdf,
         filename=f"Load-{load.year}-{load.load_number}-Loading-Guide.pdf",

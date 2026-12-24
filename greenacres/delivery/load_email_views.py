@@ -1,5 +1,6 @@
 """Preview and send the load-ordered email (issue #651)."""
 
+import base64
 import logging
 
 from delivery.services.load_ordered_email import (
@@ -9,6 +10,14 @@ from delivery.services.load_ordered_email import (
     preview_html,
     render_load_ordered_message,
     send_load_ordered_email,
+)
+from delivery.services.load_pictures import (
+    BadPicture,
+    StalePlan,
+    accept_pictures,
+    load_drawing,
+    sign_picture,
+    signed_picture,
 )
 from delivery.views import can_manage_load
 from django.contrib import messages
@@ -22,6 +31,31 @@ from notifications.dispatch import dedupe_addresses
 
 logger = logging.getLogger(__name__)
 Status = NotificationDelivery.Status
+CHANGED = (
+    "The load, its layout or the recipients changed after you opened the "
+    "preview. Nothing was sent. This is the updated preview."
+)
+
+
+def _preview_picture(request, load):
+    """The browser's picture of this plan: (picture, plan key, note for staff)."""
+    if request.method != "POST" or not request.POST.get("picture"):
+        return None, "", ""
+    try:
+        key = load_drawing(load)["key"]
+        if request.POST.get("step") == "preview":
+            posted = accept_pictures(load, request.POST, ("picture",), key=key)
+            return posted["picture"], key, ""
+        signature = request.POST.get("picture_signature", "")
+        return (
+            signed_picture(load, key, request.POST["picture"], signature),
+            key,
+            "",
+        )
+    except StalePlan:
+        return None, "", CHANGED
+    except BadPicture:
+        return None, "", "The shed picture could not be used, so this is the schematic."
 
 
 @login_required
@@ -41,8 +75,10 @@ def load_ordered_email(request, load_id):
     chosen = dedupe_addresses(request.POST.getlist("optional"))
     problem = ""
     message = None
+    previewing = request.method == "POST" and request.POST.get("step") == "preview"
+    picture, picture_key, picture_note = _preview_picture(request, load)
     try:
-        message = render_load_ordered_message(load)
+        message = render_load_ordered_message(load, picture=picture)
     except Exception:  # shown to staff; nothing can be sent without the picture
         logger.exception("Load %s email preview failed", load.pk)
         problem = (
@@ -68,7 +104,11 @@ def load_ordered_email(request, load_id):
     ]
     status_code = 200
 
-    if request.method == "POST":
+    if previewing:
+        # Only the picture was added. The reason for a rejected send stays on screen.
+        if not problem and (picture_note or request.POST.get("changed")):
+            problem = picture_note or CHANGED
+    elif request.method == "POST":
         status_code = 409
         allowed = {address.lower() for address in optional}
         if problem:
@@ -84,10 +124,7 @@ def load_ordered_email(request, load_id):
                 "It was not sent again. Review the history below."
             )
         elif request.POST.get("fingerprint") != fingerprint:
-            problem = (
-                "The load, its layout or the recipients changed after you opened the "
-                "preview. Nothing was sent. This is the updated preview."
-            )
+            problem = CHANGED
         elif maybe_sent and request.POST.get("resend") != "yes":
             problem = "Confirm that you want to send this email again."
         else:
@@ -134,6 +171,13 @@ def load_ordered_email(request, load_id):
             "maybe_sent": bool(maybe_sent),
             "latest_id": latest_id,
             "fingerprint": fingerprint,
+            "picture": base64.b64encode(picture).decode() if picture else "",
+            "picture_signature": (
+                sign_picture(load, picture_key, picture) if picture else ""
+            ),
+            # Ask the browser to draw the sheds, once per visit.
+            "draw_picture": bool(message and not picture and not previewing),
+            "changed": problem == CHANGED,
         },
         status=status_code,
     )
