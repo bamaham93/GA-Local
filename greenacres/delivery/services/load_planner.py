@@ -102,6 +102,8 @@ def _get_wall_raise_inches_from_assignments(shed, assignments, default_inches=No
 
 
 def get_suggestions(unassigned_sheds, top_used, lower_used):
+    from delivery.validators import get_shed_planning_height
+
     suggestions = []
     base_heights = _build_base_height_map()
     height_settings = get_height_settings()
@@ -114,56 +116,9 @@ def get_suggestions(unassigned_sheds, top_used, lower_used):
             length = Decimal(shed.length)
         effective_length = length
 
-        base_height = base_heights.get((shed.style, shed.width))
-        if base_height is None:
-            base_height = base_heights.get((shed.style, None), DEFAULT_BASE_HEIGHT)
-        height = _decimal_inches_height_to_feet(base_height)
-        ridge_vent_add = Decimal(str(height_settings["ridge_vent_add_inches"])) / Decimal(12)
-        cupola_add = Decimal(str(height_settings["cupola_add_inches"])) / Decimal(12)
-
-        assignments = list(_get_option_assignments(shed))
-
-        if _contains_token("ridge vent", shed.notes):
-            height += ridge_vent_add
-        if _contains_token("cupola", shed.notes):
-            height += cupola_add
-
-        has_ridge_vent_option = False
-        has_cupola_option = False
-        for assignment in assignments:
-            option = getattr(assignment, "option", None)
-            if _contains_token(
-                "ridge vent",
-                getattr(option, "name", ""),
-                getattr(option, "code", ""),
-                getattr(assignment, "note", ""),
-            ):
-                has_ridge_vent_option = True
-            if _contains_token(
-                "cupola",
-                getattr(option, "name", ""),
-                getattr(option, "code", ""),
-                getattr(assignment, "note", ""),
-            ):
-                has_cupola_option = True
-            if has_ridge_vent_option and has_cupola_option:
-                break
-        if has_ridge_vent_option:
-            height += ridge_vent_add
-        if has_cupola_option:
-            height += cupola_add
-
-        wall_raise_inches = _get_wall_raise_inches_from_assignments(
-            shed, assignments, int(height_settings["wall_raise_default_inches"])
+        height = get_shed_planning_height(
+            shed, height_settings=height_settings, base_heights=base_heights
         )
-        if not wall_raise_inches and _contains_token("wall raise", shed.notes):
-            wall_raise_inches = int(height_settings["wall_raise_default_inches"])
-        if wall_raise_inches:
-            height += Decimal(wall_raise_inches) / Decimal(12)
-        if (shed.roofing_color or "").lower().startswith("m"):
-            height += Decimal(str(height_settings["metal_roof_add_inches"])) / Decimal(12)
-        if shed.overall_height_override_inches is not None:
-            height = Decimal(shed.overall_height_override_inches) / Decimal(12)
 
         if height > MAX_HEIGHT:
             continue  # skip overheight suggestions

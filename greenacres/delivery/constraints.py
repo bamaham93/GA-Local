@@ -16,7 +16,12 @@ MARGIN_BETWEEN_SHEDS_INCHES = 6  # Space between consecutive items on same deck
 LOWER_DECK_HEIGHT_INCHES = 34
 TOP_DECK_HEIGHT_INCHES = 54
 
+# A kit ships in pieces, at most about 5 ft tall and often 2 ft less (Green Acres,
+# December 2026). A height entered for one serial number still wins.
+KIT_HEIGHT_INCHES = 60
+
 __all__ = [
+    "KIT_HEIGHT_INCHES",
     "NED_EAVES_INCHES",
     "LOWER_DECK_HEIGHT_INCHES",
     "TOP_DECK_HEIGHT_INCHES",

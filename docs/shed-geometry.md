@@ -61,7 +61,7 @@ When a door has no saved position, the shed's **Door location** stands in: a sid
 - `delivery/services/load_models.py` sends facts (options, saved positions, colors, direction). It sends no notes and no shapes.
 - `static/delivery/load_scene.js` draws. It loads only when someone opens the view. If it fails, the schematic comes back.
 - Doors and windows with no saved position go where the Designer suggests, and the table says so.
-- Kits, sheds with no Designer style, and other cargo are boxes at the planned height.
+- Kits, sheds with no Designer style, and other cargo are boxes at the planned height. A kit is planned at 5 ft, the most one usually stands.
 - Cupolas are left off. They ship unmounted.
 - The trailer is drawn 8.5 ft wide. CrossCut does not record a width.
 - Wall heights saved in someone's own browser are ignored here.
@@ -109,6 +109,8 @@ The guide's **Facing** column comes from the loading rules above. **Not known** 
 Wall heights someone saved in the Designer's **Wall Height Settings** apply only in that browser. The server cannot see them.
 
 ## Which height is used
+
+A kit is 5 ft (`KIT_HEIGHT_INCHES`) unless a height is entered for its serial number. For other sheds:
 
 1. A height entered for that serial number.
 2. A height edited under **Shed heights & alerts**.

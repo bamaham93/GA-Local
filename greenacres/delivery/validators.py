@@ -10,6 +10,7 @@ from typing import Optional
 
 from django.db import DatabaseError, OperationalError, ProgrammingError
 
+from delivery.constraints import KIT_HEIGHT_INCHES
 from greenacres.validation import (
     ValidationResult,
 )
@@ -110,6 +111,8 @@ def get_shed_planning_height(
 
     if shed.overall_height_override_inches is not None:
         return Decimal(shed.overall_height_override_inches) / Decimal(12)
+    if getattr(shed, "is_kit", False):
+        return Decimal(KIT_HEIGHT_INCHES) / Decimal(12)
 
     from delivery.services.load_planner import (
         DEFAULT_BASE_HEIGHT,

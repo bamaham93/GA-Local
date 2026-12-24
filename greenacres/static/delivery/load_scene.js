@@ -350,7 +350,8 @@ export class LoadScene {
     const place = (x, y, z) => { const p = seen(new THREE.Vector3(x, y, z)); return [margin + (p.x - left) * scale, header + labels + (high - p.y) * scale]; };
     const write = (text, x, y, size, { bold = false, align = 'left', color = '#10283b' } = {}) => {
       pen.font = `${bold ? '700' : '400'} ${size}px Arial, Helvetica, sans-serif`;
-      Object.assign(pen, { textAlign: align, textBaseline: 'top', fillStyle: color });
+      Object.assign(pen, { textAlign: align, textBaseline: 'top', fillStyle: color, strokeStyle: '#ffffff', lineWidth: 7, lineJoin: 'round' });
+      pen.strokeText(text, x, y); // keeps a label readable where it crosses a taller neighbor
       pen.fillText(text, x, y);
     };
     write(title, margin, 20, 38, { bold: true });
