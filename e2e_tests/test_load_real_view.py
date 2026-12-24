@@ -113,6 +113,23 @@ def review(page, live_server):
     assert errors == []
 
 
+STOP_DRAWING = """(() => {
+  const real = window.fetch;
+  window.fetch = (url, ...rest) => String(url).includes('/shed-models/')
+    ? Promise.reject(new TypeError('Stopped by the test')) : real(url, ...rest);
+})()"""
+
+
+def stop_drawing(page):
+    """Make the shed data request fail, on this page and any opened after it.
+
+    Done inside the page because Playwright's request blocking sometimes let the
+    real request through when it was turned on after the page had opened.
+    """
+    page.evaluate(STOP_DRAWING)
+    page.add_init_script(STOP_DRAWING)
+
+
 def open_real(page):
     page.get_by_role("button", name="Real shapes").click()
     page.locator("#load-real-comparison table").wait_for()
@@ -181,7 +198,7 @@ def test_selection_is_shared_with_the_details_below(review):
 
 def test_a_failure_falls_back_to_the_schematic(review):
     page = review
-    page.route("**/shed-models/", lambda route: route.abort())
+    stop_drawing(page)
     page.get_by_role("button", name="Real shapes").click()
     page.get_by_text("could not be shown").wait_for()
     assert page.locator("#load-visualization").is_visible()
@@ -276,7 +293,7 @@ def test_the_loading_guide_uses_the_real_sheds(review):
 
 def test_the_loading_guide_still_opens_when_drawing_fails(review):
     page = review
-    page.route("**/shed-models/", lambda route: route.abort())
+    stop_drawing(page)
     with page.expect_request(re.compile("loading-guide.pdf")) as opened:
         page.get_by_role("link", name="Loading Guide PDF").click()
     assert opened.value.method == "GET"
@@ -287,7 +304,7 @@ def test_the_email_preview_draws_the_sheds_and_sends_nothing(review, fails):
     page = review
     in_database(lambda: TruckLoad.objects.update(ordered=True))
     if fails:
-        page.route("**/shed-models/", lambda route: route.abort())
+        stop_drawing(page)
     page.goto(page.url.replace("/review/", "/ordered-email/"))
     if fails:
         page.get_by_text("this email uses the schematic").wait_for()
