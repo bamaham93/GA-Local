@@ -297,6 +297,44 @@ def test_model_color_material_type_assignments():
     assert definitions["paint:Khaki"]["siding_materials"] == ["vinyl"]
     assert definitions["paint:Clay"]["siding_materials"] == ["vinyl", "paint"]
     assert definitions["paint:SStne"]["siding_materials"] == ["vinyl", "paint"]
-    assert definitions["paint:BRed"]["siding_materials"] == []
+    assert definitions["paint:BRed"]["siding_materials"] == ["paint"]
     assert definitions["roof:DBla"]["roof_types"] == ["shingles"]
     assert definitions["roof:dwood"]["roof_types"] == ["metal"]
+
+
+@pytest.mark.django_db
+def test_barn_red_returns_without_changing_other_saved_colors():
+    from importlib import import_module
+
+    from django.apps import apps
+
+    migrate = import_module("webtools.migrations.0003_offer_barn_red").offer_barn_red
+    off = dict.fromkeys(("siding", "trim", "door", "shutter"), "off")
+    clay = {"id": "paint:Clay", "hex": "#aabbcc", "siding_materials": ["vinyl"]}
+    red = {"id": "paint:BRed", "hex": None, "use": off, "siding_materials": []}
+
+    def migrated(colors):
+        DesignerColorCatalog.objects.update_or_create(pk=1, defaults={"colors": colors})
+        migrate(apps, None)
+        return DesignerColorCatalog.objects.get(pk=1).colors
+
+    saved = migrated([clay, red])
+    assert saved[0] == clay
+    assert saved[1] == {
+        **red,
+        "hex": "#6e1f22",
+        "use": {**off, "siding": "all"},
+        "siding_materials": ["paint"],
+    }
+    assert migrated(saved) == saved
+    # A shade someone already chose is kept.
+    chosen = migrated([{"id": "paint:BRed", "hex": "#801010"}])[0]
+    assert (chosen["hex"], chosen["siding_materials"]) == ("#801010", ["paint"])
+    # Never saved, but other colors were.
+    assert migrated([clay])[1]["hex"] == "#6e1f22"
+    resolved = {row["id"]: row for row in resolve_catalog(migrated([clay]))}
+    assert resolved["paint:BRed"]["use"]["siding"] == "all"
+    # No saved settings: nothing is created.
+    DesignerColorCatalog.objects.all().delete()
+    migrate(apps, None)
+    assert not DesignerColorCatalog.objects.exists()

@@ -19,7 +19,7 @@ VINYL_COLOR_IDS = frozenset({
     "hgray", "Whi", "sblue", "sgreen",
 })
 PAINT_COLOR_IDS = frozenset({
-    "IrOre", "BuSla", "Blue", "Brown", "Avoc", "BSkin", "TGree", "Clay",
+    "IrOre", "BuSla", "BRed", "Blue", "Brown", "Avoc", "BSkin", "TGree", "Clay",
     "LGray", "SStne", "DGray", "NWhi", "Black", "Whi",
 })
 SHINGLE_ROOF_IDS = frozenset({
