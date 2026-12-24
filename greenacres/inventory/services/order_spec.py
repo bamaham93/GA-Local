@@ -156,12 +156,10 @@ def _base_line(shed, geometry):
         details.append(
             f"Sidewall height: {height} (CrossCut standard, check the invoice)"
         )
-    if geometry.roof:
-        pitches = {f"{pitch * 12:.3g}/12" for pitch in geometry.roof["pitches"]}
-        if len(pitches) == 1:
-            details.append(
-                f"Roof pitch: {pitches.pop()} (CrossCut standard, check the invoice)"
-            )
+    if geometry.roof and (pitch := geometry.roof["pitch"]):
+        details.append(
+            f"Roof pitch: {pitch:.3g}/12 (CrossCut standard, check the invoice)"
+        )
     return SpecLine(
         key="base",
         quantity=1,

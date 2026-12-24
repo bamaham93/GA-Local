@@ -5,16 +5,18 @@ Issue #684, Phases 1 and 2. One physical description of a shed, used by the 3D D
 | File | Holds |
 | --- | --- |
 | `static/shed_designer/geometry-spec.js` | **Every size**: roof pitches, wall heights, overhangs, openings, skids. Change a size here and nowhere else. |
-| `static/shed_designer/geometry.js` | Turns those numbers into a building for the Designer. No drawing code. |
-| `inventory/shed_geometry.py` | The same for the server, with where each value came from. |
+| `static/shed_designer/geometry.js` | **The only place the building's shape is worked out**: roof lines, eaves and overall size. Runs in the browser. No drawing code. |
+| `inventory/shed_geometry.py` | What only the server knows: saved placements, a height entered for one serial, and which way the shed faces on a truck. **No roof math.** |
 
-The few roof formulas exist in both languages: the Designer runs in the visitor's browser (JavaScript) and the load planner's checks run on the server (Python). Sharing one copy would mean a server request on each style, size or wall height change, or a JavaScript engine on the server. `e2e_tests/test_shed_geometry_parity.py` fails if the two, or the drawn model, differ.
+Any page that shows a shed imports `geometry.js`: the Designer now, Load Review in Phase 3. If the server ever needs a shape, for a PDF for example, have the browser work it out and send it, or run `geometry.js` on the server. Do not write it again in Python.
 
-Trim boards, brackets, dormers and other decoration stay in `shed.js`.
+The wall height lookup (style, garage door, wall raise) is the one small rule on both sides. The order view shows wall heights without a browser, and the Designer adds heights saved in that browser. `e2e_tests/test_shed_geometry_parity.py` checks that they agree.
+
+`shed.js` draws. Dormers, trim boards and brackets are still sized there. A dormer that should count toward a shed's size belongs in `geometry.js`.
 
 **None of this changes a load decision yet.** The Load Review heights, eaves, clamps and warnings are exactly as before.
 
-## Contract, version 2
+## Server contract, version 3
 
 Lengths are feet. Heights are above the bottom of the skids. The origin is the middle of the footprint.
 
@@ -52,7 +54,9 @@ Green Acres' rules, confirmed December 2026. The first one that applies decides:
 
 Nothing shows or uses this yet. Load Review will in Phase 3.
 
-`as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (surface, ridges, pitches, overhang at each edge, material), `protrusions`, `openings`, `unplaced`, `interior`, `bounds`, `kit`, `loading` and `missing`.
+`as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (shape, pitch, material), `openings`, `unplaced`, `interior`, `measured_height`, `kit`, `loading` and `missing`.
+
+`shedGeometry()` in `geometry.js` returns the shape: `profile`, `surface`, `roof`, `protrusions`, wall tops and `bounds` (overall length, width and height as shipped).
 
 ## Where each value comes from
 
@@ -60,11 +64,10 @@ Nothing shows or uses this yet. Load Review will in Phase 3.
 | --- | --- |
 | `measured` | Entered for this serial number |
 | `catalog` | Published size |
-| `calculated` | Worked out from other values |
 | `estimate` | The Designer's drawing value. No one has confirmed it. |
 | `unknown` | Not recorded. Also listed in `missing`. |
 
-An entered overall height always replaces the calculated one. Roof thickness, overhangs, floor depth and ridge-vent heights are estimates. Cupolas ship unmounted, so they are left out of `bounds`. Door swing, dormer size and packed kit height are unknown. No tolerances are recorded because none have been supplied.
+`measured_height` is an overall height entered for that serial, and wins over anything drawn. Roof thickness, overhangs, floor depth and ridge-vent heights are estimates. Cupolas ship unmounted, so they are left out of `bounds`. Door swing, dormer size and packed kit height are unknown. No tolerances are recorded because none have been supplied.
 
 ## Audit: where sizes live today
 
@@ -112,7 +115,7 @@ A-Frame Garage 126. Cape Cod and Dutch Barn garages 129. Double-Wide 137 at 24 w
 
 The Dutch Barn, Mini Barn and Double-Wide roof shapes had no source. They now match the catalog.
 
-To compare live inventory with the drawn shapes (read-only): `python greenacres/manage.py compare_shed_geometry`.
+Load Review will compare drawn sheds with the planner's figures in Phase 3. That replaces the old `compare_shed_geometry` command.
 
 ## Not certified
 

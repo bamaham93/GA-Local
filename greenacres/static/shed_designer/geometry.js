@@ -1,6 +1,5 @@
 // Shed sizes for the Designer, in feet, with no drawing code. The numbers are in geometry-spec.js.
-// inventory/shed_geometry.py reads the same numbers; e2e_tests/test_shed_geometry_parity.py
-// checks that the two work them out the same way.
+// This is the only place a roof or overall size is worked out. The server does not repeat it.
 import SPEC from './geometry-spec.js';
 
 const ft = (inches) => inches / 12;
@@ -95,8 +94,49 @@ function hipRoof(length, W, wallTop, overhang, thickness, pitch) {
   return { halfWidth, halfLength, eaveUnder, eaveY, ridgeY: eaveY + run * pitch, ridgeHalf: Math.max(0, halfLength - run) };
 }
 
+/** Top of the roof across the width, eave to eave, as points (z, y). */
+function roofSurface(roof) {
+  const { hip, slopes, thickness } = roof;
+  if (hip) return [[-hip.halfWidth, hip.eaveY], [0, hip.ridgeY], [hip.halfWidth, hip.eaveY]];
+  const pitch = ({ along: [uz, uy] }) => uy / uz;
+  const lift = (slope) => thickness * Math.hypot(1, pitch(slope));
+  const first = slopes[0], last = slopes.at(-1);
+  return [
+    [first.from[0], first.from[1] + lift(first)],
+    ...slopes.slice(1).map((after, i) => { // where two raised slopes meet
+      const before = slopes[i], [z, y] = after.from, change = pitch(before) - pitch(after);
+      const shift = change ? (lift(after) - lift(before)) / change : 0;
+      return [z + shift, y + lift(before) + pitch(before) * shift];
+    }),
+    [last.to[0], last.to[1] + lift(last)],
+  ];
+}
+
+/** Things standing above the roof. Cupolas ship unmounted, so they do not count toward the shipping height. */
+function roofProtrusions(vents, top) {
+  const cupola = CUPOLA_SIZE[vents?.cupola];
+  return [
+    ...(vents?.ridge ? [{ type: 'ridge vent', top: top + RIDGE_VENT_HEIGHT, shipsLoose: false }] : []),
+    ...(cupola ? [{ type: 'cupola', top: top + 1.64 * cupola + 0.11, shipsLoose: true }] : []),
+  ];
+}
+
+/** Overall size as shipped, with eaves and trim boards. */
+function overallSize(roof, width, surface, protrusions) {
+  const trim = ft(SPEC.trimBoard);
+  // The roof deck is cut square, so a steep one reaches past the trim board.
+  const edge = (rise) => Math.max(trim, roof.thickness * Math.abs(rise));
+  const steep = SPEC.roofs.hip.pitch / Math.hypot(12, SPEC.roofs.hip.pitch);
+  const ends = roof.hip ? [steep, steep] : [roof.slopes[0].along[1], roof.slopes.at(-1).along[1]];
+  return {
+    length: roof.length + 2 * trim,
+    width: surface.at(-1)[0] - surface[0][0] + edge(ends[0]) + edge(ends[1]),
+    height: Math.max(...surface.map(([, y]) => y), ...protrusions.filter((p) => !p.shipsLoose).map((p) => p.top)),
+  };
+}
+
 /** Physical shape of the building. Heights are above the skid bottoms.
- *  cfg: { style: roof shape, width, length, wallFront, wallBack, porch } */
+ *  cfg: { style: roof shape, width, length, wallFront, wallBack, porch, vents } */
 export function shedGeometry(cfg) {
   const { length, width } = cfg;
   const spec = SPEC.roofs[cfg.style] || SPEC.roofs.gable;
@@ -121,7 +161,10 @@ export function shedGeometry(cfg) {
       return { from: [z1, y1], to: [z2, y2], along: [uz, uy], angle: Math.atan2(-dy, dz) };
     });
   }
+  const surface = roofSurface(roof);
+  const protrusions = spec.shape === 'lean' ? [] : roofProtrusions(cfg.vents, Math.max(...surface.map(([, y]) => y)));
   return {
+    surface, protrusions, bounds: overallSize(roof, width, surface, protrusions),
     length, width, porch, profile, backWallTop, frontWallTop, roof,
     floorHeight: FLOOR_HEIGHT,
     deepFront: frontOverhang > overhang,

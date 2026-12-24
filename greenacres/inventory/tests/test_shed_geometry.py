@@ -1,12 +1,8 @@
 """Shared shed geometry (issue #684, Phase 1)."""
 
 import json
-import math
-from io import StringIO
 
-from delivery.management.commands.compare_shed_geometry import comparison_row
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from inventory.buildsheet_floorplan import wall_point
 from inventory.designer_layout import to_legacy
@@ -26,7 +22,6 @@ from inventory.shed_geometry import (
     wall_heights,
     wall_to_plan,
 )
-from inventory.shed_height_reference import CATALOG_PEAKS
 
 
 def design(style="a-frame", width=10, length=16, **extra):
@@ -36,30 +31,20 @@ def design(style="a-frame", width=10, length=16, **extra):
 
 
 class GeometryFromDesignTests(SimpleTestCase):
-    def test_every_offered_style_has_a_complete_exterior(self):
+    def test_every_offered_style_is_described(self):
         for style in PROFILES:
             geometry = geometry_from_config(design(style, 12, 20, roof="metal"))
             with self.subTest(style=style):
                 self.assertEqual(geometry.missing, [])
-                self.assertGreater(geometry.bounds["height"].value, 6)
-                self.assertGreater(geometry.bounds["length"].value, 20)
-                self.assertGreater(geometry.bounds["width"].value, 12)
+                self.assertIsNone(geometry.measured_height)
                 json.dumps(geometry.as_dict(), allow_nan=False)
-
-    def test_a_frame_peak(self):
-        roof = geometry_from_config(design()).roof
-        # 6'6" wall + 8 5/8" floor + 5 ft of run at 5/12, plus the roof deck.
-        expected = 6.5 + 8.625 / 12 + 5 * 5 / 12 + 0.22 * math.hypot(1, 5 / 12)
-        self.assertEqual(roof["ridges"][0]["z"], 0)
-        self.assertAlmostEqual(roof["ridges"][0]["height"], expected)
 
     def test_uneven_walls_and_eaves(self):
         quaker = geometry_from_config(design("quaker"))
         self.assertEqual(quaker.walls["front"].value, 7)
         self.assertEqual(quaker.walls["back"].value, 6)
-        self.assertEqual(quaker.roof["overhang"]["front"], 1.25)
-        self.assertLess(quaker.roof["overhang"]["back"], 0.5)
-        self.assertGreater(quaker.roof["ridges"][0]["z"], 0)
+        self.assertEqual(quaker.roof["pitch"], 7)
+        self.assertIsNone(geometry_from_config(design("dutch-barn")).roof["pitch"])
         # The studio is a single slope that rises 3 in 12 toward the front.
         studio = wall_heights("studio", 12, settings={})
         self.assertEqual(studio, (9, 6))
@@ -93,32 +78,11 @@ class GeometryFromDesignTests(SimpleTestCase):
                     self.assertAlmostEqual(walls[0] * 12, inches)
                     self.assertAlmostEqual(walls[1] * 12, inches)
 
-    def test_cupola_is_drawn_but_left_out_of_shipping_height(self):
-        plain = geometry_from_config(design()).bounds["height"].value
-        cupola = geometry_from_config(design(vents={"cupola": "medium"}))
-        self.assertEqual(cupola.bounds["height"].value, plain)
-        self.assertGreater(cupola.protrusions[0]["top"], plain + 2)
-        vent = geometry_from_config(design(vents={"ridge": True}))
-        self.assertGreater(vent.bounds["height"].value, plain)
-
-    def test_barn_roofs_match_the_catalog_peaks(self):
-        for style, code in (("dutch-barn", "DBarn"), ("mini-barn", "MBarn")):
-            for width, inches in CATALOG_PEAKS[code].items():
-                drawn = geometry_from_config(design(style, int(width), 16))
-                with self.subTest(style=style, width=width):
-                    self.assertAlmostEqual(
-                        drawn.bounds["height"].value * 12, inches, delta=0.5
-                    )
-
     def test_unknown_values_stay_unknown(self):
         geometry = geometry_from_config(design(style=None))
         self.assertIsNone(geometry.roof)
-        self.assertEqual(geometry.bounds, {})
         self.assertTrue(geometry.missing)
         self.assertIsNone(geometry_from_config({"length": 0}).length.value)
-        dormer = geometry_from_config(design("classic", dormer="country"))
-        self.assertIn("dormer dimensions", dormer.missing)
-        self.assertIsNone(dormer.protrusions[0]["top"])
         door = geometry_from_config(
             design(walls={"front": [{"type": "double5", "x": 0}]})
         ).openings[0]
@@ -251,14 +215,16 @@ class GeometryForInventoryTests(TestCase):
         )
         self.assertEqual([o["index"] for o in geometry.unplaced], [2])
 
-    def test_options_change_the_height_and_an_entered_height_wins(self):
-        plain = geometry_for_shed(self.shed).bounds["height"]
+    def test_options_raise_the_walls_and_an_entered_height_is_kept(self):
+        plain = geometry_for_shed(self.shed)
+        self.assertIsNone(plain.measured_height)
         self.option("SORW12", "12 Inch Wall Raise")
-        raised = geometry_for_shed(self.shed).bounds["height"]
-        self.assertAlmostEqual(raised.value - plain.value, 1)
-        self.assertEqual(raised.basis, "estimate")
+        raised = geometry_for_shed(self.shed)
+        self.assertAlmostEqual(
+            raised.walls["front"].value - plain.walls["front"].value, 1
+        )
         self.shed.overall_height_override_inches = 130
-        measured = geometry_for_shed(self.shed).bounds["height"]
+        measured = geometry_for_shed(self.shed).measured_height
         self.assertEqual(
             (measured.basis, round(measured.value * 12)), ("measured", 130)
         )
@@ -275,16 +241,3 @@ class GeometryForInventoryTests(TestCase):
     def test_custom_roof_color_leaves_the_material_open(self):
         self.shed.roofing_color = "custom"
         self.assertIn("roof material", geometry_for_shed(self.shed).missing)
-
-    def test_comparison_reports_without_changing_anything(self):
-        before = Shed.objects.filter(pk=self.shed.pk).values().get()
-        out = StringIO()
-        call_command("compare_shed_geometry", stdout=out, stderr=StringIO())
-        self.assertIn("GEO-1,A-Frame,10x16,", out.getvalue())
-        self.assertEqual(before, Shed.objects.filter(pk=self.shed.pk).values().get())
-        row = comparison_row(self.shed)
-        self.assertAlmostEqual(
-            row["difference_in"],
-            row["geometry_height_in"] - row["planner_height_in"],
-            delta=0.11,
-        )

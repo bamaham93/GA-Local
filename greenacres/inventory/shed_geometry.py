@@ -1,25 +1,24 @@
-"""One physical description of a shed, independent of any screen (issue #684).
+"""What the server knows about a shed's size and layout (issue #684).
 
-``geometry_from_config`` turns a Designer configuration into plain numbers.
-``geometry_for_shed`` does the same for an inventory shed. Both return a
-``ShedGeometry`` whose ``as_dict()`` is the versioned contract in
-``docs/shed-geometry.md``.
+``geometry_from_config`` reads a Designer configuration and ``geometry_for_shed`` an
+inventory shed. Both return a ``ShedGeometry`` whose ``as_dict()`` is the versioned
+contract in ``docs/shed-geometry.md``.
+
+The shape of the building (roof lines, dormers, eaves and overall size) is worked out
+only in ``static/shed_designer/geometry.js``, in the browser. Do not work it out here:
+two copies would drift apart. This module reads the same numbers from
+``geometry-spec.js`` and adds what only the server knows, such as saved placements, a
+height entered for one serial number, and which way the shed faces on a truck.
 
 Conventions
-- Feet. Heights are above the bottom of the skids.
-- Origin is the middle of the footprint. ``x`` runs along the length from the left
-  gable (-) to the right gable (+). ``z`` runs across the width from the back wall
-  (-) to the front wall (+). ``y`` is up.
+- Feet. Origin is the middle of the footprint. ``x`` runs along the length from the
+  left gable (-) to the right gable (+). ``z`` runs across the width from the back wall
+  (-) to the front wall (+).
 - A position along a wall is feet from that wall's middle, left to right as seen
   from outside.
 
 Every size says where it came from. Something nobody recorded is ``unknown`` and is
 listed in ``missing``. It is never replaced by zero or by a likely value.
-
-Every number is in ``static/shed_designer/geometry-spec.js``, which the Designer reads
-too. The few formulas that turn those numbers into a roof are also in
-``static/shed_designer/geometry.js``, because the Designer runs in the browser and this
-runs on the server. ``e2e_tests/test_shed_geometry_parity.py`` fails if the two ever differ.
 """
 
 from __future__ import annotations
@@ -33,11 +32,10 @@ from typing import Any
 
 from django.conf import settings as django_settings
 
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 
 MEASURED = "measured"  # recorded for this serial number
 CATALOG = "catalog"  # published manufacturer or product size
-CALCULATED = "calculated"  # worked out from the other values here
 ESTIMATE = "estimate"  # the Designer's drawing value, not confirmed by anyone
 UNKNOWN = "unknown"
 
@@ -50,12 +48,7 @@ def _load_spec():
 
 SPEC = _load_spec()
 FLOOR_HEIGHT = SPEC["floorHeight"] / 12  # skid bottom to inside floor
-ROOF_THICKNESS = SPEC["roofThickness"] / 12
-OVERHANG = SPEC["overhang"] / 12
-PORCH_DEPTH = SPEC["porchDepth"] / 12
-TRIM_BOARD = SPEC["trimBoard"] / 12
 WINDOW_SILL = SPEC["windowSill"] / 12  # above the inside floor
-RIDGE_VENT_HEIGHT = SPEC["ridgeVentHeight"] / 12
 WALL_DEFAULT = SPEC["walls"]["standard"] / 12
 GARAGE_MIN_WALL = SPEC["walls"]["garageMinimum"] / 12
 STYLES = SPEC["styles"]  # by Designer style ID
@@ -67,7 +60,6 @@ OPENING_SIZES = {
     for key, item in SPEC["openings"].items()
 }
 PREHUNG_HEIGHT = {key: value / 12 for key, value in SPEC["prehungDoors"].items()}
-CUPOLA_SIZE = {key: value / 12 for key, value in SPEC["cupolas"].items()}
 # Dormers always face the front wall (Green Acres, December 2026).
 DORMER_WALL = "front"
 WALLS = ("front", "back", "left", "right")
@@ -90,11 +82,11 @@ class ShedGeometry:
     floor_height: Measure
     walls: dict[str, Measure] = field(default_factory=dict)
     roof: dict[str, Any] | None = None
-    protrusions: list[dict[str, Any]] = field(default_factory=list)
     openings: list[dict[str, Any]] = field(default_factory=list)
     unplaced: list[dict[str, Any]] = field(default_factory=list)
     interior: list[dict[str, Any]] = field(default_factory=list)
-    bounds: dict[str, Measure] = field(default_factory=dict)
+    # Set only when someone entered an overall height for this serial number.
+    measured_height: Measure | None = None
     kit: dict[str, Any] | None = None
     loading: dict[str, Any] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
@@ -168,120 +160,6 @@ def wall_heights(style, width, *, has_garage=False, wall_raise_inches=0, setting
         front = back + width * ROOFS["lean"]["pitch"] / 12
     extra = (wall_raise_inches or 0) / 12
     return front + extra, back + extra
-
-
-def barn_rise(width):
-    """Barn roof height above the walls, from the 2024 catalog peaks."""
-    points = SPEC["barnRise"]
-    i = next((n for n, (w, _) in enumerate(points) if width <= w), len(points) - 1)
-    (w1, r1), (w2, r2) = points[max(1, i) - 1], points[max(1, i)]
-    return (r1 + (r2 - r1) * (width - w1) / (w2 - w1)) / 12
-
-
-def roof_profile(profile, width, back, front):
-    """Roof underside as (z, height) from the back wall to the front wall."""
-    half = width / 2
-    spec = ROOFS[profile]
-    shape, pitch = spec["shape"], spec.get("pitch", 0) / 12
-    if shape == "lean":
-        return [(-half, back), (half, front)]
-    if shape == "hip":
-        return [(-half, front), (half, front)]
-    if shape == "offset-ridge":
-        ridge = max(-half * 0.8, min(half * 0.8, (front - back) / (2 * pitch)))
-        return [(-half, back), (ridge, back + pitch * (ridge + half)), (half, front)]
-    if shape == "barn":
-        rise = barn_rise(width)
-        inset = width * spec["kneeInset"]
-        knee = rise * spec["kneeHeight"]
-        points = [
-            (-half, front),
-            (-half + inset, front + knee),
-            (0.0, front + rise),
-            (half - inset, front + knee),
-            (half, front),
-        ]
-    else:
-        points = [(-half, front), (0.0, front + half * pitch), (half, front)]
-    points[0] = (-half, min(back, points[1][1] - 0.1))
-    return points
-
-
-def _roof(profile, width, length, back, front, porch):
-    """Outer roof surface, eaves and ridges, all above the skid bottoms."""
-    left_overhang = OVERHANG + (PORCH_DEPTH if porch else 0)
-    if ROOFS[profile]["shape"] == "hip":
-        pitch = ROOFS[profile]["pitch"] / 12
-        wall_top = FLOOR_HEIGHT + front
-        deck = ROOF_THICKNESS * math.hypot(1, pitch)
-        eave = wall_top - OVERHANG * pitch + deck
-        half_width = width / 2 + OVERHANG
-        half_length = (length + (PORCH_DEPTH if porch else 0)) / 2 + OVERHANG
-        run = min(half_width, half_length)
-        ridge = eave + run * pitch
-        surface = [(-half_width, eave), (0.0, ridge), (half_width, eave)]
-        center = -(PORCH_DEPTH if porch else 0) / 2
-        ridges = [
-            {
-                "z": 0.0,
-                "height": ridge,
-                "x_from": center - max(0, half_length - run),
-                "x_to": center + max(0, half_length - run),
-            }
-        ]
-        pitches = [pitch, pitch]
-        overhang = {"front": OVERHANG, "back": OVERHANG}
-        underside = {"front": eave - deck, "back": eave - deck}
-    else:
-        points = [
-            (z, y + FLOOR_HEIGHT) for z, y in roof_profile(profile, width, back, front)
-        ]
-        slopes = [
-            (y2 - y1) / (z2 - z1) for (z1, y1), (z2, y2) in zip(points, points[1:])
-        ]
-        # The Designer measures the standard overhang along the slope.
-        back_out = OVERHANG / math.hypot(1, slopes[0])
-        front_out = (
-            ROOFS[profile]["frontOverhang"] / 12
-            if "frontOverhang" in ROOFS[profile]
-            else OVERHANG / math.hypot(1, slopes[-1])
-        )
-        start = (points[0][0] - back_out, points[0][1] - slopes[0] * back_out)
-        end = (points[-1][0] + front_out, points[-1][1] + slopes[-1] * front_out)
-        lift = [ROOF_THICKNESS * math.hypot(1, slope) for slope in slopes]
-        surface = [(start[0], start[1] + lift[0])]
-        for i in range(1, len(slopes)):
-            z, y = points[i]
-            before, after = slopes[i - 1], slopes[i]
-            # Where the two raised slopes meet.
-            shift = (lift[i] - lift[i - 1]) / (before - after) if before != after else 0
-            surface.append((z + shift, y + lift[i - 1] + before * shift))
-        surface.append((end[0], end[1] + lift[-1]))
-        top = max(height for _, height in surface)
-        ridges = [
-            {
-                "z": z,
-                "height": height,
-                "x_from": -length / 2 - left_overhang,
-                "x_to": length / 2 + OVERHANG,
-            }
-            for z, height in surface
-            if abs(height - top) < 1e-9
-        ]
-        pitches = [abs(slope) for slope in slopes]
-        overhang = {"front": front_out, "back": back_out}
-        underside = {"front": end[1], "back": start[1]}
-    return {
-        "profile": profile,
-        "basis": ESTIMATE,
-        "source": "Designer roof shape; confirm against Lantz drawings",
-        "pitches": pitches,
-        "surface": surface,
-        "ridges": ridges,
-        "overhang": {**overhang, "left": left_overhang, "right": OVERHANG},
-        "eave_underside": underside,
-        "thickness": ROOF_THICKNESS,
-    }
 
 
 def _opening(wall, item, length):
@@ -422,70 +300,15 @@ def geometry_from_config(config: Mapping[str, Any], *, source=None) -> ShedGeome
         "front": Measure(front, CATALOG, detail),
         "back": Measure(back, CATALOG, detail),
     }
-    porch = bool(config.get("porch"))
-    roof = _roof(profile, width, length, back, front, porch)
-    roof["material"] = config.get("roof")
-    if roof["material"] is None:
-        geometry.missing.append("roof material")
-    geometry.roof = roof
-
-    top = max(height for _, height in roof["surface"])
-    vents = config.get("vents") or {}
-    has_ridge = profile != "lean"
-    if has_ridge and vents.get("ridge"):
-        geometry.protrusions.append(
-            {"type": "ridge vent", "top": top + RIDGE_VENT_HEIGHT, "basis": ESTIMATE}
-        )
-    cupola = CUPOLA_SIZE.get(vents.get("cupola"))
-    if has_ridge and cupola:
-        geometry.protrusions.append(
-            {
-                "type": f"{vents['cupola']} cupola",
-                "top": top + 1.64 * cupola + 0.11,
-                "base_width": cupola,
-                "ships_loose": True,
-                "basis": ESTIMATE,
-            }
-        )
-    if dormer:
-        geometry.protrusions.append(
-            {"type": f"{dormer} dormer", "top": None, "basis": UNKNOWN}
-        )
-        geometry.missing.append("dormer dimensions")
-    if porch:
-        geometry.protrusions.append(
-            {"type": "porch", "wall": "left", "depth": PORCH_DEPTH, "basis": ESTIMATE}
-        )
-
-    # Cupolas are fitted on site, so they do not count toward the shipping height.
-    tops = [
-        item["top"]
-        for item in geometry.protrusions
-        if item.get("top") and not item.get("ships_loose")
-    ]
-    overhang = roof["overhang"]
-
-    def edge(pitch):
-        # The roof deck is cut square, so a steep one reaches past the trim board.
-        return max(TRIM_BOARD, ROOF_THICKNESS * pitch / math.hypot(1, pitch))
-
-    edges = edge(roof["pitches"][0]) + edge(roof["pitches"][-1])
-    eaves = "Nominal size, drawn overhangs and trim boards"
-    geometry.bounds = {
-        "length": Measure(
-            length + overhang["left"] + overhang["right"] + 2 * TRIM_BOARD,
-            ESTIMATE,
-            eaves,
-        ),
-        "width": Measure(
-            width + overhang["front"] + overhang["back"] + edges,
-            ESTIMATE,
-            eaves,
-        ),
-        "height": Measure(
-            max([top, *tops]), ESTIMATE, "Floor, wall height, roof shape and vents"
-        ),
+    roof = ROOFS[profile]
+    geometry.roof = {
+        "shape": profile,
+        # None for a barn roof, which has two pitches.
+        "pitch": roof.get("pitch"),
+        "material": config.get("roof"),
     }
+    if geometry.roof["material"] is None:
+        geometry.missing.append("roof material")
     return geometry
 
 
@@ -531,7 +354,7 @@ def geometry_for_shed(shed) -> ShedGeometry:
     geometry = geometry_from_config(config, source=source)
     override = shed.overall_height_override_inches
     if override is not None:
-        geometry.bounds["height"] = Measure(
+        geometry.measured_height = Measure(
             override / 12,
             MEASURED,
             shed.height_override_note or "Height entered for this serial",
