@@ -117,6 +117,7 @@ class KitLoadReviewBrowserTests(KitCargoMixin, StaticLiveServerTestCase):
                 self.live_server_url + reverse("review_load", args=[load.pk])
             )
             self.assertEqual(response.status, 200)
+            page.get_by_role("button", name="Schematic").click()
             canvas = page.locator("#load-visualization")
 
             def check_labels():

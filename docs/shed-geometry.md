@@ -56,10 +56,12 @@ When a door has no saved position, the shed's **Door location** stands in: a sid
 
 ## Load Review: real shapes
 
-**Real shapes** on Load Review draws each shed with the Designer's own model, at the planner's positions and deck heights, facing the way the rules above say. **Schematic** is unchanged and is the default. Each browser remembers its choice.
+**Real shapes** on Load Review draws each shed with the Designer's own model, at the planner's positions and deck heights, facing the way the rules above say. It is the default. **Schematic** is one click away, and each browser remembers its choice.
 
 - `delivery/services/load_models.py` sends facts (options, saved positions, colors, direction). It sends no notes and no shapes.
-- `static/delivery/load_scene.js` draws. It loads only when someone opens the view. If it fails, the schematic comes back.
+- `static/delivery/load_scene.js` draws. If it fails, the schematic comes back.
+- **Top view** shows the Designer's own floorplans (`plan.js`) in place of the sheds, turned the way each one is loaded.
+- **Front view** looks back from the hitch. Front, side and top views have almost no perspective, so near and far sheds can be compared.
 - Doors and windows with no saved position go where the Designer suggests, and the table says so.
 - Kits, sheds with no Designer style, and other cargo are boxes at the planned height. A kit is planned at 5 ft, the most one usually stands.
 - Cupolas are left off. They ship unmounted.

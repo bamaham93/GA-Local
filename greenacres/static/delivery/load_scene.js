@@ -9,10 +9,21 @@ import { useCatalog } from '../shed_designer/colors.js';
 import { shedGeometry } from '../shed_designer/geometry.js';
 import { prepareImport, suggestedPlacement } from '../shed_designer/import-placement.js';
 import { DEFAULT_DESIGN, modelConfigOf } from '../shed_designer/model-config.js';
+import { buildPlan } from '../shed_designer/plan.js';
 import { buildShed } from '../shed_designer/shed.js';
 
 const DECK_WIDTH = 8.5; // for drawing only: CrossCut does not record a trailer width
 const DECK_THICKNESS = 0.5;
+const LENS = 30;     // degrees, for views at an angle
+const FLAT_LENS = 3; // nearly no perspective, so sizes near and far can be compared
+const VIEWS = {
+  reset: { from: [-0.45, 0.42, 1] },
+  passenger: { from: [0.45, 0.42, -1] },
+  bottom: { from: [0, -1, 0.0001] },
+  side: { from: [0, 0.0001, 1], flat: true },
+  front: { from: [-1, 0.0001, 0], flat: true, stacked: true }, // the sheds line up, so every tag goes above the load
+  top: { from: [0, 1, 0.0001], flat: true, floorplan: true },
+};
 const CARGO_COLORS = { shed: '#91b9db', 'shade structure': '#26a69a', 'extra item': '#e9953e', 'shed part': '#9575cd', item: '#64748b' };
 const paint = (color) => new THREE.MeshLambertMaterial({ color });
 
@@ -50,7 +61,7 @@ export class LoadScene {
     renderer.setClearColor('#f3f6f8', 1);
     this.renderer = renderer;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 900);
+    this.camera = new THREE.PerspectiveCamera(LENS, 1, 0.5, 900);
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#c9cbd0', 2.2));
     for (const [x, y, z, strength] of [[-25, 40, 30, 1.1], [30, 25, -30, 0.5]]) {
       const light = new THREE.DirectionalLight('#ffffff', strength);
@@ -63,7 +74,7 @@ export class LoadScene {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
     this.controls.addEventListener('change', () => this.invalidate());
-    this.controls.addEventListener('start', () => { this.preset = null; }); // turned by hand: leave the view alone
+    this.controls.addEventListener('start', () => { this.preset = null; this.stacked = false; }); // turned by hand: leave the view alone
     canvas.addEventListener('webglcontextrestored', () => { renderer.setClearColor('#f3f6f8', 1); this.invalidate(); });
     this.raycaster = new THREE.Raycaster();
     let down = null;
@@ -75,6 +86,8 @@ export class LoadScene {
     this.tags = document.createElement('div');
     this.watcher = new ResizeObserver(() => this.resize());
     this.sheds = new Map();
+    this.stacked = false;
+    this.floorplan = false; // the top view shows the Designer's floorplans in place of the sheds
     this.preset = 'reset'; // the view button last used, until someone turns the drawing by hand
   }
 
@@ -92,7 +105,7 @@ export class LoadScene {
       if (facts?.design) {
         try {
           const design = shedDesign(facts);
-          result = { ...design, model: buildShed(design.config) };
+          result = { ...design, model: buildShed(design.config), plan: buildPlan(design.config) };
         } catch (error) {
           console.error(error);
           result = { reason: 'The Designer could not draw this shed' };
@@ -153,15 +166,16 @@ export class LoadScene {
       }
     }
     const total = upper.length + lower.length;
-    this.tag('Hitch', [-3, 0.5, 0]);
-    this.tag('Rear', [total + 3, 0.5, 0]);
-    this.tag("Driver's side", [total / 2, 0, DECK_WIDTH / 2 + 5], { side: 1 });
-    this.tag('Passenger side', [total / 2, 0, -DECK_WIDTH / 2 - 5], { side: -1 });
+    this.tag('Hitch', [-5, 0.5, 0], { faces: [-1, 0, 0], hideAt: -0.8 });
+    this.tag('Rear', [total + 2, 0.5, 0], { faces: [1, 0, 0], hideAt: -0.8 });
+    this.tag("Driver's side", [total / 2, 0, DECK_WIDTH / 2 + 5], { faces: [0, 0, 1] });
+    this.tag('Passenger side', [total / 2, 0, -DECK_WIDTH / 2 - 5], { faces: [0, 0, -1] });
     this.outline = new THREE.BoxHelper(load, '#073970');
     this.outline.visible = false;
     load.add(this.outline);
     this.scene.add(load);
     load.updateMatrixWorld(true);
+    this.showFloorplans(this.floorplan);
   }
 
   place(box, x, y) {
@@ -171,10 +185,14 @@ export class LoadScene {
     let height = planned;
     if (shed.model) {
       height = shed.bounds.height;
-      group.add(shed.model);
+      // Door sizes on the floorplan stay readable at trailer scale and when the shed is turned around.
+      const turned = shed.loading.front_of_shed !== 'left';
+      shed.plan.traverse((o) => { if (o.name === 'door-width') { o.rotation.z = (o.userData.upright ??= o.rotation.z) + (turned ? Math.PI : 0); o.scale.setScalar(2.5); } });
+      shed.plan.position.y = 0.08; // just above the deck
+      group.add(shed.model); // showFloorplans swaps in the floorplan
       group.position.set(x + box.length / 2, y, 0);
       // The model's left gable faces the hitch until it is turned around.
-      group.rotation.y = shed.loading.front_of_shed === 'left' ? 0 : Math.PI;
+      group.rotation.y = turned ? Math.PI : 0;
     } else {
       group.add(block(box.length, planned, box.width || 8, paint(CARGO_COLORS[box.kind] || CARGO_COLORS.item), x, y));
     }
@@ -184,10 +202,10 @@ export class LoadScene {
     const tag = this.tag(box.label, [x + box.length / 2, y + height + 1, 0], {
       key, detail: [box.shed_style, box.shed_size].filter(Boolean).join(' · '), flags,
     });
-    return { group, tag, height, flat: !shed.model };
+    return { group, tag, height, flat: !shed.model, model: shed.model, plan: shed.plan };
   }
 
-  tag(text, position, { key, detail, flags, side } = {}) {
+  tag(text, position, { key, detail, flags, faces, hideAt = -0.05 } = {}) {
     const element = document.createElement(key ? 'button' : 'span');
     element.className = 'load-tag';
     const title = document.createElement(key ? 'strong' : 'span');
@@ -205,7 +223,7 @@ export class LoadScene {
       element.addEventListener('click', () => this.choose(key));
     }
     this.tags.append(element);
-    this.anchors.push([element, new THREE.Vector3(...position), side]);
+    this.anchors.push({ element, position: new THREE.Vector3(...position), faces: faces && new THREE.Vector3(...faces), hideAt, stacks: !!key });
     return element;
   }
 
@@ -231,16 +249,37 @@ export class LoadScene {
     if (hit) this.choose(hit.userData.item);
   }
 
+  showFloorplans(on) {
+    this.floorplan = on;
+    this.controls.enableRotate = !on;
+    for (const { group, model, plan } of this.items.values()) if (model) {
+      group.remove(on ? model : plan);
+      group.add(on ? plan : model);
+    }
+  }
+
   look(name) {
-    if (['in', 'out', 'left', 'right'].includes(name)) this.preset = null;
+    const turning = name === 'left' || name === 'right';
+    if (turning && this.floorplan) this.look('reset'); // a floorplan only makes sense from above
+    if (turning) this.stacked = false;
+    if (turning || name === 'in' || name === 'out') this.preset = null;
     else this.preset = name;
     const box = new THREE.Box3().setFromObject(this.load), center = box.getCenter(new THREE.Vector3());
     const offset = this.camera.position.clone().sub(this.controls.target);
     if (name === 'in' || name === 'out') offset.multiplyScalar(name === 'in' ? 1 / 1.2 : 1.2);
-    else if (name === 'left' || name === 'right') offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), name === 'left' ? 0.25 : -0.25);
+    else if (turning) offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), name === 'left' ? 0.25 : -0.25);
     else {
-      const directions = { top: [0, 1, 0.0001], bottom: [0, -1, 0.0001], side: [0, 0.0001, 1], passenger: [0.45, 0.42, -1], reset: [-0.45, 0.42, 1] };
-      offset.set(...directions[name]).normalize().multiplyScalar(this.fit(box, new THREE.Vector3(...directions[name]).normalize(), center));
+      const { from, flat, floorplan, stacked } = VIEWS[name], direction = new THREE.Vector3(...from).normalize();
+      this.showFloorplans(!!floorplan);
+      this.stacked = !!stacked;
+      this.loadTop = box.max.y;
+      // Room for the tags: one row, or all of them above the load.
+      const rows = [...this.items.values()].reduce((sum, { tag }) => sum + tag.offsetHeight + 4, 0) / (this.container.clientHeight || 1);
+      box.max.y += stacked ? (box.max.y - box.min.y) * Math.min(1.5, rows / Math.max(0.3, 0.88 - rows)) : 1.5;
+      box.getCenter(center);
+      this.camera.fov = flat ? FLAT_LENS : LENS;
+      this.camera.updateProjectionMatrix();
+      offset.copy(direction).multiplyScalar(this.fit(box, direction, center));
       this.controls.target.copy(center);
     }
     this.camera.position.copy(this.controls.target).add(offset);
@@ -251,9 +290,11 @@ export class LoadScene {
   /** Distance that fits the whole load in view, with room for the tags. */
   fit(box, direction, center) {
     const camera = this.camera.clone(), points = [];
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y + 1.5]) for (const z of [box.min.z, box.max.z]) points.push(new THREE.Vector3(x, y, z));
-    let near = 5, far = 600;
-    for (let i = 0; i < 30; i++) {
+    camera.far = 1e5;
+    camera.updateProjectionMatrix();
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) points.push(new THREE.Vector3(x, y, z));
+    let near = 5, far = 5000;
+    for (let i = 0; i < 34; i++) {
       const middle = (near + far) / 2;
       camera.position.copy(center).addScaledVector(direction, middle);
       camera.lookAt(center);
@@ -280,14 +321,29 @@ export class LoadScene {
   }
 
   draw() {
+    const view = this.camera.position.clone().sub(this.controls.target), distance = view.length();
+    view.normalize();
+    // Keep the depth range close around the load. The flat lens stands a long way back.
+    this.camera.near = Math.max(0.5, distance - 120);
+    this.camera.far = distance + 120;
+    this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
-    const width = this.container.clientWidth, height = this.container.clientHeight;
-    const view = this.camera.position.clone().sub(this.controls.target).normalize();
-    for (const [element, position, side] of this.anchors) {
-      const p = position.clone().project(this.camera);
-      element.style.transform = `translate(${(p.x + 1) / 2 * width}px, ${(1 - p.y) / 2 * height}px) translate(-50%, -50%)`;
-      // The far side's label would show through the load, except from well above or below.
-      element.hidden = p.z > 1 || (!!side && side * view.z < 0 && Math.abs(view.y) < 0.8);
+    const width = this.container.clientWidth, height = this.container.clientHeight, placed = [];
+    const ceiling = (1 - new THREE.Vector3(this.controls.target.x, this.loadTop + 0.3, 0).project(this.camera).y) / 2 * height;
+    const spots = this.anchors.map((anchor) => ({ ...anchor, at: anchor.position.clone().project(this.camera) }));
+    for (const { element, at, faces, hideAt, stacks } of spots.sort((a, b) => a.at.z - b.at.z)) {
+      // A label on the far side would show through the load, except from well above or below.
+      element.hidden = at.z > 1 || (!!faces && faces.dot(view) < hideAt && Math.abs(view.y) < 0.8);
+      const half = element.offsetWidth / 2 + 2, x = Math.min(width - half, Math.max(half, (at.x + 1) / 2 * width));
+      let y = (1 - at.y) / 2 * height;
+      if (stacks && !element.hidden) {
+        if (this.stacked) y = Math.min(y, ceiling - element.offsetHeight / 2);
+        // The nearest shed's tag stays put. Tags behind it move up until they are clear.
+        const w = half, h = element.offsetHeight / 2 + 2;
+        for (let hit; (hit = placed.find((p) => Math.abs(p.x - x) < p.w + w && Math.abs(p.y - y) < p.h + h - 0.5));) y = hit.y - hit.h - h;
+        placed.push({ x, y, w, h });
+      }
+      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     }
   }
 
