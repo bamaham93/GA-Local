@@ -183,7 +183,7 @@ assert.equal(find(model, 'dormer-window').length, 0);
 
 const { wallHeights } = await mod('settings.js');
 const { STYLES, sizesFor } = await mod('data.js');
-const { roofProfile } = await mod('shed.js');
+const { roofProfile } = await mod('geometry.js');
 assert.deepEqual(wallHeights('a-frame'), {front:78/12, back:78/12});
 assert.deepEqual(wallHeights('monterey'), {front:78/12, back:93/12});
 for (const width of [6,8,10,12]) {
