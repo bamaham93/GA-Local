@@ -1,7 +1,6 @@
 """Load Review's real-shapes view draws the planned load with the Designer's models."""
 
 import re
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from inventory.designer_layout import to_legacy
@@ -15,6 +14,7 @@ from inventory.models import (
 from webtools.models import DesignerColorCatalog
 
 from .designer_helpers import designer_session_cookie
+from .test_designer_import import in_database
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
@@ -47,21 +47,6 @@ def make_shed(load, serial, style, width, length, deck="lower", options=(), **ex
                 **to_legacy(wall, offset, int(width), int(length)),
             )
     return shed
-
-
-def in_thread(work):
-    """Playwright's event loop owns this thread, so Django needs another one."""
-
-    def run():
-        from django.db import connections
-
-        try:
-            return work()
-        finally:
-            connections.close_all()
-
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        return executor.submit(run).result()
 
 
 def make_load():
@@ -112,7 +97,7 @@ def make_load():
 
 @pytest.fixture
 def review(page, live_server):
-    load = in_thread(make_load)
+    load = in_database(make_load)
     cookie = designer_session_cookie("load-reviewer", staff=True)
     page.context.add_cookies(
         [{"name": "sessionid", "value": cookie, "url": live_server.url}]
