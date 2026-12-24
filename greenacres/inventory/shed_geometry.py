@@ -18,8 +18,8 @@ listed in ``missing``. It is never replaced by zero or by a likely value.
 
 Every number is in ``static/shed_designer/geometry-spec.js``, which the Designer reads
 too. The few formulas that turn those numbers into a roof are also in
-``static/shed_designer/geometry.js``, because the Designer redraws without asking the
-server. ``e2e_tests/test_shed_geometry_parity.py`` fails if the two ever differ.
+``static/shed_designer/geometry.js``, because the Designer runs in the browser and this
+runs on the server. ``e2e_tests/test_shed_geometry_parity.py`` fails if the two ever differ.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ OPENING_SIZES = {
 }
 PREHUNG_HEIGHT = {key: value / 12 for key, value in SPEC["prehungDoors"].items()}
 CUPOLA_SIZE = {key: value / 12 for key, value in SPEC["cupolas"].items()}
-# The Designer draws every dormer on the front wall's side of the roof.
+# Dormers always face the front wall (Green Acres, December 2026).
 DORMER_WALL = "front"
 WALLS = ("front", "back", "left", "right")
 

@@ -8,7 +8,7 @@ Issue #684, Phases 1 and 2. One physical description of a shed, used by the 3D D
 | `static/shed_designer/geometry.js` | Turns those numbers into a building for the Designer. No drawing code. |
 | `inventory/shed_geometry.py` | The same for the server, with where each value came from. |
 
-The few roof formulas exist in both languages because the Designer redraws while someone drags a door and cannot wait for the server. `e2e_tests/test_shed_geometry_parity.py` fails if the two, or the drawn model, differ.
+The few roof formulas exist in both languages: the Designer runs in the visitor's browser (JavaScript) and the load planner's checks run on the server (Python). Sharing one copy would mean a server request on each style, size or wall height change, or a JavaScript engine on the server. `e2e_tests/test_shed_geometry_parity.py` fails if the two, or the drawn model, differ.
 
 Trim boards, brackets, dormers and other decoration stay in `shed.js`.
 
@@ -37,7 +37,7 @@ The trailer conversion needs to know which gable faces the hitch. `loading_direc
 
 ## Which way a shed faces on the truck
 
-Green Acres' rules, December 2026. The first one that applies decides:
+Green Acres' rules, confirmed December 2026. The first one that applies decides:
 
 1. A garage door goes to the rear.
 2. A dormer goes to the vehicle's right.
@@ -46,7 +46,7 @@ Green Acres' rules, December 2026. The first one that applies decides:
 
 - A rule that points both ways, such as a door in each side wall, is skipped.
 - A garage door in a side wall cannot face the rear, so rule 3 covers it.
-- Dormers are on the front wall's side, where the Designer draws them.
+- Dormers always face the front wall.
 - If a door with no recorded wall could change the answer, the direction is unknown. Kits have none.
 - `unmet` lists lower rules the shed cannot also satisfy, so a planner can be told.
 
