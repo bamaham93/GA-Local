@@ -254,3 +254,22 @@ class LoadPlannerHeightSuggestionsTests(TestCase):
         self.assertEqual(alert["message"], "Stop and escalate.")
         self.assertIsNone(get_height_alert(143, settings))
 
+
+    def test_a_kit_is_planned_at_five_feet_everywhere(self):
+        kit = self._create_shed("HEIGHT-KIT", width="12")
+        kit.options.add(ShedOption.objects.create(name="Kit", code="SOBOS"))
+        kit.options.add(ShedOption.objects.create(name="Ridge Vent", code="RV-KIT"))
+        self.assertEqual(get_shed_planning_height(kit), 5)
+        plan = build_load_visualization([], [kit], [], item_configs={})
+        self.assertEqual(plan["decks"][1]["boxes"][0]["shed_height_inches"], 60)
+        self.assertEqual(plan["highest_point"]["height_inches"], 94)
+        self.assertEqual(plan["height_alerts"], [])
+
+        # The finished shed would be too tall to suggest. The kit is not.
+        ShedHeightProfile.objects.filter(style="M").delete()
+        ShedHeightProfile.objects.create(style="M", width=None, base_height_ft="15.00")
+        shed = self._create_shed("HEIGHT-BUILT", width="12")
+        self.assertEqual(get_suggestions([shed, kit], 0, 0), [kit])
+
+        kit.overall_height_override_inches = 66
+        self.assertEqual(get_shed_planning_height(kit), 5.5)

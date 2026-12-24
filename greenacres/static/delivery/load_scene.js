@@ -184,7 +184,7 @@ export class LoadScene {
     const tag = this.tag(box.label, [x + box.length / 2, y + height + 1, 0], {
       key, detail: [box.shed_style, box.shed_size].filter(Boolean).join(' · '), flags,
     });
-    return { group, tag, height };
+    return { group, tag, height, flat: !shed.model };
   }
 
   tag(text, position, { key, detail, flags, side } = {}) {
@@ -289,6 +289,91 @@ export class LoadScene {
       // The far side's label would show through the load, except from well above or below.
       element.hidden = p.z > 1 || (!!side && side * view.z < 0 && Math.abs(view.y) < 0.8);
     }
+  }
+
+  dispose() {
+    this.watcher.disconnect();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  /** A JPEG of the plan. `side` is a flat view from the driver's side covering drawing.frame, which the PDF
+   *  labels itself. `view` is from the passenger side, where doors and dormers face, with its own labels.
+   *  `email` is the same view with the T1 and L1 positions that the email's text uses. */
+  picture(name, { plan, frame, title }) {
+    this.build(plan);
+    return name === 'side' ? this.sidePicture(frame) : this.viewPicture(plan, title, name === 'email');
+  }
+
+  render(camera, width, height) {
+    const { renderer } = this;
+    renderer.setPixelRatio(1);
+    renderer.setClearColor('#ffffff', 1);
+    renderer.setSize(width, height, false);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    renderer.render(this.scene, camera);
+    return renderer.domElement;
+  }
+
+  sidePicture({ x_from: from, x_to: to, height }) {
+    const width = 2000, camera = new THREE.OrthographicCamera((from - to) / 2, (to - from) / 2, height / 2, -height / 2, 1, 300);
+    camera.position.set((from + to) / 2, height / 2, 100);
+    return this.render(camera, width, Math.round(width * height / (to - from))).toDataURL('image/jpeg', 0.9);
+  }
+
+  viewPicture(plan, title, codes) {
+    const width = 1600, margin = 40, header = 110, labels = 130;
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600);
+    const box = new THREE.Box3().setFromObject(this.load), center = box.getCenter(new THREE.Vector3());
+    camera.position.copy(center).add(new THREE.Vector3(0.3, 0.32, -1).normalize().multiplyScalar(200));
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    // Fit the load itself, so the picture has no wasted space.
+    let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+    const seen = (point) => point.clone().applyMatrix4(camera.matrixWorldInverse);
+    this.load.traverse((o) => {
+      if (!o.isMesh) return;
+      const part = new THREE.Box3().setFromObject(o);
+      for (const x of [part.min.x, part.max.x]) for (const y of [part.min.y, part.max.y]) for (const z of [part.min.z, part.max.z]) {
+        const p = seen(new THREE.Vector3(x, y, z));
+        left = Math.min(left, p.x); right = Math.max(right, p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
+      }
+    });
+    const scale = (width - 2 * margin) / (right - left);
+    const height = Math.round((high - low) * scale + header + labels + 50);
+    Object.assign(camera, { left: left - margin / scale, right: right + margin / scale,
+      top: high + (header + labels) / scale, bottom: low - 50 / scale });
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const pen = canvas.getContext('2d');
+    pen.drawImage(this.render(camera, width, height), 0, 0);
+    const place = (x, y, z) => { const p = seen(new THREE.Vector3(x, y, z)); return [margin + (p.x - left) * scale, header + labels + (high - p.y) * scale]; };
+    const write = (text, x, y, size, { bold = false, align = 'left', color = '#10283b' } = {}) => {
+      pen.font = `${bold ? '700' : '400'} ${size}px Arial, Helvetica, sans-serif`;
+      Object.assign(pen, { textAlign: align, textBaseline: 'top', fillStyle: color, strokeStyle: '#ffffff', lineWidth: 7, lineJoin: 'round' });
+      pen.strokeText(text, x, y); // keeps a label readable where it crosses a taller neighbor
+      pen.fillText(text, x, y);
+    };
+    write(title, margin, 20, 38, { bold: true });
+    write("Planned layout from the passenger side. For reference; the driver decides the final loading.", margin, 66, 24, { color: '#51626f' });
+    const [upper, lower] = plan.decks;
+    write('REAR', ...place(upper.length + lower.length, 1.5, -DECK_WIDTH / 2), 24, { bold: true, color: '#8b3c16', align: 'left' });
+    write('HITCH', width - margin, place(-2.5, 1, 0)[1] - 6, 24, { bold: true, color: '#8b3c16', align: 'right' });
+    for (const [deck, start, prefix] of [[upper, 0, 'T'], [lower, upper.length, 'L']]) deck.boxes.forEach((box, i) => {
+      const { height: tall, flat } = this.items.get(`${box.kind}-${box.id}`), middle = start + box.x + box.length / 2;
+      const y = deck.height_inches / 12 + tall, [x] = place(middle, y, 0);
+      const top = place(middle, y, flat ? (box.width || 8) / 2 : 0)[1]; // a flat top is highest along its far edge
+      const room = Math.abs(place(middle + box.length / 2, y, 0)[0] - place(middle - box.length / 2, y, 0)[0]) - 12;
+      const flags = [box.clamps_required && 'CLAMPS', box.is_kit && 'KIT'].filter(Boolean).join(' · ');
+      const lines = [[codes ? `${prefix}${i + 1} · ${box.label}` : box.label, 28, true], [box.shed_style || box.kind, 21], [box.shed_size, 21], [flags, 21, true, '#7a3b00']]
+        .filter(([text]) => text).map(([text, size, bold, color]) => {
+          pen.font = `${bold ? '700' : '400'} ${size}px Arial, Helvetica, sans-serif`;
+          return [text, Math.max(13, Math.min(size, size * room / pen.measureText(text).width)), { bold, color, align: 'center' }];
+        });
+      let at = top - 14 - lines.reduce((sum, [, size]) => sum + size * 1.2, 0);
+      for (const [text, size, options] of lines) { write(text, x, at, size, options); at += size * 1.2; }
+    });
+    return canvas.toDataURL('image/jpeg', 0.88);
   }
 
   /** Drawn sizes beside the planner's. The planner's numbers still decide every alert and allowance. */

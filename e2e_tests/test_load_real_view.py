@@ -1,16 +1,20 @@
 """Load Review's real-shapes view draws the planned load with the Designer's models."""
 
 import re
+from io import BytesIO
+from urllib.parse import parse_qs
 
 import pytest
 from inventory.designer_layout import to_legacy
 from inventory.models import (
     FloorplanPlacement,
+    NotificationDelivery,
     Shed,
     ShedOption,
     ShedOptionAssignment,
     TruckLoad,
 )
+from pypdf import PdfReader
 from webtools.models import DesignerColorCatalog
 
 from .designer_helpers import designer_session_cookie
@@ -245,3 +249,56 @@ def test_the_real_view_survives_a_plan_refresh(review):
     page.locator("#load-real-comparison table").wait_for()
     assert page.locator("#load-real-view canvas").is_visible()
     assert page.locator("button.load-tag.selected", has_text="BARN-3").count() == 1
+
+
+def test_the_loading_guide_uses_the_real_sheds(review):
+    page = review
+    with page.expect_request(re.compile("loading-guide.pdf")) as opened:
+        page.get_by_role("link", name="Loading Guide PDF").click()
+    sent = opened.value
+    assert sent.method == "POST"
+    fields = {name: value[0] for name, value in parse_qs(sent.post_data).items()}
+    response = page.context.request.post(
+        sent.url, form=fields, headers={"Referer": sent.url}
+    )
+    assert response.headers["content-type"] == "application/pdf"
+    pages = PdfReader(BytesIO(response.body())).pages
+    assert [len(pdf_page.images) for pdf_page in pages] == [1, 1]
+    text = pages[0].extract_text()
+    assert "Dormer passenger" in text and "Gable door rear" in text
+    # A plan that changed in the meantime is not printed with the old picture.
+    fields["key"] = "0" * 64
+    response = page.context.request.post(
+        sent.url, form=fields, headers={"Referer": sent.url}
+    )
+    assert "The load changed while its guide was drawn" in response.text()
+
+
+def test_the_loading_guide_still_opens_when_drawing_fails(review):
+    page = review
+    page.route("**/shed-models/", lambda route: route.abort())
+    with page.expect_request(re.compile("loading-guide.pdf")) as opened:
+        page.get_by_role("link", name="Loading Guide PDF").click()
+    assert opened.value.method == "GET"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_email_preview_draws_the_sheds_and_sends_nothing(review, fails):
+    page = review
+    in_database(lambda: TruckLoad.objects.update(ordered=True))
+    if fails:
+        page.route("**/shed-models/", lambda route: route.abort())
+    page.goto(page.url.replace("/review/", "/ordered-email/"))
+    if fails:
+        page.get_by_text("this email uses the schematic").wait_for()
+        kind = "png"
+    else:
+        page.locator("input[name=picture_signature][value]:not([value=''])").wait_for(
+            state="attached"
+        )
+        kind = "jpeg"
+    picture = page.frame_locator("iframe[title='Email preview']").locator("img")
+    assert picture.get_attribute("src").startswith(f"data:image/{kind};base64,")
+    if not fails:
+        page.locator("iframe").screenshot(path="/tmp/snap/email.png")
+    assert in_database(NotificationDelivery.objects.count) == 0

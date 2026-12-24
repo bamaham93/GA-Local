@@ -60,4 +60,4 @@ Issue #651. On an ordered load, **Send Load Ordered Email** on Load Review opens
 - **If the load changes after the preview opens**, CrossCut sends nothing and shows the updated preview.
 - **Sending again** needs a tick in **Send it again**. The history shows earlier sends, who sent them and who received them.
 - Everyone on one email can see the other addresses.
-- The picture is drawn on the server from the same plan as Load Review. Cargo that is not on the plan is named, never drawn.
+- The picture shows the same plan as Load Review. The browser draws the real sheds while the preview opens; if it cannot, the server draws the schematic. Cargo that is not on the plan is named, never drawn.

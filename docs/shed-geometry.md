@@ -61,12 +61,24 @@ When a door has no saved position, the shed's **Door location** stands in: a sid
 - `delivery/services/load_models.py` sends facts (options, saved positions, colors, direction). It sends no notes and no shapes.
 - `static/delivery/load_scene.js` draws. It loads only when someone opens the view. If it fails, the schematic comes back.
 - Doors and windows with no saved position go where the Designer suggests, and the table says so.
-- Kits, sheds with no Designer style, and other cargo are boxes at the planned height.
+- Kits, sheds with no Designer style, and other cargo are boxes at the planned height. A kit is planned at 5 ft, the most one usually stands.
 - Cupolas are left off. They ship unmounted.
 - The trailer is drawn 8.5 ft wide. CrossCut does not record a width.
 - Wall heights saved in someone's own browser are ignored here.
 
 The table under the drawing compares drawn and planned sizes. **It is for checking only.** The planner's heights and allowances still decide every alert.
+
+## Loading Guide PDF and load email
+
+The server cannot draw a shed, so the browser draws the picture with the same models and posts it.
+
+1. The page fetches `load_shed_models`: the plan, the shed facts and a `key` made from both.
+2. `static/delivery/load_pictures.js` draws the plan. The guide gets a flat driver's side view and a passenger side view. The email gets the passenger side view with T1 and L1 positions.
+3. `delivery/services/load_pictures.py` checks the picture and that `key` still matches the saved plan, then saves the picture again as a plain JPEG. If the plan changed, the picture is not used and staff are told.
+
+Pictures are not stored. The email preview signs its picture, so what is sent is what was previewed. **If drawing fails or takes over 20 seconds, both use the schematic.**
+
+The guide's **Facing** column comes from the loading rules above. **Not known** means no rule applied or a door has no recorded wall.
 
 `as_dict()` returns `version`, `source`, `length`, `width`, `floor_height`, `walls`, `roof` (shape, pitch, material), `openings`, `unplaced`, `interior`, `measured_height`, `kit`, `loading` and `missing`.
 
@@ -97,6 +109,8 @@ The table under the drawing compares drawn and planned sizes. **It is for checki
 Wall heights someone saved in the Designer's **Wall Height Settings** apply only in that browser. The server cannot see them.
 
 ## Which height is used
+
+A kit is 5 ft (`KIT_HEIGHT_INCHES`) unless a height is entered for its serial number. For other sheds:
 
 1. A height entered for that serial number.
 2. A height edited under **Shed heights & alerts**.
