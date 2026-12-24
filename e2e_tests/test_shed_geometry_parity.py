@@ -1,7 +1,8 @@
 """The server's shed geometry and the 3D Designer must describe the same building.
 
-Until the Designer reads the shared contract (issue #684, Phase 2) the roof shapes
-exist in Python and JavaScript. This compares both for every style and width.
+Both read their numbers from geometry-spec.js. The formulas that turn those numbers
+into a building exist in Python and JavaScript. This compares both, and the drawn
+model, for every style and width.
 """
 
 import pytest
@@ -16,8 +17,8 @@ from inventory.shed_geometry import (
 
 DESIGNER = """async (cases) => {
   const base = '/static/shed_designer/';
-  const [{ buildShed, roofProfile }, { STYLES }, { wallHeights }, { OPENING_TYPES }, THREE] =
-    await Promise.all(['shed.js', 'data.js', 'settings.js', 'openings.js',
+  const [{ buildShed }, { roofProfile, shedGeometry }, { STYLES }, { wallHeights }, { OPENING_TYPES }, THREE] =
+    await Promise.all(['shed.js', 'geometry.js', 'data.js', 'settings.js', 'openings.js',
       'vendor/three.module.min.js'].map(f => import(base + f)));
   const colors = Object.fromEntries(
     ['siding', 'trim', 'roof', 'door', 'shutter'].map(k => [k, '#888888']));
@@ -29,7 +30,10 @@ DESIGNER = """async (cases) => {
     const model = buildShed({ ...c, style: profile, wallFront: front, wallBack: back,
       colors, siding: 'panel', roof: 'metal', vents: c.vents || {} });
     const size = new THREE.Box3().setFromObject(model);
-    return { front, back, profile: roofProfile(profile, c.width, back, front),
+    const shape = shedGeometry({ ...c, style: profile, wallFront: front, wallBack: back }).roof;
+    return { front, back, ridge: shape.hip && shape.hip.ridgeY,
+      eaves: shape.hip ? null : [shape.slopes.at(-1).to, shape.slopes[0].from],
+      profile: roofProfile(profile, c.width, back, front),
       box: [size.max.x - size.min.x, size.max.z - size.min.z, size.max.y] };
   });
   return { models,
@@ -84,6 +88,16 @@ def test_server_geometry_matches_the_designer(page, live_server):
         shape = roof_profile(PROFILES[case["style"]], case["width"], back, front)
         assert [list(p) for p in shape] == [pytest.approx(p) for p in model["profile"]]
         geometry = geometry_from_config(case)
+        roof = geometry.roof
+        if model["eaves"]:
+            (front_z, front_y), (back_z, back_y) = model["eaves"]
+            half = case["width"] / 2
+            assert roof["overhang"]["front"] == pytest.approx(front_z - half), name
+            assert roof["overhang"]["back"] == pytest.approx(-half - back_z), name
+            assert roof["eave_underside"]["front"] == pytest.approx(front_y), name
+            assert roof["eave_underside"]["back"] == pytest.approx(back_y), name
+        else:
+            assert roof["ridges"][0]["height"] == pytest.approx(model["ridge"]), name
         bounds = {name: item.value for name, item in geometry.bounds.items()}
         # The Designer draws a cupola in place; the shipping height leaves it out.
         tops = [item["top"] for item in geometry.protrusions if item.get("top")]

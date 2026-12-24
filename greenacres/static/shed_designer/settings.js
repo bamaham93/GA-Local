@@ -4,22 +4,15 @@
 // Where the settings come from, in order:
 //   1. edits saved in this browser with the Wall Height Settings window (localStorage)
 //   2. a shared settings.json placed next to this file (download it from that window)
-//   3. the built-in values below
+//   3. the built-in values in geometry-spec.js
 import { STYLES } from './data.js';
+import { SPEC, builtInWalls, isGarageStyle, leanRise, roofOf } from './geometry.js';
 
-const ft = (f, i = 0) => f + i / 12;
-
+const { standard, garageMinimum } = SPEC.walls;
 export const DEFAULT_SETTINGS = {
-  wallDefault: ft(6, 6),          // Lantz 2026, p. 3
-  garageMinWall: ft(7, 4),           // walls are raised to at least this when a garage door is added
-  styleWalls: {
-    'mini-barn': { front: ft(4), back: ft(4) },
-    quaker: { front: ft(7), back: ft(6) },
-    monterey: { front: ft(6, 6), back: ft(7, 9) },
-    studio: { back: ft(6) },
-    ...Object.fromEntries(STYLES.filter((s) => s.garage).map((s) => [s.id, { front: ft(7, 4), back: ft(7, 4) }])),
-    'classic-garage': { front: ft(6, 4), back: ft(6, 4) }, // checked on a 12' wide one, December 2026
-  },
+  wallDefault: standard / 12,
+  garageMinWall: garageMinimum / 12, // walls are raised to at least this when a garage door is added
+  styleWalls: Object.fromEntries(STYLES.map((s) => [s.id, builtInWalls(s.id)]).filter(([, w]) => Object.keys(w).length)),
 };
 
 const STORE = 'shed.settings.v1';
@@ -81,8 +74,8 @@ export function wallHeights(styleId, hasGarageDoor = false, width = 10) {
   let front = w.front ?? defaults.front ?? settings.wallDefault;
   let back = w.back ?? defaults.back ?? settings.wallDefault;
   // Garage styles always have a garage door, so their own height already allows for it.
-  if (hasGarageDoor && !STYLES.find((s) => s.id === styleId)?.garage) { front = Math.max(front, settings.garageMinWall); back = Math.max(back, settings.garageMinWall); }
-  if (styleId === 'studio') front = back + width * (3 / 12);
+  if (hasGarageDoor && !isGarageStyle(styleId)) { front = Math.max(front, settings.garageMinWall); back = Math.max(back, settings.garageMinWall); }
+  if (roofOf(styleId) === 'lean') front = back + leanRise(width);
   return { front, back };
 }
 

@@ -19,7 +19,7 @@ def test_designer_gable_roof_pitches(page, live_server, style_id, pitch):
     profiles = page.evaluate(
         """async (styleId) => {
             const { STYLES } = await import("/static/shed_designer/data.js");
-            const { roofProfile } = await import("/static/shed_designer/shed.js");
+            const { roofProfile } = await import("/static/shed_designer/geometry.js");
             const style = STYLES.find(s => s.id === styleId);
             return [6, 8, 10, 12].flatMap(width =>
                 [6, 7, 9].map(height => ({

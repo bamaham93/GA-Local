@@ -18,10 +18,10 @@ from inventory.models import (
 )
 from inventory.shed_geometry import (
     PROFILES,
-    STYLE_WALLS,
     WALLS,
     geometry_for_shed,
     geometry_from_config,
+    loading_direction,
     plan_to_trailer,
     wall_heights,
     wall_to_plan,
@@ -45,7 +45,6 @@ class GeometryFromDesignTests(SimpleTestCase):
                 self.assertGreater(geometry.bounds["length"].value, 20)
                 self.assertGreater(geometry.bounds["width"].value, 12)
                 json.dumps(geometry.as_dict(), allow_nan=False)
-        self.assertTrue(set(STYLE_WALLS) <= set(PROFILES))
 
     def test_a_frame_peak(self):
         roof = geometry_from_config(design()).roof
@@ -147,6 +146,77 @@ class GeometryFromDesignTests(SimpleTestCase):
         )
         with self.assertRaises(ValueError):
             plan_to_trailer(0, 0, length=16, front_of_shed=None)
+
+
+class LoadingDirectionTests(SimpleTestCase):
+    """Garage door rear, dormer right, side door right, gable door rear, in that order."""
+
+    def direction(self, dormer=None, **walls):
+        walls = {
+            wall: [{"type": kind, "x": 0} for kind in kinds.split()]
+            for wall, kinds in walls.items()
+        }
+        return geometry_from_config(design(walls=walls, dormer=dormer)).loading
+
+    def test_each_rule_alone(self):
+        for expected, rule, kwargs in (
+            ("left", "garage door to the rear", {"left": "garage"}),
+            ("right", "garage door to the rear", {"right": "garage"}),
+            ("left", "dormer to the right", {"dormer": "transom"}),
+            ("left", "side door to the right", {"front": "single"}),
+            ("right", "side door to the right", {"back": "double5"}),
+            ("left", "gable door to the rear", {"left": "single"}),
+            ("right", "gable door to the rear", {"right": "double6"}),
+        ):
+            with self.subTest(**kwargs):
+                result = self.direction(**kwargs)
+                self.assertEqual((result["rear"], result["rule"]), (expected, rule))
+                self.assertNotEqual(result["front_of_shed"], expected)
+                self.assertEqual(result["unmet"], [])
+
+    def test_the_first_rule_wins_and_the_rest_are_reported(self):
+        result = self.direction(right="garage", dormer="country", front="single")
+        self.assertEqual(result["rear"], "right")
+        self.assertEqual(
+            result["unmet"], ["dormer to the right", "side door to the right"]
+        )
+        result = self.direction(dormer="country", back="single")
+        self.assertEqual(result["rule"], "dormer to the right")
+        self.assertEqual(result["unmet"], ["side door to the right"])
+        result = self.direction(front="single", right="double5")
+        self.assertEqual(result["rule"], "side door to the right")
+        self.assertEqual(result["unmet"], ["gable door to the rear"])
+
+    def test_a_door_the_rule_puts_on_the_right_lands_on_the_right(self):
+        for wall in ("front", "back"):
+            result = self.direction(**{wall: "single"})
+            x, z = wall_to_plan(wall, 0, 16, 10)
+            _, across = plan_to_trailer(
+                x, z, length=16, front_of_shed=result["front_of_shed"]
+            )
+            self.assertEqual(across, 5)
+        result = self.direction(right="garage")
+        behind, _ = plan_to_trailer(
+            *wall_to_plan("right", 0, 16, 10),
+            length=16,
+            front_of_shed=result["front_of_shed"],
+        )
+        self.assertEqual(behind, 16)
+
+    def test_a_tie_moves_on_to_the_next_rule(self):
+        result = self.direction(front="single", back="single", right="single")
+        self.assertEqual(result["rule"], "gable door to the rear")
+        self.assertIsNone(self.direction(left="single", right="single")["rear"])
+        self.assertIsNone(self.direction(front="win18x27")["rear"])
+
+    def test_an_unplaced_door_is_not_guessed(self):
+        garage, door = {"kind": "garage"}, {"kind": "door"}
+        placed = [{"kind": "door", "wall": "front"}]
+        self.assertIsNone(loading_direction(placed, [garage], dormer="transom")["rear"])
+        self.assertIsNone(loading_direction([], [door])["rear"])
+        self.assertEqual(
+            loading_direction([], [door], dormer="transom")["rear"], "left"
+        )
 
 
 class GeometryForInventoryTests(TestCase):

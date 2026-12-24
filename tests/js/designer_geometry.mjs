@@ -97,7 +97,7 @@ const mini = buildShed({...cfg, style: 'barn', width: 6, wallBack: 4, wallFront:
 const miniSpec = openings.OPENING_TYPES.win18x27;
 const miniGlass = windowGlass(mini, miniSpec, 'right');
 assert(miniGlass.position.y - miniSpec.h / 2 <= 48.625 / 12 + 1e-6);
-const profile = (await mod('shed.js')).roofProfile('barn', 6, 4);
+const profile = (await mod('geometry.js')).roofProfile('barn', 6, 4);
 const [z1, y1] = profile[2], [z2, y2] = profile[3];
 const gableTop = 8.625 / 12 + y1 + (y2 - y1) * (miniSpec.w / 2 - z1) / (z2 - z1);
 assert(miniGlass.position.y + miniSpec.h / 2 <= gableTop + 1e-6);
@@ -183,7 +183,7 @@ assert.equal(find(model, 'dormer-window').length, 0);
 
 const { wallHeights } = await mod('settings.js');
 const { STYLES, sizesFor } = await mod('data.js');
-const { roofProfile } = await mod('shed.js');
+const { roofProfile } = await mod('geometry.js');
 assert.deepEqual(wallHeights('a-frame'), {front:78/12, back:78/12});
 assert.deepEqual(wallHeights('monterey'), {front:78/12, back:93/12});
 for (const width of [6,8,10,12]) {

@@ -2,19 +2,21 @@
 // Each wall holds a list of { type, x } where x is the centre in feet from the middle of the wall,
 // measured left (-) to right (+) as seen from outside that wall.
 
-// Windows offered (sizes in feet). Double-hung: each sash is `cols` x `rows` panes.
+import { OPENING_SIZE, PREHUNG_HEIGHT } from './geometry.js';
+
+// Windows offered (kind, w and h in feet come from geometry-spec.js). Double-hung: each sash is `cols` x `rows` panes.
 // The 24x47 is a 24x36 with an 11" transom above it.
 export const OPENING_TYPES = {
-  win18x27: { kind: 'window', name: '18" × 27" Window', short: 'Window 18×27', w: 1.5, h: 2.25, cols: 2, rows: 2 },
-  win18x36: { kind: 'window', name: '18" × 36" Window', short: 'Window 18×36', w: 1.5, h: 3, cols: 2, rows: 2 },
-  win24x36: { kind: 'window', name: '24" × 36" Window', short: 'Window 24×36', w: 2, h: 3, cols: 2, rows: 2 },
-  win30x36: { kind: 'window', name: '30" × 36" Window', short: 'Window 30×36', w: 2.5, h: 3, cols: 3, rows: 2 },
-  win24x47: { kind: 'window', name: '24" × 47" Window (with transom)', short: 'Window 24×47', w: 2, h: 47 / 12, cols: 2, rows: 2, transom: 11 / 12 },
+  win18x27: { ...OPENING_SIZE.win18x27, name: '18" × 27" Window', short: 'Window 18×27', cols: 2, rows: 2 },
+  win18x36: { ...OPENING_SIZE.win18x36, name: '18" × 36" Window', short: 'Window 18×36', cols: 2, rows: 2 },
+  win24x36: { ...OPENING_SIZE.win24x36, name: '24" × 36" Window', short: 'Window 24×36', cols: 2, rows: 2 },
+  win30x36: { ...OPENING_SIZE.win30x36, name: '30" × 36" Window', short: 'Window 30×36', cols: 3, rows: 2 },
+  win24x47: { ...OPENING_SIZE.win24x47, name: '24" × 47" Window (with transom)', short: 'Window 24×47', cols: 2, rows: 2, transom: 11 / 12 },
   // Door widths are the opening; the trim sits outside it
-  single: { kind: 'door', name: 'Single Door', short: 'Single Door', w: 3, h: 6, leaves: 1 },
-  double5: { kind: 'door', name: "5' Double Door", short: "5' Double Door", w: 5, h: 6, leaves: 2 },
-  double6: { kind: 'door', name: "6' Double Door", short: "6' Double Door", w: 6, h: 6, leaves: 2 },
-  garage: { kind: 'garage', name: 'Garage Door', short: 'Garage Door', w: 9, h: 7 },
+  single: { ...OPENING_SIZE.single, name: 'Single Door', short: 'Single Door', leaves: 1 },
+  double5: { ...OPENING_SIZE.double5, name: "5' Double Door", short: "5' Double Door", leaves: 2 },
+  double6: { ...OPENING_SIZE.double6, name: "6' Double Door", short: "6' Double Door", leaves: 2 },
+  garage: { ...OPENING_SIZE.garage, name: 'Garage Door', short: 'Garage Door' },
 };
 export const DEFAULT_WINDOW = 'win18x27';
 export const isWindow = (type) => OPENING_TYPES[type]?.kind === 'window';
@@ -48,8 +50,8 @@ export const DOOR_LITES = [
 ];
 const HANG = {
   slab: { name: 'Slab', h: null },
-  ph76: { name: 'Pre-hung 36" × 76"', h: 76 / 12 },
-  ph80: { name: 'Pre-hung 36" × 80"', h: 80 / 12 },
+  ph76: { name: 'Pre-hung 36" × 76"', h: PREHUNG_HEIGHT.ph76 },
+  ph80: { name: 'Pre-hung 36" × 80"', h: PREHUNG_HEIGHT.ph80 },
 };
 /** Install options per door size: pre-hung singles are 36x76 or 36x80, 6' doubles 72x80. */
 export function hangOptions(type) {
