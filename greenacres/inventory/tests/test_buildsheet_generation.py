@@ -210,40 +210,14 @@ class BuildsheetGenerationTests(TestCase):
         # trigger color box resolution regardless of show_layout_bounds.
         self.assertGreater(mock_get_color_box_element.call_count, 0)
 
-    def test_buildsheet_options_page_draws_options_on_visible_page(self):
-        """Page 2 should draw assigned options inside the letter-sized canvas."""
-        from unittest.mock import patch
-
-        option = ShedOption.objects.create(name="Ridge Vent", code="SORV")
-        ShedOptionAssignment.objects.create(
-            shed=self.shed,
-            option=option,
-            quantity=2,
-            note="Install centered",
-        )
-
-        drawn_strings = []
-
-        def _record_draw_string(self_canvas, x, y, text):
-            drawn_strings.append((x, y, text))
-
-        with patch(
-            "reportlab.pdfgen.canvas.Canvas.drawString",
-            autospec=True,
-            side_effect=_record_draw_string,
-        ):
-            Buildsheet(self.shed).generate()
-
-        self.assertIn("Shed Options List", [text for _, _, text in drawn_strings])
-        self.assertIn("SORV", [text for _, _, text in drawn_strings])
-        self.assertIn("Ridge Vent", [text for _, _, text in drawn_strings])
-        self.assertTrue(
-            any(
-                text == "Shed Options List" and 0 <= y <= Buildsheet.TARGET_HEIGHT
-                for _, y, text in drawn_strings
-            ),
-            "Expected page 2 header to be drawn inside the visible letter page.",
-        )
+    def test_buildsheet_is_one_page_with_no_options_list(self):
+        """Options are reviewed in CrossCut, however many a shed has."""
+        for number in range(25):
+            option = ShedOption.objects.create(name=f"Extra {number}", code=f"X{number}")
+            ShedOptionAssignment.objects.create(
+                shed=self.shed, option=option, quantity=2, note="Install centered"
+            )
+        self.assertEqual(len(PdfReader(Buildsheet(self.shed).generate()).pages), 1)
 
 
 class BuildsheetLayoutDrivenGenerationTests(TestCase):
@@ -1066,7 +1040,7 @@ class BuildsheetLayoutDrivenGenerationTests(TestCase):
             pdf_buffer = Buildsheet(self.shed, layout=layout).generate()
 
         reader = PdfReader(pdf_buffer)
-        self.assertGreaterEqual(len(reader.pages), 2)
+        self.assertEqual(len(reader.pages), 1)
         first_page_text = reader.pages[0].extract_text()
         self.assertIn("UPLOADED TEMPLATE", first_page_text)
         self.assertIn("OVERLAY TEXT", first_page_text)

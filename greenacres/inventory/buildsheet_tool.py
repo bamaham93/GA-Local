@@ -3,10 +3,8 @@ from io import BytesIO
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import black, red, white
-from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
@@ -877,104 +875,6 @@ class Buildsheet:
                     getattr(opt, "name", None),
                 )
 
-    def draw_options_page(self, c):
-        """
-        Draw page 2: Options list for invoice verification.
-        """
-        shed = self.shed
-        page_height = self.TARGET_HEIGHT
-
-        # Header - positioned with proper margin from top
-        c.setFont("Helvetica-Bold", 40)
-        c.drawString(0.75 * inch, page_height - 3.5 * inch, "Shed Options List")
-
-        # Shed info - with increased spacing to prevent overlap
-        shed_font = 28
-        c.setFont("Helvetica", shed_font)
-        y_pos = page_height - 5.0 * inch
-        line_h = 0.5 * inch  # Increased line height for better spacing
-        c.drawString(0.75 * inch, y_pos, f"Serial: {shed.serial}")
-        y_pos -= line_h
-        c.drawString(
-            0.75 * inch,
-            y_pos,
-            f"Size: {shed.width}x{shed.length} {shed.get_style_display()}",
-        )
-        y_pos -= line_h
-        c.drawString(0.75 * inch, y_pos, f"Customer: {shed.customer_code or 'N/A'}")
-
-        # Table header - with proper spacing after shed info
-        y_pos -= 0.75 * inch  # Increased spacing before table header
-        header_font = 26
-        c.setFont("Helvetica-Bold", header_font)
-        # align header X positions with the data columns below
-        c.drawString(0.75 * inch, y_pos, "Qty")
-        c.drawString(1.5 * inch, y_pos, "Code")
-        c.drawString(3.25 * inch, y_pos, "Option")
-
-        # Draw line under header
-        y_pos -= 0.28 * inch
-        c.setLineWidth(1.5)
-        c.line(0.75 * inch, y_pos, 7.75 * inch, y_pos)
-
-        # Options list
-        y_pos -= 0.5 * inch
-        option_font = 24
-        c.setFont("Helvetica", option_font)
-        # vertical spacing between rows (use inches to match other offsets)
-        row_spacing = 0.42 * inch
-
-        # Get all options for this shed
-        option_assignments = shed.option_links.select_related("option").order_by(
-            "option__name"
-        )
-
-        if not option_assignments.exists():
-            c.drawString(1.5 * inch, y_pos, "No options applied to this shed.")
-        else:
-            for assignment in option_assignments:
-                # Check if we need a new page
-                if y_pos < 1 * inch:
-                    c.showPage()
-                    # keep the same sizing on new page
-                    c.setFont("Helvetica", option_font)
-                    y_pos = page_height - 1 * inch
-
-                # Draw quantity
-                c.drawString(0.75 * inch, y_pos, str(assignment.quantity))
-
-                # Draw code (if available)
-                if assignment.option.code:
-                    c.drawString(1.5 * inch, y_pos, assignment.option.code)
-
-                # Draw option name
-                option_name = assignment.option.name
-                if len(option_name) > 50:
-                    option_name = option_name[:47] + "..."
-                c.drawString(3.25 * inch, y_pos, option_name)
-
-                # Draw note (if available)
-                extra_for_note = 0
-                if assignment.note:
-                    extra_for_note = 0.28 * inch
-                    c.setFont("Helvetica-Oblique", max(10, int(option_font * 0.45)))
-                    note_text = assignment.note
-                    if len(note_text) > 65:
-                        note_text = note_text[:62] + "..."
-                    # draw the note below the main row text
-                    c.drawString(
-                        3.25 * inch, y_pos - (0.22 * inch), f"  Note: {note_text}"
-                    )
-                    c.setFont("Helvetica", option_font)
-
-                # advance by row_spacing plus any extra space for a note
-                y_pos -= row_spacing + extra_for_note
-
-        # Footer with date/time
-        c.setFont("Helvetica-Oblique", 10)
-        generated_time = timezone.localtime().strftime("%Y-%m-%d %H:%M")
-        c.drawString(0.75 * inch, 0.5 * inch, f"Generated: {generated_time}")
-
     def generate(self):
         shed = self.shed
 
@@ -989,7 +889,6 @@ class Buildsheet:
         if self.native_layout is not None:
             draw_native_page(c, self.native_layout, shed)
             c.showPage()
-            self.draw_options_page(c)
             c.save()
             self.buffer.seek(0)
             return self.buffer
@@ -1235,9 +1134,6 @@ class Buildsheet:
         # End page 1 (buildsheet image)
         c.showPage()
 
-        # Add page 2 with options list for invoice verification
-        self.draw_options_page(c)
-
         c.save()
         self.buffer.seek(0)
         if self.background_pdf_path:
@@ -1271,9 +1167,6 @@ class Buildsheet:
             output_page.merge_transformed_page(background_page, transform)
             output_page.merge_page(overlay_page)
             writer.add_page(output_page)
-
-            for page in overlay_reader.pages[1:]:
-                writer.add_page(page)
 
             merged = BytesIO()
             writer.write(merged)

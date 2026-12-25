@@ -126,7 +126,7 @@ def test_native_editor_preview_publish_and_duplicate(client, shed, brace):
         "Trim",
     ):
         assert label in page_text
-    assert "Shed Options List" in pages[1].extract_text()
+    assert len(pages) == 1
     layout.refresh_from_db()
     assert layout.layout_data["elements"] == []
 
