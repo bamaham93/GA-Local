@@ -14,7 +14,6 @@ import uuid
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
-from zoneinfo import ZoneInfo
 
 from delivery.services.load_ordering import mark_load_ordered
 from django.conf import settings
@@ -51,16 +50,10 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 logger = logging.getLogger(__name__)
 Status = NotificationDelivery.Status
 MAYBE_SENT = (Status.SENT, Status.SENDING, Status.UNCERTAIN)
-# The site's clock is UTC. The date on an order is the store's date.
-STORE_TIME = ZoneInfo("America/New_York")
 
 
 class PacketMissing(Exception):
     """The saved PDF is gone or is not the one that was released."""
-
-
-def store_today():
-    return timezone.localdate(timezone=STORE_TIME)
 
 
 def load_label(load):
@@ -391,7 +384,7 @@ def order_release(release, *, user, rule, optional, after_delivery):
             LoadRelease.objects.filter(pk=release.pk).update(
                 ordered_at=timezone.now(), ordered_by=user
             )
-            today = store_today()
+            today = timezone.localdate()
             # A revision keeps the load's first order date. Sheds added since get today's.
             Shed.objects.filter(
                 Q(load=load) | Q(contained_in_shed__load=load), order_date__isnull=True

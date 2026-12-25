@@ -7,6 +7,7 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from inventory.models import (
@@ -653,7 +654,12 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode()
-        self.assertNotIn("location.reload()", content)
+        # The time zone check on every page may reload once, before anything is shown.
+        time_zone_check = render_to_string(
+            "partials/local_time.html", request=resp.wsgi_request
+        ).strip()
+        self.assertEqual(content.count(time_zone_check), 1)
+        self.assertNotIn("location.reload()", content.replace(time_zone_check, ""))
         self.assertIn("htmx.ajax", content)
 
     def test_review_load_shows_mark_ordered_action(self):

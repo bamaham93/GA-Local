@@ -1,0 +1,13 @@
+{# Tells CrossCut this computer's time zone, so pages show local times. Inline, so it never holds up the page. #}
+<script{% if request.method == 'GET' %} data-reload="yes"{% endif %}>
+(() => {
+  const NAME = 'cc_timezone', script = document.currentScript;
+  const read = () => document.cookie.split('; ').find((part) => part.startsWith(`${NAME}=`))?.slice(NAME.length + 1);
+  let zone;
+  try { zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch { return; }
+  if (!zone || read() === zone) return;
+  document.cookie = `${NAME}=${zone}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+  // This page was made without knowing the zone, or for another one. Show it again, unless cookies are blocked.
+  if (read() === zone && script.dataset.reload === 'yes') location.reload();
+})();
+</script>

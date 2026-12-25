@@ -62,7 +62,7 @@ A note covers the problem as it read at the time. If the problem changes, the ch
 - **Revisions.** A release made after the load was ordered replaces the whole packet. The cover says REVISION, tells the shop to throw the old sheets away, lists what changed and what was taken off, and puts changed sheets first. "What changed" is required.
 - Releasing again before anything is ordered is not a revision.
 - Sending again always needs a second yes. A double click sends once.
-- Dates here use Eastern time.
+- Dates follow your computer's time zone.
 
 **Setup, once:** in the admin, add the shop's address to **Shed orders: always send to**, then turn on **Order to shed manufacturer** under Notification rules. It starts turned off. Everyone on the email can see the other addresses.
 

@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class CashAudit(models.Model):
@@ -19,4 +20,4 @@ class CashAudit(models.Model):
     notes = models.TextField(blank=True)
 
     def __str__(self):
-        return f"Cash Audit #{self.pk} on {self.created_at:%Y-%m-%d}"
+        return f"Cash Audit #{self.pk} on {timezone.localtime(self.created_at):%Y-%m-%d}"

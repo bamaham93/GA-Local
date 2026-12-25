@@ -19,7 +19,6 @@ NOTE: Width/Length remain CharField with TextChoices for a minimal migration.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -66,7 +65,7 @@ def build_sold_email_context(shed) -> dict[str, object]:
     return {
         "sender_name": "Jacob",
         "serial_number": shed.serial,
-        "year": f"{datetime.now().year}",
+        "year": f"{timezone.localdate().year}",
         "customer_code": shed.customer_code or "N/A",
         "size_style": f"{shed.width}x{shed.length} {shed.get_style_display()}",
         "color_rows": [(label, value) for label, value in color_rows if value],
@@ -833,7 +832,7 @@ class Shed(LifecycleModelMixin, models.Model):
             and implementing retry logic if needed in high-concurrency scenarios.
         """
         if year is None:
-            year = datetime.now().year
+            year = timezone.localdate().year
 
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"LS{year_suffix}{store_number}"
@@ -1010,7 +1009,7 @@ class Shed(LifecycleModelMixin, models.Model):
                 pk=load_id, received_date__isnull=True
             ).first()
             if load:
-                today = timezone.now().date()
+                today = timezone.localdate()
                 load.received_date = max(today, load.pickup_date or today)
                 load.save(update_fields=["received_date"])
 
@@ -1201,7 +1200,7 @@ class ShadeStructure(models.Model):
             and implementing retry logic if needed in high-concurrency scenarios.
         """
         if year is None:
-            year = datetime.now().year
+            year = timezone.localdate().year
 
         year_suffix = str(year)[-2:]  # Last 2 digits of year
         prefix = f"CL{year_suffix}{store_number}"
@@ -1252,7 +1251,7 @@ class ShadeStructure(models.Model):
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             # Use order_date year if available, otherwise current year
-            year = self.order_date.year if self.order_date else datetime.now().year
+            year = self.order_date.year if self.order_date else timezone.localdate().year
             self.serial = self.generate_next_serial(year=year)
         else:
             # Normalize serial to uppercase

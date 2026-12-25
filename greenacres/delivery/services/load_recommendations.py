@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 
 from delivery.models import (
@@ -10,6 +9,7 @@ from delivery.models import (
     LoadRecommendationScoringProfile,
 )
 from delivery.validators import LoadValidator, get_item_effective_length, item_key
+from django.utils import timezone
 from inventory.models import Shed, TruckLoad
 
 
@@ -140,7 +140,7 @@ def _base_score(shed: Shed, profile: LoadRecommendationScoringProfile) -> int:
         score += profile.gaga_to_order_weight
 
     if shed.order_date:
-        score += max((date.today() - shed.order_date).days, 0) * profile.order_age_weight
+        score += max((timezone.localdate() - shed.order_date).days, 0) * profile.order_age_weight
     return score
 
 

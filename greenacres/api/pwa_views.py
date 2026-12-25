@@ -120,7 +120,7 @@ def _static_asset_version() -> str:
 
 
 def _six_months_ago():
-    return timezone.now().date() - timedelta(days=180)
+    return timezone.localdate() - timedelta(days=180)
 
 
 class OfflineSyncResponseSerializer(serializers.Serializer):
@@ -168,8 +168,8 @@ class OfflineSyncView(APIView):
                 Q(order_date__gte=six_months_ago)
                 | Q(order_date__isnull=True, pickup_date__gte=six_months_ago)
                 | Q(order_date__isnull=True, pickup_date__isnull=True)
-                | Q(order_date__gt=timezone.now().date())
-                | Q(pickup_date__gt=timezone.now().date())
+                | Q(order_date__gt=timezone.localdate())
+                | Q(pickup_date__gt=timezone.localdate())
             )
             .select_related("load")
             .prefetch_related("option_links__option")
@@ -178,7 +178,7 @@ class OfflineSyncView(APIView):
         truckloads_qs = TruckLoad.objects.filter(
             Q(pickup_date__gte=six_months_ago)
             | Q(pickup_date__isnull=True, year__gte=timezone.now().year)
-            | Q(pickup_date__gt=timezone.now().date())
+            | Q(pickup_date__gt=timezone.localdate())
         )
 
         return Response(

@@ -6,7 +6,7 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
     {% if fetched_at %}
-      <small class="text-muted">Data last fetched: {{ fetched_at|date:"N j, Y, g:i A" }} UTC</small>
+      <small class="text-muted">Data last fetched: {{ fetched_at|date:"N j, Y, g:i A" }}</small>
     {% else %}
       <small class="text-muted text-warning">Fetch time unavailable</small>
     {% endif %}

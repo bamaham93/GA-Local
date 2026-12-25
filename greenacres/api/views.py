@@ -35,7 +35,7 @@ from .serializers import (
 
 def get_six_months_ago():
     """Calculate the date 6 months ago from today."""
-    return timezone.now().date() - timedelta(days=180)
+    return timezone.localdate() - timedelta(days=180)
 
 
 INCLUDE_OLD_PARAMETER = OpenApiParameter(
@@ -85,7 +85,7 @@ class TruckLoadViewSet(viewsets.ReadOnlyModelViewSet):
         return TruckLoad.objects.filter(
             Q(pickup_date__gte=six_months_ago)
             | Q(pickup_date__isnull=True, year__gte=timezone.now().year)
-            | Q(pickup_date__gt=timezone.now().date())  # Future dates
+            | Q(pickup_date__gt=timezone.localdate())  # Future dates
         )
 
     @extend_schema(
@@ -141,8 +141,8 @@ class ShedViewSet(viewsets.ModelViewSet):
             Q(order_date__gte=six_months_ago)
             | Q(order_date__isnull=True, pickup_date__gte=six_months_ago)
             | Q(order_date__isnull=True, pickup_date__isnull=True)
-            | Q(order_date__gt=timezone.now().date())  # Future order dates
-            | Q(pickup_date__gt=timezone.now().date())  # Future pickup dates
+            | Q(order_date__gt=timezone.localdate())  # Future order dates
+            | Q(pickup_date__gt=timezone.localdate())  # Future pickup dates
         )
 
     @extend_schema(
@@ -178,7 +178,7 @@ class ShedViewSet(viewsets.ModelViewSet):
         )
         response["Content-Disposition"] = (
             f'attachment; filename="sold-sheds-{scope}-'
-            f'{timezone.now().date().isoformat()}.json"'
+            f'{timezone.localdate().isoformat()}.json"'
         )
         return response
 

@@ -3,6 +3,7 @@ from io import BytesIO
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import black, red, white
 from reportlab.lib.units import inch
@@ -971,9 +972,7 @@ class Buildsheet:
 
         # Footer with date/time
         c.setFont("Helvetica-Oblique", 10)
-        from datetime import datetime
-
-        generated_time = datetime.now().strftime("%Y-%m-%d %H:%M")
+        generated_time = timezone.localtime().strftime("%Y-%m-%d %H:%M")
         c.drawString(0.75 * inch, 0.5 * inch, f"Generated: {generated_time}")
 
     def generate(self):
