@@ -40,6 +40,14 @@ from .serializers import (
     TruckLoadSerializer,
 )
 
+# Third-party files the offline app shell needs, as linked by base.html.
+PRECACHED_LIBRARIES = [
+    "vendor/bootstrap-5.3.3/bootstrap.min.css",
+    "vendor/bootstrap-5.3.3/bootstrap.bundle.min.js",
+    "vendor/htmx-1.9.12/htmx.min.js",
+    "vendor/sortable-4.1.7/sortable.min.css",
+]
+
 
 def manifest_view(request):
     """
@@ -95,6 +103,7 @@ def service_worker_view(request):
     context = {
         "cache_version": asset_version,
         "css_url": f"{static('css/stylesheet.css')}?v={asset_version}",
+        "vendor_urls": [static(path) for path in PRECACHED_LIBRARIES],
         "icon_192_url": static("icons/icon-192x192.png"),
         "icon_512_url": static("icons/icon-512x512.png"),
     }

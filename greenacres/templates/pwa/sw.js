@@ -14,8 +14,8 @@ const NETWORK_ONLY_PATH_PREFIXES = [
 // Precache list
 // Static asset URLs are injected by the Django view so they reflect the
 // WhiteNoise content-hashed filenames for the current build.
-// CDN-hosted dependencies (Bootstrap, HTMX, sortable) are cached by their
-// pinned CDN URL on first install; bump VERSION if any CDN URL changes.
+// Bootstrap, HTMX and sortable are served from static/vendor/, in folders
+// named for their version.
 // ---------------------------------------------------------------------------
 const PRECACHE_URLS = [
   '/',
@@ -25,12 +25,9 @@ const PRECACHE_URLS = [
   // Icons needed for the installed app shell
   '{{ icon_192_url }}',
   '{{ icon_512_url }}',
-  // CDN dependencies -- cached at install time so the app shell works offline.
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
-  'https://unpkg.com/htmx.org@1.9.12',
-  'https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.css',
-];
+  // Front-end libraries, so the app shell works offline.
+{% for url in vendor_urls %}  '{{ url }}',
+{% endfor %}];
 
 // ---------------------------------------------------------------------------
 // Install -- cache precache URLs
@@ -42,7 +39,7 @@ self.addEventListener('install', (event) => {
       .then(() => self.skipWaiting())
       .catch((error) => {
         console.error('SW install: precache failed:', error);
-        // Don't block install on CDN failures; log and continue.
+        // Don't block install on a failed download; log and continue.
       })
   );
 });
@@ -73,10 +70,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Skip cross-origin requests that are not CDN assets we explicitly manage.
-  const isOurOrigin = url.origin === self.location.origin;
-  const isManagedCDN = PRECACHE_URLS.some((u) => u === event.request.url);
-  if (!isOurOrigin && !isManagedCDN) return;
+  // Skip cross-origin requests; everything we cache is served by CrossCut.
+  if (url.origin !== self.location.origin) return;
 
   // Skip sensitive paths -- always go to network; never serve stale auth data.
   const isSensitive =
@@ -116,8 +111,7 @@ async function handleFetch(request) {
   // ----- Static assets -- cache-first, fall back to network -----
   const isStatic =
     url.pathname.startsWith('/static/') ||
-    request.url.match(/\.(css|js|png|jpg|jpeg|gif|svg|ico|woff|woff2)$/) ||
-    PRECACHE_URLS.includes(request.url);
+    request.url.match(/\.(css|js|png|jpg|jpeg|gif|svg|ico|woff|woff2)$/);
 
   if (isStatic) {
     const cached = await caches.match(request);
