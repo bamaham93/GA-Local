@@ -50,7 +50,9 @@ A note covers the problem as it read at the time. If the problem changes, the ch
 
 **Release and order** is on Load Review and on the load's readiness page. The two steps are separate.
 
-**1. Release the packet.** Locks one PDF: a cover page, then every shed's final buildsheet. It sends nothing and changes no shed or load. Open problems need a note, either one each in Order readiness or one reason for all of them. Only notes made in Order readiness reach the running list.
+**A release is a log entry, not a lock.** It records what was decided at that moment. The load and its sheds stay editable, so there is nothing to unlock. When something changes, release again. Earlier releases stay in the history.
+
+**1. Release the packet.** Saves one PDF: a cover page, then every shed's final buildsheet. It sends nothing and changes no shed or load. Open problems need a note, either one each in Order readiness or one reason for all of them. Only notes made in Order readiness reach the running list.
 
 **2. Order this load.** Emails that exact PDF and marks the load ordered. If the email fails, or its outcome is unknown, nothing is marked.
 
@@ -64,7 +66,7 @@ A note covers the problem as it read at the time. If the problem changes, the ch
 
 **Setup, once:** in the admin, add the shop's address to **Shed orders: always send to**, then turn on **Order to shed manufacturer** under Notification rules. It starts turned off. Everyone on the email can see the other addresses.
 
-**Where packets are kept:** `ORDER_PACKET_DIR`, normally `greenacres/order_packets/` on the server. Each is checked against its saved fingerprint before it is opened or sent. They are **not in the emailed database backup**, which would outgrow its limit. A packet ordered by email is also in the sender's Sent mail.
+**Where packets are kept:** `ORDER_PACKET_DIR`, normally `greenacres/order_packets/` on the server. Each is checked against its saved fingerprint before it is opened or sent. Nothing deletes them. They are **not in the emailed database backup**, which would outgrow its limit. A packet ordered by email is also in the sender's Sent mail.
 
 ## The running list
 
