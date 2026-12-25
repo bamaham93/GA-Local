@@ -1,23 +1,8 @@
 // Shows a clamp suggestion under each shed's clamp choice on Load Review. The planner still decides.
-import { factsFor, gap, isCurrent, shedDesign } from './load_shed.js';
+import { designsOf, factsFor, gap, isCurrent } from './load_shed.js';
 import { suggestClamps } from './clamp_rules.js';
 
 const LABELS = { required: 'Clamps required', review: 'Review', not_required: 'Not required', not_applicable: 'Not applicable' };
-
-function shapes(facts) {
-  const known = new Map();
-  return (id) => {
-    if (!known.has(id)) {
-      const shed = facts.sheds[id];
-      let result = { reason: shed?.reason || 'This shed is not on the load' };
-      if (shed?.design) {
-        try { result = shedDesign(shed); } catch (error) { console.error(error); result = { reason: 'The Designer could not read this shed' }; }
-      }
-      known.set(id, result);
-    }
-    return known.get(id);
-  };
-}
 
 /** What adding clamps to this shed would do to its deck. */
 function space(plan, id) {
@@ -36,7 +21,7 @@ async function show() {
   let results = null, problem = 'No suggestion could be worked out. Review the clamps yourself.';
   try {
     const facts = await factsFor(document.getElementById('load-real-view').dataset.url, plan);
-    if (isCurrent(facts, plan)) results = suggestClamps(plan, shapes(facts), facts.clamp_policy);
+    if (isCurrent(facts, plan)) results = suggestClamps(plan, designsOf(facts), facts.clamp_policy);
     else problem = 'This load changed somewhere else. Refresh the page for suggestions.';
   } catch (error) { console.error(error); }
   for (const target of targets) {

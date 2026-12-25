@@ -5,6 +5,7 @@ from delivery.constraints import (
     CLAMP_LENGTH_INCHES,
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
+    SIGNATURE_EAVES_INCHES,
 )
 from delivery.forms import (
     TrailerProfileForm,
@@ -355,6 +356,7 @@ def _build_review_plan(load, *, persist_assignments=False):
     visualization_defaults = {
         "margin_between_sheds_inches": MARGIN_BETWEEN_SHEDS_INCHES,
         "ned_eaves_per_side_inches": NED_EAVES_INCHES,
+        "signature_eaves_per_side_inches": SIGNATURE_EAVES_INCHES,
         "clamp_length_inches": CLAMP_LENGTH_INCHES,
     }
     visualization_defaults.update(load_item_configs.get("_defaults", {}))
@@ -846,10 +848,13 @@ def update_load_visualization_defaults(request, load_id):
     fields = (
         "margin_between_sheds_inches",
         "ned_eaves_per_side_inches",
+        "signature_eaves_per_side_inches",
         "clamp_length_inches",
     )
     defaults = {}
     for name in fields:
+        if name.startswith("signature") and not request.POST.get(name, "").strip():
+            continue  # not measured
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):

@@ -1,6 +1,6 @@
 # Shared shed geometry
 
-Issue #684, Phases 1 to 4. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
+Issue #684, Phases 1 to 5. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
 
 | File | Holds |
 | --- | --- |
@@ -74,6 +74,10 @@ The table under the drawing compares drawn and planned sizes. **It is for checki
 
 `static/delivery/clamp_rules.js` compares each roof line with the one directly ahead, in the browser, using `geometry.js`. `exposure` measures; `suggestClamps` applies the policy. `delivery/services/clamp_decisions.py` holds the policy settings, records each choice in `ClampDecision` and fingerprints the facts behind it. The rules are in `docs/shed-loading-policy.md`.
 
+## Space between items
+
+`static/delivery/spacing_rules.js` compares neighbors using `ends` (how far the roof and any porch reach past each gable) and `rakeBottom` (the underside of the roof edge) from `shedGeometry()`. `load_spacing.js` shows the results. The server sends only the allowances and whether Signature eaves are known.
+
 ## Loading Guide PDF and load email
 
 The server cannot draw a shed, so the browser draws the picture with the same models and posts it.
@@ -107,7 +111,7 @@ The guide's **Facing** column comes from the loading rules above. **Not known** 
 | --- | --- | --- | --- |
 | Wall height | Shared spec, or heights saved in the browser | Not used | Not used |
 | Overall height | From the roof shape | `ShedHeightProfile` by style (optional width) plus add-ons | Not used |
-| Eaves | 6 in along the slope on every shed; Quaker front 15 in | 7 in per end on Deluxe, **0 on Signature** | Not used |
+| Eaves | 6 in along the slope on every shed; Quaker front 15 in | 7 in per end on Deluxe. Signature is **not measured**, so none is allowed unless entered for the load | Not used |
 | Cupola | Drawn about 35 in (medium) or 41 in (large) above the ridge | 0. They ship unmounted | Not used |
 | Wall raise | 6, 12, 18 or 24 in | From the option or notes; 12 in default | Not used |
 | Opening widths | Shared spec | Not used | Shared spec |
@@ -141,6 +145,7 @@ A-Frame Garage 126. Cape Cod and Dutch Barn garages 129. Double-Wide 137 at 24 w
 
 ## Still open
 
+- Signature eaves at each gable end. The Designer draws about 7 in; the planner allows none.
 - Lantz's own peak heights, and every italic value above.
 - Garage walls are 7'4" by default, confirmed by Green Acres in December 2026. The Classic Garage is the exception at 6'4", checked on a 12 ft wide one. Garages and sheds of the same style have different walls.
 - Classic Garage door size to confirm. The Designer lets a garage door as short as 6'6" fit there, the size the catalog lists for the Cape Cod Garage with 6'4" walls.

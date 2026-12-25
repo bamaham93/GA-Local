@@ -144,7 +144,7 @@
     button.load-tag.selected {border-color: #073970; box-shadow: 0 0 0 2px #073970;}
     .compact .detail {display: none;}
     .compact button.load-tag strong {font-size: .65rem;}
-    #load-real-comparison td, #load-real-comparison th {white-space: normal; font-size: .8rem;}
+    #load-real-comparison :is(td, th), #load-spacing :is(td, th) {white-space: normal; font-size: .8rem;}
     .load-tag .flag {font-weight: 800; color: #7a3b00;}
     #load-visualization [role=button] {cursor: pointer;}
     #load-visualization .selected-cargo polygon,
@@ -285,6 +285,7 @@
           {% endif %}
         </div>
       </div>
+      <div id="load-spacing" class="mt-3"></div>
       <div id="load-real-comparison" class="mt-3" hidden></div>
       <details class="mt-3" id="load-dimensions">
         <summary class="fw-semibold">Dimensions and allowances</summary>
@@ -298,7 +299,7 @@
               <th colspan="3" scope="colgroup" class="text-center">Added allowances (in)</th>
               <th rowspan="2" scope="col" class="text-end">Length with allowances (ft)</th>
             </tr>
-            <tr><th class="text-end">NED eaves</th><th class="text-end">Clamps</th><th class="text-end">Gap after</th></tr>
+            <tr><th class="text-end">Eaves</th><th class="text-end">Clamps</th><th class="text-end">Gap after</th></tr>
           </thead>
           {% for deck in load_visualization.decks %}
             <tbody>
@@ -736,7 +737,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <p class="small text-muted">Changes save automatically for this load. The lower deck keeps at least 6 inches of front clearance. Each NED shed gets two eaves allowances. Only marked sheds get a clamp allowance.</p>
+          <p class="small text-muted">Changes save automatically for this load. The lower deck keeps at least 6 inches of front clearance. Each NED or Signature shed gets two eaves allowances. Only marked sheds get a clamp allowance.</p>
           <div class="mb-3">
             <label for="default-item-margin" class="form-label">Gap between consecutive items (inches)</label>
             <input class="form-control" id="default-item-margin" name="margin_between_sheds_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.margin_between_sheds_inches }}" required>
@@ -744,6 +745,11 @@
           <div class="mb-3">
             <label for="default-ned-eaves" class="form-label">NED eaves per side (inches)</label>
             <input class="form-control" id="default-ned-eaves" name="ned_eaves_per_side_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.ned_eaves_per_side_inches }}" required>
+          </div>
+          <div class="mb-3">
+            <label for="default-signature-eaves" class="form-label">Signature eaves per side (inches)</label>
+            <input class="form-control" id="default-signature-eaves" name="signature_eaves_per_side_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.signature_eaves_per_side_inches|default_if_none:'' }}" aria-describedby="signature-eaves-help">
+            <div class="form-text" id="signature-eaves-help">Leave blank until measured. Blank plans no room for them.</div>
           </div>
           <div>
             <label for="default-clamp-length" class="form-label">Clamp allowance (inches)</label>
@@ -901,5 +907,6 @@
 <script type="module" src="{% static 'delivery/load_real_view.js' %}"></script>
 <script type="module" src="{% static 'delivery/loading_guide.js' %}"></script>
 <script type="module" src="{% static 'delivery/load_clamps.js' %}"></script>
+<script type="module" src="{% static 'delivery/load_spacing.js' %}"></script>
 {% if is_management %}<script defer src="{% static 'delivery/load_edits.js' %}"></script>{% endif %}
 {% endblock %}

@@ -40,3 +40,8 @@ def test_shed_geometry_matches_known_sizes_and_the_drawn_model():
 @pytest.mark.ultra_fast
 def test_clamp_suggestions_follow_the_draft_policy():
     run_node("clamp_rules.mjs")
+
+
+@pytest.mark.ultra_fast
+def test_spacing_between_neighbors():
+    run_node("spacing_rules.mjs")

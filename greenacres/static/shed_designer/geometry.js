@@ -135,8 +135,21 @@ function overallSize(roof, width, surface, protrusions) {
   };
 }
 
+/** How far the rake and fascia boards hang below the roof underside. */
+export const rakeDrop = (trimLevel) => ft(SPEC.rakeDrop[trimLevel] ?? SPEC.rakeDrop.signature);
+
+/** Bottom of the roof edge at a gable end, at z: the roof's own thickness and the rake board under it. */
+function rakeBottom(roof, surface, drop) {
+  if (roof.hip) return () => roof.hip.eaveUnder - drop; // the corners of a hip roof are its lowest edge
+  return (z) => {
+    const i = Math.max(1, surface.findIndex(([end]) => z <= end + 1e-6));
+    const [z1, y1] = surface[i - 1], [z2, y2] = surface[i];
+    return heightAt(surface, z, Math.min(y1, y2)) - (roof.thickness + drop) * Math.hypot(1, (y2 - y1) / (z2 - z1));
+  };
+}
+
 /** Physical shape of the building. Heights are above the skid bottoms.
- *  cfg: { style: roof shape, width, length, wallFront, wallBack, porch, vents } */
+ *  cfg: { style: roof shape, width, length, wallFront, wallBack, porch, vents, trimLevel } */
 export function shedGeometry(cfg) {
   const { length, width } = cfg;
   const spec = SPEC.roofs[cfg.style] || SPEC.roofs.gable;
@@ -165,6 +178,9 @@ export function shedGeometry(cfg) {
   const protrusions = spec.shape === 'lean' ? [] : roofProtrusions(cfg.vents, Math.max(...surface.map(([, y]) => y)));
   return {
     surface, protrusions, bounds: overallSize(roof, width, surface, protrusions),
+    /** How far the roof and any porch reach past each gable wall. */
+    ends: { left: overhang + ft(SPEC.trimBoard) + porch, right: overhang + ft(SPEC.trimBoard) },
+    rakeBottom: rakeBottom(roof, surface, rakeDrop(cfg.trimLevel)),
     length, width, porch, profile, backWallTop, frontWallTop, roof,
     floorHeight: FLOOR_HEIGHT,
     deepFront: frontOverhang > overhang,

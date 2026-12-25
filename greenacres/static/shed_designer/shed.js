@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
+import { rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
 const DEG = Math.PI / 180;
@@ -264,7 +264,7 @@ export function buildShed(cfg) {
   const { thickness: t, length: lenTotal, xCenter } = geo.roof;
   const roofMat = roofMaterial(cfg, T);
   let hip = null;                        // hip roof ridge, for vents and cupola
-  if (geo.roof.hip) hip = addHipRoof(g, cfg, roofMat, trim, geo.roof, ne ? 0.4 : 0.23);
+  if (geo.roof.hip) hip = addHipRoof(g, cfg, roofMat, trim, geo.roof, rakeDrop(cfg.trimLevel));
   else for (const { from: [z1, y1], to: [z2, y2], along: [uz, uy], angle } of geo.roof.slopes) {
     if (geo.deepFront && z2 > W / 2) addOverhangBrackets(g, siding, trim, L, W, frontH, z2, y2);
     const segLen = Math.hypot(z2 - z1, y2 - y1);
@@ -278,7 +278,7 @@ export function buildShed(cfg) {
     g.add(slab);
   }
   // Rake boards and fascia, shaped from this style's roof line so they meet cleanly at any pitch
-  if (!hip) addRakesAndFascia(g, trim, prof, geo.roof.slopes[0].from, geo.roof.slopes.at(-1).to, t, ne ? 0.4 : 0.23, lenTotal, xCenter);
+  if (!hip) addRakesAndFascia(g, trim, prof, geo.roof.slopes[0].from, geo.roof.slopes.at(-1).to, t, rakeDrop(cfg.trimLevel), lenTotal, xCenter);
   if (ne) {
     // Frieze boards: a wide band along the top of the long walls and across each gable end at eave height
     g.add(box(L, FRIEZE, 0.06, trim, 0, frontH - FRIEZE / 2, W / 2 + 0.04));
@@ -671,7 +671,7 @@ function addOverhangBrackets(g, siding, trim, L, W, wallTop, tipZ, tipY) {
 }
 
 /* Four-sided hip roof (Provincial): Cape Cod pitch on every side, short ridge along the length. */
-function addHipRoof(g, cfg, roofMat, trim, { hip, xCenter: xc }, below = 0.23) {
+function addHipRoof(g, cfg, roofMat, trim, { hip, xCenter: xc }, below) {
   const { halfWidth: hw, halfLength: hl, eaveUnder, eaveY, ridgeY, ridgeHalf: rl } = hip;
   const E = (sx, sz) => new THREE.Vector3(xc + sx * hl, eaveY, sz * hw);
   const R = (sx) => new THREE.Vector3(xc + sx * rl, ridgeY, 0);
