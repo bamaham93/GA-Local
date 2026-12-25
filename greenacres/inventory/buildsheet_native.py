@@ -6,7 +6,16 @@ from reportlab.lib.colors import HexColor, black, white
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from .buildsheet_floorplan import draw_floorplan
-from .buildsheet_style import STROKE_KEY, draw_underline, font_name, style_values
+from .buildsheet_style import (
+    LINE_WIDTH,
+    MARK_WIDTH,
+    STANDARD_WIDTHS,
+    STROKE_KEY,
+    default_widths,
+    draw_underline,
+    font_name,
+    style_values,
+)
 from .buildsheet_text import dynamic_text_values, substitute_dynamic_text
 from .models import Shed, ShedOption
 
@@ -189,7 +198,10 @@ def validate_native(data):
         raise ValueError(
             "One or more selection rules reference a shed option that no longer exists."
         )
-    return {"format": NATIVE_FORMAT, "elements": normalized}
+    result = {"format": NATIVE_FORMAT, "elements": normalized}
+    if defaults := default_widths(data.get("defaults", {})):
+        result["defaults"] = defaults
+    return result
 
 
 def _rules(elements):
@@ -316,10 +328,12 @@ def draw_native_page(pdf, data, shed=None):
     elements = data["elements"]
     values = dynamic_text_values(shed) if shed else {}
     selected = selected_marks(elements, shed)
+    widths = STANDARD_WIDTHS | data.get("defaults", {})
     for index, element in enumerate(elements):
         # Each element gets its own graphics state so styles cannot leak.
         pdf.saveState()
-        pdf.setLineWidth(element.get(STROKE_KEY, 0.7))
+        default = widths[MARK_WIDTH if element["type"] == "option" else LINE_WIDTH]
+        pdf.setLineWidth(element.get(STROKE_KEY, default))
         _draw_element(pdf, element, index, shed, selected, values)
         pdf.restoreState()
 
@@ -334,7 +348,7 @@ def _draw_element(pdf, element, index, shed, selected, values):
     )
     if kind == "floorplan":
         # The floorplan keeps its own linework.
-        pdf.setLineWidth(0.7)
+        pdf.setLineWidth(STANDARD_WIDTHS[LINE_WIDTH])
         draw_floorplan(pdf, rect, shed)
         return
     if kind == "table":

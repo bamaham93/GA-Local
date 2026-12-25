@@ -16,6 +16,7 @@
     <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
         <div>
             <button class="btn btn-success" id="save-layout" type="button">Save Layout</button>
+            <button class="btn btn-outline-primary" id="open-line-defaults" type="button">Line defaults</button>
             <div class="form-check mt-2">
                 <input type="checkbox" id="use-layout-default" class="form-check-input"{% if layout.is_default %} checked{% endif %}>
                 <label for="use-layout-default" class="form-check-label">Use for standard buildsheet downloads</label>
@@ -87,6 +88,28 @@
         </div>
     </div>
 </div>
+<dialog id="line-defaults" class="border rounded p-4" style="max-width: 28rem;" aria-labelledby="line-defaults-title">
+    <form method="dialog" id="line-defaults-form">
+        <h3 class="h5" id="line-defaults-title">Line defaults for this sheet</h3>
+        <p class="text-muted">Used by every element without its own line width.</p>
+        <div class="mb-3">
+            <label class="form-label" for="mark_width_pt">Option circles and squares (pt)</label>
+            <input class="form-control" type="number" id="mark_width_pt" min="0.25" max="6" step="0.25">
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="line_width_pt">Boxes and table lines (pt)</label>
+            <input class="form-control" type="number" id="line_width_pt" min="0.25" max="6" step="0.25">
+            <div class="form-text">Leave either one blank for the standard width.</div>
+        </div>
+        <div class="form-check mb-3" id="line-defaults-own" hidden>
+            <input class="form-check-input" type="checkbox" id="line-defaults-reset">
+            <label class="form-check-label" for="line-defaults-reset"><span id="line-defaults-count"></span>. Use these defaults there too.</label>
+        </div>
+        <button class="btn btn-primary" type="submit">Apply</button>
+        <button class="btn btn-outline-secondary" type="button" id="cancel-line-defaults">Cancel</button>
+    </form>
+</dialog>
+{{ line_defaults|json_script:"native-line-defaults" }}
 {{ elements|json_script:"native-data" }}
 {{ shed_options|json_script:"native-options" }}
 {{ dynamic_text_fields|json_script:"native-tokens" }}

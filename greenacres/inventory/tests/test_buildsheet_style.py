@@ -199,3 +199,41 @@ def test_overlay_save_persists_and_rejects_styles(client):
     layout.refresh_from_db()
     assert layout.layout_data["note"]["stroke_width_pt"] == 1.25
     assert layout.audit_logs.count() == 1
+
+
+def marked_option(**extra):
+    return box(type="option", rule={"default": True}, **extra)
+
+
+def layout_widths(*elements, **defaults):
+    buffer = BytesIO()
+    pdf = Canvas(buffer, pagesize=(612, 792))
+    draw_native_page(
+        pdf, validate_native({**native(*elements), "defaults": defaults})
+    )
+    pdf.save()
+    return drawn(buffer.getvalue())[1]
+
+
+def test_option_marks_are_thicker_than_other_lines_by_default():
+    assert render_native(marked_option(), box(y=80))[1][-2:] == [2, 0.7]
+
+
+def test_a_sheet_can_set_its_own_line_defaults():
+    elements = marked_option(), box(y=80), marked_option(y=140, stroke_width_pt=4)
+    assert layout_widths(*elements, mark_width_pt=3)[-3:] == [3, 0.7, 4]
+    assert layout_widths(*elements, line_width_pt=1.5)[-3:] == [2, 1.5, 4]
+
+
+def test_line_defaults_are_kept_only_when_set():
+    assert "defaults" not in validate_native({**native(box()), "defaults": {}})
+    saved = validate_native({**native(box()), "defaults": {"mark_width_pt": 3}})
+    assert saved["defaults"] == {"mark_width_pt": 3}
+
+
+@pytest.mark.parametrize(
+    "bad", [[], None, {"mark_width_pt": 7}, {"mark_width_pt": "2"}, {"other": 1}]
+)
+def test_bad_line_defaults_are_refused(bad):
+    with pytest.raises(ValueError):
+        validate_native({**native(box()), "defaults": bad})
