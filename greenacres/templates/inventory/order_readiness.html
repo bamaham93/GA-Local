@@ -7,19 +7,13 @@
     {% with active_load_workspace_tab="orders" %}{% include "partials/load_workspace_tabs.html" %}{% endwith %}
   {% endif %}
   <h1 class="h2 mb-1">{{ heading }}</h1>
-  <p class="text-muted">{% if load %}The load and every shed on it.{% else %}Every shed in To Order.{% endif %} These checks do not stop ordering or printing.</p>
+  <p class="text-muted">{% if load %}The load and every shed on it.{% else %}Every shed in To Order.{% endif %} These checks do not stop ordering or printing. To continue with one open, say why.</p>
+  <p>{% if load and total %}<a class="btn btn-primary" href="{% url 'load_buildsheets_pdf' load.id %}" target="_blank" rel="noopener noreferrer">All buildsheets for this load (PDF)</a> {% endif %}<a class="btn btn-outline-secondary" href="{% url 'order_gaps' %}">What CrossCut couldn't do</a></p>
 
   {% if load_readiness %}
     <section class="border rounded bg-white p-3 mb-4">
       <h2 class="h5">Load <span class="badge {{ load_readiness.badge }}">{{ load_readiness.label }}</span></h2>
-      <ul class="list-unstyled mb-0">
-        {% for check in load_readiness.checks %}
-          {% if show == "all" or check.open %}
-          <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span> <strong>{{ check.name }}.</strong> {{ check.detail }}
-            {% if check.open and check.url %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
-          {% endif %}
-        {% endfor %}
-      </ul>
+      {% include "inventory/includes/order_checks.html" with checks=load_readiness.checks subject="load" subject_id=load.pk can_note=can_note_load %}
     </section>
   {% endif %}
 
@@ -36,25 +30,20 @@
     <section class="border rounded bg-white p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between gap-2">
         <h2 class="h5 mb-1">{{ shed.serial }} <span class="badge {{ row.badge }}">{{ row.label }}</span></h2>
-        <a class="btn btn-sm btn-outline-primary" href="{% url 'order_verification' shed.id %}">Compare order</a>
+        <div><a class="btn btn-sm btn-outline-primary" href="{% url 'order_verification' shed.id %}">Compare order</a>
+          <a class="btn btn-sm btn-outline-primary" href="{% url 'shed_sheets' shed.id %}">Buildsheet</a></div>
       </div>
       <p class="mb-2">{{ shed.width }} × {{ shed.length }} {{ shed.get_style_display }}{% if not shed.NED %} · Signature{% endif %}
         · Customer {{ shed.customer_code|default:"not set" }}
         {% if row.verification.invoice_number %}· Invoice {{ row.verification.invoice_number }}{% endif %}
         · {{ shed.manufacturer|default:"Manufacturer not set" }}
         {% if not load %}· {% if shed.load %}<a href="{% url 'load_order_readiness' shed.load_id %}">{{ shed.load }}</a>{% else %}No load{% endif %}{% endif %}</p>
-      <ul class="list-unstyled mb-0">
-        {% for check in row.checks %}
-          {% if show == "all" or check.open %}
-          <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span> <strong>{{ check.name }}.</strong> {{ check.detail }}
-            {% if check.open and check.url %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
-          {% endif %}
-        {% endfor %}
-      </ul>
+      {% include "inventory/includes/order_checks.html" with checks=row.checks subject="shed" subject_id=shed.pk can_note=row.can_note %}
     </section>
     {% endwith %}
   {% empty %}
     <p>{% if total %}Nothing needs attention.{% else %}No sheds here.{% endif %}</p>
   {% endfor %}
+  {% include "inventory/includes/order_gap_list.html" %}
 </div>
 {% endblock %}

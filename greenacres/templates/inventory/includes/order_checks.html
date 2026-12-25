@@ -1,0 +1,45 @@
+{# Checks with a way to go ahead. Needs: checks, subject ("shed" or "load"), subject_id, can_note, reasons. #}
+<ul class="list-unstyled mb-0">
+  {% for check in checks %}
+    {% if show != "open" or check.open %}
+    <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span> <strong>{{ check.name }}.</strong> {{ check.detail }}
+      {% if check.open and check.url and check.action and check.key != hide_action %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}
+      {% if check.note %}
+        <div class="ms-3 border-start ps-2 small">
+          {{ check.note.get_reason_display }}{% if check.note.gap %}: <a href="{% url 'order_gap_edit' check.note.gap_id %}">{{ check.note.gap }}</a>{% endif %}.
+          {{ check.note.note }}
+          <span class="text-muted">{{ check.note.created_by.get_full_name|default:check.note.created_by.username|default:"Former user" }}, {{ check.note.created_at|date:"M j, g:i A" }}</span>
+          {% if can_note %}<form method="post" action="{% url 'order_note_withdraw' check.note.pk %}" class="d-inline no-print">{% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-link btn-sm p-0 align-baseline">Undo</button></form>{% endif %}
+        </div>
+      {% elif check.open and can_note %}
+        <details class="ms-3 no-print">
+          <summary class="small text-primary">Go ahead anyway</summary>
+          <form method="post" action="{% url 'order_note' subject subject_id %}" class="row g-2 my-1" style="max-width: 44rem;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="hidden" name="check" value="{{ check.key }}">
+            <input type="hidden" name="problem" value="{{ check.detail }}">
+            <div class="col-sm-6">
+              <label class="form-label mb-0 small" for="reason-{{ subject }}-{{ subject_id }}-{{ check.key }}">Reason</label>
+              <select class="form-select form-select-sm" id="reason-{{ subject }}-{{ subject_id }}-{{ check.key }}" name="reason" required data-gap-reason>
+                <option value="">Choose…</option>
+                {% for value, label in reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label mb-0 small" for="gap-{{ subject }}-{{ subject_id }}-{{ check.key }}">What couldn't CrossCut do?</label>
+              <input class="form-control form-control-sm" id="gap-{{ subject }}-{{ subject_id }}-{{ check.key }}" name="gap" maxlength="120" list="order-gaps" autocomplete="off" placeholder="Only if CrossCut can't handle it">
+            </div>
+            <div class="col-12">
+              <label class="form-label mb-0 small" for="note-{{ subject }}-{{ subject_id }}-{{ check.key }}">Why it's all right to continue</label>
+              <input class="form-control form-control-sm" id="note-{{ subject }}-{{ subject_id }}-{{ check.key }}" name="note" maxlength="500" required autocomplete="off">
+            </div>
+            <div class="col-12"><button class="btn btn-sm btn-primary">Save note</button></div>
+          </form>
+        </details>
+      {% endif %}
+    </li>
+    {% endif %}
+  {% endfor %}
+</ul>

@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container-xl py-4">
+  <p class="mb-2"><a href="{% url 'order_readiness' %}">← Order readiness</a></p>
+  <h1 class="h2 mb-1">What CrossCut couldn't do</h1>
+  <p class="text-muted">Collected from sheds that went ahead anyway or needed a hand-drawn sheet. The most frequent are first.</p>
+  {% if open_gaps %}
+  <div class="table-responsive"><table class="table table-bordered align-middle bg-white">
+    <thead class="table-light"><tr><th>Problem</th><th>Times</th><th>Notes</th><th>Hand-drawn</th><th>Last seen</th></tr></thead>
+    <tbody>{% for gap in open_gaps %}<tr>
+      <th scope="row"><a href="{% url 'order_gap_edit' gap.pk %}">{{ gap.title }}</a>{% if gap.link %} · <a class="small fw-normal" href="{{ gap.link }}" rel="noopener">tracked</a>{% endif %}</th>
+      <td>{{ gap.uses }}</td><td>{{ gap.note_count }}</td><td>{{ gap.sheet_count }}</td><td>{{ gap.last_seen|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>Nothing on the list.</p>{% endif %}
+  {% if fixed_gaps %}
+  <details class="mb-3"><summary>Fixed ({{ fixed_gaps|length }})</summary>
+    <ul class="mt-2">{% for gap in fixed_gaps %}<li><a href="{% url 'order_gap_edit' gap.pk %}">{{ gap.title }}</a> <span class="text-muted">· {{ gap.uses }} time{{ gap.uses|pluralize }}, fixed {{ gap.fixed_at|date:"M j, Y" }}</span></li>{% endfor %}</ul>
+  </details>{% endif %}
+  {% if others %}
+  <h2 class="h5 mt-4">Checks passed over for other reasons</h2>
+  <p class="text-muted">One that comes up often may be a check that is too strict.</p>
+  <ul>{% for row in others %}<li>{{ row.check_name }}: {{ row.reason|lower }} · {{ row.uses }} time{{ row.uses|pluralize }}</li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% endblock %}

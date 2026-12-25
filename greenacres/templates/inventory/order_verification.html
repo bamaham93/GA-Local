@@ -29,13 +29,8 @@
 
   {% if problem %}<div class="alert alert-warning" role="alert">{{ problem }}</div>{% endif %}
 
-  <ul class="list-unstyled mb-4 no-print">
-    {% for check in readiness.checks %}
-      <li class="mb-1"><span class="badge {{ check.badge }}">{{ check.label }}</span>
-        <strong>{{ check.name }}.</strong> {{ check.detail }}
-        {% if check.url and check.action and check.key != "verified" %}<a href="{{ check.url }}">{{ check.action }}</a>{% endif %}</li>
-    {% endfor %}
-  </ul>
+  <div class="mb-4 no-print">{% include "inventory/includes/order_checks.html" with checks=readiness.checks subject="shed" subject_id=shed.pk can_note=can_verify hide_action="verified" %}
+    <a href="{% url 'shed_sheets' shed.id %}">Buildsheet and hand-drawn sheets</a></div>
 
   <form method="post" class="row g-4">
     {% csrf_token %}
@@ -135,5 +130,6 @@
       </section>
     </div>
   </form>
+  {% include "inventory/includes/order_gap_list.html" %}
 </div>
 {% endblock %}

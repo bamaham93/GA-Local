@@ -1,16 +1,17 @@
 """Is this shed, or this load, ready to order? (issue #686)
 
-Checks only report. They do not change a shed's stage and they do not stop the
+Checks only report. Someone can go ahead with an open one by noting why (OrderNote). They do not change a shed's stage and they do not stop the
 existing ordering, printing or load actions.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.db.models import Q
 from django.urls import reverse
-from inventory.models import OrderVerification, Shed
+from inventory.models import OrderNote, OrderVerification, Shed, ShedSheet
+from inventory.services.order_documents import current_sheets
 from inventory.services.order_spec import (
     PLACED,
     build_order_spec,
@@ -23,20 +24,18 @@ from inventory.services.order_spec import (
 from greenacres.designer_colors import PART_FIELDS
 
 READY, REVIEW, BLOCKED = "ready", "review", "blocked"
-NOT_APPLICABLE, NOT_TRACKED = "na", "untracked"
+NOT_APPLICABLE = "na"
 LABELS = {
     READY: "Ready",
     REVIEW: "Review required",
-    BLOCKED: "Blocked",
+    BLOCKED: "Problem",
     NOT_APPLICABLE: "Not applicable",
-    NOT_TRACKED: "Not tracked yet",
 }
 BADGES = {
     READY: "text-bg-success",
     REVIEW: "text-bg-warning",
     BLOCKED: "text-bg-danger",
     NOT_APPLICABLE: "text-bg-light border",
-    NOT_TRACKED: "text-bg-light border",
 }
 _ORDER = {BLOCKED: 0, REVIEW: 1, READY: 2}
 
@@ -49,18 +48,20 @@ class Check:
     detail: str
     url: str = ""
     action: str = ""
+    context: str = ""  # a note stops counting when this changes
+    note: object = None
 
     @property
     def label(self):
-        return LABELS[self.state]
+        return "Going ahead" if self.note else LABELS[self.state]
 
     @property
     def badge(self):
-        return BADGES[self.state]
+        return "text-bg-info" if self.note else BADGES[self.state]
 
     @property
     def open(self):
-        return self.state in (REVIEW, BLOCKED)
+        return self.state in (REVIEW, BLOCKED) and not self.note
 
 
 @dataclass
@@ -72,7 +73,11 @@ class Readiness:
 
     @property
     def state(self):
-        states = [check.state for check in self.checks if check.state in _ORDER]
+        states = [
+            check.state
+            for check in self.checks
+            if check.state in _ORDER and not check.note
+        ]
         return min(states, key=_ORDER.get, default=READY)
 
     @property
@@ -86,6 +91,56 @@ class Readiness:
     @property
     def open_checks(self):
         return [check for check in self.checks if check.open]
+
+
+def with_notes(checks, **subject):
+    """Attach the newest note that still describes each open problem."""
+    notes = {}
+    for note in OrderNote.objects.filter(
+        withdrawn_at__isnull=True, **subject
+    ).select_related("created_by", "gap"):
+        notes.setdefault((note.check_key, note.problem, note.context), note)
+    return [
+        (
+            replace(check, note=notes.get((check.key, check.detail, check.context)))
+            if check.open
+            else check
+        )
+        for check in checks
+    ]
+
+
+def _person(user):
+    return (user.get_full_name() or user.username) if user else "a former user"
+
+
+def buildsheet_check(shed, fingerprint):
+    sheets = current_sheets(shed)
+    url = reverse("shed_sheets", args=[shed.pk])
+    if not sheets:
+        return Check("buildsheet", "Buildsheet", READY, "CrossCut's own.", url)
+    stale = [sheet for sheet in sheets if sheet.fingerprint != fingerprint]
+    if stale:
+        return Check(
+            "buildsheet",
+            "Buildsheet",
+            REVIEW,
+            f"The shed changed after {_person(stale[-1].uploaded_by)} uploaded a sheet "
+            f"on {stale[-1].uploaded_at:%b %d, %Y}. Check that the sheet is still right.",
+            url,
+            "Open sheets",
+            context=fingerprint,
+        )
+    own = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.REPLACE]
+    extra = sum(sheet.pages for sheet in sheets if sheet.kind == ShedSheet.Kind.EXTRA)
+    text = (
+        f"Your own, uploaded by {_person(own[-1].uploaded_by)}"
+        if own
+        else "CrossCut's own"
+    )
+    if extra:
+        text += f", plus {extra} extra page{'s' if extra > 1 else ''}"
+    return Check("buildsheet", "Buildsheet", READY, text + ".", url)
 
 
 def verification_check(shed, verification, fingerprint):
@@ -109,7 +164,7 @@ def verification_check(shed, verification, fingerprint):
         )
         return Check("verified", name, REVIEW, detail, url, "Compare")
     who = verification.verified_by
-    by = (who.get_full_name() or who.username) if who else "a former user"
+    by = _person(who)
     when = f"{verification.verified_at:%b %d, %Y}"
     if verification.fingerprint != fingerprint:
         return Check(
@@ -229,23 +284,21 @@ def approval_check(shed):
 
 
 def shed_readiness(shed):
-    lines = build_order_spec(shed)
+    lines, fingerprint = build_order_spec(shed), spec_fingerprint(shed)
     verification = shed.order_verifications.select_related("verified_by").first()
     checks = [
-        verification_check(shed, verification, spec_fingerprint(shed)),
+        # Going ahead without a comparison covers this specification only.
+        replace(
+            verification_check(shed, verification, fingerprint), context=fingerprint
+        ),
         details_check(shed, lines),
         placement_check(shed, lines),
         approval_check(shed),
-        Check(
-            "buildsheet",
-            "Final buildsheet",
-            NOT_TRACKED,
-            "Print it from the current record. CrossCut does not keep an approved copy yet.",
-            reverse("filled_form", args=[shed.pk]),
-            "Buildsheet",
-        ),
+        buildsheet_check(shed, fingerprint),
     ]
-    return Readiness(shed, checks, lines=lines, verification=verification)
+    return Readiness(
+        shed, with_notes(checks, shed=shed), lines=lines, verification=verification
+    )
 
 
 def load_sheds(load):
@@ -327,4 +380,4 @@ def load_readiness(load, visualization):
             ),
         ),
     ]
-    return Readiness(load, checks)
+    return Readiness(load, with_notes(checks, load=load))

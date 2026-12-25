@@ -7,6 +7,16 @@ from .designer_create import designer_create
 from .designer_import import designer_import_preview, designer_open
 from .designer_layout import designer_layout, floorplan_route
 from .designer_update import designer_update
+from .order_packet_views import (
+    load_buildsheets_pdf,
+    order_gap_edit,
+    order_gaps,
+    order_note,
+    order_note_withdraw,
+    shed_sheet_pdf,
+    shed_sheet_remove,
+    shed_sheets,
+)
 from .order_views import load_order_readiness, order_readiness, order_verification
 from .views_search import search_sheds
 
@@ -21,6 +31,26 @@ urlpatterns = [
         "sheds/<int:shed_id>/compare-order/",
         order_verification,
         name="order_verification",
+    ),
+    path(
+        "order-readiness/loads/<int:load_id>/buildsheets.pdf",
+        load_buildsheets_pdf,
+        name="load_buildsheets_pdf",
+    ),
+    path("order-readiness/gaps/", order_gaps, name="order_gaps"),
+    path("order-readiness/gaps/<int:pk>/", order_gap_edit, name="order_gap_edit"),
+    path(
+        "order-readiness/<str:subject>/<int:pk>/note/", order_note, name="order_note"
+    ),
+    path(
+        "order-readiness/notes/<int:pk>/withdraw/",
+        order_note_withdraw,
+        name="order_note_withdraw",
+    ),
+    path("sheds/<int:shed_id>/sheets/", shed_sheets, name="shed_sheets"),
+    path("sheds/sheets/<int:pk>/pdf/", shed_sheet_pdf, name="shed_sheet_pdf"),
+    path(
+        "sheds/sheets/<int:pk>/remove/", shed_sheet_remove, name="shed_sheet_remove"
     ),
     path("set-tags/audit/", set_tag_audit_views.audit, name="set_tag_audit"),
     path("set-tags/audit/pdf/", set_tag_audit_views.audit_pdf, name="set_tag_audit_pdf"),

@@ -2103,4 +2103,5 @@ class FloorplanPlacement(models.Model):
         )
 
 
+from .order_packet_models import OrderGap, OrderNote, ShedSheet  # noqa: E402,F401
 from .order_verification_models import OrderVerification  # noqa: E402,F401

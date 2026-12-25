@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container-xl py-4">
+  <p class="mb-2"><a href="{% url 'order_gaps' %}">← What CrossCut couldn't do</a></p>
+  <h1 class="h2">{{ gap.title }}</h1>
+  {% if can_edit %}
+  <form method="post" class="border rounded bg-white p-3 mb-4" style="max-width: 40rem;">{% csrf_token %}
+    <div class="mb-3"><label class="form-label" for="id_title">Name</label>
+      <input class="form-control" id="id_title" name="title" maxlength="120" required value="{{ form.title.value|default:'' }}">
+      <div class="form-text">Use the name of another entry to combine the two.</div>
+      {% for error in form.title.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    <div class="mb-3"><label class="form-label" for="id_link">Link to the fix</label>
+      <input class="form-control" id="id_link" name="link" type="url" value="{{ form.link.value|default:'' }}" placeholder="A GitHub issue, for example">
+      {% for error in form.link.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="id_fixed" name="fixed" {% if form.fixed.value %}checked{% endif %}>
+      <label class="form-check-label" for="id_fixed">Fixed. It comes back if someone reports it again.</label></div>
+    <button class="btn btn-primary">Save</button>
+  </form>{% endif %}
+  <h2 class="h5">Where it came up</h2>
+  {% for sheet in sheets %}<div class="border-top py-2"><a href="{% url 'shed_sheets' sheet.shed_id %}">{{ sheet.shed.serial }}</a> · hand-drawn sheet{% if sheet.note %}: {{ sheet.note }}{% endif %}
+    <span class="text-muted small">{{ sheet.uploaded_by.get_full_name|default:sheet.uploaded_by.username|default:"Former user" }}, {{ sheet.uploaded_at|date:"M j, Y" }}</span></div>{% endfor %}
+  {% for note in notes %}<div class="border-top py-2">{% if note.shed %}<a href="{% url 'order_verification' note.shed_id %}">{{ note.shed.serial }}</a>{% else %}<a href="{% url 'load_order_readiness' note.load_id %}">{{ note.load }}</a>{% endif %}
+    · {{ note.check_name }}: {{ note.note }} <div class="small text-muted">{{ note.problem }} · {{ note.created_by.get_full_name|default:note.created_by.username|default:"Former user" }}, {{ note.created_at|date:"M j, Y" }}{% if note.withdrawn_at %} · undone{% endif %}</div></div>{% endfor %}
+  {% if not notes and not sheets %}<p>Nothing yet.</p>{% endif %}
+</div>
+{% endblock %}
