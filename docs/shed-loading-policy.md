@@ -26,6 +26,7 @@ These are proposed company rules for protecting shingle roofs. Confirm them with
 | First lower-deck shingle roof with no shielding shed ahead | Mark **Clamps required**. |
 | A lower shingle roof projects past either side of the shed ahead or rises above its roofline | Mark **Clamps required**. |
 | The entire lower shed sits behind a shed at least as wide, stays inside its side edges and rises no higher | Consider **No clamps** only after confirming full shielding and the approved roof procedure. This is also the possible exception when a top-deck shed shields the first lower shed. |
+| Any dormer with shingles | Mark **Clamps required**, on the dormer's leading edge too. A dormer is never sheltered enough to go without. |
 | Metal roof, kit, uncertain exposure, missing height or conflicting instructions | Leave **Review clamps** until the planner verifies the applicable procedure. Record the decision before handoff. |
 
 Recheck the moved shed and any shed whose neighbor ahead changed. Recheck all roofs after changing trailers, deck assignments or heights. A saved decision records the planner's last choice. CrossCut never changes it automatically.
@@ -36,8 +37,8 @@ Load Review suggests a decision for each shed from its real roof shape and the d
 
 | Suggestion | When |
 | --- | --- |
-| **Clamps required** | A shingle roof on the top deck, with nothing ahead of it, with a kit or loose cargo directly ahead, or that sticks out past or above the shed directly ahead |
-| **Review** | Metal roof, kit, unknown roof material or shape, an unchecked dormer, or heights or facing that give different answers |
+| **Clamps required** | A shingle roof on the top deck, with nothing ahead of it, with a kit or loose cargo directly ahead, with a dormer, or that sticks out past or above the shed directly ahead |
+| **Review** | Metal roof, kit, unknown roof material or shape, or heights or facing that give different answers |
 | **Review**, "looks sheltered" | No wider and no taller than the shed directly ahead. It becomes **Not required** only once this policy is approved (`POLICY` in `delivery/services/clamp_decisions.py`) |
 
 - Only the shed directly ahead counts. For the first lower-deck shed, that is the last item on the top deck. Deck heights are included.
@@ -63,7 +64,7 @@ Room needed, wall to wall: rear roof of the item ahead + front roof of the shed 
 | **Would touch** | Two walls or roofs would meet. |
 | **Past the trailer** | The last roof ends beyond the lower deck, counting the room needed ahead of it. |
 
-- **Clamps go on the eaves**, on Signature and NED sheds alike. They are counted on the leading eave, outside the roof's own reach.
+- **Clamps go on the eaves**, on Signature and NED sheds alike, and only ever on leading edges. They are counted on the leading eave, outside the roof's own reach.
 - **Signature eaves have not been measured.** Until they are, the planner allows none and the check compares against the Designer's drawing, about 7 in per end. Enter a figure for one load under **Edit length defaults**. Once confirmed, set `SIGNATURE_EAVES_INCHES` in `delivery/constraints.py` for every load, and correct the Designer's overhang if it differs.
 - Where two roof edges are at different heights, the check may say how much closer the sheds could sit and still keep the full gap in every direction. It never says this for a clamped or undecided roof, a kit, an unknown shape or unmeasured eaves.
 - Sheds are taken as centered. A porch counts toward its gable. Door hardware, gable vents and the size of the clamps themselves are not counted.

@@ -14,7 +14,7 @@ from inventory.models import FloorplanPlacement
 
 # docs/shed-loading-policy.md. While the policy is a draft, nothing is ever suggested
 # as "not required": a roof that looks sheltered still goes to review.
-POLICY = {"version": "draft-2026-12", "approved": False}
+POLICY = {"version": "draft-2026-12.2", "approved": False}
 
 
 def _facts(box, sheds, placements):

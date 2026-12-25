@@ -57,7 +57,12 @@ const is = (result, status, ...words) => {
   is(suggest({ lower: [front, back] })(back), 'review', 'Confirm the approved roof procedure');
   is(suggest({ lower: [front, back] }, APPROVED)(back), 'not_required', 'Sheltered behind FRONT');
   const dormer = shed('DORMER', 'a-frame', 8, { dormer: 'transom' });
-  is(suggest({ lower: [front, dormer] }, APPROVED)(dormer), 'review', 'dormer');
+  // A shingled dormer always gets clamps, however well the main roof is sheltered.
+  for (const policy of [DRAFT, APPROVED]) is(suggest({ lower: [front, dormer] }, policy)(dormer), 'required', 'dormer always');
+  is(suggest({ lower: [shed('ODD', 'a-frame', 12, { reason: 'No style' }), dormer] })(dormer), 'required', 'dormer always');
+  is(suggest({ lower: [dormer] })(dormer), 'required', 'nothing ahead', 'Clamp the dormer too');
+  const metal = shed('METAL', 'a-frame', 8, { dormer: 'transom', roof: 'metal' });
+  is(suggest({ lower: [front, metal] })(metal), 'review', 'Metal');
 }
 { // Missing or uncertain facts go to review, never to "no clamps".
   const front = shed('FRONT', 'classic', 12);
