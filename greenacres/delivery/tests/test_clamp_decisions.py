@@ -1,3 +1,4 @@
+from delivery.services.clamp_decisions import POLICY
 from delivery.models import ClampDecision
 from delivery.views import _build_review_plan
 from django.contrib.auth import get_user_model
@@ -74,7 +75,7 @@ class ClampDecisionTests(TestCase):
             ("yes", "required", self.user, ""),
         )
         self.assertEqual(decision.conditions, key)
-        self.assertEqual(decision.policy_version, "draft-2026-12")
+        self.assertEqual(decision.policy_version, POLICY["version"])
         page = self.client.get(reverse("review_load", args=[self.load.pk]))
         self.assertContains(page, "Shingle roof with nothing ahead of it.")
 
