@@ -10,6 +10,9 @@ from notifications.events import (
 
 SHED_SOLD = "shed_sold"
 SHED_SOLD_TEMPLATE = "shed_sold.internal"
+LOAD_ORDER = "load_order"
+LOAD_ORDER_TEMPLATE = "load_order.manufacturer"
+LOAD_ORDER_RULE = "load-order"
 
 
 def _render_shed_sold(event):
@@ -50,6 +53,42 @@ register(
                     "website_image_url",
                 ),
                 render=_render_shed_sold,
+            )
+        },
+    )
+)
+
+
+def _render_load_order(event):
+    from inventory.services.order_release import order_message
+
+    return order_message(event.data["release"])
+
+
+# Raised only by the Order button on a released load. Releasing a packet, marking a
+# load ordered by hand and changing dates never raise it.
+register(
+    EventDefinition(
+        key=LOAD_ORDER,
+        label="Order sent to shed manufacturer",
+        description="Staff ordered a released load.",
+        log_label="CrossCut shed order email",
+        noun="shed order",
+        templates={
+            LOAD_ORDER_TEMPLATE: MessageTemplate(
+                key=LOAD_ORDER_TEMPLATE,
+                label="Buildsheet packet",
+                audience="manufacturer",
+                fields=(
+                    "load_number",
+                    "pickup_date",
+                    "serial",
+                    "size",
+                    "style",
+                    "shop_note",
+                    "buildsheets",
+                ),
+                render=_render_load_order,
             )
         },
     )

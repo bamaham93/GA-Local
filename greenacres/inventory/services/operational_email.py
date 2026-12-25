@@ -164,8 +164,8 @@ def record_operational_email_attempt(
         logger.exception("Failed to record operational email attempt")
 
 
-def _send_with_images(
-    subject, body, from_email, recipients, connection, html_body, images
+def _send_with_files(
+    subject, body, from_email, recipients, connection, html_body, images, attachments
 ):
     connection = connection or get_connection(fail_silently=False)
     message = EmailMultiAlternatives(
@@ -184,6 +184,8 @@ def _send_with_images(
         )
         message.attach(inline)
         message.attach(image.filename, image.content, f"image/{image.subtype}")
+    for file in attachments:
+        message.attach(file.filename, file.content, file.mimetype)
     try:
         # Connect first: a failure here is certain, because nothing was sent yet.
         connection.open()
@@ -211,11 +213,13 @@ def send_operational_email(
     smtp_password: str | None = None,
     attempt_details: dict[str, object] | None = None,
     images=(),
+    attachments=(),
 ) -> tuple[bool, int, str, dict[str, object]]:
     """Send one operational email and return structured SMTP-attempt details.
 
     ``images`` are ``notifications.events.InlineImage`` values. Each one is embedded
-    for the HTML body and attached as an ordinary file.
+    for the HTML body and attached as an ordinary file. ``attachments`` are
+    ``notifications.events.Attachment`` values.
     """
     subject = apply_environment_subject_suffix(subject)
     recipients = _recipient_list(recipient)
@@ -256,9 +260,16 @@ def send_operational_email(
         "smtp_username": effective_smtp_username,
     }
     try:
-        if images:
-            sent_count = _send_with_images(
-                subject, body, from_email, recipients, connection, html_body, images
+        if images or attachments:
+            sent_count = _send_with_files(
+                subject,
+                body,
+                from_email,
+                recipients,
+                connection,
+                html_body,
+                images,
+                attachments,
             )
         else:
             sent_count = send_mail(

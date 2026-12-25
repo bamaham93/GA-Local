@@ -1622,6 +1622,7 @@ class NotificationDelivery(models.Model):
         LOAD_RECEIVED = "load_received", _("Load received")
         SET_TAG_SOLD = "set_tag_sold", _("Set Tag / Set Invoice sold")
         LOAD_ORDERED = "load_ordered", _("Load ordered")
+        LOAD_ORDER = "load_order", _("Order sent to shed manufacturer")
 
     class Channel(models.TextChoices):
         EMAIL = "email", _("Email")
@@ -2104,4 +2105,5 @@ class FloorplanPlacement(models.Model):
 
 
 from .order_packet_models import OrderGap, OrderNote, ShedSheet  # noqa: E402,F401
+from .order_release_models import LoadRelease  # noqa: E402,F401
 from .order_verification_models import OrderVerification  # noqa: E402,F401

@@ -342,6 +342,7 @@ These are real behaviours of the current setup, not hypotheticals.
 - **Alerts depend on a personal server** (`notify.jacob-mcgowin.us`).
 - **Hard-coded paths and account.** `/home/bamaham93/Documents/GA-Local`.
 - **No automatic migration rollback**, and the dev deploy has no rollback at all.
+- **Released order packets.** `greenacres/order_packets/` is only on that card and is not in the emailed backup. Copy it when replacing the card.
 - **SD card.** Database and local backups share one card.
 - **One Celery worker and one Beat on the Pi.** Scheduled jobs stop if Redis
   or either unit is down; a failed unit sends an ntfy alert. See

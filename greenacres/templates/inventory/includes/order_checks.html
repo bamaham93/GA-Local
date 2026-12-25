@@ -1,3 +1,4 @@
+{% load person %}
 {# Checks with a way to go ahead. Needs: checks, subject ("shed" or "load"), subject_id, can_note, reasons. #}
 <ul class="list-unstyled mb-0">
   {% for check in checks %}
@@ -8,7 +9,7 @@
         <div class="ms-3 border-start ps-2 small">
           {{ check.note.get_reason_display }}{% if check.note.gap %}: <a href="{% url 'order_gap_edit' check.note.gap_id %}">{{ check.note.gap }}</a>{% endif %}.
           {{ check.note.note }}
-          <span class="text-muted">{{ check.note.created_by.get_full_name|default:check.note.created_by.username|default:"Former user" }}, {{ check.note.created_at|date:"M j, g:i A" }}</span>
+          <span class="text-muted">{{ check.note.created_by|person }}, {{ check.note.created_at|date:"M j, g:i A" }}</span>
           {% if can_note %}<form method="post" action="{% url 'order_note_withdraw' check.note.pk %}" class="d-inline no-print">{% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-link btn-sm p-0 align-baseline">Undo</button></form>{% endif %}
         </div>

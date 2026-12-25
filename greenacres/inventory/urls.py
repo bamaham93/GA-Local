@@ -17,6 +17,7 @@ from .order_packet_views import (
     shed_sheet_remove,
     shed_sheets,
 )
+from .order_release_views import load_order, load_release, load_release_pdf
 from .order_views import load_order_readiness, order_readiness, order_verification
 from .views_search import search_sheds
 
@@ -37,6 +38,13 @@ urlpatterns = [
         load_buildsheets_pdf,
         name="load_buildsheets_pdf",
     ),
+    path(
+        "order-readiness/loads/<int:load_id>/release/",
+        load_release,
+        name="load_release",
+    ),
+    path("order-releases/<int:pk>/order/", load_order, name="load_order"),
+    path("order-releases/<int:pk>/packet.pdf", load_release_pdf, name="load_release_pdf"),
     path("order-readiness/gaps/", order_gaps, name="order_gaps"),
     path("order-readiness/gaps/<int:pk>/", order_gap_edit, name="order_gap_edit"),
     path(

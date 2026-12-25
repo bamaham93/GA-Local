@@ -140,6 +140,23 @@ class NoteTests(OrderBase):
         page = self.client.get(reverse("load_order_readiness", args=[load.pk]))
         self.assertContains(page, "Hauler will call")
 
+    def test_pages_survive_a_deleted_account(self):
+        self.client.post(self.url, self.answers())
+        self.go_ahead(reason="gap", gap="Angled wall")
+        sheet = {"kind": "replace", "gap": "Angled wall", "file": upload(pdf("X"))}
+        self.client.post(reverse("shed_sheets", args=[self.shed.pk]), sheet)
+        OrderNote.objects.update(created_by=None)
+        ShedSheet.objects.update(uploaded_by=None)
+        self.shed.order_verifications.update(verified_by=None)
+        gap = OrderGap.objects.get()
+        for url in (
+            self.url,
+            reverse("order_readiness"),
+            reverse("shed_sheets", args=[self.shed.pk]),
+            reverse("order_gap_edit", args=[gap.pk]),
+        ):
+            self.assertContains(self.client.get(url), "ormer user")
+
     def test_outsiders_cannot_note_and_cannot_be_sent_elsewhere(self):
         response = self.go_ahead(next="https://example.com/")
         self.assertEqual(response.url, self.url)

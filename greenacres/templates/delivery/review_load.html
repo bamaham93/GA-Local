@@ -82,6 +82,12 @@
         </button>
         <span class="text-muted ms-2">Updates sheds and shade structures on this load. Extra Load Items are skipped.</span>
       </form>
+      {% if can_send_load_email %}
+        <div class="mt-3">
+          <a class="btn btn-outline-primary" href="{% url 'load_release' load.id %}">Release and Order</a>
+          <span class="text-muted ms-2">Lock the buildsheets, then order by email if you choose. Nothing happens until you confirm.</span>
+        </div>
+      {% endif %}
       {% if load.ordered and can_send_load_email %}
         <div class="mt-3">
           <a class="btn btn-outline-primary" href="{% url 'load_ordered_email' load.id %}">Send Load Ordered Email</a>

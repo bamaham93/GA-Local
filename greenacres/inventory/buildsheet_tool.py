@@ -402,6 +402,7 @@ class Buildsheet:
 
     def __init__(self, shed: Shed, layout=None, show_layout_bounds: bool = False):
         self.shed = shed
+        self.default_order_date = None  # printed only when the shed has no order date
         self.buffer = BytesIO()
         self._layout = layout  # optional BuildsheetLayout instance
         # Show helper bounds (attribute boxes / color boxes) when requested.
@@ -982,6 +983,7 @@ class Buildsheet:
             Shed.objects.prefetch_related("option_links__option"), pk=shed.pk
         )
 
+        shed.order_date = shed.order_date or self.default_order_date
         self.shed = shed
 
         c = canvas.Canvas(self.buffer, pagesize=(self.TARGET_WIDTH, self.TARGET_HEIGHT))
