@@ -139,18 +139,17 @@ def row(page, serial):
     return page.locator("#load-real-comparison tbody tr").filter(has_text=serial)
 
 
-def test_real_shapes_are_optional_and_remembered(review):
+def test_real_shapes_are_the_default_and_the_choice_is_remembered(review):
     page = review
     schematic = page.locator("#load-visualization")
     real = page.locator("#load-real-view")
-    assert schematic.is_visible() and not real.is_visible()
-    open_real(page)
-    assert real.locator("canvas").is_visible() and not schematic.is_visible()
-    page.reload()
     page.locator("#load-real-comparison table").wait_for()
+    assert real.locator("canvas").is_visible() and not schematic.is_visible()
     page.get_by_role("button", name="Schematic").click()
     assert schematic.is_visible() and not real.is_visible()
+    assert not page.locator("#load-view-front").is_visible()
     page.reload()
+    page.wait_for_function("document.querySelector('[data-load-view]').dataset.ready")
     assert schematic.is_visible() and not real.is_visible()
 
 
@@ -188,6 +187,7 @@ def test_selection_is_shared_with_the_details_below(review):
         "top",
         "bottom",
         "side",
+        "front",
         "passenger",
         "in",
         "out",
@@ -199,7 +199,7 @@ def test_selection_is_shared_with_the_details_below(review):
 def test_a_failure_falls_back_to_the_schematic(review):
     page = review
     stop_drawing(page)
-    page.get_by_role("button", name="Real shapes").click()
+    page.reload()
     page.get_by_text("could not be shown").wait_for()
     assert page.locator("#load-visualization").is_visible()
 
@@ -319,3 +319,62 @@ def test_the_email_preview_draws_the_sheds_and_sends_nothing(review, fails):
     if not fails:
         page.locator("iframe").screenshot(path="/tmp/snap/email.png")
     assert in_database(NotificationDelivery.objects.count) == 0
+
+
+VIEW = """async (name) => {
+  const { LoadScene } = await import('/static/delivery/load_scene.js');
+  const THREE = await import('/static/shed_designer/vendor/three.module.min.js');
+  const scene = new LoadScene(), url = document.getElementById('load-real-view').dataset.url;
+  const drawing = await (await fetch(url)).json();
+  scene.setModels(drawing);
+  const view = document.createElement('div');
+  view.style.cssText = 'width:900px;height:450px;position:relative';
+  document.body.append(view);
+  scene.attach(view, document.createElement('div'), drawing.plan);
+  const read = () => ({ floorplan: scene.floorplan,
+    direction: scene.camera.position.clone().sub(scene.controls.target).normalize().toArray(),
+    sheds: Object.fromEntries([...scene.items.values()].filter(i => i.model).map(i => [i.tag.querySelector('strong').textContent, {
+      model: !!i.model.parent, plan: !!i.plan.parent, texts: (() => { const t = [];
+        i.plan.traverse(o => { if (o.name === 'door-width') { const up = new THREE.Vector3(0, 1, 0).transformDirection(o.matrixWorld);
+          t.push([o.userData.text, up.z, o.getWorldPosition(new THREE.Vector3()).z]); } }); return t; })() }])) });
+  scene.look(name); scene.draw();
+  const looked = read();
+  scene.look('left'); scene.draw();
+  const result = { looked, turned: read() };
+  scene.dispose(); view.remove();
+  return result;
+}"""
+
+
+def test_top_view_shows_the_designer_floorplans(review):
+    result = review.evaluate(VIEW, "top")
+    assert result["looked"]["floorplan"] and result["looked"]["direction"][1] > 0.99
+    for label, shed in result["looked"]["sheds"].items():
+        assert (shed["model"], shed["plan"]) == (False, True), label
+        for text, up, _ in shed["texts"]:
+            assert up == pytest.approx(-1, abs=0.01), (label, text)  # reads upright
+    # The side door is on the passenger side, at the top of the drawing.
+    ((text, _, z),) = result["looked"]["sheds"]["DORMER-2"]["texts"]
+    assert text == "5'" and z < -5
+    # Turning the drawing brings the real sheds back.
+    assert not result["turned"]["floorplan"]
+    for shed in result["turned"]["sheds"].values():
+        assert (shed["model"], shed["plan"]) == (True, False)
+
+
+def test_front_view_looks_from_the_hitch(review):
+    page = review
+    result = page.evaluate(VIEW, "front")
+    assert result["looked"]["direction"][0] < -0.99
+    assert all(shed["model"] for shed in result["looked"]["sheds"].values())
+    open_real(page)
+    page.locator("#load-view-front").click()
+    page.wait_for_timeout(300)
+    boxes = page.locator("button.load-tag").evaluate_all(
+        "tags => tags.map(t => { const r = t.getBoundingClientRect(); return [r.top, r.bottom]; })"
+    )
+    frame = page.locator("#load-real-view").bounding_box()
+    assert min(top for top, _ in boxes) >= frame["y"] - 1
+    ordered = sorted(boxes)
+    for (_, bottom), (top, _) in zip(ordered, ordered[1:]):
+        assert top >= bottom - 1  # stacked, not overlapping

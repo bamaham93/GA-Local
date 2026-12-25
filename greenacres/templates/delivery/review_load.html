@@ -188,8 +188,8 @@
       </div>
       {% endif %}
       <div class="btn-group btn-group-sm" role="group" aria-label="Drawing style">
-        <button type="button" class="btn btn-outline-primary active" data-load-view="schematic" aria-pressed="true">Schematic</button>
         <button type="button" class="btn btn-outline-primary" data-load-view="real" aria-pressed="false">Real shapes</button>
+        <button type="button" class="btn btn-outline-primary active" data-load-view="schematic" aria-pressed="true">Schematic</button>
       </div>
       <div class="d-flex gap-1 flex-wrap" role="group" aria-label="Visualization controls">
         <button type="button" id="load-view-left" class="btn btn-sm btn-outline-secondary">Rotate left</button>
@@ -197,6 +197,7 @@
         <button type="button" id="load-view-top" class="btn btn-sm btn-outline-secondary">Top view</button>
         <button type="button" id="load-view-bottom" class="btn btn-sm btn-outline-secondary">Bottom view</button>
         <button type="button" id="load-view-side" class="btn btn-sm btn-outline-secondary">Side view</button>
+        <button type="button" id="load-view-front" class="btn btn-sm btn-outline-secondary" hidden>Front view</button>
         <button type="button" id="load-view-passenger" class="btn btn-sm btn-outline-secondary" hidden>Passenger side</button>
         <button type="button" id="load-view-out" class="btn btn-sm btn-outline-secondary" aria-label="Zoom out">−</button>
         <button type="button" id="load-view-in" class="btn btn-sm btn-outline-secondary" aria-label="Zoom in">+</button>

@@ -1,6 +1,5 @@
-// Switches Load Review between the schematic and real shed shapes.
-// The 3D code is large, so it loads only when someone opens the real view.
-const STORE = 'load.view';
+// Load Review draws the real sheds. The schematic is one click away, and comes back by itself if drawing fails.
+const STORE = 'load.view.v2'; // v1 was from when the schematic was the default
 let scene = null, models = null, loading = null;
 
 const remembered = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
@@ -20,7 +19,7 @@ function show(view) {
   document.getElementById('load-visualization-legend').classList.toggle('d-none', real);
   document.getElementById('load-real-view').hidden = !real;
   document.getElementById('load-real-comparison').hidden = !real;
-  document.getElementById('load-view-passenger').hidden = !real;
+  for (const name of ['front', 'passenger']) document.getElementById('load-view-' + name).hidden = !real;
   document.querySelectorAll('[data-load-view]').forEach((button) => {
     const on = button.dataset.loadView === view;
     button.classList.toggle('active', on);
@@ -68,7 +67,7 @@ function setUp() {
     if (button.dataset.loadView === 'real') openReal();
     else show('schematic');
   }));
-  for (const name of ['left', 'right', 'top', 'bottom', 'side', 'passenger', 'in', 'out', 'reset']) {
+  for (const name of ['left', 'right', 'top', 'bottom', 'side', 'front', 'passenger', 'in', 'out', 'reset']) {
     document.getElementById('load-view-' + name).addEventListener('click', () => {
       if (!document.getElementById('load-real-view').hidden) scene?.look(name);
     });
@@ -77,7 +76,7 @@ function setUp() {
   document.getElementById('load-visualization').addEventListener('click', (event) => {
     scene?.select(event.target.closest?.('[data-item]')?.dataset.item);
   }, true);
-  if (remembered() === 'real') openReal();
+  if (remembered() !== 'schematic') openReal();
 }
 
 document.addEventListener('load-visualization:ready', setUp);
