@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 from inventory.designer_update import can_access_store
 from inventory.floorplan_svg import floorplan_svg
-from inventory.models import OrderVerification, Shed, TruckLoad
+from inventory.models import OrderGap, OrderNote, OrderVerification, Shed, TruckLoad
 from inventory.services.order_readiness import (
     LABELS,
     load_readiness,
@@ -179,6 +179,8 @@ def order_verification(request, shed_id):
             "problem": problem,
             "fingerprint": fingerprint,
             "can_verify": allowed,
+            "gaps": OrderGap.objects.filter(fixed_at__isnull=True),
+            "reasons": OrderNote.Reason.choices,
             "floorplan": floorplan_svg(shed),
             "layout": "shipped" if request.GET.get("layout") == "shipped" else "quan",
             "unplaced": [line for line in lines if line.missing],
@@ -187,6 +189,21 @@ def order_verification(request, shed_id):
         },
         status=status,
     )
+
+
+def can_note_load(user):
+    from delivery.views import can_manage_load
+
+    return can_manage_load(user)
+
+
+def _note_choices(rows, user):
+    for row in rows:
+        row.can_note = can_verify(user, row.subject)
+    return {
+        "gaps": OrderGap.objects.filter(fixed_at__isnull=True),
+        "reasons": OrderNote.Reason.choices,
+    }
 
 
 def _filtered(items, show):
@@ -216,6 +233,7 @@ def order_readiness(request):
             "total": len(rows),
             "counts": [(LABELS[key], n) for key, n in counts.items() if n],
             "show": show,
+            **_note_choices(rows, request.user),
         },
     )
 
@@ -239,5 +257,7 @@ def load_order_readiness(request, load_id):
             "rows": _filtered(rows, show),
             "total": len(rows),
             "show": show,
+            "can_note_load": can_note_load(request.user),
+            **_note_choices(rows, request.user),
         },
     )

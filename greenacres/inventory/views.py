@@ -1494,14 +1494,16 @@ def checklist_panel_toggle(request, target_type, object_id, template_item_id):
 
 @login_required()
 def filled_form(request, shed_id):
-    shed = get_object_or_404(Shed, pk=shed_id)
-    # Use the default BuildsheetLayout when one is available; fall back to
-    # built-in hardcoded positions when no layout is configured.
-    default_layout = (
-        BuildsheetLayout.objects.filter(is_default=True).order_by("-updated_at").first()
+    from inventory.services.order_documents import (
+        crosscut_buildsheet,
+        final_buildsheet,
     )
-    buildsheet = Buildsheet(shed, layout=default_layout)
-    pdf = buildsheet.generate()
+
+    shed = get_object_or_404(Shed, pk=shed_id)
+    # Every buildsheet link prints what the shop should build from, so a sheet
+    # drawn by hand is never passed over.
+    original = request.GET.get("version") == "crosscut"
+    pdf = crosscut_buildsheet(shed) if original else final_buildsheet(shed)
     return FileResponse(
         pdf,
         as_attachment=False,

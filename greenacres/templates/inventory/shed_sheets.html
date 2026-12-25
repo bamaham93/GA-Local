@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container-xl py-4">
+  <p class="mb-2"><a href="{% url 'order_verification' shed.id %}">← {{ shed.serial }}</a>
+    {% if shed.load_id %} · <a href="{% url 'load_order_readiness' shed.load_id %}">{{ shed.load }}</a>{% endif %}</p>
+  <h1 class="h2">Buildsheet for {{ shed.serial }}</h1>
+  <p>
+    <a class="btn btn-primary" href="{% url 'filled_form' shed.id %}" target="_blank" rel="noopener noreferrer">Open the final buildsheet</a>
+    <a class="btn btn-outline-secondary" href="{% url 'filled_form' shed.id %}?version=crosscut" target="_blank" rel="noopener noreferrer">CrossCut's version</a>
+  </p>
+  <p class="text-muted">The final buildsheet is what every Buildsheet link and the load PDF use.</p>
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <h2 class="h5">Sheets in use</h2>
+      {% for sheet in sheets %}
+        <div class="border rounded bg-white p-3 mb-2">
+          <strong>{% if sheet.kind == "replace" %}Used instead of CrossCut's{% else %}Added after the buildsheet{% endif %}</strong>
+          · {{ sheet.pages }} page{{ sheet.pages|pluralize }}
+          {% if sheet.fingerprint != fingerprint %}<span class="badge text-bg-warning">Shed changed since</span>{% endif %}
+          <div class="small text-muted">{{ sheet.uploaded_by.get_full_name|default:sheet.uploaded_by.username|default:"Former user" }}, {{ sheet.uploaded_at|date:"M j, Y g:i A" }}</div>
+          {% if sheet.gap %}<div class="small">CrossCut couldn't do: <a href="{% url 'order_gap_edit' sheet.gap_id %}">{{ sheet.gap }}</a></div>{% endif %}
+          {% if sheet.note %}<div>{{ sheet.note }}</div>{% endif %}
+          <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'shed_sheet_pdf' sheet.pk %}" target="_blank" rel="noopener noreferrer">Open</a>
+          {% if can_edit %}<form method="post" action="{% url 'shed_sheet_remove' sheet.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-danger mt-2">Stop using</button></form>{% endif %}
+        </div>
+      {% empty %}<p>CrossCut's buildsheet is used as it is.</p>{% endfor %}
+      {% if removed %}
+        <details><summary>Sheets no longer used ({{ removed|length }})</summary>
+          <ul class="mt-2">{% for sheet in removed %}<li><a href="{% url 'shed_sheet_pdf' sheet.pk %}" target="_blank" rel="noopener noreferrer">{{ sheet.get_kind_display }}</a>
+            <span class="text-muted">· {{ sheet.uploaded_at|date:"M j, Y" }}, stopped {{ sheet.removed_at|date:"M j, Y" }}</span></li>{% endfor %}</ul>
+        </details>
+      {% endif %}
+    </div>
+    <div class="col-lg-6">
+      <h2 class="h5">Add a sheet</h2>
+      {% if can_edit %}
+      <p>Print CrossCut's version, draw on it, then scan it or take a photo.</p>
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <fieldset class="mb-3"><legend class="form-label fs-6">How to use it</legend>
+          {% for radio in form.kind %}<div class="form-check">{{ radio.tag }} <label for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>{% endfor %}
+          {% for error in form.kind.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </fieldset>
+        {% for field in form %}{% if field.name != "kind" %}
+          <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            <div class="sheet-field">{{ field }}</div>
+            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+        <button class="btn btn-success">Save sheet</button>
+      </form>
+      {% include "inventory/includes/order_gap_list.html" %}
+      <style>.sheet-field input {width: 100%; padding: .375rem .75rem; border: 1px solid var(--bs-border-color); border-radius: .375rem;}</style>
+      {% else %}<p class="text-muted">You need access to this shed's store to add a sheet.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

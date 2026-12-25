@@ -1,0 +1,10 @@
+<datalist id="order-gaps">{% for gap in gaps %}<option value="{{ gap.title }}"></option>{% endfor %}</datalist>
+<script>
+  // The gap name matters only when CrossCut can't handle something.
+  document.addEventListener('change', event => {
+    if (!event.target.matches('[data-gap-reason]')) return;
+    const gap = event.target.form.elements.gap;
+    gap.required = event.target.value === 'gap';
+    gap.disabled = event.target.value !== '' && !gap.required;
+  });
+</script>
