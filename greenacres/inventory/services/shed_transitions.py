@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
-from django.utils import timezone
 
 from inventory.models import (
     ChecklistTemplate,
@@ -55,8 +54,8 @@ def receive_shed(shed: Shed, user) -> None:
     Receive a single ORDERED shed.
 
     Applies GAGA routing (GAGA → Inventory, others → Sold) and saves.
-    The @hook on Shed.status handles audit logging and, if this is the
-    last ordered shed on its load, auto-marking the load as received.
+    The @hook on Shed.status handles audit logging and, if no shed on its
+    load is still Ordered or To Order, marking the load as received.
     """
     shed.status = _determine_receive_status(shed)
     shed._status_changed_by = user
@@ -76,16 +75,8 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
 
     Returns (received_count, received_date_str) for use in flash messages.
     """
-    today = timezone.localdate()
-    if load.pickup_date and load.pickup_date > today:
-        received_date = load.pickup_date
-    else:
-        received_date = today
-
-    load.received_date = received_date
-    load.current_lane = None
-    load.lane_updated_at = timezone.now()
-    load.save(update_fields=["received_date", "current_lane", "lane_updated_at"])
+    if not load.mark_received():
+        raise ValueError("Set a pickup date before receiving this load.")
 
     pending_sheds = Shed.objects.filter(
         Q(load=load) | Q(contained_in_shed__load=load),
@@ -96,4 +87,4 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
         receive_shed(shed, user)
         received_count += 1
 
-    return received_count, received_date.strftime("%B %d, %Y")
+    return received_count, load.received_date.strftime("%B %d, %Y")
