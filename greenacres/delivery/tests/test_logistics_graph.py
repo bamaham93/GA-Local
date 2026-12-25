@@ -96,7 +96,7 @@ class LogisticsGraphTests(TestCase):
         self.assertContains(response, 'class="logistics-dashboard is-loading"')
         self.assertContains(response, "data-logistics-status")
         self.assertContains(response, 'aria-label="Interactive logistics flow map"')
-        self.assertContains(response, "leaflet@1.9.4")
+        self.assertContains(response, "vendor/leaflet-1.9.4/leaflet.js")
         self.assertContains(response, "logistics_graph.js?v=logistics-map-layers-v1")
         self.assertContains(response, f'data-map-layers-url="{reverse("maplayers_active_layers")}"')
         self.assertContains(response, "data-logistics-map-modal")
