@@ -6,11 +6,11 @@
 import * as THREE from '../shed_designer/vendor/three.module.min.js';
 import { OrbitControls } from '../shed_designer/vendor/OrbitControls.js';
 import { useCatalog } from '../shed_designer/colors.js';
-import { shedGeometry } from '../shed_designer/geometry.js';
-import { prepareImport, suggestedPlacement } from '../shed_designer/import-placement.js';
-import { DEFAULT_DESIGN, modelConfigOf } from '../shed_designer/model-config.js';
+import { heightAt } from '../shed_designer/geometry.js';
 import { buildPlan } from '../shed_designer/plan.js';
 import { buildShed } from '../shed_designer/shed.js';
+import { suggestClamps } from './clamp_rules.js';
+import { measure, shedDesign } from './load_shed.js';
 
 const DECK_WIDTH = 8.5; // for drawing only: CrossCut does not record a trailer width
 const DECK_THICKNESS = 0.5;
@@ -31,27 +31,6 @@ function block(length, height, width, material, x, y, z = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(length, height, width), material);
   mesh.position.set(x + length / 2, y + height / 2, z);
   return mesh;
-}
-
-/** Inches as feet and inches: 129 -> 10' 9" */
-export const measure = (inches) => {
-  const n = Math.round(Math.abs(inches));
-  return `${Math.floor(n / 12)}' ${n % 12}"`;
-};
-
-/** Build one shed from the server's facts. Doors and windows with no saved position go where the Designer suggests. */
-export function shedDesign({ design, loading, door_walls: doorWalls }) {
-  const s = prepareImport(design, DEFAULT_DESIGN);
-  let guessed = 0, left = 0;
-  for (const item of s.unplaced) {
-    const { assignment_id: id, index } = item.opening;
-    const wall = doorWalls[`${id}:${index}`];
-    const spot = suggestedPlacement(s, { ...item, preferredWall: wall || item.preferredWall });
-    if (spot) { s.walls[spot.wall].push({ ...item.opening, x: spot.x }); guessed++; } else left++;
-  }
-  // Cupolas ship unmounted, so they are not on the shed on the truck.
-  const config = modelConfigOf({ ...s, vents: { ...s.vents, cupola: 'none' } });
-  return { config, loading, guessed, left, bounds: shedGeometry(config).bounds };
 }
 
 export class LoadScene {
@@ -91,10 +70,16 @@ export class LoadScene {
     this.preset = 'reset'; // the view button last used, until someone turns the drawing by hand
   }
 
-  setModels({ colors, sheds }) {
+  setModels({ colors, sheds, clamp_policy: policy }) {
     useCatalog(colors);
+    this.policy = policy;
+    // Moving a shed asks for the facts again. Keep the models that did not change.
+    const same = JSON.stringify(colors) === this.colors;
+    this.colors = JSON.stringify(colors);
+    for (const id of [...this.sheds.keys()]) {
+      if (!same || JSON.stringify(sheds[id]) !== JSON.stringify(this.facts[id])) this.sheds.delete(id);
+    }
     this.facts = sheds;
-    this.sheds.clear();
   }
 
   /** The drawn shed for an ID, built on first use, or { reason } when it can only be a box. */
@@ -116,11 +101,12 @@ export class LoadScene {
     return this.sheds.get(id);
   }
 
-  attach(container, comparison, data) {
+  /** `clamps` marks the roof edges a clamp suggestion is about. */
+  attach(container, comparison, data, { clamps = false } = {}) {
     this.watcher.disconnect();
     this.container = container;
     container.replaceChildren(this.renderer.domElement, this.tags);
-    this.build(data);
+    this.build(data, clamps ? suggestClamps(data, (id) => this.shed(id), this.policy) : null);
     this.compare(comparison, data);
     this.watcher.observe(container);
     this.resize();
@@ -128,7 +114,7 @@ export class LoadScene {
     this.select(selected);
   }
 
-  build(data) {
+  build(data, suggestions = null) {
     if (this.load) this.scene.remove(this.load);
     const load = this.load = new THREE.Group();
     this.items = new Map();
@@ -159,6 +145,8 @@ export class LoadScene {
       for (const box of deck.boxes) {
         const item = this.place(box, start + box.x, y);
         load.add(item.group);
+        const suggestion = suggestions?.get(String(box.shed_id));
+        if (suggestion?.status === 'required' && item.model) { item.edge = this.exposedEdge(box, suggestion.parts); item.group.add(item.edge); }
         this.items.set(`${box.kind}-${box.id}`, item);
         const end = start + box.x + box.length + (box.rear_eaves_inches || 0) / 12;
         strip(end, box.clamp_inches / 12, clamp);
@@ -203,6 +191,27 @@ export class LoadScene {
       key, detail: [box.shed_style, box.shed_size].filter(Boolean).join(' · '), flags,
     });
     return { group, tag, height, flat: !shed.model, model: shed.model, plan: shed.plan };
+  }
+
+  /** A red line along the parts of the leading roof edge that need a clamp. */
+  exposedEdge(box, parts) {
+    const { surface, bounds, loading } = this.shed(String(box.shed_id)), edge = new THREE.Group(), red = new THREE.MeshBasicMaterial({ color: '#d7263d' });
+    const turned = loading.front_of_shed !== 'left', side = turned ? 1 : -1; // see roofLine in clamp_rules.js
+    const roof = surface.map(([z, y]) => [side * z, y]).sort((a, b) => a[0] - b[0]);
+    edge.name = 'exposed-edge';
+    for (const [from, to] of parts) {
+      const across = [from, ...roof.map(([x]) => x).filter((x) => x > from && x < to), to];
+      for (let i = 1; i < across.length; i++) {
+        // Inside the shed's own group, which is turned around with it.
+        const [a, b] = [across[i - 1], across[i]].map((x) => new THREE.Vector3((turned ? 1 : -1) * bounds.length / 2, heightAt(roof, x, roof[0][1]), side * x));
+        if (a.distanceTo(b) < 0.05) continue;
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, a.distanceTo(b), 8), red);
+        bar.position.copy(a).add(b).multiplyScalar(0.5);
+        bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        edge.add(bar);
+      }
+    }
+    return edge;
   }
 
   tag(text, position, { key, detail, flags, faces, hideAt = -0.05 } = {}) {
@@ -252,7 +261,8 @@ export class LoadScene {
   showFloorplans(on) {
     this.floorplan = on;
     this.controls.enableRotate = !on;
-    for (const { group, model, plan } of this.items.values()) if (model) {
+    for (const { group, model, plan, edge } of this.items.values()) if (model) {
+      if (edge) edge.visible = !on;
       group.remove(on ? model : plan);
       group.add(on ? plan : model);
     }

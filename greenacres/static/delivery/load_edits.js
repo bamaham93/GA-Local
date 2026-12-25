@@ -82,9 +82,39 @@
     const {deck, direction, neighbor} = button.dataset;
     changePosition(button, {deck, direction, neighbor});
   });
+  // Each clamp choice is saved with the suggestion that was on screen (load_clamps.js).
+  const saveClamps = (select, note = '') => changePosition(select, {
+    clamps: select.value, note, conditions: select.dataset.conditions,
+    suggestion: select.dataset.suggestion || '', suggestion_reason: select.dataset.suggestionReason || ''
+  });
+  const reasonForm = select => select.parentElement.querySelector('[data-clamp-reason]');
   document.addEventListener('change', event => {
-    if (event.target.matches('#shed-positions select')) {
-      changePosition(event.target, {clamps: event.target.value});
+    const select = event.target;
+    if (!select.matches('#shed-positions select')) return;
+    const form = reasonForm(select);
+    form.hidden = !(select.value === 'no' && select.dataset.suggestion === 'required');
+    if (form.hidden) saveClamps(select);
+    else form.elements.note.focus();
+  });
+  document.addEventListener('submit', event => {
+    const form = event.target.closest('[data-clamp-reason]');
+    if (!form) return;
+    event.preventDefault();
+    saveClamps(byId('clamp-' + form.dataset.clampReason), form.elements.note.value.trim());
+  });
+  document.addEventListener('click', event => {
+    const keep = event.target.closest('[data-clamp-keep]');
+    const cancel = event.target.closest('[data-clamp-cancel]');
+    if (cancel) {
+      const form = cancel.closest('form');
+      const select = byId('clamp-' + form.dataset.clampReason);
+      select.value = select.dataset.saved;
+      form.hidden = true;
+      select.focus();
+    } else if (keep) {
+      const select = byId('clamp-' + keep.dataset.clampKeep);
+      select.value = select.dataset.saved;
+      select.dispatchEvent(new Event('change', {bubbles: true}));
     }
   });
 

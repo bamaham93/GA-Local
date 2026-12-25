@@ -366,3 +366,56 @@ class LoadRecommendationItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.shed} recommendation for {self.batch.load}"
+
+
+class ClampDecision(models.Model):
+    """One roof clamp choice by the planner. Rows are added, never edited."""
+
+    class Choice(models.TextChoices):
+        YES = "yes", "Clamps required"
+        NO = "no", "No clamps"
+        UNSET = "unset", "Review clamps"
+
+    class Suggestion(models.TextChoices):
+        REQUIRED = "required", "Clamps required"
+        REVIEW = "review", "Review required"
+        NOT_REQUIRED = "not_required", "Not required"
+        NOT_APPLICABLE = "not_applicable", "Not applicable"
+
+    load = models.ForeignKey(
+        "inventory.TruckLoad", on_delete=models.CASCADE, related_name="clamp_decisions"
+    )
+    shed = models.ForeignKey(
+        "inventory.Shed", on_delete=models.CASCADE, related_name="clamp_decisions"
+    )
+    choice = models.CharField(max_length=5, choices=Choice.choices)
+    suggestion = models.CharField(
+        max_length=14,
+        choices=Suggestion.choices,
+        blank=True,
+        help_text="What CrossCut suggested at the time. Blank if none was shown.",
+    )
+    suggestion_reason = models.CharField(max_length=400, blank=True)
+    note = models.CharField(
+        max_length=300, blank=True, help_text="The planner's reason."
+    )
+    policy_version = models.CharField(max_length=40)
+    conditions = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text="Fingerprint of the shed, the item ahead and the trailer.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.shed_id} on load {self.load_id}: {self.get_choice_display()}"

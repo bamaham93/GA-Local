@@ -178,6 +178,7 @@ def build_load_visualization(
                 > float(lengths[deck_name]),
                 "clamps_required": bool(item_config.get("clamps_required")),
                 "clamps_reviewed": "clamps_required" in item_config,
+                "clamps_stale": False,  # set by add_clamp_state
             }
             # Physical cargo overhang excludes clamp and spacing allowances.
             physical_end = position + length + eaves_inches / 12
@@ -332,6 +333,7 @@ def build_load_visualization(
                 }
             )
     return {
+        "clamp_allowance_inches": clamp_inches,
         "decks": decks,
         "unplaced": unplaced,
         "height_alerts": height_alerts,

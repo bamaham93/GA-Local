@@ -284,6 +284,7 @@ def load_readiness(load, visualization):
         for box in boxes
         if box["kind"] == "shed" and not box["clamps_reviewed"]
     ]
+    recheck = [box["label"] for box in boxes if box.get("clamps_stale")]
     rule = load_ordered_rule()
     recipients = bool(rule and rule.enabled and rule.recipients())
     checks = [
@@ -298,12 +299,12 @@ def load_readiness(load, visualization):
         Check(
             "clamps",
             "Roof clamps",
-            REVIEW if undecided else READY if boxes else NOT_APPLICABLE,
-            (
-                "No decision yet for " + ", ".join(undecided) + "."
-                if undecided
-                else "Every shed has a decision."
-            ),
+            REVIEW if undecided or recheck else READY if boxes else NOT_APPLICABLE,
+            " ".join(
+                [f"No decision yet for {', '.join(undecided)}."] * bool(undecided)
+                + [f"Recheck {', '.join(recheck)}: the load changed."] * bool(recheck)
+            )
+            or "Every shed has a decision.",
             review,
             "Open load",
         ),

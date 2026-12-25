@@ -1,6 +1,6 @@
 # Shared shed geometry
 
-Issue #684, Phases 1 to 3. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
+Issue #684, Phases 1 to 4. One physical description of a shed, used by the 3D Designer, the buildsheet floorplan and the server.
 
 | File | Holds |
 | --- | --- |
@@ -14,7 +14,7 @@ The wall height lookup (style, garage door, wall raise) is the one small rule on
 
 `shed.js` draws. Dormers, trim boards and brackets are still sized there. A dormer that should count toward a shed's size belongs in `geometry.js`.
 
-**None of this changes a load decision yet.** The Load Review heights, eaves, clamps and warnings are exactly as before.
+**Drawn shapes never change the plan.** Load Review heights, eaves and warnings come from the planner's own numbers, and clamp suggestions leave the choice to the planner.
 
 ## Server contract, version 3
 
@@ -69,6 +69,10 @@ When a door has no saved position, the shed's **Door location** stands in: a sid
 - Wall heights saved in someone's own browser are ignored here.
 
 The table under the drawing compares drawn and planned sizes. **It is for checking only.** The planner's heights and allowances still decide every alert.
+
+## Clamp suggestions
+
+`static/delivery/clamp_rules.js` compares each roof line with the one directly ahead, in the browser, using `geometry.js`. `exposure` measures; `suggestClamps` applies the policy. `delivery/services/clamp_decisions.py` holds the policy settings, records each choice in `ClampDecision` and fingerprints the facts behind it. The rules are in `docs/shed-loading-policy.md`.
 
 ## Loading Guide PDF and load email
 
@@ -149,4 +153,4 @@ To compare drawn sheds with the planner's figures, open **Real shapes** on Load 
 
 ## Not certified
 
-Geometry does not establish transport height, route clearance, securement, axle loading or roof protection. `docs/shed-loading-policy.md` is still a draft and is not applied automatically.
+Geometry does not establish transport height, route clearance, securement, axle loading or roof protection. `docs/shed-loading-policy.md` is still a draft and is only used for suggestions.

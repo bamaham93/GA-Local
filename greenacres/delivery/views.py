@@ -12,7 +12,8 @@ from delivery.forms import (
     TruckLoadDatesForm,
     TruckLoadDriverForm,
 )
-from delivery.models import LoadRule, LogisticsLane
+from delivery.models import ClampDecision, LoadRule, LogisticsLane
+from delivery.services.clamp_decisions import add_clamp_state, record_decision
 from delivery.services.load_lifecycle import validate_assignment
 from delivery.services.load_ordering import (
     mark_load_ordered as mark_load_ordered_service,
@@ -364,6 +365,9 @@ def _build_review_plan(load, *, persist_assignments=False):
         undecided,
         item_configs=load_item_configs,
         height_settings=height_settings,
+    )
+    add_clamp_state(
+        load, load_visualization, [s for deck in shed_positions.values() for s in deck]
     )
     return (
         top_deck,
@@ -880,6 +884,30 @@ def toggle_item_clamps(request, load_id, shed_id):
     configs = dict(load.item_configs or {})
     config = dict(configs.get(f"shed_{shed.pk}", {}))
     choice = request.POST.get("clamps")
+    suggestion = request.POST.get("suggestion", "")
+    if suggestion and suggestion not in ClampDecision.Suggestion.values:
+        return HttpResponseBadRequest("Invalid clamp suggestion.")
+    *_, plan = _build_review_plan(load)
+    conditions = next(
+        (
+            box["clamp_conditions"]
+            for deck in plan["decks"]
+            for box in deck["boxes"]
+            if box["kind"] == "shed" and box["id"] == shed.pk
+        ),
+        "",
+    )
+    # The planner must be choosing for the load as it is now.
+    if request.POST.get("conditions", conditions) != conditions:
+        return HttpResponse("The load changed. Refresh before choosing.", status=409)
+    if (
+        choice == "no"
+        and suggestion == ClampDecision.Suggestion.REQUIRED
+        and not request.POST.get("note", "").strip()
+    ):
+        return JsonResponse(
+            {"message": "Add a reason for not using clamps on this shed."}, status=400
+        )
     if choice is None:  # Existing callers toggle the saved value.
         config["clamps_required"] = not bool(config.get("clamps_required"))
     elif choice in ("yes", "no"):
@@ -890,6 +918,8 @@ def toggle_item_clamps(request, load_id, shed_id):
         return HttpResponseBadRequest("Invalid clamp choice.")
     configs[f"shed_{shed.pk}"] = config
     TruckLoad.objects.filter(pk=load.pk).update(item_configs=configs)
+    saved = {True: "yes", False: "no", None: "unset"}[config.get("clamps_required")]
+    record_decision(load, shed, saved, request.user, request.POST, conditions)
     return JsonResponse({"clamps_required": config.get("clamps_required")})
 
 
