@@ -1607,6 +1607,10 @@ def receive_load(request, load_id):
         )
         return redirect(request.META.get("HTTP_REFERER", "loads"))
 
+    if load.pickup_date is None:
+        messages.error(request, f"Set a pickup date before receiving Load {load}.")
+        return redirect(request.META.get("HTTP_REFERER", "loads"))
+
     from .services.extra_items import receive
 
     extras = []

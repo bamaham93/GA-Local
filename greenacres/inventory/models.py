@@ -239,6 +239,33 @@ class TruckLoad(LifecycleModelMixin, models.Model):
             models.Index(fields=["received_date"]),
         ]
 
+    def sheds_have_arrived(self) -> bool:
+        """True when some shed has arrived and none is still on its way.
+
+        Moving the last shed back to To Order or the Wish List is not an arrival.
+        """
+        statuses = set(
+            Shed.objects.filter(
+                Q(load=self) | Q(contained_in_shed__load=self)
+            ).values_list("status", flat=True)
+        )
+        on_the_way = {Shed.Status.ORDERED, Shed.Status.TO_ORDER}
+        arrived = {Shed.Status.INVENTORY, Shed.Status.SOLD}
+        return bool(statuses & arrived) and not statuses & on_the_way
+
+    def mark_received(self) -> bool:
+        """Close the load today. The one way to do it, so it always ends the same.
+
+        A load needs a pickup date first. Without one it stays open.
+        """
+        if self.pickup_date is None:
+            return False
+        self.received_date = max(timezone.localdate(), self.pickup_date)
+        self.current_lane = None
+        self.lane_updated_at = timezone.now()
+        self.save(update_fields=["received_date", "current_lane", "lane_updated_at"])
+        return True
+
     # -------------------------------------------------------------------------
     # Hooks
     # -------------------------------------------------------------------------
@@ -980,16 +1007,13 @@ class Shed(LifecycleModelMixin, models.Model):
             self._sale_notification_event_key = sold_shed_event_key(self, status_log.pk)
 
     @hook(AFTER_UPDATE, when="status", was=Status.ORDERED)
+    @hook(AFTER_UPDATE, when="status", was=Status.TO_ORDER)
     def _maybe_close_load(self) -> None:
         """
-        After a shed leaves ORDERED status, check whether it was the last
-        ordered shed on its load.  If so, mark the load as received today.
+        After a shed stops being on its way, close its load if that was the last one.
 
-        Safe for sequential multi-shed flows (e.g. receive_load):
-        - The DB query for outstanding ORDERED sheds runs after this shed is
-          saved, so it correctly excludes the current shed.
-        - If the load was already marked received (receive_load sets it first),
-          the ``received_date__isnull=True`` guard makes the update a no-op.
+        This looks only at where every shed on the load stands now, so the order they
+        were received in cannot matter. A load that is already received is left alone.
         """
         load_id = self.load_id
         if not load_id and self.contained_in_shed_id:
@@ -1000,18 +1024,9 @@ class Shed(LifecycleModelMixin, models.Model):
             )
         if not load_id:
             return
-        outstanding = Shed.objects.filter(
-            Q(load_id=load_id) | Q(contained_in_shed__load_id=load_id),
-            status=Shed.Status.ORDERED,
-        ).exists()
-        if not outstanding:
-            load = TruckLoad.objects.filter(
-                pk=load_id, received_date__isnull=True
-            ).first()
-            if load:
-                today = timezone.localdate()
-                load.received_date = max(today, load.pickup_date or today)
-                load.save(update_fields=["received_date"])
+        load = TruckLoad.objects.filter(pk=load_id, received_date__isnull=True).first()
+        if load and load.sheds_have_arrived():
+            load.mark_received()
 
 
 class DesignerCreation(models.Model):
