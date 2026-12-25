@@ -85,21 +85,22 @@ function suggest(own, ahead, deck, policy) {
   if (roof === 'metal') return review('Metal roof. The draft policy has no clamp rule for metal.');
 
   const lines = roofLines(own), whole = exposure(lines[0], null).parts;
-  const required = (reason, parts = whole) => ({ status: 'required', reason, parts });
+  // A dormer stands clear of the roof it is on, so nothing ahead shelters it well enough (Green Acres, December 2026).
+  const dormer = shed.config.dormer && shed.config.dormer !== 'none';
+  const required = (reason, parts = whole) => ({ status: 'required', reason: dormer ? `${reason} Clamp the dormer too.` : reason, parts });
   if (deck === 'top') return required('Shingle roof on the top deck.');
   if (!ahead) return required('Shingle roof with nothing ahead of it.');
   const name = ahead.box.label;
   if (!ahead.shed || ahead.box.is_kit) return required(`Shingle roof, and ${name} directly ahead is not a built shed.`);
-  if (!ahead.shed.surface) return review(`${name} ahead has no known roof shape to compare with.`);
+  if (!ahead.shed.surface) return dormer ? { status: 'required', reason: 'A shingled dormer always needs clamps.', parts: [] } : review(`${name} ahead has no known roof shape to compare with.`);
 
   const checks = lines.flatMap((line) => roofLines(ahead).map((other) => exposure(line, other)));
   if (checks.every((check) => check.exposed)) return required(`Shingle roof that ${describe(checks[0], name)}.`, checks[0].parts);
+  if (dormer) return { status: 'required', reason: 'A shingled dormer always needs clamps.', parts: [] };
   if (checks.some((check) => check.exposed)) {
     const turned = !shed.loading.front_of_shed || !ahead.shed.loading.front_of_shed;
     return review(`Too close to call against ${name}. ${turned ? 'The heights or the direction a shed faces' : 'The planned and drawn heights'} give different answers. Measure both roofs.`);
   }
-  // A dormer's own roof is not part of the roof line compared above.
-  if (shed.config.dormer && shed.config.dormer !== 'none') return review(`The main roof looks sheltered behind ${name}, but the dormer has not been checked.`);
   if (!policy.approved) return review(`Looks sheltered behind ${name}: no wider and no taller. Confirm the approved roof procedure before choosing No clamps.`);
   return { status: 'not_required', reason: `Sheltered behind ${name}: no wider and no taller.`, parts: [] };
 }
