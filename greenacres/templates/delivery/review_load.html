@@ -85,7 +85,7 @@
       {% if can_send_load_email %}
         <div class="mt-3">
           <a class="btn btn-outline-primary" href="{% url 'load_release' load.id %}">Release and Order</a>
-          <span class="text-muted ms-2">Lock the buildsheets, then order by email if you choose. Nothing happens until you confirm.</span>
+          <span class="text-muted ms-2">Save a record of the buildsheets as they are now, then order by email if you choose. Nothing is sent until you confirm.</span>
         </div>
       {% endif %}
       {% if load.ordered and can_send_load_email %}

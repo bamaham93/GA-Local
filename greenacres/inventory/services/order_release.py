@@ -1,6 +1,6 @@
 """Release a load's buildsheets, then order from the released packet (#686).
 
-Two separate steps. ``release_load`` locks the packet and nothing else.
+Two separate steps. ``release_load`` records the packet and nothing else.
 ``order_release`` emails that exact packet and marks the load ordered. Marking a load
 ordered by hand still works and needs neither.
 """
@@ -256,7 +256,7 @@ def _pages(file):
 
 
 def release_load(load, *, user, order_date, reason="", shop_note="", problems=()):
-    """Lock the packet. The caller has already checked that the page was current."""
+    """Record the packet. The caller has already checked that the page was current."""
     baseline = ordered_baseline(load)
     revision = next_revision(load, baseline)
     sheds = list(load_sheds(load))

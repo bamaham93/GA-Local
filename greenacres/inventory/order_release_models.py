@@ -1,6 +1,7 @@
 """The packet of buildsheets released for a load (#686).
 
-Releasing locks what will be ordered. It sends nothing and changes no shed or load.
+A release is a record of what was decided at that moment, not a lock. It sends nothing,
+and the load and its sheds stay editable. A later change needs a new release.
 """
 
 from django.conf import settings

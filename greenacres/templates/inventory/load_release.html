@@ -4,7 +4,7 @@
 <div class="container-xl py-4">
   <p class="mb-2"><a href="{% url 'load_order_readiness' load.id %}">← Order readiness</a> · <a href="{% url 'review_load' load.id %}">Load review</a></p>
   <h1 class="h2 mb-1">Release and order: {{ label }}</h1>
-  <p class="text-muted">Releasing locks the buildsheets and sends nothing. Ordering is a separate step, and you can still order the usual way.</p>
+  <p class="text-muted">A release is a record of what was decided at this point. It sends nothing, and you can keep editing the load. If something changes, release again. Ordering is a separate step, and you can still order the usual way.</p>
   {% if problem %}<div class="alert alert-warning" role="alert">{{ problem }}</div>{% endif %}
   <div class="row g-4">
     <section class="col-lg-6" aria-labelledby="release-heading">
