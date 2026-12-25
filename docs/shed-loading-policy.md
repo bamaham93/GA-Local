@@ -28,7 +28,26 @@ These are proposed company rules for protecting shingle roofs. Confirm them with
 | The entire lower shed sits behind a shed at least as wide, stays inside its side edges and rises no higher | Consider **No clamps** only after confirming full shielding and the approved roof procedure. This is also the possible exception when a top-deck shed shields the first lower shed. |
 | Metal roof, kit, uncertain exposure, missing height or conflicting instructions | Leave **Review clamps** until the planner verifies the applicable procedure. Record the decision before handoff. |
 
-Recheck the moved shed and any shed whose neighbor ahead changed. Recheck all roofs after changing trailers, deck assignments or heights. A saved decision records the planner’s last choice. CrossCut does not infer exposure or change that choice automatically.
+Recheck the moved shed and any shed whose neighbor ahead changed. Recheck all roofs after changing trailers, deck assignments or heights. A saved decision records the planner's last choice. CrossCut never changes it automatically.
+
+## Clamp suggestions in Load Review
+
+Load Review suggests a decision for each shed from its real roof shape and the draft rules above. **The planner still decides.**
+
+| Suggestion | When |
+| --- | --- |
+| **Clamps required** | A shingle roof on the top deck, with nothing ahead of it, with a kit or loose cargo directly ahead, or that sticks out past or above the shed directly ahead |
+| **Review** | Metal roof, kit, unknown roof material or shape, an unchecked dormer, or heights or facing that give different answers |
+| **Review**, "looks sheltered" | No wider and no taller than the shed directly ahead. It becomes **Not required** only once this policy is approved (`POLICY` in `delivery/services/clamp_decisions.py`) |
+
+- Only the shed directly ahead counts. For the first lower-deck shed, that is the last item on the top deck. Deck heights are included.
+- Both the planned and the drawn height are tried. If they give different answers, the suggestion is **Review**. A height entered for the serial number settles it.
+- Sheds are assumed to be centered on the trailer. Sizes include eaves. Differences of an inch or less are ignored because planned heights are whole inches.
+- Choosing **No clamps** against **Clamps required** needs a reason.
+- Every choice is kept with who made it, when, the suggestion shown and the policy version.
+- A choice is marked **Recheck** when that shed, the item directly ahead, or the deck heights change. Choices made before this feature have no record, so they are not marked until someone chooses again.
+
+A sheltered roof here means sheltered in this drawing. It is not a judgment about wind.
 
 ## Example for the standard trailer
 

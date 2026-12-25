@@ -270,6 +270,12 @@ def cargo_rows(load, visualization):
     from inventory.models import ExtraLoadItem, ShadeStructure, Shed, ShedShipmentPart
 
     positions = _positions(visualization)
+    recheck = {
+        (box["kind"], box["id"])
+        for deck in visualization["decks"]
+        for box in deck["boxes"]
+        if box.get("clamps_stale")
+    }
     sheds = {
         s.pk: s
         for s in load.shed_set.select_related("contained_in_shed").prefetch_related(
@@ -368,6 +374,8 @@ def cargo_rows(load, visualization):
                 if kind == "shed" and position
                 else "—"
             )
+            if (kind, item.pk) in recheck:
+                clamps += " (recheck)"
             rows.append(
                 (
                     location,

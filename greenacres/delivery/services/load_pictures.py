@@ -14,6 +14,7 @@ import hashlib
 import json
 from io import BytesIO
 
+from delivery.services.clamp_decisions import POLICY
 from delivery.services.load_models import load_models
 from django.core import signing
 from django.core.serializers.json import DjangoJSONEncoder
@@ -59,6 +60,7 @@ def load_drawing(load, visualization=None):
     drawing = {
         **load_models(load),
         "plan": visualization,
+        "clamp_policy": POLICY,
         "frame": picture_frame(visualization),
         "title": f"Load {load.year}-{load.load_number}",
     }

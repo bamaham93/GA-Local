@@ -1,11 +1,12 @@
 // Load Review draws the real sheds. The schematic is one click away, and comes back by itself if drawing fails.
+import { factsFor } from './load_shed.js';
+
 const STORE = 'load.view.v2'; // v1 was from when the schematic was the default
-let scene = null, models = null, loading = null;
+let scene = null;
 
 const remembered = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
 const remember = (view) => { try { localStorage.setItem(STORE, view); } catch { /* private window: use it for this page only */ } };
 const plan = () => JSON.parse(document.getElementById('load-visualization-data').textContent);
-const shedIds = (data) => data.decks.flatMap((deck) => deck.boxes).filter((box) => box.shed_id).map((box) => String(box.shed_id));
 
 function status(text, failed = false) {
   const target = document.getElementById('load-real-status');
@@ -27,28 +28,19 @@ function show(view) {
   });
 }
 
-async function fetchModels(url) {
-  const response = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
-  if (!response.ok || response.redirected) throw new Error();
-  return response.json();
-}
-
 async function openReal() {
   show('real');
   const data = plan(), box = document.getElementById('load-real-view');
   try {
     if (!scene) status('Loading shed shapes…');
-    if (!models || shedIds(data).some((id) => !models.sheds[id])) {
-      loading ??= Promise.all([import('./load_scene.js'), fetchModels(box.dataset.url)]).finally(() => { loading = null; });
-      const [{ LoadScene }, fresh] = await loading;
-      models = fresh;
-      scene ??= new LoadScene();
-      scene.setModels(models);
-    }
+    const [{ LoadScene }, facts] = await Promise.all([import('./load_scene.js'), factsFor(box.dataset.url, data)]);
+    scene ??= new LoadScene();
+    scene.setModels(facts);
     // The plan may have been replaced, or the schematic chosen, while this was loading.
     const current = document.getElementById('load-real-view');
     if (current.hidden) { status(''); return; }
-    scene.attach(current, document.getElementById('load-real-comparison'), plan());
+    scene.attach(current, document.getElementById('load-real-comparison'), plan(),
+      { clamps: !!document.querySelector('[data-clamp-suggestion]') });
     status('');
   } catch (error) {
     console.error(error);

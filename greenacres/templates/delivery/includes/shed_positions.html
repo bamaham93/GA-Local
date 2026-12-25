@@ -28,14 +28,41 @@
               </div>
               <select id="clamp-{{ shed.pk }}" aria-label="Clamps for {{ shed.serial }}"
                       class="form-select form-select-sm {% if pos.clamps is None %}border-warning{% elif pos.clamps %}fw-bold{% endif %}"
+                      data-conditions="{{ pos.conditions }}" aria-describedby="clamp-suggestion-{{ shed.pk }}"
                       data-url="{% url 'toggle_item_clamps' load.pk shed.pk %}" data-saved="{{ pos.clamps|yesno:'yes,no,unset' }}">
                 <option value="unset" {% if pos.clamps is None %}selected{% endif %}>Review clamps</option>
                 <option value="yes" {% if pos.clamps %}selected{% endif %}>Clamps required</option>
                 <option value="no" {% if pos.clamps is False %}selected{% endif %}>No clamps</option>
               </select>
+              <form class="mt-1" data-clamp-reason="{{ shed.pk }}" hidden>
+                <label class="form-label mb-1" for="clamp-note-{{ shed.pk }}">Why no clamps on {{ shed.serial }}?</label>
+                <input class="form-control form-control-sm" id="clamp-note-{{ shed.pk }}" name="note" maxlength="300" required autocomplete="off">
+                <button type="submit" class="btn btn-sm btn-primary mt-1">Save</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-clamp-cancel>Cancel</button>
+              </form>
+              {% if pos.stale %}
+                <div class="mt-1 fw-semibold text-danger">Recheck: this shed, the one ahead or the trailer changed after this was chosen.
+                  <button type="button" class="btn btn-sm btn-outline-danger py-0" data-clamp-keep="{{ shed.pk }}">Still correct</button>
+                </div>
+              {% endif %}
+              <div class="mt-1 text-muted" id="clamp-suggestion-{{ shed.pk }}" data-clamp-suggestion="{{ shed.pk }}"></div>
+              {% if pos.decisions %}
+                <details id="clamp-history-{{ shed.pk }}" class="mt-1">
+                  <summary class="text-muted">Clamp history</summary>
+                  <ul class="list-unstyled mb-0">
+                    {% for decision in pos.decisions %}
+                      <li class="border-start ps-2 mb-1">
+                        <strong>{{ decision.get_choice_display }}</strong> · {{ decision.created_by|default:"Unknown" }} · {{ decision.created_at|date:"M j, g:i A" }}
+                        {% if decision.note %}<div>Reason: {{ decision.note }}</div>{% endif %}
+                        {% if decision.suggestion %}<div class="text-muted">Suggested: {{ decision.get_suggestion_display }}. {{ decision.suggestion_reason }}</div>{% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </details>
+              {% endif %}
             {% else %}
               <div class="{% if pos.clamps is None %}text-danger{% elif pos.clamps %}fw-bold{% endif %}">
-                {{ pos.clamps|yesno:"Clamps required,No clamps,Confirm clamps with planner" }}
+                {{ pos.clamps|yesno:"Clamps required,No clamps,Confirm clamps with planner" }}{% if pos.stale %} · recheck with planner{% endif %}
               </div>
             {% endif %}
           </li>
@@ -49,6 +76,7 @@
       <summary class="fw-semibold">Draft loading policy</summary>
       <p class="mt-1 mb-1">Read each deck from hitch to rear. Where practical, put the narrower shed first so it stays visible. Check unloading access and allowances.</p>
       <p class="mb-1">For shingle roofs, plan clamps on the top deck and on exposed lower roofs. Check the leading shed and any shed wider or taller than the one ahead. Only consider a roof sheltered if it sits fully behind, within the width of, and no higher than the roof ahead.</p>
+      <p class="mb-1">Suggestions follow these draft rules, using each shed's roof shape. They never change your choice. A red roof edge in the drawing shows what a suggestion is about.</p>
       <p class="mb-0">Confirm roof requirements and recheck both neighbors after a move. Resolve every open decision before handing the plan to the driver.</p>
     </details>
   {% endif %}
