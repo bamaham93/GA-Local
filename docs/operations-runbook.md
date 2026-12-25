@@ -342,6 +342,7 @@ These are real behaviours of the current setup, not hypotheticals.
 - **Alerts depend on a personal server** (`notify.jacob-mcgowin.us`).
 - **Hard-coded paths and account.** `/home/bamaham93/Documents/GA-Local`.
 - **No automatic migration rollback**, and the dev deploy has no rollback at all.
+- **Times.** The server, database and logs stay on UTC. Each page is shown in the time zone of the person's own computer, which the browser reports in the `cc_timezone` cookie (`LocalTimeMiddleware`). "Today" follows it too. Anything without the cookie, such as API clients, Claude's connection and scheduled jobs, uses UTC unless its schedule names a zone. In code, use `timezone.localdate()` and `timezone.localtime()`, never `date.today()`, `datetime.now()` or `timezone.now().date()`.
 - **Released order packets.** `greenacres/order_packets/` is only on that card and is not in the emailed backup. Copy it when replacing the card.
 - **SD card.** Database and local backups share one card.
 - **One Celery worker and one Beat on the Pi.** Scheduled jobs stop if Redis

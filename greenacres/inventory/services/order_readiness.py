@@ -6,10 +6,13 @@ existing ordering, printing or load actions.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, replace
 
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 from inventory.models import OrderNote, OrderVerification, Shed, ShedSheet
 from inventory.services.order_documents import current_sheets
 from inventory.services.order_spec import (
@@ -48,7 +51,9 @@ class Check:
     detail: str
     url: str = ""
     action: str = ""
-    context: str = ""  # a note stops counting when this changes
+    # What a note is about, for wording that is not the same for everyone, such as a
+    # date in each person's time zone. Without it, a note is tied to the wording.
+    context: str = ""
     note: object = None
 
     @property
@@ -93,16 +98,26 @@ class Readiness:
         return [check for check in self.checks if check.open]
 
 
+def _about(key, detail, context):
+    return (key, context or detail)
+
+
+def _context(*parts):
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
 def with_notes(checks, **subject):
     """Attach the newest note that still describes each open problem."""
     notes = {}
     for note in OrderNote.objects.filter(
         withdrawn_at__isnull=True, **subject
     ).select_related("created_by", "gap"):
-        notes.setdefault((note.check_key, note.problem, note.context), note)
+        notes.setdefault(_about(note.check_key, note.problem, note.context), note)
     return [
         (
-            replace(check, note=notes.get((check.key, check.detail, check.context)))
+            replace(
+                check, note=notes.get(_about(check.key, check.detail, check.context))
+            )
             if check.open
             else check
         )
@@ -126,10 +141,10 @@ def buildsheet_check(shed, fingerprint):
             "Buildsheet",
             REVIEW,
             f"The shed changed after {_person(stale[-1].uploaded_by)} uploaded a sheet "
-            f"on {stale[-1].uploaded_at:%b %d, %Y}. Check that the sheet is still right.",
+            f"on {timezone.localtime(stale[-1].uploaded_at):%b %d, %Y}. Check that the sheet is still right.",
             url,
             "Open sheets",
-            context=fingerprint,
+            context=_context(fingerprint, [sheet.pk for sheet in stale]),
         )
     own = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.REPLACE]
     extra = sum(sheet.pages for sheet in sheets if sheet.kind == ShedSheet.Kind.EXTRA)
@@ -165,7 +180,7 @@ def verification_check(shed, verification, fingerprint):
         return Check("verified", name, REVIEW, detail, url, "Compare")
     who = verification.verified_by
     by = _person(who)
-    when = f"{verification.verified_at:%b %d, %Y}"
+    when = f"{timezone.localtime(verification.verified_at):%b %d, %Y}"
     if verification.fingerprint != fingerprint:
         return Check(
             "verified",
@@ -289,7 +304,11 @@ def shed_readiness(shed):
     checks = [
         # Going ahead without a comparison covers this specification only.
         replace(
-            verification_check(shed, verification, fingerprint), context=fingerprint
+            verification_check(shed, verification, fingerprint),
+            context=_context(
+                fingerprint,
+                verification.pk if verification else None,
+            ),
         ),
         details_check(shed, lines),
         placement_check(shed, lines),

@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import (
     require_GET,
@@ -34,7 +35,6 @@ from inventory.services.order_release import (
     ordered_baseline,
     packet_bytes,
     release_load,
-    store_today,
 )
 from notifications.dispatch import dedupe_addresses
 
@@ -87,7 +87,7 @@ def load_release(request, load_id):
         contents_fingerprint(contents), unexplained, current and current.pk, replaces
     )
     options = {"replaces": replaces, "needs_reason": bool(unexplained)}
-    form = ReleaseForm(initial={"order_date": store_today()}, **options)
+    form = ReleaseForm(initial={"order_date": timezone.localdate()}, **options)
     problem, status = "", 200
 
     if request.method == "POST":
@@ -159,7 +159,7 @@ def load_release(request, load_id):
             "maybe_sent": any(item.status in MAYBE_SENT for item in history),
             "wrong_date": current
             and not current.ordered_at
-            and current.order_date != store_today(),
+            and current.order_date != timezone.localdate(),
             "manufacturers": sorted(
                 {
                     shed.manufacturer.name

@@ -1,6 +1,35 @@
+from functools import lru_cache
+from urllib.parse import unquote
+from zoneinfo import ZoneInfo, available_timezones
+
 from django.conf import settings
 from django.shortcuts import redirect
 from django.urls import resolve, reverse
+from django.utils import timezone
+
+TIME_ZONE_COOKIE = "cc_timezone"
+
+
+@lru_cache(maxsize=64)
+def _zone(name):
+    return ZoneInfo(name) if name in available_timezones() else None
+
+
+class LocalTimeMiddleware:
+    """Show times, and work out "today", in the zone the browser reported.
+
+    ``templates/partials/local_time.html`` sets the cookie. The server and database stay on UTC,
+    and so does anything without a cookie, such as API clients and scheduled jobs.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        zone = _zone(unquote(request.COOKIES.get(TIME_ZONE_COOKIE, ""))[:64])
+        # Always override, so one request's zone never reaches the next one.
+        with timezone.override(zone or timezone.get_default_timezone()):
+            return self.get_response(request)
 
 
 class LoginRequiredByDefaultMiddleware:

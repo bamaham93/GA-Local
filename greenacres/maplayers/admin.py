@@ -117,7 +117,7 @@ class MapLayerAdmin(admin.ModelAdmin):
         else:
             features = MapFeature.objects.filter(layer__in=layers).select_related("layer")
             feature_collection = geojson_io.build_feature_collection(features, stamp_layer=True)
-            filename = f"maplayers-export-{timezone.now().date().isoformat()}.geojson"
+            filename = f"maplayers-export-{timezone.localdate().isoformat()}.geojson"
 
         response = HttpResponse(
             json.dumps(feature_collection, indent=2),

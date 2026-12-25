@@ -4,7 +4,7 @@ All order details here are invented.
 """
 
 import smtplib
-from datetime import date, datetime, timezone
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +16,7 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils.timezone import localdate
 from inventory.models import (
     LoadRelease,
     NotificationDelivery,
@@ -23,7 +24,7 @@ from inventory.models import (
     ShedSheet,
     TruckLoad,
 )
-from inventory.services.order_release import order_rule, store_today
+from inventory.services.order_release import order_rule
 from notifications.models import RecipientListMember
 from pypdf import PdfReader
 
@@ -186,11 +187,6 @@ class ReleaseTests(ReleaseBase):
         styles = {row["serial"]: row["style"] for row in release.contents}
         self.assertEqual(styles, {"LS1": "Deluxe A-Frame", "LS2": "Signature A-Frame"})
 
-    def test_the_date_follows_the_store_clock(self):
-        late = datetime(2026, 12, 26, 2, 0, tzinfo=timezone.utc)  # 9 PM on the 25th
-        with patch("django.utils.timezone.now", return_value=late):
-            self.assertEqual(store_today(), date(2026, 12, 25))
-
 
 class OrderTests(ReleaseBase):
     def setUp(self):
@@ -211,7 +207,7 @@ class OrderTests(ReleaseBase):
         )
         self.assertEqual(data, self.packet(release))
         self.load.refresh_from_db()
-        self.assertEqual((self.load.ordered, self.load.order_date), (True, store_today()))
+        self.assertEqual((self.load.ordered, self.load.order_date), (True, localdate()))
         self.assertEqual(set(Shed.objects.values_list("status", flat=True)), {"ordd"})
         release.refresh_from_db()
         self.assertEqual(release.ordered_by, self.user)
@@ -304,7 +300,7 @@ class RevisionTests(ReleaseBase):
         self.assertIn("LS3: 10 x 8 Signature A-Frame (new)", sent.body)
         self.load.refresh_from_db()
         self.assertEqual(self.load.order_date, date(2026, 12, 1))
-        self.assertEqual(Shed.objects.get(serial="LS3").order_date, store_today())
+        self.assertEqual(Shed.objects.get(serial="LS3").order_date, localdate())
 
     def test_changed_sheds_come_first(self):
         _, release = self.release()

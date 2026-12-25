@@ -15,6 +15,7 @@ from delivery.validators import LoadValidator
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 from inventory.calendar_utils import assign_load_calendar_dates
 from inventory.models import (
     ChecklistItemState,
@@ -510,7 +511,7 @@ def _flow_stage(item_type: str, item) -> str:
         return "at_facility"
     if load and load.current_lane_id:
         return "in_transit"
-    if load and load.pickup_date and load.pickup_date <= date.today():
+    if load and load.pickup_date and load.pickup_date <= timezone.localdate():
         return "in_transit"
     if load and load.pickup_date:
         return "scheduled"
@@ -690,7 +691,7 @@ def _vendor_work_timing(item_type, item, manufacturer, load, lead_times) -> dict
                 0,
                 round(
                     100
-                    * (date.today() - order_date).days
+                    * (timezone.localdate() - order_date).days
                     / (expected_date - order_date).days
                 ),
             ),
@@ -701,7 +702,7 @@ def _vendor_work_timing(item_type, item, manufacturer, load, lead_times) -> dict
         "expected_date": _iso(expected_date),
         "estimate_source": estimate_source,
         "percent_elapsed": percent_elapsed,
-        "past_due": bool(expected_date and date.today() > expected_date),
+        "past_due": bool(expected_date and timezone.localdate() > expected_date),
     }
 
 
@@ -804,7 +805,7 @@ def _load_bubble_positions(load, orders: list[dict], lane) -> list[tuple[dict, l
 
     if load.received_date:
         return _group_load_orders(orders, _order_route_endpoint)
-    if load.pickup_date and load.pickup_date <= date.today():
+    if load.pickup_date and load.pickup_date <= timezone.localdate():
         return _group_load_orders(orders, _order_route_path)
     return _group_load_orders(orders, _order_route_start)
 
@@ -866,7 +867,7 @@ def _load_stage_label(load) -> str:
         return "Received at CrossCut"
     if load.current_lane_id:
         return "Confirmed in transit"
-    if load.pickup_date and load.pickup_date <= date.today():
+    if load.pickup_date and load.pickup_date <= timezone.localdate():
         return "In transit"
     if load.pickup_date:
         return "Pickup scheduled"
@@ -1346,7 +1347,7 @@ def _critical_status_reason(target_type: str, item, status: str) -> str:
 def _critical_severity(ship_date: date | None, open_count: int, reason: str) -> str:
     if not ship_date:
         return "danger"
-    days_until_ship = (ship_date - date.today()).days
+    days_until_ship = (ship_date - timezone.localdate()).days
     if days_until_ship <= 7 and (open_count or reason):
         return "danger"
     return "warning"

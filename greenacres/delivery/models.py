@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 class LogisticsLane(models.Model):
@@ -330,7 +331,7 @@ class LoadRecommendationBatch(models.Model):
         ordering = ["-generated_at"]
 
     def __str__(self) -> str:
-        return f"Recommendations for {self.load} at {self.generated_at:%Y-%m-%d %H:%M}"
+        return f"Recommendations for {self.load} at {timezone.localtime(self.generated_at):%Y-%m-%d %H:%M}"
 
 
 class LoadRecommendationItem(models.Model):

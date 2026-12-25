@@ -102,7 +102,7 @@ class CalendarEvent(models.Model):
             return self.title
         if self.truckload:
             return f"{self.get_kind_display()} — {self.truckload}"
-        return f"{self.get_kind_display()} @ {self.start_dt.date()}"
+        return f"{self.get_kind_display()} @ {self.display_date}"
 
     # -------------------------
     # Display helpers

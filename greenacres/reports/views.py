@@ -1,6 +1,6 @@
 # file: reports/views.py
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
@@ -118,7 +118,7 @@ def inventory_report_pdf(request):
     story.append(Paragraph("Inventory Report", styles["Title"]))
 
     # Subtitle: timestamp + shed count
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    timestamp = timezone.localtime().strftime("%Y-%m-%d %H:%M")
     subtitle_text = f"Generated {timestamp} — Total Sheds in Inventory: {shed_count}"
     story.append(Paragraph(subtitle_text, styles["Normal"]))
 
@@ -449,7 +449,7 @@ def _executive_report_context():
     stock_shed_gap_after_pipeline = total - stock_shed_target
 
     # Sheds sold in the last 30 days (by when they transitioned to SOLD status)
-    cutoff = date.today() - timedelta(days=30)
+    cutoff = timezone.localdate() - timedelta(days=30)
     recent_sold_ids = (
         ShedStatusLog.objects.filter(
             new_status=Shed.Status.SOLD,
@@ -635,7 +635,7 @@ def executive_report_pdf(request):
     story = [
         Paragraph("Executive Report", styles["Title"]),
         Paragraph(
-            f"Generated {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"Generated {timezone.localtime().strftime('%Y-%m-%d %H:%M')}",
             styles["Normal"],
         ),
         Spacer(1, 8),

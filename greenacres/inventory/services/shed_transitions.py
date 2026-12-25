@@ -76,7 +76,7 @@ def receive_load(load: TruckLoad, user) -> tuple[int, str]:
 
     Returns (received_count, received_date_str) for use in flash messages.
     """
-    today = timezone.now().date()
+    today = timezone.localdate()
     if load.pickup_date and load.pickup_date > today:
         received_date = load.pickup_date
     else:

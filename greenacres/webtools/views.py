@@ -1105,9 +1105,9 @@ def webtools_comparison_pdf(request):
     story.append(Paragraph("Web / Inventory Comparison Report", styles["Title"]))
 
     timestamp_str = (
-        fetched_at.strftime("Data fetched: %Y-%m-%d %H:%M UTC")
+        django_timezone.localtime(fetched_at).strftime("Data fetched: %Y-%m-%d %H:%M %Z")
         if fetched_at
-        else f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC"
+        else f"Generated: {django_timezone.localtime():%Y-%m-%d %H:%M %Z}"
     )
     story.append(Paragraph(timestamp_str, styles["Normal"]))
     story.append(Spacer(1, 8 * mm))
