@@ -1,6 +1,6 @@
 # Order readiness and invoice comparison
 
-Issue #686, milestone 1 and the first part of milestone 4.
+Issue #686, milestones 1, 6 and parts of 4 and 7.
 
 ## Where to find it
 
@@ -44,7 +44,27 @@ A note covers the problem as it read at the time. If the problem changes, the ch
 - Old sheets are kept. Markings made on a tablet are kept; links and scripts are removed.
 - Files are stored in the database, so they need a login and are in every backup. Each is limited to 4 MB because the weekly backup is emailed.
 
-**All buildsheets for this load (PDF)** on the load's readiness page puts every shed's final sheet in one file. It is made fresh each time. It is not yet a frozen record of what was sent.
+**All buildsheets for this load (PDF)** on the load's readiness page puts every shed's final sheet in one file. It is made fresh each time. Release the load to keep an exact copy.
+
+## Release and order
+
+**Release and order** is on Load Review and on the load's readiness page. The two steps are separate.
+
+**1. Release the packet.** Locks one PDF: a cover page, then every shed's final buildsheet. It sends nothing and changes no shed or load. Open problems need a note, either one each in Order readiness or one reason for all of them. Only notes made in Order readiness reach the running list.
+
+**2. Order this load.** Emails that exact PDF and marks the load ordered. If the email fails, or its outcome is unknown, nothing is marked.
+
+**Ordering the old way still works**, with or without a release. **Mark Load Ordered** sends nothing.
+
+- If a shed, a hand-drawn sheet, a pickup date or the load's sheds change after a release, the page says what is different and the order button waits for a new release. Trailer, driver and deck plans do not matter.
+- **Revisions.** A release made after the load was ordered replaces the whole packet. The cover says REVISION, tells the shop to throw the old sheets away, lists what changed and what was taken off, and puts changed sheets first. "What changed" is required.
+- Releasing again before anything is ordered is not a revision.
+- Sending again always needs a second yes. A double click sends once.
+- Dates here use Eastern time.
+
+**Setup, once:** in the admin, add the shop's address to **Shed orders: always send to**, then turn on **Order to shed manufacturer** under Notification rules. It starts turned off. Everyone on the email can see the other addresses.
+
+**Where packets are kept:** `ORDER_PACKET_DIR`, normally `greenacres/order_packets/` on the server. Each is checked against its saved fingerprint before it is opened or sent. They are **not in the emailed database backup**, which would outgrow its limit. A packet ordered by email is also in the sender's Sent mail.
 
 ## The running list
 
@@ -82,4 +102,4 @@ Any signed-in user can view. Recording needs access to the shed's store, or Mana
 
 ## Not built yet
 
-Invoice import and OCR, credits and package quantities, the 3D view inside this page, frozen releases, and sending orders to the manufacturer.
+Invoice import and OCR, credits and package quantities, the 3D view inside this page, choosing recipients by manufacturer, and recording the shop's reply.

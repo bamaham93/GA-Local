@@ -18,6 +18,7 @@ A rule sends to an **Always send to** list. It can also have an **Optional recip
 | --- | --- | --- |
 | `shed_sold` | The Sold button (`sell_shed`); an admin's **Resend** | Receiving a pre-sold shed, editing status, imports |
 | `load_ordered` | **Send email** on the load-ordered preview | Ordering a load, changing dates, opening the preview |
+| `load_order` | **Order this load** on a released packet. Goes to the shed manufacturer. | Releasing a packet, **Mark Load Ordered** |
 
 Load received still uses its own ntfy hook on `TruckLoad` and sends no email. Set Tag sales keep their own workflow and recipients.
 

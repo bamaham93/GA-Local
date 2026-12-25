@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load person %}
+{% block section1 %}
+<div class="container-xl py-4">
+  <p class="mb-2"><a href="{% url 'load_order_readiness' load.id %}">← Order readiness</a> · <a href="{% url 'review_load' load.id %}">Load review</a></p>
+  <h1 class="h2 mb-1">Release and order: {{ label }}</h1>
+  <p class="text-muted">Releasing locks the buildsheets and sends nothing. Ordering is a separate step, and you can still order the usual way.</p>
+  {% if problem %}<div class="alert alert-warning" role="alert">{{ problem }}</div>{% endif %}
+  <div class="row g-4">
+    <section class="col-lg-6" aria-labelledby="release-heading">
+      <div class="border rounded bg-white p-3">
+        <h2 class="h5" id="release-heading">1. Release the packet</h2>
+        {% if current %}
+          <p class="mb-2"><span class="badge {% if changed %}text-bg-warning{% else %}text-bg-success{% endif %}">{% if changed %}Changed since release{% else %}Released{% endif %}</span>
+            {% if current.revision %}Revision {{ current.revision }} · {% endif %}{{ current.pages }} pages · {{ current.released_by|person }}, {{ current.released_at|date:"M j, Y" }}
+            <a href="{% url 'load_release_pdf' current.pk %}" target="_blank" rel="noopener noreferrer">Open the released packet</a></p>
+          {% if changed %}<p class="mb-2">Different now: {{ changes|join:", " }}. Release it again before ordering by email.</p>{% endif %}
+        {% endif %}
+        {% if not contents %}<p class="mb-0">There are no sheds on this load.</p>{% else %}
+        {% if current and not changed %}<details{% if form.errors or problem %} open{% endif %}><summary>Release it again</summary>{% endif %}
+        <p class="mb-1 mt-2"><strong>{{ contents|length }} shed{{ contents|length|pluralize }}:</strong> {% for row in contents %}{{ row.serial }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+          <a href="{% url 'load_buildsheets_pdf' load.id %}" target="_blank" rel="noopener noreferrer">Preview the buildsheets</a></p>
+        {% if problems %}
+          <h3 class="h6 mt-3">Open problems</h3>
+          <ul class="small mb-2">{% for item in problems %}<li><strong>{{ item.subject }}, {{ item.name|lower }}:</strong> {{ item.detail }}{% if item.note %} <span class="text-muted">Noted: {{ item.note }}</span>{% endif %}</li>{% endfor %}</ul>
+          {% if unexplained %}<p class="small">Fix them or note them one at a time in <a href="{% url 'load_order_readiness' load.id %}?show=open">Order readiness</a>, or give one reason for all of them here. Only notes made there reach the running list.</p>{% endif %}
+        {% else %}<p class="text-success mb-2">No open problems.</p>{% endif %}
+        <form method="post">
+          {% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+          {% for field in form %}{% if field.name != "reason" or unexplained %}
+            <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+              {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+              {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+          {% endif %}{% endfor %}
+          <button class="btn {% if current and not changed %}btn-outline-primary{% else %}btn-primary{% endif %}">{% if replaces %}Release a revision{% else %}Release packet{% endif %}</button>
+        </form>
+        {% if current and not changed %}</details>{% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="col-lg-6" aria-labelledby="order-heading">
+      <div class="border rounded bg-white p-3">
+        <h2 class="h5" id="order-heading">2. Order by email</h2>
+        {% if load.ordered %}<p><span class="badge text-bg-success">Marked ordered</span> {{ load.order_date|date:"M j, Y" }}</p>{% endif %}
+        {% if not current %}<p class="mb-0">Release the packet first.</p>
+        {% elif changed %}<p class="mb-0">The load changed after the packet was released. Release it again first.</p>
+        {% else %}
+          {% if wrong_date %}<div class="alert alert-info py-2">The sheets say {{ current.order_date|date:"F j, Y" }}. Release again to print today's date.</div>{% endif %}
+          {% if manufacturers|length > 1 %}<div class="alert alert-warning py-2">This load has sheds from {{ manufacturers|join:" and " }}. The whole packet goes to everyone below.</div>{% endif %}
+          {% if not email_on %}<p>This email is turned off. An administrator can add the shop's address under Recipient lists and turn on <strong>Order to shed manufacturer</strong> under Notification rules.</p>
+          {% elif not always and not optional %}<p>No one is on the list yet. An administrator can add the shop's address under Recipient lists.</p>
+          {% else %}
+          <form method="post" action="{% url 'load_order' current.pk %}">
+            {% csrf_token %}<input type="hidden" name="after_delivery" value="{{ latest_id }}">
+            <p class="mb-2"><strong>To:</strong> {{ always|join:", "|default:"no one yet" }}</p>
+            {% for address in optional %}<div class="form-check"><input class="form-check-input" type="checkbox" name="optional" value="{{ address }}" id="optional-{{ forloop.counter }}">
+              <label class="form-check-label" for="optional-{{ forloop.counter }}">Also {{ address }}</label></div>{% endfor %}
+            <p class="mb-1 mt-2"><strong>Subject:</strong> {{ message.subject }}</p>
+            <pre class="border rounded p-2 small" style="white-space: pre-wrap;">{{ message.body }}</pre>
+            {% if load.ordered or maybe_sent %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="again" value="yes" id="again" required>
+              <label class="form-check-label" for="again">{% if maybe_sent %}This load's order was sent, or may have been. Send this one too.{% else %}This load is already marked ordered. Send this to the shop anyway.{% endif %}</label></div>{% endif %}
+            <button class="btn btn-success">Order this load</button>
+            <p class="small text-muted mt-2 mb-0">Sends the released packet and marks the load ordered. If the email fails, nothing is marked.</p>
+          </form>{% endif %}
+        {% endif %}
+        <p class="border-top pt-2 mt-3 mb-0 small">Ordering another way? {% if current %}Use the released packet, then press{% else %}Press{% endif %} <a href="{% url 'review_load' load.id %}">Mark Load Ordered</a> on Load Review as usual.</p>
+      </div>
+      {% if history %}<h2 class="h5 mt-4">Emails</h2>
+      {% for item in history %}<div class="border-top py-2 small"><strong>{% if item.status == 'sending' %}Started, outcome unknown{% else %}{{ item.get_status_display }}{% endif %}</strong> · {{ item.updated_at|date:"M j, Y" }}{% if item.actor %} · {{ item.actor|person }}{% endif %}
+        <div>{{ item.recipients|join:", " }}</div>{% if item.error %}<div class="text-danger">{{ item.error }}</div>{% endif %}</div>{% endfor %}{% endif %}
+      {% if releases %}<h2 class="h5 mt-4">Releases</h2>
+      {% for item in releases %}<div class="border-top py-2 small"><a href="{% url 'load_release_pdf' item.pk %}" target="_blank" rel="noopener noreferrer">Release {{ item.number }}{% if item.revision %}, revision {{ item.revision }}{% endif %}</a>
+        · {{ item.released_by|person }}, {{ item.released_at|date:"M j, Y" }}{% if item.ordered_at %} · <strong>emailed</strong>{% endif %}
+        {% if item.shop_note %}<div>{{ item.shop_note|linebreaksbr }}</div>{% endif %}
+        {% if item.problems %}<details><summary>{{ item.problems|length }} problem{{ item.problems|length|pluralize }} open at release</summary>{% if item.reason %}<div>Reason: {{ item.reason }}</div>{% endif %}
+          <ul class="mb-0">{% for row in item.problems %}<li>{{ row.subject }}, {{ row.name|lower }}: {{ row.detail }}{% if row.note %} Noted: {{ row.note }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}</div>{% endfor %}{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

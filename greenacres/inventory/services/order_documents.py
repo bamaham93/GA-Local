@@ -26,11 +26,14 @@ class BadSheet(ValueError):
     """Shown to the person uploading."""
 
 
-def crosscut_buildsheet(shed) -> BytesIO:
+def crosscut_buildsheet(shed, order_date=None) -> BytesIO:
+    """``order_date`` is printed when the shed has none yet."""
     layout = (
         BuildsheetLayout.objects.filter(is_default=True).order_by("-updated_at").first()
     )
-    return Buildsheet(shed, layout=layout).generate()
+    sheet = Buildsheet(shed, layout=layout)
+    sheet.default_order_date = order_date
+    return sheet.generate()
 
 
 def current_sheets(shed):
@@ -98,22 +101,24 @@ def read_sheet(upload) -> tuple[bytes, int]:
     return output.getvalue(), count
 
 
-def final_buildsheet(shed) -> BytesIO:
+def final_buildsheet(shed, order_date=None) -> BytesIO:
     """What the shop should build from."""
     sheets = list(ShedSheet.objects.filter(shed=shed, removed_at__isnull=True))
     own = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.REPLACE]
     extra = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.EXTRA]
-    first = BytesIO(bytes(own[-1].pdf)) if own else crosscut_buildsheet(shed)
+    first = BytesIO(bytes(own[-1].pdf)) if own else crosscut_buildsheet(shed, order_date)
     if not extra:
         return first
-    return _join([first, *(BytesIO(bytes(sheet.pdf)) for sheet in extra)])
+    return join_pdfs([first, *(BytesIO(bytes(sheet.pdf)) for sheet in extra)])
 
 
-def _join(files) -> BytesIO:
+def join_pdfs(files) -> BytesIO:
+    """One PDF. Sheets share one copy of the scanned background, which is 2 MB each."""
     writer = PdfWriter()
     for file in files:
         for page in PdfReader(file).pages:
             writer.add_page(page)
+    writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
     output = BytesIO()
     writer.write(output)
     output.seek(0)
@@ -122,4 +127,4 @@ def _join(files) -> BytesIO:
 
 def load_buildsheets(sheds) -> BytesIO:
     """Every shed's final buildsheet in one PDF, so a load stays together on paper."""
-    return _join([final_buildsheet(shed) for shed in sheds])
+    return join_pdfs([final_buildsheet(shed) for shed in sheds])

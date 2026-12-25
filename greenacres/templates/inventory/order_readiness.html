@@ -8,7 +8,7 @@
   {% endif %}
   <h1 class="h2 mb-1">{{ heading }}</h1>
   <p class="text-muted">{% if load %}The load and every shed on it.{% else %}Every shed in To Order.{% endif %} These checks do not stop ordering or printing. To continue with one open, say why.</p>
-  <p>{% if load and total %}<a class="btn btn-primary" href="{% url 'load_buildsheets_pdf' load.id %}" target="_blank" rel="noopener noreferrer">All buildsheets for this load (PDF)</a> {% endif %}<a class="btn btn-outline-secondary" href="{% url 'order_gaps' %}">What CrossCut couldn't do</a></p>
+  <p>{% if load and total and can_note_load %}<a class="btn btn-success" href="{% url 'load_release' load.id %}">Release and order</a> {% endif %}{% if load and total %}<a class="btn btn-outline-primary" href="{% url 'load_buildsheets_pdf' load.id %}" target="_blank" rel="noopener noreferrer">All buildsheets for this load (PDF)</a> {% endif %}<a class="btn btn-outline-secondary" href="{% url 'order_gaps' %}">What CrossCut couldn't do</a></p>
 
   {% if load_readiness %}
     <section class="border rounded bg-white p-3 mb-4">

@@ -82,3 +82,14 @@ def _no_live_http(monkeypatch):
         )
 
     monkeypatch.setattr(requests.sessions.Session, "request", guarded)
+
+
+@pytest.fixture(autouse=True)
+def _order_packets_in_tmp(tmp_path_factory, monkeypatch):
+    """Released packets are files. Tests must not write into the app folder."""
+    folder = tmp_path_factory.mktemp("order_packets")
+    monkeypatch.setenv("ORDER_PACKET_DIR", str(folder))
+    from django.conf import settings
+
+    if settings.configured:
+        monkeypatch.setattr(settings, "ORDER_PACKET_DIR", str(folder), raising=False)

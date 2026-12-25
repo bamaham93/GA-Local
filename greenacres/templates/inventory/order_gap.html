@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load person %}
 {% block section1 %}
 <div class="container-xl py-4">
   <p class="mb-2"><a href="{% url 'order_gaps' %}">← What CrossCut couldn't do</a></p>
@@ -18,9 +19,9 @@
   </form>{% endif %}
   <h2 class="h5">Where it came up</h2>
   {% for sheet in sheets %}<div class="border-top py-2"><a href="{% url 'shed_sheets' sheet.shed_id %}">{{ sheet.shed.serial }}</a> · hand-drawn sheet{% if sheet.note %}: {{ sheet.note }}{% endif %}
-    <span class="text-muted small">{{ sheet.uploaded_by.get_full_name|default:sheet.uploaded_by.username|default:"Former user" }}, {{ sheet.uploaded_at|date:"M j, Y" }}</span></div>{% endfor %}
+    <span class="text-muted small">{{ sheet.uploaded_by|person }}, {{ sheet.uploaded_at|date:"M j, Y" }}</span></div>{% endfor %}
   {% for note in notes %}<div class="border-top py-2">{% if note.shed %}<a href="{% url 'order_verification' note.shed_id %}">{{ note.shed.serial }}</a>{% else %}<a href="{% url 'load_order_readiness' note.load_id %}">{{ note.load }}</a>{% endif %}
-    · {{ note.check_name }}: {{ note.note }} <div class="small text-muted">{{ note.problem }} · {{ note.created_by.get_full_name|default:note.created_by.username|default:"Former user" }}, {{ note.created_at|date:"M j, Y" }}{% if note.withdrawn_at %} · undone{% endif %}</div></div>{% endfor %}
+    · {{ note.check_name }}: {{ note.note }} <div class="small text-muted">{{ note.problem }} · {{ note.created_by|person }}, {{ note.created_at|date:"M j, Y" }}{% if note.withdrawn_at %} · undone{% endif %}</div></div>{% endfor %}
   {% if not notes and not sheets %}<p>Nothing yet.</p>{% endif %}
 </div>
 {% endblock %}

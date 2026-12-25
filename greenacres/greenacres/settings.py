@@ -656,6 +656,10 @@ NTFY_ALERT_TOPIC = os.environ.get(
 # The process user only needs write access to this single directory.
 BACKUP_DIR = os.environ.get("BACKUP_DIR", str(BASE_DIR / "backups"))
 
+# Released order packets. Kept out of the database so the emailed backup stays small,
+# and out of any folder the web server shares.
+ORDER_PACKET_DIR = os.environ.get("ORDER_PACKET_DIR", str(BASE_DIR / "order_packets"))
+
 # Recipient for the scheduled weekly database backup.  The admin-triggered
 # send asks for an address; the unattended run has nobody to ask, so it uses
 # this.  Unset means the scheduled backup refuses to run rather than guessing.
