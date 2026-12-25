@@ -1,3 +1,4 @@
+{% load static %}
 {% load icons %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
@@ -70,8 +71,8 @@
     </tbody>
 </table>
 
-<link href="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.css" rel="stylesheet"/>
-<script src="https://cdn.jsdelivr.net/gh/tofsjonas/sortable@latest/dist/sortable.min.js"></script>
+<link href="{% static 'vendor/sortable-4.1.7/sortable.min.css' %}" rel="stylesheet"/>
+<script src="{% static 'vendor/sortable-4.1.7/sortable.min.js' %}"></script>
 
 <!-- Modal for confirming shed deletion -->
 <div class="modal fade" id="deleteShedModal" tabindex="-1" aria-labelledby="deleteShedModalLabel" aria-hidden="true">

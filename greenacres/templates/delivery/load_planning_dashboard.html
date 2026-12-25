@@ -2,7 +2,6 @@
 {% load static %}
 {% load icons %}
 {% block extra_css %}
-<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.css" rel="stylesheet">
 <style>
   .load-palette-0 { --load-dark: #14532d; --load-light: #dcfce7; --load-border: #86efac; }
   .load-palette-1 { --load-dark: #1e3a8a; --load-light: #dbeafe; --load-border: #93c5fd; }
@@ -493,6 +492,6 @@
   {% endfor %}
 
 </div>
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.js"></script>
+<script src="{% static 'vendor/fullcalendar-6.1.19/index.global.min.js' %}"></script>
 <script src="{% static 'js/load_planning_calendar.js' %}"></script>
 {% endblock %}

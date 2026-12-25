@@ -154,6 +154,17 @@ After updates, run:
 python manage.py collectstatic --noinput
 ```
 
+## Third-party front-end libraries
+
+Bootstrap, htmx, Leaflet, FullCalendar and the table sorter are served from
+`greenacres/static/vendor/`, so pages work without internet access. Do not load
+libraries from a CDN; `tests/test_local_libraries.py` checks for it.
+
+To upgrade one, take the files from its npm package, remove any
+`sourceMappingURL` line, and put them in a new folder named for the version
+(browsers may keep the old folder cached). Then update the template links and
+`PRECACHED_LIBRARIES` in `greenacres/api/pwa_views.py`, and delete the old folder.
+
 ## UI highlighting and animation
 
 CrossCut self-hosts [Animate.css v4.1.1](https://animate.style/) at

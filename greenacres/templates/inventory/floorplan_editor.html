@@ -120,19 +120,7 @@
   </div>
 </div>
 
-{# interact.js: CDN primary, local static file as offline fallback #}
-<script src="{% static 'inventory/interact.min.js' %}" id="interact-local-script"></script>
-<script>
-/* Upgrade to the full CDN version of interact.js when available */
-(function(){
-  if(typeof interact==='function') return; // local stub loaded; try CDN upgrade
-  var s=document.createElement('script');
-  s.src='https://cdn.jsdelivr.net/npm/interactjs@1.10.27/dist/interact.min.js';
-  s.integrity='sha256-l8MXwHYuHtnqyIuBqnFMGkLYVKPCPiWKa7yPtPOhqd8=';
-  s.crossOrigin='anonymous';
-  document.head.appendChild(s);
-})();
-</script>
+<script src="{% static 'inventory/interact.min.js' %}"></script>
 
 <script>
 /* =========================================================================
