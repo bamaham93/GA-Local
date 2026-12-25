@@ -31,7 +31,7 @@ from .buildsheet_native import (
     rule_fields,
     validate_native,
 )
-from .buildsheet_style import style_values
+from .buildsheet_style import STANDARD_WIDTHS, style_values
 from .buildsheet_text import dynamic_text_editor_fields
 from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
 from .forms import (
@@ -2228,6 +2228,10 @@ def buildsheet_layout_editor(request, pk):
                 "layout": layout,
                 "audit_logs": audit_logs,
                 "elements": layout.layout_data["elements"],
+                "line_defaults": {
+                    "standard": STANDARD_WIDTHS,
+                    "saved": layout.layout_data.get("defaults", {}),
+                },
                 "dynamic_text_fields": dynamic_text_editor_fields(),
                 "rule_fields": rule_fields(),
                 "shed_options": list(

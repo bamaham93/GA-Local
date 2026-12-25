@@ -6,6 +6,8 @@
     const options = read("native-options");
     const tokens = read("native-tokens");
     const fields = read("native-fields");
+    // Widths in points for elements without their own: "standard" ones, and this sheet's.
+    const { standard: standardWidths, saved: defaults } = read("native-line-defaults");
     const page = byId("native-page");
     const elementSelect = byId("native-elements");
     const properties = byId("native-properties");
@@ -42,7 +44,14 @@
     }
 
     function documentData() {
-        return { format: "native-v1", elements };
+        return { format: "native-v1", elements, defaults };
+    }
+
+    const widthKey = element => element.type === "option" ? "mark_width_pt" : "line_width_pt";
+    const defaultWidth = element => defaults[widthKey(element)] ?? standardWidths[widthKey(element)];
+
+    function clampWidth(value) {
+        return Math.min(6, Math.max(0.25, Math.round(value * 4) / 4));
     }
 
     function setStatus(message, isError = false) {
@@ -96,9 +105,9 @@
             el.style.fontWeight = element.bold ? "700" : "400";
             el.style.fontStyle = element.italic ? "italic" : "normal";
             el.classList.toggle("is-underlined", Boolean(element.underline));
-            if (element.stroke_width_pt) {
-                el.style.setProperty("--stroke", element.stroke_width_pt / width * 100 + "cqw");
-            }
+            const stroke = element.stroke_width_pt ?? defaultWidth(element);
+            // A thin line still needs a whole pixel to show up on screen.
+            el.style.setProperty("--stroke", "max(1px, " + stroke / width * 100 + "cqw)");
 
             if (element.type === "table") {
                 const headerWidth = Math.min(45, 160 / (element.columns.length + 1));
@@ -238,13 +247,13 @@
         input.min = 0.25;
         input.max = 6;
         input.step = 0.25;
-        input.placeholder = "Default (0.7)";
+        input.placeholder = "Sheet default (" + defaultWidth(element) + ")";
         input.value = element.stroke_width_pt ?? "";
         input.addEventListener("change", () => {
             if (input.value === "") {
                 delete element.stroke_width_pt;
             } else {
-                element.stroke_width_pt = Math.min(6, Math.max(0.25, Math.round(input.valueAsNumber * 4) / 4));
+                element.stroke_width_pt = clampWidth(input.valueAsNumber);
                 input.value = element.stroke_width_pt;
             }
             changed();
@@ -488,6 +497,35 @@
     }
 
     elementSelect.addEventListener("change", () => selectElement(Number(elementSelect.value)));
+
+    const lineDialog = byId("line-defaults");
+    const widthInputs = Object.fromEntries(Object.keys(standardWidths).map(key => [key, byId(key)]));
+    const resetOwn = byId("line-defaults-reset");
+    // The floorplan keeps its own linework, and plain text has no lines.
+    const ownWidths = () => elements.filter(element => element.stroke_width_pt !== undefined);
+    byId("open-line-defaults").addEventListener("click", () => {
+        for (const [key, input] of Object.entries(widthInputs)) {
+            input.value = defaults[key] ?? "";
+            input.placeholder = "Standard (" + standardWidths[key] + ")";
+        }
+        const count = ownWidths().length;
+        byId("line-defaults-own").hidden = !count;
+        byId("line-defaults-count").textContent = count === 1
+            ? "1 element has its own line width" : count + " elements have their own line width";
+        resetOwn.checked = false;
+        lineDialog.showModal();
+    });
+    byId("cancel-line-defaults").addEventListener("click", () => lineDialog.close());
+    byId("line-defaults-form").addEventListener("submit", () => {
+        for (const [key, input] of Object.entries(widthInputs)) {
+            if (input.value === "") delete defaults[key];
+            else defaults[key] = clampWidth(input.valueAsNumber);
+        }
+        if (resetOwn.checked) for (const element of ownWidths()) delete element.stroke_width_pt;
+        changed();
+        renderProperties();
+        setStatus("Line defaults changed. Save the layout to keep them.");
+    });
     page.addEventListener("pointerdown", event => {
         if (event.button !== 0 || event.target.closest("button")) return;
         const target = event.target.closest(".buildsheet-element");

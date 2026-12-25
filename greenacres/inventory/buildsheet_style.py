@@ -11,6 +11,10 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 TEXT_STYLE_KEYS = ("bold", "italic", "underline")
 STROKE_KEY = "stroke_width_pt"
 MIN_STROKE_PT, MAX_STROKE_PT = 0.25, 6
+# Line widths for elements without their own, in points. A generated layout can
+# change them for its whole page under "Line defaults" in the editor.
+MARK_WIDTH, LINE_WIDTH = "mark_width_pt", "line_width_pt"
+STANDARD_WIDTHS = {MARK_WIDTH: 2, LINE_WIDTH: 0.7}
 
 
 def style_values(raw):
@@ -22,18 +26,26 @@ def style_values(raw):
                 raise ValueError("Bold, italic and underline must be on or off.")
             result[key] = raw[key]
     if STROKE_KEY in raw:
-        width = raw[STROKE_KEY]
-        if (
-            type(width) not in (int, float)
-            or not isfinite(width)
-            or not MIN_STROKE_PT <= width <= MAX_STROKE_PT
-            or not float(width * 4).is_integer()
-        ):
-            raise ValueError(
-                "Line width must be between 0.25 and 6 points, in 0.25 steps."
-            )
-        result[STROKE_KEY] = width
+        result[STROKE_KEY] = _width(raw[STROKE_KEY])
     return result
+
+
+def _width(value):
+    if (
+        type(value) not in (int, float)
+        or not isfinite(value)
+        or not MIN_STROKE_PT <= value <= MAX_STROKE_PT
+        or not float(value * 4).is_integer()
+    ):
+        raise ValueError("Line width must be between 0.25 and 6 points, in 0.25 steps.")
+    return value
+
+
+def default_widths(raw):
+    """Return the layout's own default widths. Missing ones stay standard."""
+    if not isinstance(raw, dict) or raw.keys() - STANDARD_WIDTHS.keys():
+        raise ValueError("Invalid line defaults.")
+    return {key: _width(value) for key, value in raw.items()}
 
 
 def font_name(bold=False, italic=False):
