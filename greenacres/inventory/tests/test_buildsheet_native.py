@@ -196,44 +196,6 @@ def test_table_cells_keep_wireframe_and_fill_only_selected_blocks():
 
 def test_multiple_field_values_and_legacy_rules(shed, brace):
     data = document(brace)
-    data["elements"][4]["rule"]["default"] = True
-    client.force_login(User.objects.create_user("layout-author", is_staff=True))
-    response = client.post(save, {"layout_data": data}, content_type="application/json")
-    assert response.status_code == 400
-    assert "more than one default" in response.json()["error"]
-
-    data["elements"][4]["rule"]["default"] = False
-    data["elements"][0]["x"] = 700
-    assert client.post(preview, {"layout_data": json.dumps(data)}).status_code == 400
-
-    client.force_login(User.objects.create_user("regular-user"))
-    assert client.post(preview).status_code == 403
-    assert client.post(save, {}, content_type="application/json").status_code == 403
-
-
-def test_table_cells_keep_wireframe_and_fill_only_selected_blocks():
-    from unittest.mock import Mock
-
-    from inventory.buildsheet_native import _table
-
-    pdf = Mock()
-    table = {
-        "text": "Colors",
-        "rows": ["White"],
-        "columns": ["Siding"],
-        "cells": {"0:0": {"mark": "filled"}},
-    }
-    _table(pdf, table, 0, {(0, "0:0")}, (20, 200, 160, 90), {})
-
-    rectangles = pdf.rect.call_args_list
-    assert len(rectangles) == 5
-    assert rectangles[-2].kwargs == {"fill": 1, "stroke": 1}
-    assert rectangles[-1].kwargs == {"fill": 0, "stroke": 1}
-
-
-
-def test_multiple_field_values_and_legacy_rules(shed, brace):
-    data = document(brace)
     rule = data["elements"][4]["rule"]
     rule.update(field="siding_color", values=["Whi", "Black"], option_ids=[])
     elements = validate_native(data)["elements"]
