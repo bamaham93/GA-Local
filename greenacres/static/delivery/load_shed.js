@@ -15,8 +15,24 @@ export function shedDesign({ design, loading, door_walls: doorWalls }) {
   }
   // Cupolas ship unmounted, so they are not on the shed on the truck.
   const config = modelConfigOf({ ...s, vents: { ...s.vents, cupola: 'none' } });
-  const { bounds, surface } = shedGeometry(config);
-  return { config, loading, guessed, left, bounds, surface };
+  const { bounds, surface, ends, rakeBottom, width, protrusions } = shedGeometry(config);
+  return { config, loading, guessed, left, bounds, surface, ends, rakeBottom, width, protrusions };
+}
+
+/** Looks up a shed's design by ID, or { reason } when it has no known shape. */
+export function designsOf(facts) {
+  const known = new Map();
+  return (id) => {
+    if (!known.has(id)) {
+      const shed = facts.sheds[id];
+      let result = { reason: shed?.reason || 'This shed is not on the load' };
+      if (shed?.design) {
+        try { result = shedDesign(shed); } catch (error) { console.error(error); result = { reason: 'The Designer could not read this shed' }; }
+      }
+      known.set(id, result);
+    }
+    return known.get(id);
+  };
 }
 
 /** Inches as feet and inches: 129 -> 10' 9" */

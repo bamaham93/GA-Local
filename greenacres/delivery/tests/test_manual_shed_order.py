@@ -111,7 +111,10 @@ class ManualShedOrderTests(TestCase):
         response = self.client.get(self.review)
         self.assertEqual(response.context["lower_deck"], [self.second, self.last, new])
         self.assertEqual(response.context["top_deck"], [b, a])
-        self.assertEqual(response.context["visualization_defaults"], defaults)
+        self.assertEqual(
+            response.context["visualization_defaults"],
+            {**defaults, "signature_eaves_per_side_inches": None},
+        )
 
     def test_clamps_are_explicit_and_do_not_apply_to_same_id_extra_items(self):
         for choice, expected in [
@@ -271,3 +274,39 @@ class ManualShedOrderTests(TestCase):
         shade.refresh_from_db()
         self.assertIsNone(shade.load_id)
         self.assertEqual(self.first.load_id, self.load.pk)
+
+    def test_signature_eaves_take_no_room_until_measured(self):
+        self.clamps(self.last, "yes")
+
+        def box():
+            plan = self.client.get(self.review).context["load_visualization"]
+            return plan["decks"][1]["boxes"][2]
+
+        before = box()
+        self.assertTrue(before["is_signature"])
+        self.assertFalse(before["eaves_known"])
+        self.assertEqual(before["eaves_inches"], 0)
+        url = reverse("update_load_visualization_defaults", args=[self.load.pk])
+        values = {
+            "clamp_length_inches": 6,
+            "ned_eaves_per_side_inches": 7,
+            "margin_between_sheds_inches": 6,
+        }
+        blank = {**values, "signature_eaves_per_side_inches": ""}
+        self.client.post(url, blank)
+        self.assertFalse(box()["eaves_known"])
+        self.load.refresh_from_db()
+        self.assertEqual(self.load.item_configs["_defaults"], values)
+        self.client.post(url, {**values, "signature_eaves_per_side_inches": "3"})
+        after = box()
+        self.assertTrue(after["eaves_known"])
+        self.assertEqual(after["eaves_inches"], 6)
+        self.assertAlmostEqual(after["loaded_length"], before["loaded_length"] + 0.5)
+        self.assertContains(
+            self.client.get(self.review), 'name="signature_eaves_per_side_inches"'
+        )
+        # Zero is a measurement too.
+        self.client.post(url, {**values, "signature_eaves_per_side_inches": "0"})
+        self.assertTrue(box()["eaves_known"])
+        self.client.post(url, {**values, "signature_eaves_per_side_inches": "121"})
+        self.assertEqual(box()["eaves_inches"], 0)

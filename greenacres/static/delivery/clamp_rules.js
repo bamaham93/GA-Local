@@ -15,13 +15,14 @@ function roofLine(shed, front, lift) {
   return shed.surface.map(([z, y]) => [side * z, y + lift]).sort((a, b) => a[0] - b[0]);
 }
 
-/** Every roof line this shed could have. Drawn and planned heights can differ, and its direction may be unknown. */
-function roofLines({ shed, box, deckHeight }) {
+/** Every way this shed could sit: the gable at the hitch, and feet its base is lifted. Drawn and planned heights can differ, and its direction may be unknown. */
+export function poses({ shed, box, deckHeight }) {
   const planned = box.shed_height_inches / 12 - shed.bounds.height;
   const lifts = box.has_height_override || Math.abs(planned) < 1e-9 ? [planned] : [planned, 0];
   const fronts = shed.loading.front_of_shed ? [shed.loading.front_of_shed] : ['left', 'right'];
-  return fronts.flatMap((front) => lifts.map((lift) => roofLine(shed, front, lift + deckHeight / 12)));
+  return fronts.flatMap((front) => lifts.map((lift) => ({ front, lift: lift + deckHeight / 12 })));
 }
+const roofLines = (item) => poses(item).map(({ front, lift }) => roofLine(item.shed, front, lift));
 
 /** How far one roof line sticks out past and above the one ahead, in feet, and the parts that do. */
 export function exposure(own, ahead) {

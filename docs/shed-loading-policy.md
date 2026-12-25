@@ -49,6 +49,27 @@ Load Review suggests a decision for each shed from its real roof shape and the d
 
 A sheltered roof here means sheltered in this drawing. It is not a judgment about wind.
 
+## Space between items
+
+Load Review checks each pair of neighbors, hitch to rear, using the real roof ends. **It never changes the plan or reduces an allowance.**
+
+Room needed, wall to wall: rear roof of the item ahead + front roof of the shed behind + its clamps, if marked + the gap.
+
+| Result | Meaning |
+| --- | --- |
+| **Clear** | The planned room covers all of that. |
+| **Measure eaves** | There may not be enough room, but a Signature shed's eaves have not been measured. |
+| **Too tight** | Nothing touches, but the full gap or clamp room is not there, or no gap is planned. |
+| **Would touch** | Two walls or roofs would meet. |
+| **Past the trailer** | The last roof ends beyond the lower deck, counting the room needed ahead of it. |
+
+- **Clamps go on the eaves**, on Signature and NED sheds alike. They are counted on the leading eave, outside the roof's own reach.
+- **Signature eaves have not been measured.** Until they are, the planner allows none and the check compares against the Designer's drawing, about 7 in per end. Enter a figure for one load under **Edit length defaults**. Once confirmed, set `SIGNATURE_EAVES_INCHES` in `delivery/constraints.py` for every load, and correct the Designer's overhang if it differs.
+- Where two roof edges are at different heights, the check may say how much closer the sheds could sit and still keep the full gap in every direction. It never says this for a clamped or undecided roof, a kit, an unknown shape or unmeasured eaves.
+- Sheds are taken as centered. A porch counts toward its gable. Door hardware, gable vents and the size of the clamps themselves are not counted.
+
+The drawing and the trailer totals still show a shed's clamp allowance behind it. The total is the same either way, except at the rear: clamps ahead of the last shed push its roof back by their length, and **Past the trailer** counts that.
+
 ## Example for the standard trailer
 
 | Lower deck position | Serial | Shipped size | Decision |

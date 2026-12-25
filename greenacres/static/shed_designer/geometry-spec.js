@@ -6,6 +6,7 @@ export default {
   "overhang": 6,
   "porchDepth": 48,
   "trimBoard": 1.2,
+  "rakeDrop": { "signature": 2.76, "newengland": 4.8 },
   "windowSill": 40,
   "ridgeVentHeight": 1.68,
   "cupolas": { "medium": 21, "large": 25 },

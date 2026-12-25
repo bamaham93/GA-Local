@@ -183,7 +183,7 @@ function initLoadVisualization() {
       allowance(x2 + rearEaves, clamp, '#dd6b20');
       allowance(x2 + rearEaves + clamp, gap, '#f4b740');
       const title = node('title');
-      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; NED front eaves ${box.front_eaves_inches} in; NED rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
+      title.textContent = `${box.label} — ${box.kind}; base ${box.length} ft; front eaves ${box.front_eaves_inches} in; rear eaves ${box.rear_eaves_inches} in; clamps ${box.clamp_inches} in; gap after ${box.margin_inches} in; top deck overhang ${box.top_deck_overhang_inches} in; front clearance ${box.front_clearance_inches} in; total ${box.allocated_length.toFixed(2)} ft${box.width ? `, ${box.width} ft wide` : ', width unavailable'}${box.beyond_deck ? '; extends beyond deck length' : ''}`;
       group.appendChild(title);
       if (box.kind === 'shed') {
         const [labelX, labelY] = project(x+box.length/2, side ? edge : y+w/2, side ? deckZ+height/2 : face+0.1);

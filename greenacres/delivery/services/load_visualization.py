@@ -6,6 +6,7 @@ from delivery.constraints import (
     CLAMP_LENGTH_INCHES,
     MARGIN_BETWEEN_SHEDS_INCHES,
     NED_EAVES_INCHES,
+    SIGNATURE_EAVES_INCHES,
 )
 from delivery.services.shed_heights import (
     DEFAULT_HEIGHT_SETTINGS,
@@ -70,6 +71,9 @@ def build_load_visualization(
     eaves_per_side_inches = _nonnegative_dimension(
         defaults.get("ned_eaves_per_side_inches", default_eaves)
     )
+    signature_eaves = defaults.get(
+        "signature_eaves_per_side_inches", SIGNATURE_EAVES_INCHES
+    )
     clamp_inches = _nonnegative_dimension(
         defaults.get("clamp_length_inches", default_clamps)
     )
@@ -125,12 +129,14 @@ def build_load_visualization(
             item_config = (
                 item_configs.get(item_key, {}) if isinstance(item, Shed) else {}
             )
-            front_eaves_inches = (
-                eaves_per_side_inches
-                if bool(getattr(item, "NED", False))
-                and not bool(getattr(item, "is_kit", False))
-                else 0
-            )
+            built_shed = isinstance(item, Shed) and not item.is_kit
+            signature = built_shed and not item.NED
+            if signature:
+                front_eaves_inches = _nonnegative_dimension(signature_eaves)
+            elif getattr(item, "NED", False) and not getattr(item, "is_kit", False):
+                front_eaves_inches = eaves_per_side_inches
+            else:
+                front_eaves_inches = 0
             rear_eaves_inches = front_eaves_inches
             eaves_inches = front_eaves_inches + rear_eaves_inches
             item_clamp_inches = (
@@ -165,6 +171,8 @@ def build_load_visualization(
                 "eaves_inches": eaves_inches,
                 "front_eaves_inches": front_eaves_inches,
                 "rear_eaves_inches": rear_eaves_inches,
+                "is_signature": signature,
+                "eaves_known": not signature or signature_eaves is not None,
                 "top_deck_overhang_inches": top_overhang_before_inches,
                 "front_clearance_inches": clearance_before_inches,
                 "allocated_length": allocated_length,
@@ -334,6 +342,7 @@ def build_load_visualization(
             )
     return {
         "clamp_allowance_inches": clamp_inches,
+        "margin_allowance_inches": margin_inches,
         "decks": decks,
         "unplaced": unplaced,
         "height_alerts": height_alerts,
