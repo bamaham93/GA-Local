@@ -253,3 +253,39 @@ def test_cash_audit_route_still_saves(client, work):
     audit = CashAudit.objects.get()
     assert audit.total == Decimal("20.00")
     assert audit.difference == Decimal("5.00")
+
+
+def test_rendered_form_labels_and_choices(client, work):
+    from bs4 import BeautifulSoup
+
+    store, _, _ = work
+    for path, labels in [
+        ("projects/new/", {"name": "Name:", "category": "Category:"}),
+        (
+            "tasks/new/",
+            {
+                "title": "Title:",
+                "project": "Project:",
+                "status": "Status:",
+                "next_action": "Next action:",
+                "waiting_on": "Waiting on:",
+                "follow_up_date": "Follow up date:",
+            },
+        ),
+    ]:
+        soup = BeautifulSoup(
+            client.get(f"/todo/{path}?store={store.pk}").content, "html.parser"
+        )
+        for field, label in labels.items():
+            assert (
+                soup.find("label", attrs={"for": f"id_{field}"}).get_text(strip=True)
+                == label
+            )
+            assert soup.find(id=f"id_{field}") is not None
+        if path == "tasks/new/":
+            options = {
+                option["value"]: option.get_text()
+                for option in soup.select("#id_status option")
+            }
+            assert options["waiting"] == "Waiting"
+            assert options["done"] == "Done"
