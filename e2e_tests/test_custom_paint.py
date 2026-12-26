@@ -66,19 +66,20 @@ def test_custom_paint_editor_preview_and_overflow(page, live_server, tmp_path):
     from django.urls import reverse
 
     page.goto(live_server.url + reverse("edit_shed", args=[shed_id]))
+    expect(page.locator("#shedEditForm")).to_be_visible()
     page.locator("#id_siding_color").select_option("custom")
-    page.get_by_label("Siding custom paint color code", exact=True).fill(
+    page.get_by_label("Siding custom paint color code:", exact=True).fill(
         " ACME / 7005-A "
     )
-    page.get_by_label("Siding custom paint color name", exact=True).fill(
+    page.get_by_label("Siding custom paint color name:", exact=True).fill(
         "Pure white, special mix"
     )
     page.locator("#id_trim_color").select_option("custom")
-    page.get_by_label("Trim custom paint color code", exact=True).fill("TRIM #42")
-    page.get_by_label("Trim custom paint color name", exact=True).fill("Warm cream")
+    page.get_by_label("Trim custom paint color code:", exact=True).fill("TRIM #42")
+    page.get_by_label("Trim custom paint color name:", exact=True).fill("Warm cream")
     page.get_by_role("button", name="Save", exact=True).click()
     expect(
-        page.get_by_label("Siding custom paint color code", exact=True)
+        page.get_by_label("Siding custom paint color code:", exact=True)
     ).to_have_value(" ACME / 7005-A ")
     assert (
         in_database(lambda: Shed.objects.get(pk=shed_id).siding_custom_paint_code)

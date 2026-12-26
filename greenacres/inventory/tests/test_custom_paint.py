@@ -264,3 +264,54 @@ def test_pdf_background_preserves_complete_overflow_continuations(shed, tmp_path
     assert "LAST INSTRUCTION" in pdf_text(data)
     with pytest.raises(ValueError, match="overflow"):
         Buildsheet(shed, layout=layout).generate(for_release=True)
+
+
+def test_real_edit_view_paint_labels_and_exact_save(shed, client):
+    from bs4 import BeautifulSoup
+
+    client.force_login(User.objects.create_user("paint-edit", is_staff=True))
+    url = reverse("edit_shed", args=[shed.pk])
+    response = client.get(url)
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.content, "html.parser")
+    assert soup.select_one("#shedEditForm") is not None
+    for part, label in (("siding", "Siding"), ("trim", "Trim")):
+        for suffix in ("code", "name"):
+            field_id = f"id_{part}_custom_paint_{suffix}"
+            assert soup.find("label", attrs={"for": field_id}).get_text() == (
+                f"{label} custom paint color {suffix}:"
+            )
+            assert soup.find(id=field_id)["type"] == "text"
+    form = response.context["shed_form"]
+    data = {
+        name: (form[name].value() if form[name].value() is not None else "")
+        for name in form.fields
+    }
+    data.update(
+        {
+            "siding_custom_paint_code": " ACME / 7005-A ",
+            "siding_custom_paint_name": "Pure white, special mix",
+            "trim_custom_paint_code": "TRIM #42",
+            "trim_custom_paint_name": "Warm cream",
+        }
+    )
+    formset = response.context["option_formset"]
+    data.update(
+        {
+            f"{formset.prefix}-{name}": value
+            for name, value in formset.management_form.initial.items()
+        }
+    )
+    for name, field in form.fields.items():
+        if (
+            getattr(field.widget, "input_type", "") == "checkbox"
+            and not form[name].value()
+        ):
+            data.pop(name, None)
+    result = client.post(url, data)
+    assert result.status_code == 302
+    assert result.url == url
+    shed.refresh_from_db()
+    assert shed.siding_custom_paint_code == " ACME / 7005-A "
+    assert shed.trim_custom_paint_code == "TRIM #42"
+    assert shed.notes == "Keep manual instructions.\nHinge left."
