@@ -192,11 +192,19 @@ def _cover(load, rows, *, revision, removed, order_date, shop_note) -> BytesIO:
             colWidths=[504],
         )
         notice.setStyle(
-            TableStyle([("BOX", (0, 0), (-1, -1), 2, colors.black), ("PADDING", (0, 0), (-1, -1), 8)])
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 2, colors.black),
+                    ("PADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
         )
         story += [notice, Spacer(1, 10)]
     count = len(rows)
-    facts = [f"Ordered {order_date:%B %d, %Y}", f"{count} shed{'s' if count != 1 else ''}"]
+    facts = [
+        f"Ordered {order_date:%B %d, %Y}",
+        f"{count} shed{'s' if count != 1 else ''}",
+    ]
     if load.pickup_date:
         facts.append(f"Pickup {load.pickup_date:%B %d, %Y}")
     story.append(Paragraph(" &nbsp;·&nbsp; ".join(facts), body))
@@ -260,7 +268,10 @@ def release_load(load, *, user, order_date, reason="", shop_note="", problems=()
         row["status"] = status[row["shed_id"]] if baseline else ""
     if baseline:
         rows.sort(key=lambda row: row["status"] == "Same")  # changed ones on top
-    files = [final_buildsheet(by_id[row["shed_id"]], order_date) for row in rows]
+    files = [
+        final_buildsheet(by_id[row["shed_id"]], order_date, for_release=True)
+        for row in rows
+    ]
     counts = [_pages(file) for file in files]
 
     def cover(first):

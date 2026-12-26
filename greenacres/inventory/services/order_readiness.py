@@ -224,6 +224,10 @@ def details_check(shed, lines):
             ("roof", "roofing_color"),
         )
         if getattr(shed, name) == "custom"
+        and not (
+            getattr(shed, name.removesuffix("_color") + "_custom_paint_code", "")
+            or getattr(shed, name.removesuffix("_color") + "_custom_paint_name", "")
+        )
     ]
     if custom:
         target = review if (shed.notes or "").strip() else blocked

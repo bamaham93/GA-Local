@@ -113,6 +113,33 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from .custom_paint import PAINT_COMPONENTS
+
+        for part, label, _ in PAINT_COMPONENTS:
+            for suffix in ("code", "name"):
+                name = f"{part}_custom_paint_{suffix}"
+                self.fields[name] = forms.CharField(
+                    required=False,
+                    strip=False,
+                    label=f"{label} custom paint color {suffix}",
+                    widget=forms.TextInput(attrs={"class": "form-control"}),
+                )
+        custom_names = {
+            f"{part}_custom_paint_{suffix}"
+            for part, _, _ in PAINT_COMPONENTS
+            for suffix in ("code", "name")
+        }
+        ordered = []
+        for name in self.fields:
+            if name in custom_names:
+                continue
+            ordered.append(name)
+            if name in {f"{part}_color" for part, _, _ in PAINT_COMPONENTS}:
+                part = name.removesuffix("_color")
+                ordered.extend(
+                    [f"{part}_custom_paint_code", f"{part}_custom_paint_name"]
+                )
+        self.order_fields(ordered)
         if not self.is_bound and not self.instance.pk:
             self.initial.setdefault("status", Shed.Status.TO_ORDER)
             self.initial.setdefault("planner_assigned_deck", "lower")

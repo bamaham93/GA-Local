@@ -11,6 +11,7 @@ import json
 from dataclasses import asdict, dataclass, field
 
 from django.urls import reverse
+from inventory.custom_paint import PAINT_COMPONENTS, paint_identification
 from inventory.designer_import import convert_placement, shed_preview
 from inventory.designer_option_mapping import OPENINGS, SETTINGS, option_mapping
 from inventory.shed_geometry import geometry_for_shed
@@ -121,6 +122,8 @@ def _placements(assignment, width, length):
 
 def color_name(shed, field_name):
     value = getattr(shed, field_name)
+    if value == "custom":
+        return paint_identification(shed, field_name.removesuffix("_color"))
     if not value:
         return ""
     return str(getattr(shed, f"get_{field_name}_display")()).strip()
@@ -254,6 +257,11 @@ def spec_fingerprint(shed):
         "notes",
         "kit_width",
         "kit_length",
+    )
+    names += tuple(
+        f"{part}_custom_paint_{suffix}"
+        for part, _, _ in PAINT_COMPONENTS
+        for suffix in ("code", "name")
     )
     facts = {name: getattr(shed, name) or "" for name in names}
     options = [
