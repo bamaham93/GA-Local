@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Site Prep · CrossCut</title>
+<link rel="stylesheet" href="{% static 'pos/site-prep.css' %}">
+<header><strong>Green Acres <span>/</span> CrossCut</strong><a href="{% url 'pos:dashboard' %}">← Back to POS</a></header>
+<main>
+<h1>How we level your site</h1>
+<div class="layout">
+<section>
+<nav aria-label="View">
+<button data-mode="yard">Original yard</button><button data-mode="cut">Cutaway</button><button data-mode="done" aria-pressed="true">Finished</button>
+</nav>
+<div id="stage">
+<canvas aria-label="3D site model"></canvas>
+<svg aria-hidden="true" width="100%" height="100%"></svg>
+<div id="error" hidden>3D requires WebGL 2. Please enable hardware acceleration or try another browser.</div>
+</div>
+<div id="reference" hidden>Wall shown for reference only · Our store does not install retaining walls.</div>
+<footer><span>Drag to rotate · Scroll to zoom</span><button id="side">Side view</button><button id="reset">Reset view</button></footer>
+</section>
+<aside>
+<label for="drop">Vertical drop</label>
+<h2 id="reading"></h2>
+<input id="drop" type="range" min="0" max="36" value="16">
+<div id="presets"><button>12″</button><button>16″</button><button>20″</button></div>
+<label for="run">Horizontal distance</label>
+<select id="run"><option>12 ft</option><option selected>16 ft</option><option>20 ft</option><option>24 ft</option></select>
+<div id="grade"></div>
+<hr>
+<label><input type="checkbox" id="shed" checked> Show shed</label>
+<label><input type="checkbox" id="guide" checked> Show measurements</label>
+<label><input type="checkbox" id="wall"> Retaining wall reference</label>
+<button id="detail" hidden>Inspect wall cutaway</button>
+<p id="wallNote" hidden>Ask a qualified contractor to assess the site and design the wall. This model is for discussion only.</p>
+<div id="notice" aria-live="polite"></div>
+</aside>
+</div>
+<article aria-live="polite"><h3 id="heading"></h3><div id="caption"></div></article>
+<small>Illustration only. Actual grading, pad dimensions and stone depth depend on the site. If a wall is needed, arrange it separately before scheduling site preparation.</small>
+</main>
+<script type="module" src="{% static 'pos/site-prep.js' %}"></script>
+</html>

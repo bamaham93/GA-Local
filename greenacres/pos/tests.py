@@ -734,3 +734,15 @@ class SitePrepPricingTests(TestCase):
         self.assertContains(response, "All Standard Sizes: Test Gravel Prep")
         self.assertContains(response, "24 × 36")
 
+
+
+class SitePrepViewerTests(TestCase):
+    def test_viewer_requires_login_and_is_linked_from_pos(self):
+        url = reverse("pos:site_prep")
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(User.objects.create_user(username="prep-demo"))
+        for name in ("dashboard", "delivery_calculator"):
+            self.assertContains(self.client.get(reverse("pos:" + name)), url)
+        response = self.client.get(url)
+        self.assertContains(response, "site-prep.js")
+        self.assertContains(response, "Retaining wall")

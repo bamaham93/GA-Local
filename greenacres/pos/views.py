@@ -154,6 +154,10 @@ FIXED_COST_ITEMS = [
 ]
 
 
+def site_prep(request):
+    return render(request, "pos/site_prep.html")
+
+
 def dashboard(request):
     return render(request, "pos/dashboard.html", {"title": "POS Dashboard"})
 
