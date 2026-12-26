@@ -1,5 +1,6 @@
 """Dec. 26 #686 addendum. Synthetic order data only; never send email."""
 
+import json
 from datetime import date
 from io import BytesIO
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ from inventory.buildsheet_native import validate_native
 from inventory.buildsheet_tool import Buildsheet
 from inventory.custom_paint import buildsheet_notes, draw_vertical_code, wrapped_lines
 from inventory.forms import ShedForm
-from inventory.models import Shed, TruckLoad
+from inventory.models import BuildsheetLayout, Shed, TruckLoad
 from inventory.services.order_release import release_load
 from inventory.services.order_spec import build_order_spec, spec_fingerprint
 from pypdf import PdfReader
@@ -293,6 +294,7 @@ def test_real_edit_view_paint_labels_and_exact_save(shed, client):
             "siding_custom_paint_name": "Pure white, special mix",
             "trim_custom_paint_code": "TRIM #42",
             "trim_custom_paint_name": "Warm cream",
+            "notes": "Keep manual instructions.\r\nHinge left.",
         }
     )
     formset = response.context["option_formset"]
@@ -314,4 +316,60 @@ def test_real_edit_view_paint_labels_and_exact_save(shed, client):
     shed.refresh_from_db()
     assert shed.siding_custom_paint_code == " ACME / 7005-A "
     assert shed.trim_custom_paint_code == "TRIM #42"
-    assert shed.notes == "Keep manual instructions.\nHinge left."
+    assert shed.notes == "Keep manual instructions.\r\nHinge left."
+
+    layout = BuildsheetLayout.objects.create(
+        name="Edit view paint preview", layout_data=native_layout()
+    )
+    editor_url = reverse("buildsheet_layout_editor", args=[layout.pk])
+    editor = client.get(editor_url)
+    assert editor.status_code == 200
+    preview_soup = BeautifulSoup(editor.content, "html.parser")
+    preview_form = preview_soup.select_one("#native-preview")
+    preview_url = reverse("native_buildsheet_preview", args=[layout.pk])
+    assert preview_form["action"] == preview_url
+    assert preview_form["method"] == "post"
+    assert preview_form["target"] == "_blank"
+    assert (
+        preview_soup.find("label", attrs={"for": "preview-serial"}).get_text(strip=True)
+        == "Shed serial (optional)"
+    )
+    assert (
+        preview_form.select_one("button[type=submit]").get_text(strip=True)
+        == "Preview PDF"
+    )
+
+    def preview_pdf():
+        response = client.post(
+            preview_url,
+            {"serial": shed.serial, "layout_data": json.dumps(layout.layout_data)},
+        )
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/pdf"
+        return b"".join(response.streaming_content)
+
+    pdf = preview_pdf()
+    assert len(PdfReader(BytesIO(pdf)).pages) == 1
+    text = pdf_text(pdf)
+    assert text.count("Siding: Custom paint") == 1
+    assert text.count("Trim: Custom paint") == 1
+    assert "Pure white, special mix" in text
+    assert "Keep manual instructions.\nHinge left." in text
+    shed.notes = "Long instruction " * 150 + "END OF INSTRUCTIONS"
+    shed.save()
+    pdf = preview_pdf()
+    assert len(PdfReader(BytesIO(pdf)).pages) > 1
+    text = pdf_text(pdf)
+    assert "OVERFLOW" in text
+    assert "END OF INSTRUCTIONS" in text
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+def test_notes_line_endings_render_without_glyphs_or_lost_text(line_ending):
+    text = line_ending.join(["Manual note  #42!", "", "Keep the left hinge.", ""])
+    assert wrapped_lines(text, "Helvetica", 10, 550) == [
+        "Manual note  #42!",
+        "",
+        "Keep the left hinge.",
+        "",
+    ]

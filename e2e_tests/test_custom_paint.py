@@ -81,23 +81,42 @@ def test_custom_paint_editor_preview_and_overflow(page, live_server, tmp_path):
     expect(
         page.get_by_label("Siding custom paint color code:", exact=True)
     ).to_have_value(" ACME / 7005-A ")
+    assert in_database(
+        lambda: Shed.objects.values_list(
+            "siding_custom_paint_code",
+            "siding_custom_paint_name",
+            "trim_custom_paint_code",
+            "trim_custom_paint_name",
+        ).get(pk=shed_id)
+    ) == (" ACME / 7005-A ", "Pure white, special mix", "TRIM #42", "Warm cream")
     assert (
-        in_database(lambda: Shed.objects.get(pk=shed_id).siding_custom_paint_code)
-        == " ACME / 7005-A "
-    )
-    assert (
-        in_database(lambda: Shed.objects.get(pk=shed_id).notes)
+        in_database(lambda: Shed.objects.get(pk=shed_id).notes).replace("\r\n", "\n")
         == "Manual note\nKeep the left hinge."
     )
     page.screenshot(path=str(tmp_path / "paint-editor.png"), full_page=True)
 
-    page.goto(f"{live_server.url}/inventory/buildsheet/layouts/{layout_id}/editor/")
+    page.goto(live_server.url + reverse("buildsheet_layout_editor", args=[layout_id]))
+    preview_url = live_server.url + reverse(
+        "native_buildsheet_preview", args=[layout_id]
+    )
+    preview_bytes = []
+
+    def capture_preview(route):
+        # PDF popup/download navigation can discard the CDP response body. Capture
+        # the exact browser POST's server response, then deliver it unchanged.
+        assert route.request.method == "POST"
+        response = route.fetch()
+        assert response.status == 200
+        preview_bytes.append(response.body())
+        route.fulfill(response=response)
+
+    page.context.route(preview_url, capture_preview)
     page.get_by_label("Shed serial (optional)").fill("PAINT-E2E")
     with page.context.expect_event(
-        "response", predicate=lambda r: r.url.endswith(f"/{layout_id}/preview/")
+        "response", predicate=lambda r: r.url == preview_url
     ) as response:
         page.get_by_role("button", name="Preview PDF", exact=True).click()
-    pdf = response.value.body()
+    pdf = preview_bytes.pop()
     assert response.value.status == 200
     (tmp_path / "paint-preview.pdf").write_bytes(pdf)
     reader = PdfReader(BytesIO(pdf))
@@ -106,6 +125,8 @@ def test_custom_paint_editor_preview_and_overflow(page, live_server, tmp_path):
     assert text.count("Siding: Custom paint") == 1
     assert text.count("Trim: Custom paint") == 1
     assert "Pure white, special mix" in text
+    assert "TRIM #42" in text
+    assert "Warm cream" in text
     assert "Manual note" in text
 
     def too_long():
@@ -115,10 +136,10 @@ def test_custom_paint_editor_preview_and_overflow(page, live_server, tmp_path):
 
     in_database(too_long)
     with page.context.expect_event(
-        "response", predicate=lambda r: r.url.endswith(f"/{layout_id}/preview/")
+        "response", predicate=lambda r: r.url == preview_url
     ) as response:
         page.get_by_role("button", name="Preview PDF", exact=True).click()
-    pdf = response.value.body()
+    pdf = preview_bytes.pop()
     (tmp_path / "paint-overflow.pdf").write_bytes(pdf)
     pages = PdfReader(BytesIO(pdf)).pages
     assert len(pages) > 1

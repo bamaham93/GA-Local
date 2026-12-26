@@ -55,7 +55,7 @@ def buildsheet_notes(shed):
 def wrapped_lines(text, font, size, width):
     """Wrap explicit lines, breaking even a vendor code with no spaces."""
     lines = []
-    for paragraph in text.split("\n"):
+    for paragraph in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         remaining = paragraph
         while remaining and stringWidth(remaining, font, size) > width:
             count = 1
