@@ -3,7 +3,6 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
-
 User = get_user_model()
 
 
@@ -50,7 +49,8 @@ class NavbarWorkflowTests(TestCase):
         self.assertIn("Conditions", content)
         self.assertIn("Lead Time", content)
         self.assertIn("Checklist", content)
-        self.assertIn("ToDos", content)
+        self.assertIn("Projects &amp; Tasks", content)
+        self.assertIn('href="/todo/"', content)
         self.assertNotIn("Reference", content)
         self.assertIn("Wiki", content)
         self.assertIn("Vendor Links", content)
@@ -78,7 +78,7 @@ class NavbarWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
 
-        self.assertIn('>Checklist<', content)
+        self.assertIn(">Checklist<", content)
         self.assertIn('href="/inventory/checklists"', content)
 
     def test_shed_orders_loads_menu_links_to_workspace_entry(self):
@@ -96,7 +96,7 @@ class NavbarWorkflowTests(TestCase):
         content = response.content.decode()
 
         self.assertIn('aria-label="Shed orders and loads workspace"', content)
-        self.assertIn('>Shed Orders</a>', content)
+        self.assertIn(">Shed Orders</a>", content)
         for route_name in (
             "wishlist",
             "loads",
@@ -106,7 +106,6 @@ class NavbarWorkflowTests(TestCase):
             self.assertIn(f'href="{reverse(route_name)}"', content)
         self.assertIn('aria-current="page"', content)
 
-
     def test_inventory_menu_has_single_sold_entry_linked_to_explorer(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
@@ -114,9 +113,9 @@ class NavbarWorkflowTests(TestCase):
 
         self.assertIn('href="/reports/explorer/?scope=sold"', content)
         self.assertEqual(content.count('href="/reports/explorer/?scope=sold"'), 1)
-        self.assertIn('>Sold Sheds<', content)
-        self.assertNotIn('Sold Sheds List', content)
-        self.assertNotIn('Sold Sheds Explorer', content)
+        self.assertIn(">Sold Sheds<", content)
+        self.assertNotIn("Sold Sheds List", content)
+        self.assertNotIn("Sold Sheds Explorer", content)
 
     def test_logistics_graph_is_under_reporting_menu(self):
         response = self.client.get(reverse("home"))

@@ -49,10 +49,6 @@ def build_cash_audit_summary_rows(audit):
     ]
 
 
-def todo_index(request):
-    return render(request, "todo/todo_index.html")
-
-
 @login_required
 def cash_audit(request):
     if request.method == "POST":

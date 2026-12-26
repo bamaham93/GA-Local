@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h1>Projects &amp; tasks</h1><p class="text-muted">Keep requests moving and follow up on work that is waiting.</p></div>
+    <a href="{% url 'todo:cash_audit' %}" class="btn btn-outline-secondary">Cash Drawer Audit</a>
+  </div>
+  <form method="get" class="d-flex flex-wrap gap-2 mb-3">
+    <label>Store <select name="store" class="form-select" onchange="this.form.submit()">{% for item in stores %}<option value="{{ item.pk }}" {% if item == store %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    <label>Project <select name="project" class="form-select"><option value="">All projects</option>{% for project in projects %}<option value="{{ project.pk }}" {% if project_id == project.pk|stringformat:'s' %}selected{% endif %}>{{ project.name }}{% if project.category %} · {{ project.category }}{% endif %}</option>{% endfor %}</select></label>
+    <label>Search <input class="form-control" name="q" value="{{ search }}" placeholder="Task, customer ID, next action"></label>
+    <label class="align-self-end pb-2"><input type="checkbox" name="mine" value="1" {% if mine %}checked{% endif %}> Assigned to me</label>
+    <input type="hidden" name="queue" value="{{ queue }}"><button class="btn btn-outline-primary align-self-end" type="submit">Filter</button>
+  </form>
+  {% if store %}
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-primary" href="{% url 'todo:task_create' %}?store={{ store.pk }}">New task</a>
+    <a class="btn btn-outline-primary" href="{% url 'todo:project_create' %}?store={{ store.pk }}">New project</a>
+  </div>
+  <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Task queues">
+    {% for item in queues %}<a class="btn btn-sm {% if queue == item.key %}btn-dark{% else %}btn-outline-secondary{% endif %}" href="?store={{ store.pk }}&amp;queue={{ item.key }}">{{ item.label }} <span class="badge bg-secondary">{{ item.count }}</span></a>{% endfor %}
+    <a class="btn btn-sm btn-outline-secondary" href="?store={{ store.pk }}&amp;queue=closed">Closed</a>
+  </nav>
+  <p class="small text-muted">Queue counts cover this store. Follow-up due includes waiting work due today or earlier. Needs next action includes waiting tasks without a follow-up date.</p>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Task / next action</th><th>Project</th><th>Owner</th><th>Priority / status</th><th>Due / follow-up</th></tr></thead>
+    <tbody>{% for task in page %}<tr>
+      <td><a href="{% url 'todo:task_detail' task.pk %}">{{ task.title }}</a>{% if task.parent_id %}<div class="small text-muted">Subtask of {{ task.parent.title }}</div>{% endif %}<div class="small">{{ task.next_action|default:"No next action set" }}</div>{% if task.customer_id %}<div class="small text-muted">Customer {{ task.customer_id }}</div>{% endif %}</td>
+      <td>{{ task.project|default:"—" }}</td><td>{{ task.assignee|default:"Unassigned" }}</td>
+      <td>{{ task.get_priority_display }}<div class="small">{{ task.get_status_display }}{% if task.waiting_on %}: {{ task.waiting_on }}{% endif %}</div></td>
+      <td>{% if task.due_date %}<div {% if task.due_date < today %}class="text-danger"{% endif %}>Due {{ task.due_date }}</div>{% endif %}{% if task.follow_up_date %}<div {% if task.follow_up_date <= today %}class="text-danger fw-bold"{% endif %}>Follow up {{ task.follow_up_date }}</div>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="5">No tasks in this view. Create a task or choose another queue.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  <span class="small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+  {% else %}<div class="alert alert-info">No active store is assigned to your account. Ask an administrator to set your store membership.</div>{% endif %}
+</div>
+{% endblock %}

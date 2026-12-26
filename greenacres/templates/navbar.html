@@ -95,7 +95,7 @@
             <li><a class="dropdown-item" href="{% url 'leadtime_index' %}">Lead Time</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{% url 'checklists' %}">Checklist</a></li>
-            <li><a class="dropdown-item" href="{% url 'todo:todo_index' %}">ToDos</a></li>
+            <li><a class="dropdown-item" href="{% url 'todo:todo_index' %}">Projects &amp; Tasks</a></li>
             <li><a class="dropdown-item" href="{% url 'todo:cash_audit' %}">Cash Drawer Audit</a></li>
             <li><a class="dropdown-item" href="{% url 'lot:move_request_list' %}">Lot Move Requests</a></li>
             {% if user.is_authenticated %}
@@ -182,4 +182,3 @@
 </nav>
 
 {% endblock %}
-
