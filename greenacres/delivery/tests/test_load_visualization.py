@@ -1,10 +1,12 @@
-from django.test import TestCase
+from types import SimpleNamespace
+
+from django.test import SimpleTestCase, TestCase
 
 from delivery.services.load_visualization import build_load_visualization
 from inventory.models import Shed, ShedOption
 
 
-class LoadVisualizationTests(TestCase):
+class ShedLabelVisualizationTests(TestCase):
     def _create_shed(self, **overrides):
         values = {
             "serial": "GA-1001",
@@ -42,10 +44,6 @@ class LoadVisualizationTests(TestCase):
 
         box = result["decks"][0]["boxes"][0]
         self.assertEqual(box["shed_size"], "8 x 10 ft")
-from types import SimpleNamespace
-
-from django.test import SimpleTestCase
-from delivery.services.load_visualization import build_load_visualization
 
 
 class LoadVisualizationTests(SimpleTestCase):

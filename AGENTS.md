@@ -57,8 +57,12 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
   tree that has already passed (for example the push to `main` right after
   merging an up-to-date PR), it skips the tests and still reports success, so
   deploys go ahead without testing identical code twice.
-- Changes that only touch `docs/**` or `*.md` do not trigger CI, so they do
-  not deploy either.
+- Pushes that only touch `docs/**` or `*.md` do not trigger CI, so they do
+  not deploy either. PRs like that run CI but skip the tests.
+- `CI passed` is the check to require on `main`. It succeeds when the tests
+  passed or were safely skipped.
+- CI fails if two tests in a file share a name, because Python would silently
+  drop the first one.
 
 ## Guardrails
 

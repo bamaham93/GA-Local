@@ -14,9 +14,9 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 def in_database(fn):
     """Run database work outside Playwright's event-loop thread.
 
-    Tests and the live server share one in-memory database, where SQLite refuses a
-    write to any table a page is still reading. Each try is one transaction, so
-    retrying cannot repeat part of the work.
+    Tests and the live server share one SQLite database, so a write can still find
+    it locked. Each try is one transaction, so retrying cannot repeat part of the
+    work.
     """
 
     def wrapped():

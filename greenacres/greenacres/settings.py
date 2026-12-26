@@ -226,6 +226,9 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        # Browser tests use the database from several threads. A file makes them
+        # wait for each other; the in-memory default fails with "table is locked".
+        "TEST": {"NAME": BASE_DIR / "test_db.sqlite3"},
     }
 }
 

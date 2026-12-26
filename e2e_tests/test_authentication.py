@@ -3,6 +3,8 @@ E2E tests for user authentication flows.
 """
 import pytest
 
+from .test_designer_import import in_database
+
 playwright = pytest.importorskip("playwright.sync_api", reason="Playwright is required for e2e tests")
 expect = playwright.expect
 Page = playwright.Page
@@ -21,28 +23,17 @@ def test_login_page_accessible(page: Page, live_server_url: str):
 
 
 @pytest.mark.e2e
-@pytest.mark.skip(reason="Database operations in E2E tests with Playwright have async context issues - needs custom fixture solution")
+@pytest.mark.django_db(transaction=True)
 def test_login_with_valid_credentials(page: Page, live_server_url: str):
     """Test logging in with valid credentials."""
-    # NOTE: This test is skipped due to async context issues when doing DB operations
-    # in tests that use Playwright fixtures. The sync_playwright() creates an async
-    # context that conflicts with Django's synchronous database operations.
-    # Workaround: Pre-create users in database fixtures outside test functions.
-    
-    # Create a user for this test
-    from django.contrib.auth import get_user_model
-    User = get_user_model()
-    
-    # Use get_or_create to avoid issues with multiple test runs
-    User.objects.get_or_create(
-        username="testuser2",
-        defaults={"email": "test2@example.com"}
-    )
-    # Set password separately as create doesn't hash it
-    user = User.objects.get(username="testuser2")
-    user.set_password("testpass123")
-    user.save()
-    
+
+    def create_user():
+        from django.contrib.auth import get_user_model
+
+        get_user_model().objects.create_user("testuser2", password="testpass123")
+
+    in_database(create_user)
+
     page.goto(f"{live_server_url}/accounts/login/")
     
     # Fill in login form

@@ -265,3 +265,6 @@ playwright/.cache/
 !greenacres/**/static/**/*.jpg
 !greenacres/**/static/**/*.jpeg
 greenacres/nohup.out
+
+# File-backed test database
+test_db.sqlite3*
