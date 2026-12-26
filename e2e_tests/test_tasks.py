@@ -23,7 +23,7 @@ def test_task_followup_workflow(page, live_server_url):
     page.locator('input[name="username"]').fill("task-browser")
     page.locator('input[name="password"]').fill("local-test-only")
     page.get_by_role("button", name="Log In", exact=True).click()
-    page.get_by_role("link", name="Web Tools", exact=True).click()
+    page.get_by_role("button", name="Web Tools", exact=True).click()
     page.get_by_role("link", name="Projects & Tasks", exact=True).click()
     expect(
         page.get_by_role("heading", name="Projects & tasks", exact=True)
