@@ -17,6 +17,13 @@ from .buildsheet_style import (
     style_values,
 )
 from .buildsheet_text import dynamic_text_values, substitute_dynamic_text
+from .custom_paint import (
+    buildsheet_notes,
+    custom_paints,
+    draw_notes,
+    draw_vertical_code,
+    has_notes_token,
+)
 from .models import Shed, ShedOption
 
 NATIVE_FORMAT = "native-v1"
@@ -285,6 +292,24 @@ def _mark(pdf, rect, style):
         )
 
 
+def table_paint_columns(element):
+    aliases = {"doors": "door", "shutters": "shutter", "roof": "roofing"}
+    result = {}
+    for column, heading in enumerate(element["columns"]):
+        fields = {
+            rule["field"].removesuffix("_color")
+            for key, rule in element["cells"].items()
+            if key.split(":")[1] == str(column)
+            and rule.get("field", "").endswith("_color")
+        }
+        name = heading.lower().replace(" ", "_")
+        if len(fields) == 1:
+            result[column] = fields.pop()
+        elif not fields:
+            result[column] = aliases.get(name, name)
+    return result
+
+
 def _table(pdf, element, index, selected, rect, values):
     x, y, width, height = rect
     data_rows, data_columns = element["rows"], element["columns"]
@@ -329,13 +354,36 @@ def draw_native_page(pdf, data, shed=None):
     values = dynamic_text_values(shed) if shed else {}
     selected = selected_marks(elements, shed)
     widths = STANDARD_WIDTHS | data.get("defaults", {})
+    warnings = []
+    has_notes = any(
+        has_notes_token(e.get("text", ""))
+        for e in elements
+        if e["type"] in {"text", "box", "option"}
+    )
+    if shed and buildsheet_notes(shed) and not has_notes:
+        warnings.append("Add the Notes dynamic field to this layout")
+    mapped = {
+        part
+        for e in elements
+        if e["type"] == "table"
+        for part in table_paint_columns(e).values()
+    }
+    for part, label, _, code, _ in custom_paints(shed):
+        if code and part not in mapped:
+            warnings.append(f"Map a color table column for {label}")
     for index, element in enumerate(elements):
         # Each element gets its own graphics state so styles cannot leak.
         pdf.saveState()
         default = widths[MARK_WIDTH if element["type"] == "option" else LINE_WIDTH]
         pdf.setLineWidth(element.get(STROKE_KEY, default))
-        _draw_element(pdf, element, index, shed, selected, values)
+        if _draw_element(pdf, element, index, shed, selected, values):
+            warnings.append("Notes or custom code do not fit the configured area")
         pdf.restoreState()
+    if warnings:
+        pdf.setFillColor(HexColor("#cc0000"))
+        pdf.setFont("Helvetica-Bold", 9)
+        pdf.drawString(18, 12, "BUILDSHEET OVERFLOW: " + "; ".join(warnings))
+    return warnings
 
 
 def _draw_element(pdf, element, index, shed, selected, values):
@@ -353,9 +401,29 @@ def _draw_element(pdf, element, index, shed, selected, values):
         return
     if kind == "table":
         _table(pdf, element, index, selected, rect, values)
-        return
+        parts = {part: code for part, _, _, code, _ in custom_paints(shed)}
+        x, y, width, height = rect
+        header = width * min(0.45, 1.6 / (len(element["columns"]) + 1))
+        cell_width = (width - header) / len(element["columns"])
+        cell_height = height / (len(element["rows"]) + 1)
+        overflow = False
+        for column, part in table_paint_columns(element).items():
+            if parts.get(part):
+                overflow |= draw_vertical_code(
+                    pdf,
+                    parts[part],
+                    (
+                        x + header + column * cell_width,
+                        y,
+                        cell_width,
+                        height - cell_height,
+                    ),
+                )
+        return overflow
 
     label = substitute_dynamic_text(element["text"], values)
+    if has_notes_token(element["text"]):
+        return draw_notes(pdf, label, rect, element, element["font_size"])
     ink = black
     if kind == "box":
         filled = element["style"] == "filled"

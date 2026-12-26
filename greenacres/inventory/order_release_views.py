@@ -106,6 +106,8 @@ def load_release(request, load_id):
                 release = release_load(
                     load, user=request.user, problems=problems, **form.cleaned_data
                 )
+            except ValueError as error:
+                problem = str(error)
             except Exception:  # shown to staff; nothing was saved or sent
                 logger.exception("Load %s packet could not be made", load.pk)
                 problem = (
@@ -195,7 +197,9 @@ def load_order(request, pk):
     if load.releases.first() != release:
         return refuse("There is a newer release for this load.")
     if release.fingerprint != contents_fingerprint(load_contents(load)):
-        return refuse("The load changed after this packet was released. Release it again.")
+        return refuse(
+            "The load changed after this packet was released. Release it again."
+        )
     if rule is None or not rule.enabled:
         return refuse("This email is turned off.")
     allowed = {address.lower() for address in optional}
@@ -224,11 +228,11 @@ def load_order(request, pk):
             "marked ordered.",
         )
     elif result.duplicate:
-        messages.warning(request, "That order was already handled. It was not sent twice.")
-    else:
-        messages.error(
-            request, f"The load was not marked ordered. {result.message}"
+        messages.warning(
+            request, "That order was already handled. It was not sent twice."
         )
+    else:
+        messages.error(request, f"The load was not marked ordered. {result.message}")
     return back
 
 

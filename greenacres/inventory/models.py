@@ -616,6 +616,19 @@ class Shed(LifecycleModelMixin, models.Model):
     roofing_color = models.CharField(
         max_length=10, choices=RoofingColor.choices, db_index=True
     )
+    siding_custom_paint_code = models.TextField(blank=True, default="")
+    siding_custom_paint_name = models.TextField(blank=True, default="")
+    trim_custom_paint_code = models.TextField(blank=True, default="")
+    trim_custom_paint_name = models.TextField(blank=True, default="")
+    window_trim_custom_paint_code = models.TextField(blank=True, default="")
+    window_trim_custom_paint_name = models.TextField(blank=True, default="")
+    shutter_custom_paint_code = models.TextField(blank=True, default="")
+    shutter_custom_paint_name = models.TextField(blank=True, default="")
+    door_custom_paint_code = models.TextField(blank=True, default="")
+    door_custom_paint_name = models.TextField(blank=True, default="")
+    roofing_custom_paint_code = models.TextField(blank=True, default="")
+    roofing_custom_paint_name = models.TextField(blank=True, default="")
+
     door_location = models.CharField(
         max_length=10,
         choices=DoorLocation.choices,
@@ -788,6 +801,20 @@ class Shed(LifecycleModelMixin, models.Model):
             # Index for order date queries
             models.Index(fields=["order_date"]),
         ]
+
+    @hook(BEFORE_UPDATE)
+    def _invalidate_custom_paint_review(self):
+        from .custom_paint import PAINT_COMPONENTS
+
+        names = [
+            f"{part}_custom_paint_{suffix}"
+            for part, _, _ in PAINT_COMPONENTS
+            for suffix in ("code", "name")
+        ]
+        names += [f"{part}_color" for part, _, _ in PAINT_COMPONENTS]
+        if any(self.has_changed(name) for name in names):
+            self.reviewed_by_1 = self.reviewed_by_2 = None
+            self.reviewed_at_1 = self.reviewed_at_2 = None
 
     @property
     def reviewer_1_initials(self) -> str:
@@ -1266,7 +1293,9 @@ class ShadeStructure(models.Model):
         # Only auto-generate if serial is empty or only whitespace
         if not self.serial or not self.serial.strip():
             # Use order_date year if available, otherwise current year
-            year = self.order_date.year if self.order_date else timezone.localdate().year
+            year = (
+                self.order_date.year if self.order_date else timezone.localdate().year
+            )
             self.serial = self.generate_next_serial(year=year)
         else:
             # Normalize serial to uppercase

@@ -571,7 +571,7 @@
     // -----------------------------------------------------------------------
     // Shed fields that print as text, and those the PDF prints bold by default.
     const TEXT_ATTRIBUTES = ["load_number", "order_date", "pickup_date", "serial",
-        "customer_code", "size", "reviewer_1", "reviewer_2"].map(key => "attr_" + key);
+        "customer_code", "size", "reviewer_1", "reviewer_2", "notes"].map(key => "attr_" + key);
     const BOLD_ATTRIBUTES = ["attr_serial", "attr_customer_code", "attr_size"];
     const styleButtons = Array.from(document.querySelectorAll("[data-style-key]"));
 
@@ -792,8 +792,8 @@
             line-height:1.1;
             color:${s.label};
             overflow:hidden;
-            white-space:nowrap;
-            text-overflow:ellipsis;
+            white-space:pre-wrap;
+            overflow-wrap:anywhere;
             padding:1px 2px;
         `;
         if (printsText(name, elem.type)) {

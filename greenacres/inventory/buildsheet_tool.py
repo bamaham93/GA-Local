@@ -17,6 +17,14 @@ from .buildsheet_style import (
     font_name,
 )
 from .buildsheet_text import render_dynamic_text
+from .custom_paint import (
+    buildsheet_notes,
+    custom_paints,
+    draw_notes,
+    draw_vertical_code,
+    has_notes_token,
+    overflow_notes_pages,
+)
 from .models import Shed
 
 logger = logging.getLogger(__name__)
@@ -213,6 +221,16 @@ class Buildsheet:
     # generate().  These are represented as normal layout elements so users can
     # reposition them in the visual editor.
     SHED_ATTRIBUTE_LAYOUT_ELEMENTS = {
+        "attr_notes": {
+            "type": "box",
+            "anchor": "bottom_left",
+            "x": 90,
+            "y": 130,
+            "w": 700,
+            "h": 400,
+            "text": "",
+            "bold": False,
+        },
         "attr_load_number": {
             "type": "box",
             "anchor": "bottom_left",
@@ -401,6 +419,7 @@ class Buildsheet:
 
     def __init__(self, shed: Shed, layout=None, show_layout_bounds: bool = False):
         self.shed = shed
+        self.text_overflow = False
         self.default_order_date = None  # printed only when the shed has no order date
         self.buffer = BytesIO()
         self._layout = layout  # optional BuildsheetLayout instance
@@ -723,7 +742,13 @@ class Buildsheet:
             x1, y1, scaled_w, scaled_h = self.element_rect_bounds(elem)
             c.rect(x1, y1, scaled_w, scaled_h)
         elif elem_type == "text":
+            template = text
             text = render_dynamic_text(text, self.shed)
+            if has_notes_token(template):
+                self.text_overflow |= draw_notes(
+                    c, text, self.element_rect_bounds(elem), elem
+                )
+                return
             if not text.strip():
                 return
             # Font size: scale with element height, clamp to a readable range.
@@ -814,6 +839,8 @@ class Buildsheet:
         if self.show_layout_bounds:
             self.draw_color_layout_bounds(c)
         for name, elem in self._effective_elements.items():
+            if name == "attr_notes":
+                continue
             if name.startswith("attr_color_column_") or name.startswith(
                 "attr_color_row_"
             ):
@@ -875,7 +902,7 @@ class Buildsheet:
                     getattr(opt, "name", None),
                 )
 
-    def generate(self):
+    def generate(self, *, for_release=False):
         shed = self.shed
 
         shed = get_object_or_404(
@@ -887,7 +914,11 @@ class Buildsheet:
 
         c = canvas.Canvas(self.buffer, pagesize=(self.TARGET_WIDTH, self.TARGET_HEIGHT))
         if self.native_layout is not None:
-            draw_native_page(c, self.native_layout, shed)
+            warnings = draw_native_page(c, self.native_layout, shed)
+            if warnings and for_release:
+                raise ValueError("Buildsheet overflow: " + "; ".join(warnings))
+            if warnings:
+                overflow_notes_pages(c, shed)
             c.showPage()
             c.save()
             self.buffer.seek(0)
@@ -1101,6 +1132,35 @@ class Buildsheet:
         if shed.window_trim_color and shed.window_trim_color != Shed.Color.CUSTOM:
             self.draw_color_selection(c, shed.window_trim_color, "window_trim")
 
+        warnings = []
+        for _, label, column, code, _ in custom_paints(shed):
+            if not code or column not in item_x_values:
+                continue
+            cells = [
+                self.element_rect_bounds(self.get_color_box_element(color, column))
+                for color in color_y_values
+                if color not in Shed.VINYL_ONLY_COLORS
+            ]
+            left = min(r[0] for r in cells)
+            bottom = min(r[1] for r in cells)
+            right = max(r[0] + r[2] for r in cells)
+            top = max(r[1] + r[3] for r in cells)
+            if draw_vertical_code(c, code, (left, bottom, right - left, top - bottom)):
+                warnings.append(f"{label} custom code does not fit its column")
+        configured = self._effective_elements or self.default_layout_elements()
+        notes_element = configured["attr_notes"]
+        has_notes_text = any(
+            e.get("type") == "text" and has_notes_token(e.get("text", ""))
+            for e in configured.values()
+            if isinstance(e, dict)
+        )
+        if not has_notes_text and draw_notes(
+            c,
+            buildsheet_notes(shed),
+            self.element_rect_bounds(notes_element),
+            notes_element,
+        ):
+            warnings.append("Notes do not fit the configured area")
         # --- Option Circles ---
         if shed.NED:
             self.circle_option(c, "NED")
@@ -1128,8 +1188,20 @@ class Buildsheet:
         # Draw static layout elements (box / text) that are always visible
         self.draw_static_layout_elements(c)
 
+        if self.text_overflow:
+            warnings.append("Notes do not fit the configured area")
+        if warnings:
+            c.setFillColor(red)
+            c.setFont("Helvetica-Bold", 9)
+            c.drawString(22, 15, "BUILDSHEET OVERFLOW: revise layout before release")
+            if for_release:
+                raise ValueError("Buildsheet overflow: " + "; ".join(warnings))
+
         # if shed.door_location:
         #     self.circle_option(c, shed.door_location.capitalize())
+
+        if warnings:
+            overflow_notes_pages(c, shed)
 
         # End page 1 (buildsheet image)
         c.showPage()

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-
 DYNAMIC_TEXT_FIELDS = (
+    ("notes", "Buildsheet notes (including custom paint)"),
     ("serial", "Serial"),
     ("customer_code", "Customer code"),
     ("size", "Shed size"),
@@ -63,7 +63,10 @@ def _assignment_display_value(assignment, field_name: str) -> str:
 
 def dynamic_text_values(shed) -> dict[str, str]:
     """Build the safe scalar values available to layout text elements."""
+    from .custom_paint import buildsheet_notes
+
     values = {
+        "notes": buildsheet_notes(shed),
         "serial": str(getattr(shed, "serial", "") or ""),
         "customer_code": str(getattr(shed, "customer_code", "") or ""),
         "size": "x".join(

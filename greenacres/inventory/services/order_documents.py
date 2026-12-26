@@ -26,14 +26,14 @@ class BadSheet(ValueError):
     """Shown to the person uploading."""
 
 
-def crosscut_buildsheet(shed, order_date=None) -> BytesIO:
+def crosscut_buildsheet(shed, order_date=None, *, for_release=False) -> BytesIO:
     """``order_date`` is printed when the shed has none yet."""
     layout = (
         BuildsheetLayout.objects.filter(is_default=True).order_by("-updated_at").first()
     )
     sheet = Buildsheet(shed, layout=layout)
     sheet.default_order_date = order_date
-    return sheet.generate()
+    return sheet.generate(for_release=for_release)
 
 
 def current_sheets(shed):
@@ -60,7 +60,12 @@ def _photo_page(data) -> bytes:
     page = BytesIO()
     pdf = canvas.Canvas(page, pagesize=size)
     pdf.drawImage(
-        ImageReader(picture), 18, 18, size[0] - 36, size[1] - 36, preserveAspectRatio=True
+        ImageReader(picture),
+        18,
+        18,
+        size[0] - 36,
+        size[1] - 36,
+        preserveAspectRatio=True,
     )
     pdf.save()
     return page.getvalue()
@@ -76,7 +81,9 @@ def read_sheet(upload) -> tuple[bytes, int]:
     try:
         reader = PdfReader(BytesIO(data))
         if reader.is_encrypted:
-            raise BadSheet("That PDF is locked with a password. Upload an unlocked copy.")
+            raise BadSheet(
+                "That PDF is locked with a password. Upload an unlocked copy."
+            )
         count = len(reader.pages)
         if not 1 <= count <= MAX_PAGES:
             raise BadSheet(f"Upload between 1 and {MAX_PAGES} pages.")
@@ -95,18 +102,26 @@ def read_sheet(upload) -> tuple[bytes, int]:
     except BadSheet:
         raise
     except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise BadSheet("That PDF could not be read. Print it to a new PDF and try again.") from error
+        raise BadSheet(
+            "That PDF could not be read. Print it to a new PDF and try again."
+        ) from error
     if output.tell() > MAX_STORED_BYTES:
-        raise BadSheet("That file is too big to keep. Scan it at 200 dpi or in black and white.")
+        raise BadSheet(
+            "That file is too big to keep. Scan it at 200 dpi or in black and white."
+        )
     return output.getvalue(), count
 
 
-def final_buildsheet(shed, order_date=None) -> BytesIO:
+def final_buildsheet(shed, order_date=None, *, for_release=False) -> BytesIO:
     """What the shop should build from."""
     sheets = list(ShedSheet.objects.filter(shed=shed, removed_at__isnull=True))
     own = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.REPLACE]
     extra = [sheet for sheet in sheets if sheet.kind == ShedSheet.Kind.EXTRA]
-    first = BytesIO(bytes(own[-1].pdf)) if own else crosscut_buildsheet(shed, order_date)
+    first = (
+        BytesIO(bytes(own[-1].pdf))
+        if own
+        else crosscut_buildsheet(shed, order_date, for_release=for_release)
+    )
     if not extra:
         return first
     return join_pdfs([first, *(BytesIO(bytes(sheet.pdf)) for sheet in extra)])
