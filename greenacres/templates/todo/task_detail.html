@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block section1 %}
+<div class="container py-4" style="max-width:1000px">
+  <a href="{% url 'todo:todo_index' %}?store={{ task.store_id }}">← Projects &amp; tasks</a>
+  <div class="d-flex flex-wrap justify-content-between gap-2 mt-3"><h1>{{ task.title }}</h1><a class="btn btn-primary align-self-start" href="{% url 'todo:task_edit' task.pk %}">Edit task</a></div>
+  <p class="text-muted">{{ task.store }} · {{ task.project|default:"No project" }} · {{ task.get_priority_display }} · {{ task.get_status_display }}</p>
+  <dl class="row">
+    <dt class="col-sm-3">Assignee</dt><dd class="col-sm-9">{{ task.assignee|default:"Unassigned" }}</dd>
+    <dt class="col-sm-3">Next action</dt><dd class="col-sm-9">{{ task.next_action|default:"No next action set" }}</dd>
+    <dt class="col-sm-3">Waiting on</dt><dd class="col-sm-9">{{ task.waiting_on|default:"—" }}</dd>
+    <dt class="col-sm-3">Due / follow-up</dt><dd class="col-sm-9">{{ task.due_date|default:"No due date" }} / {{ task.follow_up_date|default:"No follow-up date" }}</dd>
+    <dt class="col-sm-3">Customer ID</dt><dd class="col-sm-9">{{ task.customer_id|default:"—" }}</dd>
+    {% if task.source_kind %}<dt class="col-sm-3">Source</dt><dd class="col-sm-9">{{ task.source_kind }} / {{ task.source_key }}</dd>{% endif %}
+    {% if task.parent %}<dt class="col-sm-3">Parent task</dt><dd class="col-sm-9"><a href="{% url 'todo:task_detail' task.parent_id %}">{{ task.parent }}</a></dd>{% endif %}
+  </dl>
+  <div class="mb-4">{{ task.description|linebreaks }}</div>
+  {% if not task.parent_id %}<h2 class="h4">Subtasks</h2><ul>{% for subtask in subtasks %}<li><a href="{% url 'todo:task_detail' subtask.pk %}">{{ subtask }}</a> · {{ subtask.get_status_display }}</li>{% empty %}<li>No subtasks yet.</li>{% endfor %}</ul><a class="btn btn-sm btn-outline-primary mb-4" href="{% url 'todo:task_create' %}?store={{ task.store_id }}&amp;parent={{ task.pk }}">Add subtask</a>{% endif %}
+  <h2 class="h4">Notes &amp; history</h2>
+  <form method="post" class="mb-4">{% csrf_token %}<label for="note">Add a note</label><textarea id="note" name="note" class="form-control mb-2" rows="3" maxlength="5000" required></textarea>{% if error %}<p class="text-danger">{{ error }}</p>{% endif %}<button type="submit" class="btn btn-outline-primary">Add note</button></form>
+  {% for event in events %}<div class="border rounded p-3 mb-2"><div class="small text-muted">{{ event.actor|default:"Former user" }} · {{ event.created_at }}</div>{{ event.message|linebreaks }}</div>{% empty %}<p>No history yet.</p>{% endfor %}
+</div>
+{% endblock %}
