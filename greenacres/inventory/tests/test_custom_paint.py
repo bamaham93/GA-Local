@@ -240,3 +240,27 @@ def test_legacy_dynamic_notes_wrap_once_and_honor_whitespace_token(shed):
     )
     assert text.count("Siding: Custom paint") == 1
     assert text.count("Keep manual instructions.") == 1
+
+
+def test_pdf_background_preserves_complete_overflow_continuations(shed, tmp_path):
+    background = BytesIO()
+    page = Canvas(background, pagesize=(612, 792))
+    page.drawString(40, 750, "PDF BACKGROUND")
+    page.save()
+    path = tmp_path / "background.pdf"
+    path.write_bytes(background.getvalue())
+    layout = SimpleNamespace(
+        layout_data={},
+        background_pdf=SimpleNamespace(path=str(path)),
+        background_image=None,
+    )
+    shed.notes = "Long instruction " * 150 + "LAST INSTRUCTION"
+    shed.save()
+    data = Buildsheet(shed, layout=layout).generate().getvalue()
+    pages = PdfReader(BytesIO(data)).pages
+    assert len(pages) > 1
+    assert "PDF BACKGROUND" in pages[0].extract_text()
+    assert "OVERFLOW" in pages[0].extract_text()
+    assert "LAST INSTRUCTION" in pdf_text(data)
+    with pytest.raises(ValueError, match="overflow"):
+        Buildsheet(shed, layout=layout).generate(for_release=True)

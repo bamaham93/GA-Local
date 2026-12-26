@@ -1239,6 +1239,8 @@ class Buildsheet:
             output_page.merge_transformed_page(background_page, transform)
             output_page.merge_page(overlay_page)
             writer.add_page(output_page)
+            for continuation in overlay_reader.pages[1:]:
+                writer.add_page(continuation)
 
             merged = BytesIO()
             writer.write(merged)
