@@ -52,6 +52,58 @@ for (const { id, profile, wide } of STYLES) {
   near(reach('signature'), profile === 'hip' ? 7.2 : 5.5, 1e-9, `${id} Signature`);
 }
 
+// Roof edges as photographed. Signature: a thin drip edge in the trim color with siding color below it. Deluxe: the drip
+// edge over wide trim boards, and no frieze board on the wall. Both have siding-colored boxed soffits.
+{
+  const paint = { siding: '#112233', trim: '#ffffff', roof: '#333333', door: '#112233', shutter: '#112233' };
+  const build = (id, trimLevel) => buildShed({ ...config(id, 10, { trimLevel }), colors: paint, siding: 'panel', roof: 'shingles' });
+  const named = (shed, name) => { const found = []; shed.traverse(m => { if (m.name === name) found.push(m); }); return found; };
+  for (const { id, profile, wide } of STYLES) if (!wide && profile !== 'hip') {
+    const shed = build(id, 'signature'), size = new THREE.Box3().setFromObject(shed);
+    near((size.max.x - 10) * 12, 5.5, 0.2, `${id} edge past nominal`);
+    const fascia = named(shed, 'signature-fascia'), soffits = named(shed, 'soffit');
+    assert.equal(fascia.length, 2, id);
+    assert.equal(soffits.length, id === 'quaker' ? 1 : 2, id); // the deep Quaker front has its own
+    for (const m of [...fascia, ...soffits]) assert.equal(m.material.color.getHexString(), '112233', id);
+    // No trim-colored board along the eaves is deeper than the drip edge.
+    shed.traverse(m => {
+      const p = m.geometry?.parameters;
+      if (p?.width > 20 && m.material.color.getHexString() === 'ffffff') assert(p.height < 4 / 12, `${id} trim board ${p.height * 12}`);
+    });
+  }
+  // Corner boards stop under the soffit at either trim level.
+  for (const [trimLevel, width] of [['signature', 1.5], ['newengland', 4.5]]) {
+    const shed = build('a-frame', trimLevel), level = named(shed, 'soffit')[0].position.y;
+    let corners = 0;
+    shed.traverse(m => {
+      const p = m.geometry?.parameters;
+      if (p?.width === width / 12 && p.depth === 0.08) { near(m.position.y + p.height / 2, level); corners++; }
+    });
+    assert.equal(corners, 4);
+  }
+  const deluxe = build('cape-cod', 'newengland'), drips = named(deluxe, 'drip-edge');
+  assert.equal(named(deluxe, 'signature-fascia').length, 0);
+  assert.equal(drips.length, 2);
+  for (const m of drips) assert.equal(m.material.color.getHexString(), 'ffffff');
+  for (const m of named(deluxe, 'soffit')) assert.equal(m.material.color.getHexString(), '112233');
+  const boards = [];
+  deluxe.traverse(m => { const p = m.geometry?.parameters; if (p?.width >= 20 && m.name !== 'drip-edge' && m.material.color.getHexString() === 'ffffff') boards.push(m); });
+  assert.equal(boards.length, 2, 'only the two fascia boards, no frieze');
+  for (const m of boards) assert(m.geometry.parameters.height > 5 / 12);
+  // Nothing in the siding color comes through the face of the Deluxe fascia or rake boards.
+  const face = new THREE.Box3().setFromObject(boards[0]).union(new THREE.Box3().setFromObject(boards[1]));
+  deluxe.traverse(m => {
+    if (!m.isMesh || m.material.color.getHexString() !== '112233') return;
+    const b = new THREE.Box3().setFromObject(m);
+    assert(b.max.z < face.max.z - 0.05 && b.min.z > face.min.z + 0.05 && b.max.x < face.max.x - 0.05 && b.min.x > face.min.x + 0.05);
+  });
+  // With no frieze above it, a Deluxe long-wall door has its own head casing.
+  const door = buildShed({ ...config('cape-cod', 10, { trimLevel: 'newengland' }), colors: paint, siding: 'panel', roof: 'shingles', walls: { front: [{ type: 'double6', x: 0 }] } });
+  let heads = 0;
+  door.traverse(m => { const p = m.geometry?.parameters; if (m.userData.wall === 'front' && p && Math.abs(p.width - (6 + 5 / 12)) < 1e-6 && p.height === 2.5 / 12) heads++; });
+  assert.equal(heads, 1);
+}
+
 // What is drawn is the size the geometry says.
 const colors = Object.fromEntries(['siding', 'trim', 'roof', 'door', 'shutter'].map(k => [k, '#888888']));
 let models = 0;

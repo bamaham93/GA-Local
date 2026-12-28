@@ -89,7 +89,7 @@ const short = buildShed({...cfg, wallBack: 6, wallFront: 6, walls: {front: [{typ
 const shortGlass = windowGlass(short, transom, 'front');
 assert(shortGlass.position.y - transom.h / 2 < 48.625 / 12);
 closeTo(shortGlass.position.y + transom.h / 2, 8.625 / 12 + 6);
-// NED casing and the frieze also constrain available headroom without raising the wall.
+// NED casing and the soffit also constrain available headroom without raising the wall.
 const ned = buildShed({...cfg, trimLevel: 'newengland', wallBack: 6, wallFront: 6, walls: {front: [{type: 'win24x47', x: 0, windowTrim: true}], back: [], left: [], right: []}});
 closeTo(windowGlass(ned, transom, 'front').position.y + transom.h / 2 + 0.34, 8.625 / 12 + 6 - 0.42);
 // Mini Barn gable height is checked at both edges of the window.

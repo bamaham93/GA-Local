@@ -42,7 +42,7 @@ export const SIDING = [
 
 // Trim level is chosen separately from the style.
 // Signature: slim corner and rake trim, X-braced doors.
-// New England Deluxe (per the original New England Cape): wide corner boards, rake, fascia and frieze,
+// New England Deluxe (per the original New England Cape): wide corner boards, rake and fascia,
 // flat-cased windows with 2x4 panes and no shutters, plain trim-coloured board doors (no hinges shown).
 export const TRIM_LEVELS = [
   { id: 'signature', name: 'Signature' },
