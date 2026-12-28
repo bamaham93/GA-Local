@@ -14,6 +14,8 @@ The planner decides the final position of each shed and records the clamp decisi
 
 Choose a deck first. Within that deck, prefer a narrower or lower shed ahead of a larger one when that keeps the smaller roof visible and unloading access permits it. Compare actual width and roof height above ground. Floor area and length alone can be misleading. Use **Forward** or **Aft** to swap neighbors. A move leaves the clamp choice with the serial.
 
+**Keep 6 in clear around every part of a shed: ahead, behind, above and below.** This leaves room to load and unload without roofs catching. Measure from the roof edge or trim, not from the wall or the deck.
+
 Check the space after adding eaves, clamp hardware, gaps and front clearance. Count top-deck spillover against lower-deck space only once. A red deck total means the allocation exceeds the deck. An overhang alert describes cargo extending past the trailer end. Resolve either condition before release. Never reduce a measured allowance just to make the drawing fit.
 
 ## Review each roof
@@ -54,22 +56,22 @@ A sheltered roof here means sheltered in this drawing. It is not a judgment abou
 
 Load Review checks each pair of neighbors, hitch to rear, using the real roof ends. **It never changes the plan or reduces an allowance.**
 
-Room needed, wall to wall: rear roof of the item ahead + front roof of the shed behind + its clamps, if marked + the gap.
+Room needed, wall to wall: rear roof of the item ahead + front roof of the shed behind + its clamps, if marked + the gap. The gap is never taken as less than 6 in, even if the load plans less.
 
 | Result | Meaning |
 | --- | --- |
 | **Clear** | The planned room covers all of that. |
-| **Measure eaves** | There may not be enough room, but a Signature shed's eaves have not been measured. |
-| **Too tight** | Nothing touches, but the full gap or clamp room is not there, or no gap is planned. |
+| **Too tight** | Nothing touches, but the full 6 in gap or the clamp room is not there. |
 | **Would touch** | Two walls or roofs would meet. |
 | **Past the trailer** | The last roof ends beyond the lower deck, counting the room needed ahead of it. |
 
-- **Clamps go on the eaves**, on Signature and NED sheds alike, and only ever on leading edges. They are counted on the leading eave, outside the roof's own reach.
-- **Signature eaves have not been measured.** Until they are, the planner allows none and the check compares against the Designer's drawing, about 7 in per end. Enter a figure for one load under **Edit length defaults**. Once confirmed, set `SIGNATURE_EAVES_INCHES` in `delivery/constraints.py` for every load, and correct the Designer's overhang if it differs.
-- Where two roof edges are at different heights, the check may say how much closer the sheds could sit and still keep the full gap in every direction. It never says this for a clamped or undecided roof, a kit, an unknown shape or unmeasured eaves.
+- **Clamps go on the eaves**, on Signature and NED sheds alike, and only ever on leading edges. They are planned and drawn ahead of the leading eave, outside the roof's own reach and on top of the 6 in gap.
+- **Signature eaves are 5.5 in per end**, measured from the nominal size to the edge of the shingles (Green Acres, December 2026), and planned at 6 in. NED eaves are planned at 7 in per end. A Provincial's hip roof has eaves on every side, so it is planned at the NED figure at either trim level. One load can have its own figures under **Edit length defaults**.
+- Allowances are whole inches, so a planned 6 in gap can work out up to half an inch smaller between two NED sheds, or an inch larger between two Signature sheds, against the drawing.
+- Where two roof edges are at different heights, the check may say how much closer the sheds could sit and still keep the full gap in every direction. It never says this for a clamped or undecided roof, a kit or an unknown shape.
 - Sheds are taken as centered. A porch counts toward its gable. Door hardware, gable vents and the size of the clamps themselves are not counted.
 
-The drawing and the trailer totals still show a shed's clamp allowance behind it. The total is the same either way, except at the rear: clamps ahead of the last shed push its roof back by their length, and **Past the trailer** counts that.
+The drawing shows the gap in yellow and clamp room in orange, at the roof edges they protect. The yellow also reaches 6 in above and below the roof edge.
 
 ## Example for the standard trailer
 
@@ -79,7 +81,7 @@ The drawing and the trailer totals still show a shed's clamp allowance behind it
 | 2 | LS264169 | 10 × 12 ft | Clamps required. It extends beyond the 8 ft shed. |
 | 3 · rear end | LS264171 | 10 × 10 ft | Verify the roof material and peak relative to LS264169. Equal width alone does not establish shielding. |
 
-With an empty top deck, two NED sheds and the standard allowances, the three sheds occupy 38 ft plus 28 in of eaves, 12 in of gaps, 6 in of front clearance and 12 in for the two marked clamps. That totals **42 ft 10 in** on a 43 ft lower deck. A third 6 in clamp allowance would put the allocation **4 in over**. Replan if needed.
+With an empty top deck, two NED sheds and the standard allowances, the three sheds occupy 38 ft plus 28 in of eaves, 12 in of Signature eaves, 12 in of gaps, 6 in of front clearance and 12 in for the two marked clamps. That totals **43 ft 10 in**, which is **10 in over** a 43 ft lower deck. A third 6 in clamp allowance would make it **16 in over**. Replan.
 
 ## Driver handoff
 

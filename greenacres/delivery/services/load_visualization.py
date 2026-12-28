@@ -72,7 +72,8 @@ def build_load_visualization(
         defaults.get("ned_eaves_per_side_inches", default_eaves)
     )
     signature_eaves = defaults.get(
-        "signature_eaves_per_side_inches", SIGNATURE_EAVES_INCHES
+        "signature_eaves_per_side_inches",
+        SIGNATURE_EAVES_INCHES if config_was_provided else 0,
     )
     clamp_inches = _nonnegative_dimension(
         defaults.get("clamp_length_inches", default_clamps)
@@ -131,9 +132,12 @@ def build_load_visualization(
             )
             built_shed = isinstance(item, Shed) and not item.is_kit
             signature = built_shed and not item.NED
-            if signature:
+            # A hip roof (Provincial) has eaves on all four sides at either trim level.
+            if signature and item.style != Shed.Style.PROVINCIAL:
                 front_eaves_inches = _nonnegative_dimension(signature_eaves)
-            elif getattr(item, "NED", False) and not getattr(item, "is_kit", False):
+            elif signature or (
+                getattr(item, "NED", False) and not getattr(item, "is_kit", False)
+            ):
                 front_eaves_inches = eaves_per_side_inches
             else:
                 front_eaves_inches = 0
@@ -172,7 +176,6 @@ def build_load_visualization(
                 "front_eaves_inches": front_eaves_inches,
                 "rear_eaves_inches": rear_eaves_inches,
                 "is_signature": signature,
-                "eaves_known": not signature or signature_eaves is not None,
                 "top_deck_overhang_inches": top_overhang_before_inches,
                 "front_clearance_inches": clearance_before_inches,
                 "allocated_length": allocated_length,
@@ -181,15 +184,16 @@ def build_load_visualization(
                 "allowance_inches": allowance_inches,
                 "loaded_length": loaded_length,
                 "width": width,
-                "x": position + front_eaves_inches / 12,
+                # Clamps go on the leading eave, so their room is ahead of the shed.
+                "x": position + (item_clamp_inches + front_eaves_inches) / 12,
                 "beyond_deck": round(position + loaded_length, 8)
                 > float(lengths[deck_name]),
                 "clamps_required": bool(item_config.get("clamps_required")),
                 "clamps_reviewed": "clamps_required" in item_config,
                 "clamps_stale": False,  # set by add_clamp_state
             }
-            # Physical cargo overhang excludes clamp and spacing allowances.
-            physical_end = position + length + eaves_inches / 12
+            # Where the rear eave ends. The gap behind it is not cargo.
+            physical_end = position + length + (item_clamp_inches + eaves_inches) / 12
             trailer_end = (
                 float(lengths["top"]) if deck_name == "lower" else 0
             ) + physical_end
@@ -343,6 +347,7 @@ def build_load_visualization(
     return {
         "clamp_allowance_inches": clamp_inches,
         "margin_allowance_inches": margin_inches,
+        "minimum_gap_inches": MARGIN_BETWEEN_SHEDS_INCHES,
         "decks": decks,
         "unplaced": unplaced,
         "height_alerts": height_alerts,

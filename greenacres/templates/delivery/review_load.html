@@ -743,7 +743,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <p class="small text-muted">Changes save automatically for this load. The lower deck keeps at least 6 inches of front clearance. Each NED or Signature shed gets two eaves allowances. Only marked sheds get a clamp allowance.</p>
+          <p class="small text-muted">Changes save automatically for this load. The lower deck keeps at least 6 inches of front clearance. Gaps start at the roof edge, not the wall. Only marked sheds get a clamp allowance, ahead of the shed.</p>
           <div class="mb-3">
             <label for="default-item-margin" class="form-label">Gap between consecutive items (inches)</label>
             <input class="form-control" id="default-item-margin" name="margin_between_sheds_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.margin_between_sheds_inches }}" required>
@@ -755,7 +755,7 @@
           <div class="mb-3">
             <label for="default-signature-eaves" class="form-label">Signature eaves per side (inches)</label>
             <input class="form-control" id="default-signature-eaves" name="signature_eaves_per_side_inches" type="number" min="0" max="120" step="1" value="{{ visualization_defaults.signature_eaves_per_side_inches|default_if_none:'' }}" aria-describedby="signature-eaves-help">
-            <div class="form-text" id="signature-eaves-help">Leave blank until measured. Blank plans no room for them.</div>
+            <div class="form-text" id="signature-eaves-help">Measured at 5.5 inches and rounded up. Leave blank for the standard figure.</div>
           </div>
           <div>
             <label for="default-clamp-length" class="form-label">Clamp allowance (inches)</label>

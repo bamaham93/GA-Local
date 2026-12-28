@@ -137,8 +137,9 @@ class KitShedLoadPlanningTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # The 12 ft shed is on the lower deck with six inches front clearance.
-        self.assertEqual(resp.context["lower_used"], Decimal("12.5"))
+        # The 12 ft shed is on the lower deck with six inches front clearance
+        # and six inches of eaves at each end.
+        self.assertAlmostEqual(float(resp.context["lower_used"]), 13.5)
         box = resp.context["load_visualization"]["decks"][1]["boxes"][0]
         self.assertEqual(box["length"], 12)
 

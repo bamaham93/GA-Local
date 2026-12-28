@@ -44,14 +44,22 @@ for (const [id, peaks] of Object.entries(catalogPeaks)) for (const [width, inche
   near(shedGeometry(config(id, +width)).bounds.height * 12, inches, 0.5, `${id} ${width}`);
 }
 
+// Signature: 5.5 in from the nominal size to the edge of the shingles, as measured. New England Deluxe reaches further.
+// A hip roof has eaves on every side at either trim level.
+for (const { id, profile, wide } of STYLES) {
+  const reach = trimLevel => shedGeometry(config(id, wide ? 20 : 10, { trimLevel })).ends.right * 12;
+  near(reach('newengland'), 7.2, 1e-9, `${id} Deluxe`);
+  near(reach('signature'), profile === 'hip' ? 7.2 : 5.5, 1e-9, `${id} Signature`);
+}
+
 // What is drawn is the size the geometry says.
 const colors = Object.fromEntries(['siding', 'trim', 'roof', 'door', 'shutter'].map(k => [k, '#888888']));
 let models = 0;
 for (const { id, wide } of STYLES) for (const width of wide ? [20, 24] : [8, 10, 12]) {
-  for (const extra of [{}, { wallRaise: 12, vents: { ridge: true, cupola: 'large' } }, { porch: true }]) {
-    const cfg = config(id, width, extra);
+  for (const trimLevel of ['signature', 'newengland']) for (const extra of [{}, { wallRaise: 12, vents: { ridge: true, cupola: 'large' } }, { porch: true }]) {
+    const cfg = config(id, width, { ...extra, trimLevel });
     const { bounds, protrusions } = shedGeometry(cfg);
-    const size = new THREE.Box3().setFromObject(buildShed({ ...cfg, colors, siding: 'panel', roof: 'metal', trimLevel: 'signature' }));
+    const size = new THREE.Box3().setFromObject(buildShed({ ...cfg, colors, siding: 'panel', roof: 'metal' }));
     const top = Math.max(bounds.height, ...protrusions.map(p => p.top)); // the drawing has the cupola in place
     // Decorative caps and ridge trim are left out on purpose.
     near(bounds.length, size.max.x - size.min.x, 0.12, `${id} ${width} length`);

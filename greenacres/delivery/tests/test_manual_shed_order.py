@@ -60,7 +60,7 @@ class ManualShedOrderTests(TestCase):
             [box["label"] for box in deck["boxes"]], [s.serial for s in expected]
         )
         self.assertEqual([box["clamp_inches"] for box in deck["boxes"]], [6, 6, 0])
-        self.assertAlmostEqual(deck["used"] * 12, 42 * 12 + 10)
+        self.assertAlmostEqual(deck["used"] * 12, 43 * 12 + 10)
         self.assertFalse(deck["boxes"][2]["clamps_reviewed"])
         self.assertContains(response, "delivery/load_visualization.js", count=1)
         self.assertContains(response, 'data-direction="forward"', count=3)
@@ -113,7 +113,7 @@ class ManualShedOrderTests(TestCase):
         self.assertEqual(response.context["top_deck"], [b, a])
         self.assertEqual(
             response.context["visualization_defaults"],
-            {**defaults, "signature_eaves_per_side_inches": None},
+            {**defaults, "signature_eaves_per_side_inches": 6},
         )
 
     def test_clamps_are_explicit_and_do_not_apply_to_same_id_extra_items(self):
@@ -180,7 +180,7 @@ class ManualShedOrderTests(TestCase):
             height, {"height_feet": 12, "height_inches": 2}, headers=headers
         )
         response = self.client.get(self.review)
-        self.assertContains(response, "4 in over")
+        self.assertContains(response, "16 in over")
         self.assertEqual(
             response.context["load_visualization"]["highest_point"]["height_inches"],
             180,
@@ -275,7 +275,7 @@ class ManualShedOrderTests(TestCase):
         self.assertIsNone(shade.load_id)
         self.assertEqual(self.first.load_id, self.load.pk)
 
-    def test_signature_eaves_take_no_room_until_measured(self):
+    def test_signature_eaves_can_be_set_for_one_load(self):
         self.clamps(self.last, "yes")
 
         def box():
@@ -284,8 +284,7 @@ class ManualShedOrderTests(TestCase):
 
         before = box()
         self.assertTrue(before["is_signature"])
-        self.assertFalse(before["eaves_known"])
-        self.assertEqual(before["eaves_inches"], 0)
+        self.assertEqual(before["eaves_inches"], 12)
         url = reverse("update_load_visualization_defaults", args=[self.load.pk])
         values = {
             "clamp_length_inches": 6,
@@ -294,19 +293,17 @@ class ManualShedOrderTests(TestCase):
         }
         blank = {**values, "signature_eaves_per_side_inches": ""}
         self.client.post(url, blank)
-        self.assertFalse(box()["eaves_known"])
+        self.assertEqual(box()["eaves_inches"], 12)
         self.load.refresh_from_db()
         self.assertEqual(self.load.item_configs["_defaults"], values)
         self.client.post(url, {**values, "signature_eaves_per_side_inches": "3"})
         after = box()
-        self.assertTrue(after["eaves_known"])
         self.assertEqual(after["eaves_inches"], 6)
-        self.assertAlmostEqual(after["loaded_length"], before["loaded_length"] + 0.5)
+        self.assertAlmostEqual(after["loaded_length"], before["loaded_length"] - 0.5)
         self.assertContains(
             self.client.get(self.review), 'name="signature_eaves_per_side_inches"'
         )
-        # Zero is a measurement too.
         self.client.post(url, {**values, "signature_eaves_per_side_inches": "0"})
-        self.assertTrue(box()["eaves_known"])
+        self.assertEqual(box()["eaves_inches"], 0)
         self.client.post(url, {**values, "signature_eaves_per_side_inches": "121"})
         self.assertEqual(box()["eaves_inches"], 0)

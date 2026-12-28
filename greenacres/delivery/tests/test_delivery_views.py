@@ -471,9 +471,10 @@ class ReviewLoadViewTests(TestCase):
         self.assertContains(resp, 'id="assignment-alert"')
         self.assertContains(resp, 'id="top-deck-progress"')
         self.assertContains(resp, 'id="lower-deck-progress"')
-        self.assertContains(resp, 'style="width: 80.00%"')
-        self.assertEqual(resp.context["total_remaining"], Decimal("45"))
-        self.assertEqual(resp.context["top_remaining"], Decimal("2"))
+        self.assertContains(resp, 'style="width: 90.00%"')
+        # An 8 ft Signature shed also has six inches of eaves at each end.
+        self.assertAlmostEqual(float(resp.context["total_remaining"]), 44)
+        self.assertAlmostEqual(float(resp.context["top_remaining"]), 1)
         self.assertEqual(resp.context["lower_remaining"], Decimal("43"))
         self.assertContains(resp, 'class="drag-handle')
         self.assertContains(resp, "Customer: CUST900")
@@ -531,7 +532,7 @@ class ReviewLoadViewTests(TestCase):
             resp,
             reverse("checklist_panel_fragment", args=["shed", contained_kit.id]),
         )
-        self.assertEqual(resp.context["total_used"], Decimal("12.5"))
+        self.assertAlmostEqual(float(resp.context["total_used"]), 13.5)
 
     def test_review_load_top_deck_overhang_warning_state(self):
         """An 11 ft shed (11.5 ft effective) on the top deck is in the warning/overhang zone."""
@@ -579,13 +580,14 @@ class ReviewLoadViewTests(TestCase):
         resp = self.client.get(reverse("review_load", args=[self.load.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # Lower allocation includes 2 ft overhang and 6 in clearance.
-        self.assertEqual(resp.context["top_used"], Decimal("12"))
-        self.assertEqual(resp.context["lower_used"], Decimal("12.5"))
-        self.assertEqual(resp.context["effective_lower_used"], Decimal("12.5"))
-        self.assertEqual(resp.context["top_remaining"], Decimal("-2"))
-        self.assertEqual(resp.context["lower_remaining"], Decimal("30.5"))
-        self.assertEqual(resp.context["total_remaining"], Decimal("30.5"))
+        # Lower allocation includes 2 ft overhang and 6 in clearance, plus
+        # six inches of eaves at each end of both Signature sheds.
+        self.assertAlmostEqual(float(resp.context["top_used"]), 13)
+        self.assertAlmostEqual(float(resp.context["lower_used"]), 14.5)
+        self.assertAlmostEqual(float(resp.context["effective_lower_used"]), 14.5)
+        self.assertAlmostEqual(float(resp.context["top_remaining"]), -3)
+        self.assertAlmostEqual(float(resp.context["lower_remaining"]), 28.5)
+        self.assertAlmostEqual(float(resp.context["total_remaining"]), 28.5)
 
     def test_review_load_shows_dates_form(self):
         """The review_load page should display the dates form with current values."""

@@ -155,10 +155,13 @@ export function shedGeometry(cfg) {
   const spec = SPEC.roofs[cfg.style] || SPEC.roofs.gable;
   const profile = roofProfile(cfg.style, width, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + FLOOR_HEIGHT]);
   const porch = cfg.porch ? ft(SPEC.porchDepth) : 0;
-  const overhang = ft(SPEC.overhang), thickness = ft(SPEC.roofThickness);
+  // A hip roof has eaves on all four sides. On other roofs the trim level decides how far
+  // the roof passes the gable walls. With the trim board added, Signature is 5.5 in, as measured from the nominal size.
+  const overhang = ft(SPEC.overhang), gable = spec.shape === 'hip' ? overhang : ft(SPEC.gableOverhang[cfg.trimLevel] ?? SPEC.gableOverhang.signature);
+  const thickness = ft(SPEC.roofThickness);
   const frontOverhang = ft(spec.frontOverhang ?? SPEC.overhang); // measured level when it is a deep one
   const backWallTop = profile[0][1], frontWallTop = profile.at(-1)[1];
-  const roof = { thickness, overhang, length: length + 2 * overhang + porch, xCenter: -porch / 2, hip: null, slopes: [] };
+  const roof = { thickness, overhang, length: length + 2 * gable + porch, xCenter: -porch / 2, hip: null, slopes: [] };
   if (spec.shape === 'hip') {
     roof.hip = hipRoof(length + porch, width, frontWallTop, overhang, thickness, spec.pitch / 12);
   } else {
@@ -179,7 +182,7 @@ export function shedGeometry(cfg) {
   return {
     surface, protrusions, bounds: overallSize(roof, width, surface, protrusions),
     /** How far the roof and any porch reach past each gable wall. */
-    ends: { left: overhang + ft(SPEC.trimBoard) + porch, right: overhang + ft(SPEC.trimBoard) },
+    ends: { left: gable + ft(SPEC.trimBoard) + porch, right: gable + ft(SPEC.trimBoard) },
     rakeBottom: rakeBottom(roof, surface, rakeDrop(cfg.trimLevel)),
     length, width, porch, profile, backWallTop, frontWallTop, roof,
     floorHeight: FLOOR_HEIGHT,

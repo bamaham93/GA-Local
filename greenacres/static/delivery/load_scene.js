@@ -134,24 +134,26 @@ export class LoadScene {
       wheel.position.set(upper.length + lower.length * (1 - back), radius, side * (DECK_WIDTH / 2 - 0.5));
       load.add(wheel);
     }
-    const gap = paint('#f4b740'), clamp = paint('#dd6b20');
+    const clear = (color, opacity) => new THREE.MeshLambertMaterial({ color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const gap = clear('#f4b740', 0.4), clamp = clear('#dd6b20', 0.75);
     for (const deck of data.decks) {
       const start = deck.name === 'top' ? 0 : upper.length, y = deck.height_inches / 12;
-      const strip = (from, length, material) => {
-        if (length > 0) load.add(block(length, 0.06, DECK_WIDTH, material, from, y));
-      };
-      const overhang = (deck.top_deck_overhang_inches || 0) / 12;
-      strip(start + overhang, (deck.leading_clearance_inches || 0) / 12 - overhang, gap);
-      for (const box of deck.boxes) {
+      deck.boxes.forEach((box, i) => {
         const item = this.place(box, start + box.x, y);
         load.add(item.group);
         const suggestion = suggestions?.get(String(box.shed_id));
         if (suggestion?.status === 'required' && item.model) { item.edge = this.exposedEdge(box, suggestion.parts); item.group.add(item.edge); }
         this.items.set(`${box.kind}-${box.id}`, item);
-        const end = start + box.x + box.length + (box.rear_eaves_inches || 0) / 12;
-        strip(end, box.clamp_inches / 12, clamp);
-        strip(end + box.clamp_inches / 12, box.margin_inches / 12, gap);
-      }
+        // The room kept clear, drawn at the roof edges it protects. The gap also covers what is above and below them.
+        const keep = (name, from, inches, material, around = 0) => {
+          if (inches > 0) load.add(Object.assign(this.clearance(box, from, inches / 12, y, material, around), { name }));
+        };
+        const front = start + box.x - box.front_eaves_inches / 12, rear = start + box.x + box.length + box.rear_eaves_inches / 12;
+        const ahead = i ? deck.boxes[i - 1].margin_inches : box.front_clearance_inches;
+        keep('clamp-room', front - box.clamp_inches / 12, box.clamp_inches, clamp);
+        keep('gap-ahead', front - (box.clamp_inches + ahead) / 12, ahead, gap, data.minimum_gap_inches / 12);
+        keep('gap-behind', rear, box.margin_inches, gap, data.minimum_gap_inches / 12);
+      });
     }
     const total = upper.length + lower.length;
     this.tag('Hitch', [-5, 0.5, 0], { faces: [-1, 0, 0], hideAt: -0.8 });
@@ -191,6 +193,25 @@ export class LoadScene {
       key, detail: [box.shed_style, box.shed_size].filter(Boolean).join(' · '), flags,
     });
     return { group, tag, height, flat: !shed.model, model: shed.model, plan: shed.plan };
+  }
+
+  /** Room kept clear past one end of an item, following its roof edge, and `around` feet above and below it. */
+  clearance(box, from, length, deck, material, around) {
+    const { surface, rakeBottom, loading, config } = box.shed_id ? this.shed(String(box.shed_id)) : {}, outline = new THREE.Shape();
+    let points;
+    if (surface && !box.is_kit) {
+      const side = loading.front_of_shed === 'left' ? 1 : -1; // turned the way place() turns the shed
+      const top = config.style === 'hip' ? surface.map(([z]) => [z, surface[0][1]]) : surface; // the end of a hip roof is level
+      points = [...top.map(([z, y]) => [side * z, y + around]), ...surface.map(([z]) => [side * z, rakeBottom(z) - around]).reverse()];
+    } else {
+      const half = (box.width || 8) / 2, tall = (box.ground_height_inches == null ? 3.6 : box.ground_height_inches / 12 - deck) + around;
+      points = [[-half, 0], [-half, tall], [half, tall], [half, 0]];
+    }
+    points.forEach(([z, y], i) => (i ? outline.lineTo(-z, y) : outline.moveTo(-z, y)));
+    const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: length, bevelEnabled: false }), material);
+    mesh.rotation.y = Math.PI / 2; // outline x runs across the trailer, and the depth runs toward the rear
+    mesh.position.set(from, deck, 0);
+    return mesh;
   }
 
   /** A red line along the parts of the leading roof edge that need a clamp. */
