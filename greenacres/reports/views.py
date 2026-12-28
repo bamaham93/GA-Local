@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from inventory.inventory_report import InventoryReport
 from inventory.models import Shed, ShedOption, ShedStatusLog
+from inventory.shed_colors import color_swatch, saved_shades
 from reports.querying.inventory_explorer import (
     GARAGE_STYLE_FILTER,
     GARAGE_STYLE_VALUES,
@@ -250,7 +251,7 @@ def inventory_explorer_data(request):
                 Shed.Status.SOLD,
             ]
         )
-        .select_related("load")
+        .select_related("load", "designer_creation")
         .prefetch_related("option_links")
         .annotate(
             sold_at=Subquery(
@@ -264,6 +265,7 @@ def inventory_explorer_data(request):
         )
     )
 
+    shades = saved_shades()
     sheds = []
     for shed in qs:
         sheds.append(
@@ -284,6 +286,10 @@ def inventory_explorer_data(request):
                 "trim_color_display": shed.get_trim_color_display(),
                 "roofing_color": shed.roofing_color or "",
                 "roofing_color_display": shed.get_roofing_color_display(),
+                "swatches": {
+                    part: color_swatch(shed, part, shades)
+                    for part in ("siding", "trim", "roof")
+                },
                 "door_location": shed.door_location or "",
                 "door_location_display": shed.get_door_location_display() or "",
                 "notes": shed.notes or "",

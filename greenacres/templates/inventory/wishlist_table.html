@@ -1,5 +1,6 @@
 {% load static %}
 {% load icons %}
+{% load shed_colors %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
     /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -47,9 +48,9 @@
         <td>{{ shed.width }}</td>
         <td>{{ shed.length }}</td>
         <td>{{ shed.get_style_display }}</td>
-        <td>{{ shed.get_siding_color_display }}</td>
-        <td>{{ shed.get_trim_color_display }}</td>
-        <td>{{ shed.get_roofing_color_display }}</td>
+        {% shed_color_cell shed "siding" %}
+        {% shed_color_cell shed "trim" %}
+        {% shed_color_cell shed "roof" %}
         <td><span class="cc-icon-label">{% cc_icon "wishlist" "brand" %}<span>{{ shed.get_status_display }}</span></span></td>
         <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
         <td class="table-actions-cell">

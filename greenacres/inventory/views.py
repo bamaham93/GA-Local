@@ -613,7 +613,11 @@ def home(request):
     inventory_sheds = filter_sheds_by_review(
         Shed.objects.filter(status=Shed.Status.INVENTORY)
         .order_by("serial")
-        .select_related("reviewed_by_1", "reviewed_by_2")
+        .select_related(
+            "reviewed_by_1",
+            "reviewed_by_2",
+            "designer_creation",
+        )
         .prefetch_related("options"),
         active_review_filter,
     )
@@ -694,7 +698,11 @@ def wishlist(request):
             filter_sheds_by_review(
                 Shed.objects.filter(status=Shed.Status.WISH_LIST)
                 .order_by("serial")
-                .select_related("reviewed_by_1", "reviewed_by_2")
+                .select_related(
+                    "reviewed_by_1",
+                    "reviewed_by_2",
+                    "designer_creation",
+                )
                 .prefetch_related("options"),
                 active_review_filter,
             )
@@ -706,7 +714,12 @@ def wishlist(request):
                 Shed.objects.filter(status=Shed.Status.TO_ORDER)
                 .exclude(po_shipping_link__received_quantity__gt=0)
                 .order_by("serial")
-                .select_related("reviewed_by_1", "reviewed_by_2", "load")
+                .select_related(
+                    "reviewed_by_1",
+                    "reviewed_by_2",
+                    "load",
+                    "designer_creation",
+                )
                 .prefetch_related("options"),
                 active_review_filter,
             )
@@ -724,7 +737,12 @@ def wishlist(request):
                 Shed.objects.filter(status=Shed.Status.ORDERED)
                 .exclude(po_shipping_link__received_quantity__gt=0)
                 .order_by("serial")
-                .select_related("reviewed_by_1", "reviewed_by_2", "load")
+                .select_related(
+                    "reviewed_by_1",
+                    "reviewed_by_2",
+                    "load",
+                    "designer_creation",
+                )
                 .prefetch_related("options"),
                 active_review_filter,
             )
