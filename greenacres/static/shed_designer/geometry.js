@@ -122,29 +122,33 @@ function roofProtrusions(vents, top) {
 }
 
 /** Overall size as shipped, with eaves and trim boards. */
-function overallSize(roof, width, surface, protrusions) {
+function overallSize(roof, width, surface, protrusions, gableTrim) {
   const trim = ft(SPEC.trimBoard);
   // The roof deck is cut square, so a steep one reaches past the trim board.
   const edge = (rise) => Math.max(trim, roof.thickness * Math.abs(rise));
   const steep = SPEC.roofs.hip.pitch / Math.hypot(12, SPEC.roofs.hip.pitch);
   const ends = roof.hip ? [steep, steep] : [roof.slopes[0].along[1], roof.slopes.at(-1).along[1]];
   return {
-    length: roof.length + 2 * trim,
+    length: roof.length + 2 * gableTrim,
     width: surface.at(-1)[0] - surface[0][0] + edge(ends[0]) + edge(ends[1]),
     height: Math.max(...surface.map(([, y]) => y), ...protrusions.filter((p) => !p.shipsLoose).map((p) => p.top)),
   };
 }
 
-/** How far the rake and fascia boards hang below the roof underside. */
-export const rakeDrop = (trimLevel) => ft(SPEC.rakeDrop[trimLevel] ?? SPEC.rakeDrop.signature);
+const byTrim = (sizes, trimLevel) => ft(sizes[trimLevel] ?? sizes.signature);
+/** How far the edge boards hang below the roof underside: up the gables, and along the eaves. */
+export const rakeDrop = (trimLevel) => byTrim(SPEC.rakeDrop, trimLevel);
+export const fasciaDrop = (trimLevel) => byTrim(SPEC.fasciaDrop, trimLevel);
 
-/** Bottom of the roof edge at a gable end, at z: the roof's own thickness and the rake board under it. */
-function rakeBottom(roof, surface, drop) {
-  if (roof.hip) return () => roof.hip.eaveUnder - drop; // the corners of a hip roof are its lowest edge
+/** Bottom of the roof edge at a gable end, at z: the roof's own thickness and the board under it. Past the
+ *  long walls, the end of the eave can hang lower. */
+function rakeBottom(roof, width, surface, drop, eaveDrop) {
+  if (roof.hip) return () => roof.hip.eaveUnder - eaveDrop; // the corners of a hip roof are its lowest edge
+  const eave = (z) => (Math.abs(z) <= width / 2 ? Infinity : (z < 0 ? roof.slopes[0].from : roof.slopes.at(-1).to)[1] - eaveDrop);
   return (z) => {
     const i = Math.max(1, surface.findIndex(([end]) => z <= end + 1e-6));
     const [z1, y1] = surface[i - 1], [z2, y2] = surface[i];
-    return heightAt(surface, z, Math.min(y1, y2)) - (roof.thickness + drop) * Math.hypot(1, (y2 - y1) / (z2 - z1));
+    return Math.min(eave(z), heightAt(surface, z, Math.min(y1, y2)) - (roof.thickness + drop) * Math.hypot(1, (y2 - y1) / (z2 - z1)));
   };
 }
 
@@ -156,13 +160,16 @@ export function shedGeometry(cfg) {
   const profile = roofProfile(cfg.style, width, cfg.wallBack, cfg.wallFront).map(([z, y]) => [z, y + FLOOR_HEIGHT]);
   const porch = cfg.porch ? ft(SPEC.porchDepth) : 0;
   // A hip roof has eaves on all four sides. On other roofs the trim level decides how far
-  // the roof passes the gable walls. With the trim board added, Signature is 5.5 in, as measured from the nominal size.
-  const overhang = ft(SPEC.overhang), gable = spec.shape === 'hip' ? overhang : ft(SPEC.gableOverhang[cfg.trimLevel] ?? SPEC.gableOverhang.signature);
+  // the roof passes the gable walls. Signature was measured from the nominal size to the edge of the shingles, and
+  // has no board outside them.
+  const isHip = spec.shape === 'hip', overhang = ft(SPEC.overhang);
+  const gable = isHip ? overhang : byTrim(SPEC.gableOverhang, cfg.trimLevel);
+  const gableTrim = isHip ? ft(SPEC.trimBoard) : byTrim(SPEC.gableTrimBoard, cfg.trimLevel);
   const thickness = ft(SPEC.roofThickness);
   const frontOverhang = ft(spec.frontOverhang ?? SPEC.overhang); // measured level when it is a deep one
   const backWallTop = profile[0][1], frontWallTop = profile.at(-1)[1];
   const roof = { thickness, overhang, length: length + 2 * gable + porch, xCenter: -porch / 2, hip: null, slopes: [] };
-  if (spec.shape === 'hip') {
+  if (isHip) {
     roof.hip = hipRoof(length + porch, width, frontWallTop, overhang, thickness, spec.pitch / 12);
   } else {
     // Each slope's underside, run out past the walls by the overhang. The standard one is measured along the slope.
@@ -180,10 +187,10 @@ export function shedGeometry(cfg) {
   const surface = roofSurface(roof);
   const protrusions = spec.shape === 'lean' ? [] : roofProtrusions(cfg.vents, Math.max(...surface.map(([, y]) => y)));
   return {
-    surface, protrusions, bounds: overallSize(roof, width, surface, protrusions),
+    surface, protrusions, bounds: overallSize(roof, width, surface, protrusions, gableTrim),
     /** How far the roof and any porch reach past each gable wall. */
-    ends: { left: gable + ft(SPEC.trimBoard) + porch, right: gable + ft(SPEC.trimBoard) },
-    rakeBottom: rakeBottom(roof, surface, rakeDrop(cfg.trimLevel)),
+    ends: { left: gable + gableTrim + porch, right: gable + gableTrim },
+    rakeBottom: rakeBottom(roof, width, surface, rakeDrop(cfg.trimLevel), fasciaDrop(cfg.trimLevel)),
     length, width, porch, profile, backWallTop, frontWallTop, roof,
     floorHeight: FLOOR_HEIGHT,
     deepFront: frontOverhang > overhang,

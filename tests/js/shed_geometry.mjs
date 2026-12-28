@@ -52,6 +52,33 @@ for (const { id, profile, wide } of STYLES) {
   near(reach('signature'), profile === 'hip' ? 7.2 : 5.5, 1e-9, `${id} Signature`);
 }
 
+// Signature roof edges as photographed: a thin drip edge in the trim color, siding color below it, and boxed soffits.
+{
+  const paint = { siding: '#112233', trim: '#ffffff', roof: '#333333', door: '#112233', shutter: '#112233' };
+  const build = (id, trimLevel) => buildShed({ ...config(id, 10, { trimLevel }), colors: paint, siding: 'panel', roof: 'shingles' });
+  const named = (shed, name) => { const found = []; shed.traverse(m => { if (m.name === name) found.push(m); }); return found; };
+  for (const { id, profile, wide } of STYLES) if (!wide && profile !== 'hip') {
+    const shed = build(id, 'signature'), size = new THREE.Box3().setFromObject(shed);
+    near((size.max.x - 10) * 12, 5.5, 0.2, `${id} edge past nominal`);
+    const fascia = named(shed, 'signature-fascia'), soffits = named(shed, 'signature-soffit');
+    assert.equal(fascia.length, 2, id);
+    assert.equal(soffits.length, id === 'quaker' ? 1 : 2, id); // the deep Quaker front has its own
+    for (const m of [...fascia, ...soffits]) assert.equal(m.material.color.getHexString(), '112233', id);
+    // No trim-colored board along the eaves is deeper than the drip edge.
+    shed.traverse(m => {
+      const p = m.geometry?.parameters;
+      if (p?.width > 20 && m.material.color.getHexString() === 'ffffff') assert(p.height < 4 / 12, `${id} trim board ${p.height * 12}`);
+    });
+  }
+  // Corner trim stops under the soffit.
+  const shed = build('a-frame', 'signature'), level = named(shed, 'signature-soffit')[0].position.y;
+  shed.traverse(m => {
+    const p = m.geometry?.parameters;
+    if (p?.width === 1.5 / 12 && p.depth === 0.08) near(m.position.y + p.height / 2, level);
+  });
+  assert.equal(named(build('a-frame', 'newengland'), 'signature-fascia').length, 0);
+}
+
 // What is drawn is the size the geometry says.
 const colors = Object.fromEntries(['siding', 'trim', 'roof', 'door', 'shutter'].map(k => [k, '#888888']));
 let models = 0;

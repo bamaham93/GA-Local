@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
+import { fasciaDrop, rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
 const DEG = Math.PI / 180;
@@ -254,7 +254,9 @@ export function buildShed(cfg) {
   // Corner boards, each face: New England Deluxe 4½", Signature 1½"
   const cw = ne ? 4.5 / 12 : 1.5 / 12;
   for (const [x, z, hh] of [[-L / 2, W / 2, frontH], [L / 2, W / 2, frontH], [-L / 2, -W / 2, backH], [L / 2, -W / 2, backH]]) {
-    const ht = hh - base;
+    // Signature corner trim stops under the boxed soffit
+    const boxed = !ne && !geo.roof.hip && !(z > 0 && geo.deepFront);
+    const ht = (boxed ? Math.min(hh, soffitLevel((z > 0 ? geo.roof.slopes.at(-1).to : geo.roof.slopes[0].from)[1])) : hh) - base;
     g.add(box(cw, ht, 0.08, trim, x - Math.sign(x) * (cw / 2 - 0.04), base + ht / 2, z + Math.sign(z) * 0.05));
     g.add(box(0.08, ht, cw, trim, x + Math.sign(x) * 0.05, base + ht / 2, z - Math.sign(z) * (cw / 2 - 0.04)));
   }
@@ -264,9 +266,9 @@ export function buildShed(cfg) {
   const { thickness: t, length: lenTotal, xCenter } = geo.roof;
   const roofMat = roofMaterial(cfg, T);
   let hip = null;                        // hip roof ridge, for vents and cupola
-  if (geo.roof.hip) hip = addHipRoof(g, cfg, roofMat, trim, geo.roof, rakeDrop(cfg.trimLevel));
+  if (geo.roof.hip) hip = addHipRoof(g, cfg, roofMat, trim, ne ? null : mat(cfg.colors.siding), geo.roof, fasciaDrop(cfg.trimLevel));
   else for (const { from: [z1, y1], to: [z2, y2], along: [uz, uy], angle } of geo.roof.slopes) {
-    if (geo.deepFront && z2 > W / 2) addOverhangBrackets(g, siding, trim, L, W, frontH, z2, y2);
+    if (geo.deepFront && z2 > W / 2) addOverhangBrackets(g, siding, ne ? trim : mat(cfg.colors.siding), L, W, frontH, z2, y2, ne ? 0.2 : 0);
     const segLen = Math.hypot(z2 - z1, y2 - y1);
     const nz = -uy, ny = uz; // outward normal
     const material = roofMat.clone();
@@ -277,8 +279,9 @@ export function buildShed(cfg) {
     slab.castShadow = true; slab.receiveShadow = true;
     g.add(slab);
   }
-  // Rake boards and fascia, shaped from this style's roof line so they meet cleanly at any pitch
-  if (!hip) addRakesAndFascia(g, trim, prof, geo.roof.slopes[0].from, geo.roof.slopes.at(-1).to, t, rakeDrop(cfg.trimLevel), lenTotal, xCenter);
+  // Roof edges, shaped from this style's roof line so they meet cleanly at any pitch
+  if (!hip && !ne) addSignatureEdges(g, siding, trim, geo, L, W);
+  else if (!hip) addRakesAndFascia(g, trim, prof, geo.roof.slopes[0].from, geo.roof.slopes.at(-1).to, t, rakeDrop(cfg.trimLevel), lenTotal, xCenter);
   if (ne) {
     // Frieze boards: a wide band along the top of the long walls and across each gable end at eave height
     g.add(box(L, FRIEZE, 0.06, trim, 0, frontH - FRIEZE / 2, W / 2 + 0.04));
@@ -557,6 +560,60 @@ function addVents(g, cfg, trim, prof, L, ridge) {
   }
 }
 
+/* The outline of a roof edge moved out by `distance`, square to each slope. Neighboring lines are then
+ * intersected, which miters the boards at the ridge and each pitch break instead of leaving square ends. */
+function offsetOutline(outline, distance) {
+  const segments = outline.slice(0, -1).map(([z1, y1], i) => {
+    const [z2, y2] = outline[i + 1];
+    const dz = z2 - z1, dy = y2 - y1;
+    const slopeScale = Math.hypot(dz, dy) / Math.abs(dz);
+    return {
+      start: [z1, y1 + distance * slopeScale],
+      direction: [dz, dy],
+    };
+  });
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  const result = [segments[0].start];
+  for (let i = 1; i < outline.length - 1; i++) {
+    const previous = segments[i - 1], next = segments[i];
+    const denominator = cross(previous.direction, next.direction);
+    if (Math.abs(denominator) < 1e-8) {
+      result.push([
+        (previous.start[0] + previous.direction[0] + next.start[0]) / 2,
+        (previous.start[1] + previous.direction[1] + next.start[1]) / 2,
+      ]);
+      continue;
+    }
+    const delta = [next.start[0] - previous.start[0], next.start[1] - previous.start[1]];
+    const distanceAlongPrevious = cross(delta, next.direction) / denominator;
+    result.push([
+      previous.start[0] + distanceAlongPrevious * previous.direction[0],
+      previous.start[1] + distanceAlongPrevious * previous.direction[1],
+    ]);
+  }
+  const final = segments[segments.length - 1];
+  result.push([
+    final.start[0] + final.direction[0],
+    final.start[1] + final.direction[1],
+  ]);
+  return result;
+}
+
+/* A flat board between two offsets of a roof edge outline, extruded `depth` along the shed. It covers
+ * x - depth to x. */
+function edgeBoard(outer, inner, depth, material, x) {
+  const shape = new THREE.Shape();
+  shape.moveTo(...outer[0]);
+  for (const point of outer.slice(1)) shape.lineTo(...point);
+  for (const point of inner.slice().reverse()) shape.lineTo(...point);
+  shape.closePath();
+  const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), material);
+  m.rotation.y = -Math.PI / 2;    // local x -> world z, extrusion -> world -x
+  m.position.x = x;
+  m.castShadow = true;
+  return m;
+}
+
 /* Rake boards on both gable ends plus the fascia on both eaves.
  * The rake is one flat board per gable that follows the roof line (any number of slopes): its top is
  * flush with the roof surface and it hangs `below` under the roof. Near each low eave its bottom edge
@@ -584,72 +641,74 @@ function addRakesAndFascia(g, trim, prof, eaveB, eaveF, t, below, lenTotal, xc) 
     floors[side] = slopesDownToEnd ? fb : -Infinity;          // a high eave (lean-to front) needs no levelling
   }
 
-  // Offset each roof segment, then intersect neighboring offset lines. This miters the
-  // rake trim at the ridge and each pitch break instead of leaving square ends sticking out.
   const outline = [[zB, P(zB)], ...pts.slice(1, -1), [zF, P(zF)]];
-  const offsetOutline = (distance) => {
-    const segments = outline.slice(0, -1).map(([z1, y1], i) => {
-      const [z2, y2] = outline[i + 1];
-      const dz = z2 - z1, dy = y2 - y1;
-      const slopeScale = Math.hypot(dz, dy) / Math.abs(dz);
-      return {
-        start: [z1, y1 + distance * slopeScale],
-        direction: [dz, dy],
-      };
-    });
-    const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
-    const result = [segments[0].start];
-    for (let i = 1; i < outline.length - 1; i++) {
-      const previous = segments[i - 1], next = segments[i];
-      const denominator = cross(previous.direction, next.direction);
-      if (Math.abs(denominator) < 1e-8) {
-        result.push([
-          (previous.start[0] + previous.direction[0] + next.start[0]) / 2,
-          (previous.start[1] + previous.direction[1] + next.start[1]) / 2,
-        ]);
-        continue;
-      }
-      const delta = [next.start[0] - previous.start[0], next.start[1] - previous.start[1]];
-      const distanceAlongPrevious = cross(delta, next.direction) / denominator;
-      result.push([
-        previous.start[0] + distanceAlongPrevious * previous.direction[0],
-        previous.start[1] + distanceAlongPrevious * previous.direction[1],
-      ]);
-    }
-    const final = segments[segments.length - 1];
-    result.push([
-      final.start[0] + final.direction[0],
-      final.start[1] + final.direction[1],
-    ]);
-    return result;
-  };
-
-  const outer = offsetOutline(t);
-  const inner = offsetOutline(-below);
+  const outer = offsetOutline(outline, t);
+  const inner = offsetOutline(outline, -below);
   for (let i = 0; i < inner.length; i++) {
     const floor = outline[i][0] <= peakZ ? floors.back : floors.front;
     if (floor !== -Infinity) inner[i][1] = Math.max(inner[i][1], floor);
   }
 
-  const shape = new THREE.Shape();
-  shape.moveTo(...outer[0]);
-  for (const point of outer.slice(1)) shape.lineTo(...point);
-  for (const point of inner.slice().reverse()) shape.lineTo(...point);
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: fd, bevelEnabled: false });
-
   // Keep the rake boards outside the roof slab ends, as on the original placement.
-  for (const x of [xc - lenTotal / 2, xc + lenTotal / 2 + fd]) {
-    const m = new THREE.Mesh(geo, trim);
-    m.rotation.y = -Math.PI / 2;    // local x -> world z, extrusion -> world -x
-    m.position.x = x;
-    m.castShadow = true;
-    g.add(m);
+  for (const x of [xc - lenTotal / 2, xc + lenTotal / 2 + fd]) g.add(edgeBoard(outer, inner, fd, trim, x));
+}
+
+/* Signature roof edges, from photos of a Signature shed (Green Acres, December 2026). There is no trim board.
+ * A thin drip edge in the trim color runs under the shingles all the way around. Everything below it is siding
+ * color: a thin edge up the gables, and along the eaves a fascia with clipped corners and a boxed soffit. */
+const soffitLevel = (eaveY) => eaveY - fasciaDrop('signature') + 0.04; // just inside the bottom of the fascia
+const DRIP = { shingle: 0.5 / 12, height: 1.9 / 12, proud: 0.01 }; // shingle edge left showing, height, and how far it stands out
+function addSignatureEdges(g, siding, trim, geo, L, W) {
+  const { thickness: t, length: lenTotal, xCenter: xc, slopes } = geo.roof;
+  const board = mat(siding.color), end = lenTotal / 2, fd = 0.1;
+  const eaveB = slopes[0].from, eaveF = slopes.at(-1).to;
+  const extend = ([z, y], z2, { along: [uz, uy] }) => [z2, y + ((z2 - z) * uy) / uz];
+  const outline = [extend(eaveB, eaveB[0] - fd, slopes[0]), ...slopes.slice(1).map((s) => s.from), extend(eaveF, eaveF[0] + fd, slopes.at(-1))];
+  const band = (top, bottom, depth, material, right, left) => {
+    const outer = offsetOutline(outline, top), inner = offsetOutline(outline, bottom);
+    g.add(edgeBoard(outer, inner, depth, material, right), edgeBoard(outer, inner, depth, material, left + depth));
+  };
+  const dripTop = t - DRIP.shingle, dripBottom = dripTop - DRIP.height;
+  band(dripTop, dripBottom, 0.05, trim, xc + end + DRIP.proud, xc - end - DRIP.proud);
+  band(dripBottom + 0.02, -rakeDrop('signature'), 0.08, board, xc + end + DRIP.proud / 2, xc - end - DRIP.proud / 2);
+  band(0, -0.09, 0.06, board, L / 2 + 0.06, -L / 2 - 0.06); // the strip where the gable siding meets the roof
+  // The underside of the roof shows past the gable walls
+  for (const { from: [z1, y1], to: [z2, y2], angle } of slopes) {
+    const deck = box(lenTotal - 0.04, 0.01, Math.hypot(z2 - z1, y2 - y1), board, xc, (y1 + y2) / 2 - 0.006, (z1 + z2) / 2);
+    deck.rotation.x = angle;
+    g.add(deck);
+  }
+  for (const [side, eave, slope, wallTop] of [[-1, eaveB, slopes[0], geo.backWallTop], [1, eaveF, slopes.at(-1), geo.frontWallTop]]) {
+    const outer = eave[0] + side * fd, steep = Math.hypot(1, slope.along[1] / slope.along[0]);
+    const roofTop = extend(eave, outer, slope)[1] + t * steep, bottom = eave[1] - fasciaDrop('signature');
+    const top = roofTop - DRIP.shingle * steep, height = DRIP.height * steep;
+    g.add(box(lenTotal + 2 * DRIP.proud, height, 0.05, trim, xc, top - height / 2, outer - side * 0.025));
+    // Fascia, with its lower corners clipped
+    const x = end - DRIP.proud, tall = top - 0.02 - bottom, clip = tall * 0.45;
+    const shape = new THREE.Shape([[-x, top - 0.02], [-x, bottom + clip], [-x + clip, bottom], [x - clip, bottom], [x, bottom + clip], [x, top - 0.02]]
+      .map(([a, b]) => new THREE.Vector2(a, b)));
+    const depth = fd - 0.02, fascia = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), siding);
+    fascia.name = 'signature-fascia';
+    fascia.position.set(xc, 0, side > 0 ? eave[0] : eave[0] - depth);
+    fascia.castShadow = true;
+    g.add(fascia);
+    if (side > 0 && geo.deepFront) continue; // its brackets and soffit are already there
+    const level = soffitLevel(eave[1]), wall = side * W / 2;
+    const soffit = box(L + geo.porch, 0.02, Math.abs(eave[0] - wall), board, xc, level, (wall + eave[0]) / 2);
+    soffit.name = 'signature-soffit';
+    g.add(soffit);
+    // The gable siding runs out to the fascia and closes the end of the soffit
+    for (const gable of [-1, 1]) {
+      const close = shapeMesh([[wall, level], [eave[0], level], [eave[0], eave[1]], [wall, wallTop]], siding);
+      close.rotation.y = -Math.PI / 2;
+      close.position.x = gable * L / 2;
+      g.add(close);
+    }
   }
 }
 
 /* Curved brackets that close in the deep front overhang at both gable ends (Quaker). */
-function addOverhangBrackets(g, siding, trim, L, W, wallTop, tipZ, tipY) {
+function addOverhangBrackets(g, siding, soffit, L, W, wallTop, tipZ, tipY, past) {
   const z0 = W / 2;
   const drop = Math.max(0.8, wallTop - tipY + 0.6); // how far down the wall the curve starts
   const s = new THREE.Shape();
@@ -667,11 +726,11 @@ function addOverhangBrackets(g, siding, trim, L, W, wallTop, tipZ, tipY) {
   }
   // Soffit board under the overhang
   const depth = tipZ - z0;
-  g.add(box(L + 0.2, 0.08, depth, trim, 0, tipY - 0.14, z0 + depth / 2));
+  g.add(box(L + past, 0.08, depth, soffit, 0, tipY - 0.14, z0 + depth / 2));
 }
 
 /* Four-sided hip roof (Provincial): Cape Cod pitch on every side, short ridge along the length. */
-function addHipRoof(g, cfg, roofMat, trim, { hip, xCenter: xc }, below) {
+function addHipRoof(g, cfg, roofMat, trim, signature, { hip, xCenter: xc }, below) {
   const { halfWidth: hw, halfLength: hl, eaveUnder, eaveY, ridgeY, ridgeHalf: rl } = hip;
   const E = (sx, sz) => new THREE.Vector3(xc + sx * hl, eaveY, sz * hw);
   const R = (sx) => new THREE.Vector3(xc + sx * rl, ridgeY, 0);
@@ -708,14 +767,19 @@ function addHipRoof(g, cfg, roofMat, trim, { hip, xCenter: xc }, below) {
   roof.castShadow = true; roof.receiveShadow = true;
   g.add(roof);
   // Soffit under the overhang, level with the deck underside at the eave
-  const soffit = new THREE.Mesh(boxGeometry(2 * hl, 0.08, 2 * hw), trim);
+  const soffit = new THREE.Mesh(boxGeometry(2 * hl, 0.08, 2 * hw), signature || trim);
   soffit.position.set(xc, eaveUnder - 0.04, 0); g.add(soffit);
   // Fascia on all four sides: from the shingle surface down `below` under the deck, mitred corners
   const fd = 0.1, ft = eaveY, fb = eaveUnder - below, fy = (ft + fb) / 2, fh = ft - fb;
-  g.add(box(2 * hl + 2 * fd, fh, fd, trim, xc, fy, hw + fd / 2));
-  g.add(box(2 * hl + 2 * fd, fh, fd, trim, xc, fy, -hw - fd / 2));
-  g.add(box(fd, fh, 2 * hw, trim, xc - hl - fd / 2, fy, 0));
-  g.add(box(fd, fh, 2 * hw, trim, xc + hl + fd / 2, fy, 0));
+  const around = (height, y, out, material) => {
+    for (const side of [-1, 1]) {
+      g.add(box(2 * (hl + fd + out), height, fd, material, xc, y, side * (hw + fd / 2 + out)));
+      g.add(box(fd, height, 2 * hw, material, xc + side * (hl + fd / 2 + out), y, 0));
+    }
+  };
+  around(fh, fy, 0, signature || trim);
+  // Signature has siding-colored boards with a thin drip edge in the trim color under the shingles
+  if (signature) around(DRIP.height, ft - DRIP.shingle - DRIP.height / 2, DRIP.proud, trim);
   // Ridge and hip caps, sitting on the shingle surface. Hip caps stop short of the eave corner so
   // their square ends don't stick out past the fascia.
   const capMat = mat(new THREE.Color(cfg.colors.roof).multiplyScalar(0.8));

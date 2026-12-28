@@ -12,7 +12,7 @@ Issue #684, Phases 1 to 5. One physical description of a shed, used by the 3D De
 
 The wall height lookup (style, garage door, wall raise) is the one small rule on both sides. The order view shows wall heights without a browser, and the Designer adds heights saved in that browser. `e2e_tests/test_shed_geometry_parity.py` checks that they agree.
 
-`shed.js` draws. Dormers, trim boards and brackets are still sized there. A dormer that should count toward a shed's size belongs in `geometry.js`.
+`shed.js` draws. Signature roof edges follow photos of a real shed (December 2026): no trim board, a thin drip edge in the trim color, then siding-colored edges, a fascia with clipped corners and a boxed soffit. New England Deluxe keeps its wide trim boards. Dormers, trim boards and brackets are still sized there. A dormer that should count toward a shed's size belongs in `geometry.js`.
 
 **Drawn shapes never change the plan.** Load Review heights, eaves and warnings come from the planner's own numbers, and clamp suggestions leave the choice to the planner.
 
@@ -111,7 +111,7 @@ The guide's **Facing** column comes from the loading rules above. **Not known** 
 | --- | --- | --- | --- |
 | Wall height | Shared spec, or heights saved in the browser | Not used | Not used |
 | Overall height | From the roof shape | `ShedHeightProfile` by style (optional width) plus add-ons | Not used |
-| Eaves | Long walls: 6 in along the slope; Quaker front 15 in. Gable ends: 7.2 in on Deluxe and 5.5 in on Signature with the trim board (`gableOverhang`). Hip roofs: 6 in all around | 7 in per end on Deluxe and hip roofs. 6 in per end on Signature, measured at 5.5 in | Not used |
+| Eaves | Long walls: 6 in along the slope; Quaker front 15 in. Gable ends: 7.2 in on Deluxe and 5.5 in on Signature, to the edge of the shingles (`gableOverhang`). Hip roofs: 6 in all around | 7 in per end on Deluxe and hip roofs. 6 in per end on Signature, measured at 5.5 in | Not used |
 | Cupola | Drawn about 35 in (medium) or 41 in (large) above the ridge | 0. They ship unmounted | Not used |
 | Wall raise | 6, 12, 18 or 24 in | From the option or notes; 12 in default | Not used |
 | Opening widths | Shared spec | Not used | Shared spec |
@@ -146,7 +146,7 @@ A-Frame Garage 126. Cape Cod and Dutch Barn garages 129. Double-Wide 137 at 24 w
 ## Still open
 
 - Signature eaves along the long walls. The Designer draws 6 in plus the trim board. Gable ends are settled: 5.5 in from the nominal size to the edge of the shingles (Green Acres, December 2026).
-- Signature trim at the roof edge. The Designer draws a trim board. Green Acres reports only a drip edge, with no fascia board.
+- Depths of the Signature drip edge, gable edge board and fascia. They are estimated from photos, not measured.
 - Lantz's own peak heights, and every italic value above.
 - Garage walls are 7'4" by default, confirmed by Green Acres in December 2026. The Classic Garage is the exception at 6'4", checked on a 12 ft wide one. Garages and sheds of the same style have different walls.
 - Classic Garage door size to confirm. The Designer lets a garage door as short as 6'6" fit there, the size the catalog lists for the Cape Cod Garage with 6'4" walls.
