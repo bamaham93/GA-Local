@@ -1,5 +1,6 @@
 {% load static %}
 {% load icons %}
+{% load shed_colors %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
     /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -47,9 +48,9 @@
                     <td data-label="Width">{{ shed.width }}</td>
                     <td data-label="Length">{{ shed.length }}</td>
                     <td data-label="Style">{{ shed.get_style_display }}</td>
-                    <td data-label="Siding">{{ shed.get_siding_color_display }}</td>
-                    <td data-label="Trim">{{ shed.get_trim_color_display }}</td>
-                    <td data-label="Roof">{{ shed.get_roofing_color_display }}</td>
+                    {% shed_color_cell shed "siding" %}
+                    {% shed_color_cell shed "trim" %}
+                    {% shed_color_cell shed "roof" %}
                     <td data-label="Checklist">
                         {% include 'inventory/partials/shed_checklist_summary.html' with summary=shed.checklist_summary %}
                     </td>

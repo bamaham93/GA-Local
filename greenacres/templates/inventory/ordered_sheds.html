@@ -1,3 +1,4 @@
+{% load shed_colors %}
 <style>
     /* Kit shed row styling - distinctive color to make it clear */
     /* Override Bootstrap's table-striped styling for kit shed rows */
@@ -27,6 +28,9 @@
         <th>Width</th>
         <th>Length</th>
         <th>Style</th>
+        <th>Siding</th>
+        <th>Trim</th>
+        <th>Roof</th>
         <th>Customer</th>
         <th>Status</th>
         <th>Review</th>
@@ -45,6 +49,9 @@
                 <td>{{ shed.width }}</td>
                 <td>{{ shed.length }}</td>
                 <td>{{ shed.get_style_display }}</td>
+                {% shed_color_cell shed "siding" %}
+                {% shed_color_cell shed "trim" %}
+                {% shed_color_cell shed "roof" %}
                 <td>{{ shed.customer_code }}</td>
                 <td>{{ shed.get_status_display }}</td>
                 <td>{% include 'inventory/partials/review_status_chip.html' %}</td>
