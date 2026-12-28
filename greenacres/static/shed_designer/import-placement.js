@@ -1,13 +1,12 @@
 // CrossCut working copies. This module never writes to CrossCut or browser storage.
 import { STYLES } from './data.js';
 import { heightAt as roofHeightAt, roofProfile } from './geometry.js';
-import { wallHeights } from './settings.js';
-import { OPENING_TYPES, WALLS, fits, wallLength, openingWidth, isWindow, minDoorHeight, minGarageHeight, normalizeDoor } from './openings.js';
+import { wallHeights, openingRules } from './settings.js';
+import { OPENING_TYPES, WALLS, fits, placementCandidates, wallLength, openingWidth, isWindow, minDoorHeight, minGarageHeight, normalizeDoor } from './openings.js';
 
 const emptyWalls = () => Object.fromEntries(WALLS.map(({ id }) => [id, []]));
 const styleOf = s => STYLES.find(st => st.id === s.style);
 // Finished trim/shutters near a corner need a 12-inch return on at least one wall.
-const CORNER_RETURN = 1;
 const corners = [
   ['front', -1, 'left', 1], ['front', 1, 'right', -1],
   ['back', -1, 'right', 1], ['back', 1, 'left', -1],
@@ -29,7 +28,9 @@ export function placementProblem(s, wall, opening, ignore = -1) {
   const len = wallLength(wall, s.length, s.width);
   // Imported garage doors keep their specified 9-foot opening, rather than shrinking to fit.
   if (opening.type === 'garage' && len < 11) return 'This 9-foot garage door needs a wall at least 11 feet wide.';
-  if (!fits(s.walls[wall] || [], opening, len, s.shutters, ignore)) return 'Allow room for the opening, trim, shutters, corner boards and neighboring features.';
+  const tight = s.tightFitWalls?.includes(wall);
+  const CORNER_RETURN = openingRules(tight).cornerReturn / 12;
+  if (!fits(s.walls[wall] || [], opening, len, s.shutters, ignore, tight)) return 'Allow room for the opening, trim, shutters, corner boards and neighboring features.';
   const half = openingWidth(opening, len, s.shutters) / 2;
   const head = s.trimLevel === 'newengland' && ['front', 'back'].includes(wall) ? 0.47 : spec.kind === 'door' ? 0.12 : 0.35;
   const top = Math.min(heightAt(s, wall, opening.x - half), heightAt(s, wall, opening.x + half));
@@ -57,11 +58,13 @@ export function suggestedPlacement(s, item) {
   // Try the center of the other gable first if a front feature blocks the left corner.
   if (preferred === 'left' && placementProblem(s, 'left', { ...item.opening, x: 0 }).includes('adjacent corner') && !placementProblem(s, 'right', { ...item.opening, x: 0 })) return { wall: 'right', x: 0 };
   for (const wall of order) {
+    const tight = s.tightFitWalls?.includes(wall);
+    const rules = openingRules(tight), CORNER_RETURN = rules.cornerReturn / 12;
     const len = wallLength(wall, s.length, s.width);
     const half = openingWidth(item.opening, len, s.shutters) / 2;
-    const candidates = new Set([0, -len / 2 + 0.4 + half, len / 2 - 0.4 - half, -len / 2 + CORNER_RETURN + half, len / 2 - CORNER_RETURN - half]);
+    const candidates = new Set([...placementCandidates(s.walls[wall] || [], item.opening, len, s.shutters, 0, tight), 0, -len / 2 + rules.edge / 12 + half, len / 2 - rules.edge / 12 - half, -len / 2 + CORNER_RETURN + half, len / 2 - CORNER_RETURN - half]);
     for (const o of s.walls[wall] || []) {
-      const clearance = half + openingWidth(o, len, s.shutters) / 2 + 0.25;
+      const clearance = half + openingWidth(o, len, s.shutters) / 2 + rules.gap / 12;
       candidates.add(o.x - clearance); candidates.add(o.x + clearance);
     }
     for (let x = -len / 2; x <= len / 2; x += 0.125) candidates.add(x);
@@ -79,7 +82,7 @@ export function prepareImport(payload, defaults) {
   const importSource = structuredClone(payload);
   delete importSource.fallback_configuration;
   const s = { ...structuredClone(defaults), ...config, walls: emptyWalls(), colors: { ...config.colors },
-    sourceImport: importSource, unplaced: [], windowOptionsVersion: 2 };
+    sourceImport: importSource, tightFitWalls: Array.isArray(fallbackConfiguration?.tightFitWalls ?? config.tightFitWalls) ? (fallbackConfiguration?.tightFitWalls ?? config.tightFitWalls).filter(w => WALLS.some(({ id }) => id === w)) : [], unplaced: [], windowOptionsVersion: 2 };
   // The current renderer uses panel geometry for both materials; retain the material for its palette.
   s.sidingMaterial = config.siding_material;
   for (const option of payload.options) {

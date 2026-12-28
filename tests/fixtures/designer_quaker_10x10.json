@@ -1,0 +1,39 @@
+{
+  "reported": "Jacob reports an as-built 10x10 Quaker with a five-foot double door and two 18x27 windows on the front wall.",
+  "modeled_assumptions": [
+    "Trim and shutters were not reported. Test trimmed and bare windows separately; no shutters are assumed for the initial layout.",
+    "The door at zero and windows at plus/minus 42 inches are modeled positions, not measured positions.",
+    "Existing decorative defaults are conservative; staff must deliberately request tight-fit review. Real opening overlap, wall bounds, style and height constraints remain active."
+  ],
+  "configuration": {
+    "style": "quaker",
+    "width": 10,
+    "length": 10,
+    "trimLevel": "signature",
+    "windowOptionsVersion": 2,
+    "shutters": false,
+    "walls": {
+      "front": [
+        {
+          "type": "double5",
+          "x": 0
+        },
+        {
+          "type": "win18x27",
+          "x": -3.5,
+          "windowTrim": true,
+          "shutters": false
+        },
+        {
+          "type": "win18x27",
+          "x": 3.5,
+          "windowTrim": true,
+          "shutters": false
+        }
+      ],
+      "back": [],
+      "left": [],
+      "right": []
+    }
+  }
+}

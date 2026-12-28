@@ -12,14 +12,20 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.http import require_POST
-from greenacres.designer_colors import crosscut_color
 from stores.helpers import get_default_store, get_user_stores
 
+from greenacres.designer_colors import crosscut_color
+
 from .designer_import import STYLE_IDS, inventory_signature, shed_preview
-from .designer_option_mapping import (SETTINGS, OptionCatalog, opening_keys,
-                                      setting_selections)
+from .designer_option_mapping import (
+    SETTINGS,
+    OptionCatalog,
+    opening_keys,
+    setting_selections,
+)
 from .forms import ShedForm, ShedOptionFormSet
 from .models import DesignerCreation, FloorplanPlacement, Shed, ShedOption
+from .shed_geometry import OPENING_SIZES
 
 
 def store_choices(user):
@@ -68,6 +74,39 @@ def _validate_config(config):
         config.get("vents", {}), dict
     ):
         raise ValueError("Review interior and vent options.")
+
+    # Browser decorative allowances may be tuned; physical openings cannot overlap
+    # or extend beyond a wall, including when staff has requested tight-fit review.
+    walls = config.get("walls", {})
+    if not isinstance(walls, dict):
+        raise ValueError("Review the walls in this design.")
+    tight = config.get("tightFitWalls", [])
+    if not isinstance(tight, list) or any(
+        w not in {"front", "back", "left", "right"} for w in tight
+    ):
+        raise ValueError("Review tight-fit walls.")
+    for wall, openings in walls.items():
+        if wall not in {"front", "back", "left", "right"} or not isinstance(
+            openings, list
+        ):
+            raise ValueError("Review the walls in this design.")
+        length = config["length"] if wall in {"front", "back"} else config["width"]
+        spans = []
+        for opening in openings:
+            if (
+                not isinstance(opening, dict)
+                or opening.get("type") not in OPENING_SIZES
+            ):
+                raise ValueError("Choose a valid opening.")
+            x = opening.get("x")
+            if type(x) not in (int, float) or not math.isfinite(x):
+                raise ValueError("Choose a finite opening position.")
+            half = OPENING_SIZES[opening["type"]][1] / 2
+            if abs(x) + half > length / 2 + 1e-6:
+                raise ValueError("Place every opening within its wall.")
+            if any(abs(x - other) < half + width - 1e-6 for other, width in spans):
+                raise ValueError("Opening cutouts must not overlap.")
+            spans.append((x, half))
 
 
 def _position(wall, offset, width, length):

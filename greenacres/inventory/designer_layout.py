@@ -18,9 +18,11 @@ legacy "front" and "back" walls are the short ends, which the Designer calls the
 left and right gables.
 """
 
+import hashlib
 import json
 import math
 from collections import defaultdict
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib import messages
@@ -31,12 +33,18 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+
 from greenacres.designer_colors import crosscut_color
 
 from .designer_import import STYLE_IDS, inventory_signature, shed_preview
-from .designer_option_mapping import (OPENINGS, SETTINGS, feature_label,
-                                      opening_keys, option_mapping,
-                                      setting_selections)
+from .designer_option_mapping import (
+    OPENINGS,
+    SETTINGS,
+    feature_label,
+    opening_keys,
+    option_mapping,
+    setting_selections,
+)
 from .models import DesignerCreation, FloorplanPlacement, Shed
 
 WALLS = ("front", "back", "left", "right")
@@ -380,9 +388,13 @@ def _error(message, status, **extra):
 def designer_layout(request, shed_id):
     """Save positions only, for a shed past To Order (Ordered, Inventory, Sold)."""
     from .designer_create import _validate_config
-    from .designer_update import (SOURCE_MAX_AGE, SOURCE_SALT,
-                                  UPDATABLE_STAGES, can_access_store,
-                                  source_stamp)
+    from .designer_update import (
+        SOURCE_MAX_AGE,
+        SOURCE_SALT,
+        UPDATABLE_STAGES,
+        can_access_store,
+        source_stamp,
+    )
 
     try:
         if len(request.body) > 256 * 1024:
@@ -461,11 +473,25 @@ def designer_layout(request, shed_id):
             if saved:
                 configuration = dict(saved.configuration)
                 configuration["walls"] = config["walls"]
+                configuration["tightFitWalls"] = config.get("tightFitWalls", [])
                 saved.configuration = configuration
                 saved.inventory_signature = inventory_signature(
                     shed, shed_preview(shed)
                 )
                 saved.save(update_fields=["configuration", "inventory_signature"])
+            elif config.get("tightFitWalls"):
+                # Legacy inventory sheds have no working copy yet. Retain the
+                # explicit review flag so reopening cannot lose its meaning.
+                DesignerCreation.objects.create(
+                    user=request.user,
+                    request_id=uuid4(),
+                    digest=hashlib.sha256(
+                        json.dumps(config, sort_keys=True).encode()
+                    ).hexdigest(),
+                    configuration=config,
+                    inventory_signature=inventory_signature(shed, shed_preview(shed)),
+                    shed=shed,
+                )
             sync_notifications(shed, request.user)
             stamp = source_stamp(shed)
     except (
