@@ -3,6 +3,7 @@
 // measured left (-) to right (+) as seen from outside that wall.
 
 import { OPENING_SIZE, PREHUNG_HEIGHT } from './geometry.js';
+import { openingRules } from './settings.js';
 
 // Windows offered (kind, w and h in feet come from geometry-spec.js). Double-hung: each sash is `cols` x `rows` panes.
 // The 24x47 is a 24x36 with an 11" transom above it.
@@ -30,7 +31,6 @@ export const windowHasTrim = (o, fallback = true) => OPENING_TYPES[o.type]?.kind
 /** Windows from older saved designs ('window' was a single 24x36) */
 export const migrateType = (type) => (type === 'window' ? 'win24x36' : type === 'double' ? 'double5' : type);
 
-const DOOR_TRIM = 2.5 / 12; // trim board around a door opening, each side
 
 /* ---------- Door options (per door) ----------
  * finish: the standard wood shed door, or fiberglass.
@@ -112,52 +112,60 @@ export const WALLS = [
   { id: 'right', name: 'Right Gable' },
 ];
 
-const EDGE = 0.4;  // keep clear of the corner boards
-const GAP = 0.25;  // space between neighbouring openings
-
 export const wallLength = (wall, L, W) => (wall === 'front' || wall === 'back' ? L : W);
 
-export function openingWidth(o, wallLen, shutters) {
-  const spec = OPENING_TYPES[o.type];
+export function openingWidth(o, wallLen, shutters, tight = false) {
+  const spec = OPENING_TYPES[o.type], rules = openingRules(tight);
+  if (!spec) return NaN;
   let w = spec.w;
-  if (spec.kind === 'window') w += 0.2;                                    // sill overhang
-  if (spec.kind === 'door') w += 2 * DOOR_TRIM;                            // trim outside the opening
-  if (windowHasTrim(o)) w += 0.64;                                         // optional exterior casing clearance
-  if (windowHasShutters(o, shutters)) w += 2 * shutterWidth(spec);
+  if (spec.kind === 'window') w += rules.windowSill / 12;
+  if (spec.kind === 'door') w += 2 * rules.doorTrim / 12;
+  if (windowHasTrim(o)) w += rules.windowTrim / 12;
+  if (windowHasShutters(o, shutters)) w += 2 * spec.w * rules.shutterScale / 100;
   return w;
 }
 
-export function fits(list, cand, wallLen, shutters, ignore = -1) {
+export function fits(list, cand, wallLen, shutters, ignore = -1, tight = false) {
+  if (!OPENING_TYPES[cand.type] || !Number.isFinite(cand.x) || !Number.isFinite(wallLen) || wallLen <= 0) return false;
   if (cand.type === 'garage' && wallLen < 11) return false;
-  const half = openingWidth(cand, wallLen, shutters) / 2;
-  const edge = wallLen / 2 - EDGE;
+  const rules = openingRules(tight);
+  const half = openingWidth(cand, wallLen, shutters, tight) / 2;
+  const edge = wallLen / 2 - rules.edge / 12;
   if (cand.x - half < -edge - 1e-6 || cand.x + half > edge + 1e-6) return false;
-  return list.every((o, i) => i === ignore || Math.abs(o.x - cand.x) >= half + openingWidth(o, wallLen, shutters) / 2 + GAP - 1e-6);
+  return list.every((o, i) => i === ignore || Math.abs(o.x - cand.x) >= half + openingWidth(o, wallLen, shutters, tight) / 2 + rules.gap / 12 - 1e-6);
 }
 
-/** Nearest free spot to the middle of the wall (0.5 ft steps), or null when the wall is full. */
-export function findSpot(list, type, wallLen, shutters, near = 0) {
+/** Exact boundaries of every feasible interval; never quantize a valid position. */
+export function placementCandidates(list, type, wallLen, shutters, near = 0, tight = false) {
   const opening = typeof type === 'string' ? { type } : type;
-  for (let d = 0; d <= wallLen; d += 0.5) {
-    for (const s of [1, -1]) {
-      const x = Math.round((near + s * d) * 2) / 2;
-      if (fits(list, { ...opening, x }, wallLen, shutters)) return x;
-    }
+  const rules = openingRules(tight), half = openingWidth(opening, wallLen, shutters, tight) / 2;
+  const limit = wallLen / 2 - rules.edge / 12 - half;
+  if (!Number.isFinite(limit) || limit < -1e-6 || !Number.isFinite(near)) return [];
+  const candidates = [Math.max(-limit, Math.min(limit, near)), -limit, limit];
+  for (const o of list) {
+    const clearance = half + openingWidth(o, wallLen, shutters, tight) / 2 + rules.gap / 12;
+    candidates.push(o.x - clearance, o.x + clearance);
   }
-  return null;
+  return [...new Set(candidates)].filter(x => fits(list, { ...opening, x }, wallLen, shutters, -1, tight))
+    .sort((a, b) => Math.abs(a - near) - Math.abs(b - near) || b - a);
 }
 
-/** Re-check every opening after a size change: keep it, nudge it to the nearest free spot, or drop it. */
-export function fitWalls(walls, L, W, shutters) {
+/** Nearest feasible point, including sub-inch gaps, or null when the wall is full. */
+export function findSpot(list, type, wallLen, shutters, near = 0, tight = false) {
+  return placementCandidates(list, type, wallLen, shutters, near, tight)[0] ?? null;
+}
+
+/** Re-check a resize without discarding features. The caller must reject a failed resize. */
+export function fitWalls(walls, L, W, shutters, tightWalls = []) {
   let dropped = 0;
   const out = {};
   for (const { id } of WALLS) {
-    const len = wallLength(id, L, W);
+    const len = wallLength(id, L, W), tight = tightWalls.includes(id);
     const kept = [];
     for (const o of walls[id] || []) {
-      if (fits(kept, o, len, shutters)) { kept.push({ ...o }); continue; }
-      const x = findSpot(kept, o.type, len, shutters, o.x);
-      if (x === null) dropped++; else kept.push({ ...o, x });
+      if (fits(kept, o, len, shutters, -1, tight)) { kept.push({ ...o }); continue; }
+      const x = findSpot(kept, o, len, shutters, o.x, tight);
+      if (x === null) { dropped++; kept.push({ ...o }); } else kept.push({ ...o, x });
     }
     out[id] = kept;
   }
@@ -177,14 +185,15 @@ export function defaultWalls(L, W, garage, shutters = true, windowTrim = true) {
   const doorHalf = openingWidth(door, L, shutters) / 2 + 0.6;
   const leftSpan = [-L / 2 + 1.8, door.x - doorHalf - 1.3];
   const rightSpan = [door.x + doorHalf + 1.3, L / 2 - 1.8];
+  const targetCount = garage && W >= 20 ? 3 : W <= 6 ? 1 : 2;
   for (const [a, b, side] of [[...leftSpan, -1], [...rightSpan, 1]]) {
+    if (walls.front.filter(o => isWindow(o.type)).length >= targetCount) break;
     const target = Math.round((a + (b - a) * 0.45) * 2) / 2;
     // nearest free spot to the target that stays on this side of the door
     const windowOptions = { type: DEFAULT_WINDOW, windowTrim, shutters };
     const x = findSpot(walls.front, windowOptions, L, shutters, target);
     if (x !== null && Math.sign(x - door.x) === side) walls.front.push({ ...windowOptions, x });
   }
-  const targetCount = garage && W >= 20 ? 3 : W <= 6 ? 1 : 2;
   const window = { type: DEFAULT_WINDOW, windowTrim, shutters };
   for (const wall of ['right', 'back', 'left']) {
     if (Object.values(walls).flat().filter(o => isWindow(o.type)).length >= targetCount) break;
@@ -241,8 +250,8 @@ export function isMiniBarnDefaultWalls(walls, width) {
 export const hasGarage = (walls) => Object.values(walls || {}).some((list) => list.some((o) => o.type === 'garage'));
 
 export function positionText(x) {
-  const r = Math.round(Math.abs(x) * 2) / 2;
+  const r = Math.round(Math.abs(x) * 1200) / 1200;
   if (r === 0) return 'Centered';
-  const ft = Math.floor(r), inch = Math.round((r - ft) * 12);
+  const ft = Math.floor(r), inch = Math.round((r - ft) * 1200) / 100;
   return `${ft}'${inch ? ` ${inch}"` : ''} ${x < 0 ? 'left' : 'right'} of center`;
 }

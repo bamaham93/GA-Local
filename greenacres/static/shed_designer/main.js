@@ -1,12 +1,12 @@
 import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
-import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, clean as cleanSettings } from './settings.js';
+import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, OPENING_RULES, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
 import { initSourceSave } from './source-save.js';
 import { initDeliveryEstimate } from './delivery-estimate.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, isCustomColor, clean } from './colors.js';
-import { OPENING_TYPES, WALLS, wallLength, fits, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
+import { OPENING_TYPES, WALLS, wallLength, placementCandidates, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
 import { DEFAULT_DESIGN as DEFAULT, designWalls, modelConfigOf } from './model-config.js';
@@ -62,6 +62,7 @@ function normalize(s) {
       return item;
     }).filter((o) => OPENING_TYPES[o.type]).map(normalizeDoor)]));
   out.windowOptionsVersion = 2;
+  out.tightFitWalls = Array.isArray(s.tightFitWalls) ? s.tightFitWalls.filter(w => WALLS.some(({ id }) => id === w)) : [];
   if (s.trim === 'ne' && !s.trimLevel) out.trimLevel = 'newengland'; // older designs had a corner-board choice
   if (!TRIM_LEVELS.some((t) => t.id === out.trimLevel)) out.trimLevel = 'signature';
   const style = styleOf(out.style);
@@ -159,6 +160,7 @@ function fitPrehungDoors(s) {
 function change(patch, quiet = false) {
   undoStack.push(structuredClone(state));
   if (undoStack.length > 50) undoStack.shift();
+  const previous = structuredClone(state);
   Object.assign(state, patch);
   if (patch.style && state.dormer !== 'none' && !selectedDormer()) {
     state.dormer = 'none';
@@ -169,9 +171,9 @@ function change(patch, quiet = false) {
   if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch || 'walls' in patch) {
     if (state.sourceImport) recheckImportedWalls(state);
     else {
-      const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters);
+      const { walls, dropped } = fitWalls(state.walls, state.length, state.width, state.shutters, state.tightFitWalls);
+      if (dropped) { state = previous; undoStack.pop(); toast('This change leaves openings without enough room. Move them, adjust their options or review tight fit first. All openings were kept.'); render(); return; }
       state.walls = walls;
-      if (dropped && !quiet) toast(dropped === 1 ? 'One door or window no longer fit and was removed' : `${dropped} doors or windows no longer fit and were removed`);
     }
   }
   render();
@@ -273,8 +275,11 @@ function renderSections() {
       ${label('Wall:', wallName(selectedWall))}
       <div class="wall-tabs" role="tablist">${WALLS.map((w) => `<button class="wall-tab${w.id === selectedWall ? ' sel' : ''}" data-wall="${w.id}" role="tab" aria-selected="${w.id === selectedWall}">${w.name}<small>${countText((state.walls[w.id] || []).length)}</small></button>`).join('')}</div>
       ${label('On this wall')}
+      ${document.body.dataset.canManageColors === 'true' ? `<label class="desc"><input type="checkbox" data-tight-fit ${state.tightFitWalls?.includes(selectedWall) ? 'checked' : ''}> Review tight fit on this wall</label>` : ''}
+      ${state.tightFitWalls?.includes(selectedWall) ? '<p class="desc note">Tight fit: nominal openings only. Trim, shutters and corner clearances need staff review before ordering. This is not construction approval.</p>' : ''}
+      ${onWall.some((o, i) => placementProblem(state, selectedWall, o, i)) ? '<p class="desc note">Existing placements need review under the current rules. Edit their positions or options; they have been retained.</p>' : ''}
       ${onWall.length ? `<div class="op-list">${onWall.map((o, i) => `<div class="op-row">
-        <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small>${isDoor(o.type) ? doorOptions(o, i) : isWindow(o.type) ? windowOptionPicker(o, i) : ''}</span>
+        <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small><label class="desc">Inches from center<input class="field" type="number" step="any" data-opening-offset="${i}" aria-label="Opening ${i + 1} inches from center" value="${Number((o.x * 12).toFixed(6))}"></label>${isDoor(o.type) ? doorOptions(o, i) : isWindow(o.type) ? windowOptionPicker(o, i) : ''}</span>
         <button class="op-btn" data-move="-1" data-idx="${i}" aria-label="Move left" title="Move left">‹</button>
         <button class="op-btn" data-move="1" data-idx="${i}" aria-label="Move right" title="Move right">›</button>
         <button class="op-btn del" data-remove="${i}" aria-label="Remove" title="Remove">×</button>
@@ -311,7 +316,8 @@ function renderSections() {
 function specRows() {
   const st = styleOf(state.style);
   return [
-    ['Style', st.name], ['Size', `${state.width}' × ${state.length}'`], ['Siding', state.sidingMaterial === 'vinyl' ? 'Vinyl lap siding' : 'Painted ' + nameOf(SIDING, state.siding)],
+    ['Style', st.name],
+    ...((state.tightFitWalls || []).length ? [['Tight fit review required', state.tightFitWalls.map(w => WALLS.find(({ id }) => id === w)?.name).join(', ')]] : []), ['Size', `${state.width}' × ${state.length}'`], ['Siding', state.sidingMaterial === 'vinyl' ? 'Vinyl lap siding' : 'Painted ' + nameOf(SIDING, state.siding)],
     ['Siding Color', colorName('siding', state.colors.siding)], ['Trim Level', nameOf(TRIM_LEVELS, state.trimLevel)], ['Porch', nameOf(PORCH, state.porch)],
     ['Wall Raise', nameOf(WALL_RAISES, state.wallRaise)], ['Wall Height', wallText(currentWalls())], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
     ...WALLS.map((w) => [w.name, wallSummary(state.walls[w.id] || [])]),
@@ -591,6 +597,18 @@ function windowOptionPicker(o, i) {
 }
 
 $('#sections').addEventListener('change', (e) => {
+  if (e.target.matches('[data-tight-fit]')) {
+    if (document.body.dataset.canManageColors !== 'true') return;
+    if (e.target.checked && !confirm('Review tight fit? Only nominal opening collisions and wall limits will be checked horizontally on this wall. Trim, shutters and corners need staff review before ordering.')) { e.target.checked = false; return; }
+    change({ tightFitWalls: [...(state.tightFitWalls || []).filter(w => w !== selectedWall), ...(e.target.checked ? [selectedWall] : [])], walls: state.walls }); return;
+  }
+  if (e.target.matches('[data-opening-offset]')) {
+    const i = Number(e.target.dataset.openingOffset), list = state.walls[selectedWall];
+    const opening = { ...list[i], x: e.target.value === '' ? NaN : Number(e.target.value) / 12 };
+    const problem = placementProblem(state, selectedWall, opening, i);
+    if (problem) { toast(problem); render(); return; }
+    change({ walls: { ...state.walls, [selectedWall]: list.map((o, k) => k === i ? opening : o) } }); return;
+  }
   const custom = e.target.closest('[data-custom-color]');
   if (custom) { change({ colors: { ...state.colors, [custom.dataset.customColor]: custom.value } }); return; }
   const s = e.target.closest('[data-door-opt]');
@@ -610,9 +628,13 @@ function addOpening(type) {
   const len = wallLength(selectedWall, state.length, state.width);
   const windowOptions = isWindow(type) ? { windowTrim: styleOf(state.style).windowTrimDefault !== false, shutters: false } : {};
   const suggestion = state.sourceImport ? suggestedPlacement(state, { opening: { type, ...windowOptions }, preferredWall: selectedWall }) : null;
-  const x = state.sourceImport ? (suggestion?.wall === selectedWall ? suggestion.x : null) : findSpot(list, { type, ...windowOptions }, len, state.shutters);
-  if (x === null) { toast(`No room for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}`); return; }
-  const patch = { walls: { ...state.walls, [selectedWall]: [...list, normalizeDoor({ type, x, ...windowOptions })] } };
+  const x = state.sourceImport ? (suggestion?.wall === selectedWall ? suggestion.x : null) : findSpot(list, { type, ...windowOptions }, len, state.shutters, 0, state.tightFitWalls?.includes(selectedWall));
+  if (x === null) { toast(`No room with the current clearances for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}. Review trim/shutters or ask staff to review tight fit.`); return; }
+  const opening = normalizeDoor({ type, x, ...windowOptions });
+  const candidateState = type === 'garage' ? { ...state, walls: { ...state.walls, [selectedWall]: [...list, opening] } } : state;
+  const problem = placementProblem(candidateState, selectedWall, opening, type === 'garage' ? list.length : -1);
+  if (problem) { toast(problem); return; }
+  const patch = { walls: { ...state.walls, [selectedWall]: [...list, opening] } };
   if (type === 'garage' && !hasGarage(state.walls)) {
     const before = currentWalls();
     const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });
@@ -625,15 +647,14 @@ function moveOpening(i, dir) {
   const list = state.walls[selectedWall];
   const len = wallLength(selectedWall, state.length, state.width);
   const o = list[i];
-  // Step 1 ft; hop over a neighbour if the next free spot is past it
-  for (let step = 1; step <= len; step += 0.5) {
-    const x = Math.round((o.x + dir * step) * 2) / 2;
-    if (Math.abs(x) > len / 2) break;
-    if (state.sourceImport ? !placementProblem(state, selectedWall, { ...o, x }, i) : fits(list, { ...o, x }, len, state.shutters, i)) {
-      const next = list.map((p, k) => (k === i ? { ...p, x } : p));
-      change({ walls: { ...state.walls, [selectedWall]: next } });
-      return;
-    }
+  // Convenient six-inch nudge, with exact boundaries available in tight spaces.
+  const others = list.filter((_, k) => k !== i);
+  const near = o.x + dir * 0.5;
+  const candidates = placementCandidates(others, o, len, state.shutters, near, state.tightFitWalls?.includes(selectedWall));
+  for (const x of candidates) {
+    if (dir * (x - o.x) <= 1e-6 || placementProblem(state, selectedWall, { ...o, x }, i)) continue;
+    change({ walls: { ...state.walls, [selectedWall]: list.map((p, k) => k === i ? { ...p, x } : p) } });
+    return;
   }
   toast(`It can't move any further ${dir < 0 ? 'left' : 'right'}`);
 }
@@ -876,13 +897,14 @@ function openWallSettings() {
       <button class="mini ws-clear" data-ws-clear="${st.id}" title="Use the standard height">Standard</button>
     </div>`;
   }).join('');
-  dialog('Wall Height Settings', `
+  dialog('Designer Settings', `
     <p class="desc">Every style uses the standard wall height unless you enter its own front and back heights below (leave them blank to use the standard). The customer's wall raise is added on top. Now using the settings from ${esc(settingsSource())}.</p>
     <div class="ws-top">
       <label class="ws-cell"><span>Standard wall height</span>${ftIn('Standard', s.wallDefault)}</label>
       <label class="ws-cell"><span>Minimum when a garage door is added</span>${ftIn('Garage minimum', s.garageMinWall)}</label>
     </div>
     <div class="ws-list">${rowsHtml()}</div>
+    ${document.body.dataset.canManageColors === 'true' ? `<h3>Opening clearances</h3><p class="desc">Decorative allowances in inches (shutters use percent). Nominal opening sizes cannot be reduced. Existing designs are retained for review when settings change.</p>${Object.entries(OPENING_RULES).map(([key, rule]) => `<label class="ws-cell"><span>${esc(rule.label)}</span><input class="field" data-opening-rule="${key}" type="number" min="0" max="${rule.max || 24}" step="any" required value="${s.openingRules[key]}"></label>`).join('')}` : ''}
     <div class="cm-actions">
       <button class="mini" data-ws-export>Download settings</button>
       <label class="mini cm-import">Load settings…<input type="file" accept=".json,application/json" hidden></label>
@@ -892,7 +914,8 @@ function openWallSettings() {
     <p class="desc cm-foot">Saved settings apply in this browser. To give everyone the same settings, press “Download settings” and put the <b>settings.json</b> file next to the designer's other files.</p>`, (body) => {
     const collect = () => {
       const top = body.querySelectorAll('.ws-top .ws-ftin');
-      const out = { wallDefault: readFtIn(top[0]), garageMinWall: readFtIn(top[1]), styleWalls: {} };
+      const out = { wallDefault: readFtIn(top[0]), garageMinWall: readFtIn(top[1]), styleWalls: {}, openingRules: { ...s.openingRules } };
+      body.querySelectorAll('[data-opening-rule]').forEach(input => { out.openingRules[input.dataset.openingRule] = Number(input.value); });
       body.querySelectorAll('.ws-row').forEach((r) => {
         const [fEl, bEl] = r.querySelectorAll('.ws-ftin');
         if (r.dataset.style === 'studio') {
@@ -905,6 +928,7 @@ function openWallSettings() {
       return out;
     };
     body.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-ws-save], [data-ws-export]') && [...body.querySelectorAll('[data-opening-rule]')].some(input => !input.reportValidity())) return;
       const clr = e.target.closest('[data-ws-clear]');
       if (clr) { e.preventDefault(); clr.closest('.ws-row').querySelectorAll('input').forEach((i) => { i.value = ''; }); return; }
       if (e.target.closest('[data-ws-export]')) {
@@ -916,11 +940,11 @@ function openWallSettings() {
       }
       if (e.target.closest('[data-ws-reset]')) {
         if (!confirm('Discard the wall heights saved in this browser and go back to the shared settings?')) return;
-        await resetSettings(); closeDialog(); render(); toast('Wall height settings reset');
+        await resetSettings(); closeDialog(); render(); toast('Designer settings reset');
         return;
       }
       if (e.target.closest('[data-ws-save]')) {
-        saveSettings(collect()); closeDialog(); render(); toast('Wall height settings saved');
+        saveSettings(collect()); closeDialog(); render(); toast('Designer settings saved');
       }
     });
     $('.cm-import input', body).addEventListener('change', async (e) => {

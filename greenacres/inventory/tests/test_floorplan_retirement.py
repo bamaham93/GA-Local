@@ -10,8 +10,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from inventory.designer_import import shed_preview
-from inventory.models import (DesignerCreation, FloorplanPlacement, Shed,
-                              ShedOption)
+from inventory.models import DesignerCreation, FloorplanPlacement, Shed, ShedOption
 from notifications.models import Notification
 from stores.models import Store
 
@@ -459,6 +458,19 @@ class FloorplanRetirementTests(TestCase):
         moved = self.placement(link, 1)
         self.assertEqual((moved.wall, moved.pos_x, moved.pos_y), ("left", 0, 5))
         self.assertFalse(DesignerCreation.objects.filter(shed=shed).exists())
+
+    def test_legacy_layout_retains_explicit_tight_fit_review(self):
+        shed = self.create(stage=Shed.Status.INVENTORY)
+        DesignerCreation.objects.filter(shed=shed).delete()
+        self.config["tightFitWalls"] = ["front"]
+        response = self.post("designer_layout", shed, self.binding(shed)["token"])
+        self.assertEqual(response.status_code, 200, response.content)
+        saved = DesignerCreation.objects.get(shed=shed)
+        self.assertEqual(saved.configuration["tightFitWalls"], ["front"])
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertEqual(
+            reopened.context["designer_saved_state"]["tightFitWalls"], ["front"]
+        )
 
     # -- deployed-data check ---------------------------------------------
     def test_retirement_check_reports_placements(self):

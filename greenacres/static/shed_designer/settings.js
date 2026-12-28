@@ -9,7 +9,22 @@ import { STYLES } from './data.js';
 import { SPEC, builtInWalls, isGarageStyle, leanRise, roofOf } from './geometry.js';
 
 const { standard, garageMinimum } = SPEC.walls;
+// Decorative allowances in inches. Nominal opening sizes remain in geometry-spec.js.
+export const OPENING_RULES = {
+  edge: { label: 'Wall end clearance', value: 4.8 },
+  gap: { label: 'Between openings', value: 3 },
+  doorTrim: { label: 'Door trim each side', value: 2.5 },
+  windowSill: { label: 'Window sill total overhang', value: 2.4 },
+  windowTrim: { label: 'Window casing total width', value: 7.68 },
+  shutterScale: { label: 'Shutter width (% of window)', value: 50, max: 100 },
+  cornerReturn: { label: 'Adjacent wall corner return', value: 12 },
+};
+export const cleanOpeningRules = rules => Object.fromEntries(Object.entries(OPENING_RULES).map(([key, rule]) => {
+  const v = rules?.[key];
+  return [key, typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= (rule.max || 24) ? v : rule.value];
+}));
 export const DEFAULT_SETTINGS = {
+  openingRules: cleanOpeningRules(),
   wallDefault: standard / 12,
   garageMinWall: garageMinimum / 12, // walls are raised to at least this when a garage door is added
   styleWalls: Object.fromEntries(STYLES.map((s) => [s.id, builtInWalls(s.id)]).filter(([, w]) => Object.keys(w).length)),
@@ -25,6 +40,7 @@ let source = 'built-in';
 /** Tidy settings from storage or a file. Unknown styles and out-of-range heights are dropped. */
 export function clean(s) {
   const out = {
+    openingRules: cleanOpeningRules(s?.openingRules),
     wallDefault: okHeight(s?.wallDefault) ? s.wallDefault : DEFAULT_SETTINGS.wallDefault,
     garageMinWall: okHeight(s?.garageMinWall) ? s.garageMinWall : DEFAULT_SETTINGS.garageMinWall,
     styleWalls: {},
@@ -90,3 +106,7 @@ export function feetText(v) {
 export function wallText(h) {
   return Math.abs(h.front - h.back) < 1e-6 ? feetText(h.front) : `${feetText(h.front)} front / ${feetText(h.back)} back`;
 }
+
+export const openingRules = (tight = false) => tight
+  ? Object.fromEntries(Object.keys(OPENING_RULES).map(key => [key, 0]))
+  : { ...settings.openingRules };

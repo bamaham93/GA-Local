@@ -1,0 +1,43 @@
+{
+  "serial": "LS254169",
+  "listing": "https://www.greenacresoutdoor.com/product/8x10-painted-a-frame-shed/",
+  "photo": "https://www.greenacresoutdoor.com/wp-content/uploads/2025/11/LS254169-8x10-Painted-A-Frame-Shed_01.jpg",
+  "observed": "8x10 Painted A-Frame; five-foot double door; two 18x27 trimmed windows, one on either side on the long wall; no shutters visible in the supplied photo.",
+  "modeled_assumptions": [
+    "Front represents the pictured ten-foot eave wall.",
+    "Door at zero and window centers at plus/minus 42 inches are test positions, not measurements from the photo.",
+    "Conservative existing defaults: door trim 2.5 inches each side, sill 2.4 inches total, casing 7.68 inches total, wall end 4.8 inches, adjacent gap 3 inches.",
+    "Exact casing envelopes, gaps, and positions remain unmeasured; explicit tight-fit review waives horizontal decoration only and is not construction approval."
+  ],
+  "configuration": {
+    "style": "a-frame",
+    "width": 8,
+    "length": 10,
+    "trimLevel": "signature",
+    "windowOptionsVersion": 2,
+    "shutters": false,
+    "walls": {
+      "front": [
+        {
+          "type": "double5",
+          "x": 0
+        },
+        {
+          "type": "win18x27",
+          "x": -3.5,
+          "windowTrim": true,
+          "shutters": false
+        },
+        {
+          "type": "win18x27",
+          "x": 3.5,
+          "windowTrim": true,
+          "shutters": false
+        }
+      ],
+      "back": [],
+      "left": [],
+      "right": []
+    }
+  }
+}
