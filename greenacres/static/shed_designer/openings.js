@@ -102,7 +102,7 @@ export function doorDetails(o) {
 }
 
 /* Clearance a door needs above it (feet): just the head trim on Signature walls; on New England
-   Deluxe long walls the door also has to sit under the frieze board. */
+   Deluxe long walls the door also has to sit under the soffit. */
 export const DOOR_HEAD_ROOM = { signature: 0.12, newengland: 0.47 };
 
 export const WALLS = [
