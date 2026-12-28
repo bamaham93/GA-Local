@@ -854,7 +854,7 @@ def update_load_visualization_defaults(request, load_id):
     defaults = {}
     for name in fields:
         if name.startswith("signature") and not request.POST.get(name, "").strip():
-            continue  # not measured
+            continue  # use the standard figure
         try:
             value = int(request.POST.get(name, ""))
         except (TypeError, ValueError):

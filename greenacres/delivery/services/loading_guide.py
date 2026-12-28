@@ -197,12 +197,12 @@ class SideElevation(Flowable):
                 ),
                 (x + length, box["rear_eaves_inches"], "#5995C4"),
                 (
-                    x + length + box["rear_eaves_inches"] / 12,
+                    x - (box["front_eaves_inches"] + box["clamp_inches"]) / 12,
                     box["clamp_inches"],
                     "#DD872C",
                 ),
                 (
-                    x + length + (box["rear_eaves_inches"] + box["clamp_inches"]) / 12,
+                    x + length + box["rear_eaves_inches"] / 12,
                     box["margin_inches"],
                     "#EBCE73",
                 ),

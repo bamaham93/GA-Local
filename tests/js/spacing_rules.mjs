@@ -12,17 +12,17 @@ const near = (a, b, why) => assert(Math.abs(a - b) < 0.05, `${why ?? ''} ${a} sh
 
 let next = 1;
 const sheds = {};
-/** `eaves` undefined: NED at 7 in. null: Signature, not measured. A number: Signature, measured. */
-function shed(label, style, width, { eaves, clamps = false, front = 'right', kit = false, porch = false, planned, shape = true } = {}) {
+/** Signature sheds plan 6 in of eaves per end and NED sheds 7 in, unless `eaves` says otherwise. */
+function shed(label, style, width, { trim = 'newengland', eaves = trim === 'signature' ? 6 : 7, clamps = false, front = 'right', kit = false, porch = false, planned, shape = true } = {}) {
   const id = next++, h = wallHeights(style, false, width);
-  const config = { style: STYLES.find(s => s.id === style).profile, width, length: 12, wallFront: h.front, wallBack: h.back, porch, trimLevel: eaves === undefined ? 'newengland' : 'signature' };
+  const config = { style: STYLES.find(s => s.id === style).profile, width, length: 12, wallFront: h.front, wallBack: h.back, porch, trimLevel: trim };
   const geometry = shedGeometry(config);
   sheds[id] = shape ? { config, loading: { front_of_shed: front }, ...geometry } : { reason: 'No style' };
-  const inches = kit ? 0 : eaves === undefined ? 7 : eaves ?? 0;
-  return { shed_id: id, id, kind: 'shed', label, length: 12, is_kit: kit, front_eaves_inches: inches, rear_eaves_inches: inches, eaves_known: eaves !== null,
-    is_signature: eaves !== undefined, clamp_inches: clamps ? 6 : 0, clamps_reviewed: true, shed_height_inches: planned ?? geometry.bounds.height * 12, has_height_override: false };
+  const inches = kit ? 0 : eaves;
+  return { shed_id: id, id, kind: 'shed', label, length: 12, is_kit: kit, front_eaves_inches: inches, rear_eaves_inches: inches,
+    clamp_inches: clamps ? 6 : 0, clamps_reviewed: true, shed_height_inches: planned ?? geometry.bounds.height * 12, has_height_override: false };
 }
-const cargo = label => ({ id: next++, kind: 'extra item', label, length: 4, front_eaves_inches: 0, rear_eaves_inches: 0, eaves_known: true, clamp_inches: 0 });
+const cargo = label => ({ id: next++, kind: 'extra item', label, length: 4, front_eaves_inches: 0, rear_eaves_inches: 0, clamp_inches: 0 });
 /** Lays items out as the planner does. */
 function check({ top = [], lower = [] }, { margin = 6, heights = [54, 36], lengths = [120, 516] } = {}) {
   let spill = 0;
@@ -36,7 +36,7 @@ function check({ top = [], lower = [] }, { margin = 6, heights = [54, 36], lengt
     if (name === 'top') spill = Math.max(0, used - lengths[d]);
     return { name, height_inches: heights[d], remaining_inches: lengths[d] - used, boxes };
   });
-  return checkSpacing({ decks, margin_allowance_inches: margin, clamp_allowance_inches: 6 }, id => sheds[id]);
+  return checkSpacing({ decks, margin_allowance_inches: margin, minimum_gap_inches: 6, clamp_allowance_inches: 6 }, id => sheds[id]);
 }
 const statuses = result => result.rows.map(row => row.status);
 
@@ -52,19 +52,29 @@ const statuses = result => result.rows.map(row => row.status);
   const { rows: [row] } = check({ lower: [shed('A', 'a-frame', 10, { clamps: true }), shed('B', 'a-frame', 10)] });
   assert.deepEqual([row.planned, row.clamp], [20, 0]);
 }
-{ // Signature eaves: unmeasured asks for a measurement, with or without clamps. A measured figure settles it.
+{ // The load that showed roofs touching with no gap: Deluxe Monterey, Signature A-Frame, Signature Quaker.
+  const sig = { trim: 'signature' };
   for (const clamps of [false, true]) {
-    const { rows: [row], rear } = check({ lower: [shed('A', 'a-frame', 10, { eaves: null }), shed('B', 'a-frame', 10, { eaves: null, clamps })] });
-    assert.equal(row.status, 'measure');
-    assert.deepEqual(row.unmeasured, ['A', 'B']);
-    near(row.short, 14.4); near(row.room, 0);
+    const { rows, rear } = check({ lower: [shed('LS264173', 'monterey', 8, { clamps }), shed('LS264175', 'a-frame', 8, { ...sig, clamps }), shed('LS264174', 'quaker', 10, { ...sig, clamps })] });
+    assert.deepEqual(rows.map(row => row.status), ['ok', 'ok']);
+    // Shingle edge to shingle edge, with the clamps taken out.
+    const edges = rows.map(row => row.planned - row.clamp - 12 * (sheds[row.ahead.id].ends.right + sheds[row.box.id].ends.right));
+    near(edges[0], 6.3); near(edges[1], 7);
     assert.equal(rear.status, 'ok');
   }
-  const { rows: [mixed] } = check({ lower: [shed('A', 'a-frame', 10), shed('B', 'a-frame', 10, { eaves: null })] });
-  assert.deepEqual([mixed.status, mixed.unmeasured], ['measure', ['B']]);
-  const { rows: [measured] } = check({ lower: [shed('A', 'a-frame', 10, { eaves: 2 }), shed('B', 'a-frame', 10, { eaves: 2, clamps: true })] });
-  assert.equal(measured.status, 'ok');
-  near(measured.needed, 16);
+  // A Deluxe-sized overhang that nobody planned for is caught.
+  const deluxe = () => shed('A', 'a-frame', 10, { eaves: 0 });
+  assert.deepEqual(statuses(check({ lower: [deluxe(), deluxe()] })), ['touch']);
+  // A larger figure entered for one load is kept.
+  const { rows: [entered] } = check({ lower: [shed('A', 'a-frame', 10, { ...sig, eaves: 8 }), shed('B', 'a-frame', 10, { ...sig, eaves: 8, clamps: true })] });
+  assert.equal(entered.status, 'ok');
+  near(entered.needed, 28);
+}
+{ // Nothing under the 6 in gap passes, even when a load plans less.
+  for (const [margin, expected] of [[4, 'short'], [6, 'ok'], [8, 'ok']]) {
+    const { rows: [row] } = check({ lower: [shed('A', 'a-frame', 10), shed('B', 'a-frame', 10)] }, { margin });
+    assert.deepEqual([row.status, row.margin], [expected, Math.max(6, margin)]);
+  }
 }
 { // Too little room, then none. A lower roof under a higher one is short of room but does not touch it.
   const a = () => shed('A', 'a-frame', 10), low = shed('MINI', 'mini-barn', 8);
@@ -83,21 +93,21 @@ const statuses = result => result.rows.map(row => row.status);
   assert.equal(row.status, 'ok');
   assert(row.closer > 0 && row.closer <= 8, `closer ${row.closer}`);
   assert.equal(check({ lower: [shed('A', 'a-frame', 10), shed('B', 'a-frame', 10)] }).rows[0].closer, 0);
-  // Undecided clamps, no known shape and unmeasured eaves all rule it out.
-  for (const other of [{ ...low, clamps_reviewed: false }, shed('KIT', 'mini-barn', 8, { kit: true }), shed('ODD', 'mini-barn', 8, { shape: false }), shed('SIG', 'mini-barn', 8, { eaves: null })]) {
+  // Undecided clamps, a kit and no known shape all rule it out.
+  for (const other of [{ ...low, clamps_reviewed: false }, shed('KIT', 'mini-barn', 8, { kit: true }), shed('ODD', 'mini-barn', 8, { shape: false })]) {
     assert.equal(check({ lower: [tall, other] }).rows[0].closer, 0, other.label);
   }
 }
 { // From one deck to the next: room left on the top deck counts, and so does a shed hanging over the step.
-  const far = check({ top: [shed('T', 'a-frame', 8, { eaves: 0 })].map(s => ({ ...s, length: 8 })), lower: [shed('L', 'a-frame', 10)] });
-  assert.equal(far.rows[0].planned, 24 + 6 + 7);
+  const far = check({ top: [shed('T', 'a-frame', 8, { trim: 'signature' })].map(s => ({ ...s, length: 8 })), lower: [shed('L', 'a-frame', 10)] });
+  assert.equal(far.rows[0].planned, 6 + 12 + 6 + 7);
   const over = check({ top: [shed('T', 'a-frame', 8)], lower: [shed('L', 'a-frame', 10)] });
   assert.equal(over.rows[0].planned, 20);
   assert.equal(over.rows[0].status, 'ok');
 }
-{ // The rear: eaves nobody measured, and clamps ahead of the last shed, push its roof back.
-  const fits = [shed('A', 'a-frame', 10, { eaves: null })];
-  assert.equal(check({ lower: fits }, { lengths: [120, 151] }).rear.status, 'measure');
+{ // The rear: eaves nobody planned, and clamps ahead of the last shed, push its roof back.
+  const fits = [shed('A', 'a-frame', 10, { eaves: 0 })];
+  assert.equal(check({ lower: fits }, { lengths: [120, 151] }).rear.status, 'over');
   assert.equal(check({ lower: [shed('A', 'a-frame', 10, { clamps: true })] }, { lengths: [120, 168] }).rear.status, 'over');
   assert.equal(check({ lower: [shed('A', 'a-frame', 10)] }, { lengths: [120, 168] }).rear.status, 'ok');
   assert.equal(check({ top: fits }).rear, null);

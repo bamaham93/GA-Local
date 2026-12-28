@@ -1,28 +1,24 @@
 // Checks the room between neighbors on the trailer from the real roof ends. See docs/shed-loading-policy.md.
 //
-// The planner's allowances are the rule and are never reduced here. This asks whether they are enough for the
-// roofs as drawn, whether two parts would touch, and where roofs at different heights leave room to spare.
+// Every part of a shed keeps the minimum gap clear around it: ahead, behind, above and below. This asks whether
+// the planned allowances are enough for that with the roofs as drawn, whether two parts would touch, and where
+// roofs at different heights leave room to spare.
 // Clamps sit on the leading eave, so a shed's clamps need room between it and the item ahead of it.
-import { SPEC, heightAt } from '../shed_designer/geometry.js';
+import { heightAt } from '../shed_designer/geometry.js';
 import { poses } from './clamp_rules.js';
 
 const ROUNDING = 1;  // inches. Allowances are whole inches.
 const STEPS = 96;
-const STANDARD_END = SPEC.overhang + SPEC.trimBoard; // inches a roof is drawn past each gable wall
 
-/** Inches the roof reaches past the wall: `sure`, and `possible` when Signature eaves are not measured. */
+/** Inches the roof, its trim and any porch reach past the wall: the planned eaves, or more if more is drawn. */
 function reach({ box, shed }, end) {
   const planned = end === 'front' ? box.front_eaves_inches : box.rear_eaves_inches;
-  let porch = 0;
-  if (shed?.ends && !box.is_kit) {
-    // The left gable is at the hitch when the front wall faces the driver's side.
-    const gables = { left: ['left', 'right'], right: ['right', 'left'] }[shed.loading.front_of_shed];
-    const ends = gables ? [gables[end === 'front' ? 0 : 1]] : ['left', 'right'];
-    porch = Math.max(...ends.map((gable) => shed.ends[gable])) * 12 - STANDARD_END;
-  }
-  if (!box.eaves_known) return { sure: planned + porch, possible: STANDARD_END + porch };
-  const eaves = shed?.ends && !box.is_kit && !box.is_signature ? Math.max(planned, STANDARD_END) : planned;
-  return { sure: eaves + porch, possible: eaves + porch };
+  if (!shed?.ends || box.is_kit) return planned;
+  // The left gable is at the hitch when the front wall faces the driver's side.
+  const gables = { left: ['left', 'right'], right: ['right', 'left'] }[shed.loading.front_of_shed];
+  const ends = gables ? [gables[end === 'front' ? 0 : 1]] : ['left', 'right'];
+  const plain = shed.ends.right * 12, porch = Math.max(...ends.map((gable) => shed.ends[gable])) * 12 - plain; // porches are on the left gable
+  return Math.max(planned, plain) + porch;
 }
 
 /** What a shed has at one distance across the trailer, as [bottom, top] in feet: its walls and its roof edge. */
@@ -55,23 +51,20 @@ function contact(ahead, own, ends, room) {
 
 function between(ahead, own, planned, margin) {
   const rear = reach(ahead, 'rear'), front = reach(own, 'front'), clamp = own.box.clamp_inches;
-  const need = (key) => rear[key] + front[key] + margin + clamp;
-  const row = { ahead: ahead.box, box: own.box, planned, needed: need('possible'), rear: rear.possible, front: front.possible, clamp, margin,
-    unmeasured: [ahead, own].filter(({ box }) => !box.eaves_known).map(({ box }) => box.label), short: Math.max(0, need('possible') - planned), closer: 0 };
-  if (planned - contact(ahead, own, [rear.sure, front.sure], 0) < ROUNDING / 2) return { ...row, status: 'touch' };
-  // With no gap planned, roofs that only miss each other by height are still too close.
-  if (margin < ROUNDING || need('sure') - planned >= ROUNDING) return { ...row, status: 'short' };
-  if (row.short >= ROUNDING) return { ...row, status: 'measure', room: planned - need('sure') };
+  const needed = rear + front + margin + clamp;
+  const row = { ahead: ahead.box, box: own.box, planned, needed, rear, front, clamp, margin, short: Math.max(0, needed - planned), closer: 0 };
+  if (planned - contact(ahead, own, [rear, front], 0) < ROUNDING / 2) return { ...row, status: 'touch' };
+  if (row.short >= ROUNDING) return { ...row, status: 'short' };
   // Only where nothing is open: a clamp's own size is not recorded, so a clamped roof is never packed closer.
-  if (!row.unmeasured.length && own.box.kind === 'shed' && own.box.clamps_reviewed && !clamp && !own.box.is_kit && !ahead.box.is_kit) {
-    row.closer = Math.max(0, Math.floor(rear.sure + front.sure - contact(ahead, own, [rear.sure, front.sure], margin) + 1e-6));
+  if (own.box.kind === 'shed' && own.box.clamps_reviewed && !clamp && !own.box.is_kit && !ahead.box.is_kit) {
+    row.closer = Math.max(0, Math.floor(rear + front - contact(ahead, own, [rear, front], margin) + 1e-6));
   }
   return { ...row, status: 'ok' };
 }
 
 /** { rows, rear, widest }. shedOf(id) gives shedDesign()'s result, or { reason }. Lengths are inches. */
 export function checkSpacing(plan, shedOf) {
-  const rows = [], margin = plan.margin_allowance_inches;
+  const rows = [], margin = Math.max(plan.margin_allowance_inches, plan.minimum_gap_inches);
   let ahead = null, widest = null, last = null, onTop = 0;
   for (const deck of plan.decks) {
     let moved = 0; // extra room the rows on this deck need, which pushes the rest back
@@ -79,7 +72,6 @@ export function checkSpacing(plan, shedOf) {
       const own = { box, shed: box.shed_id ? shedOf(String(box.shed_id)) : null, deckHeight: deck.height_inches };
       if (own.shed?.bounds && !box.is_kit && !(widest?.width >= own.shed.bounds.width * 12)) widest = { box, width: own.shed.bounds.width * 12 };
       if (ahead) {
-        // The planner counts a shed's clamps after it. They go on its leading eave, so that room belongs here.
         const spacing = i ? deck.boxes[i - 1].margin_inches : box.front_clearance_inches + Math.max(0, plan.decks[0].remaining_inches - onTop);
         const row = between(ahead, own, ahead.box.rear_eaves_inches + spacing + box.front_eaves_inches + box.clamp_inches, i ? margin : Math.max(margin, box.front_clearance_inches));
         rows.push(row);
@@ -92,9 +84,8 @@ export function checkSpacing(plan, shedOf) {
   }
   let rear = null;
   if (last) {
-    const { item, deck, moved } = last, end = reach(item, 'rear'), past = (key) => end[key] - item.box.rear_eaves_inches - deck.remaining_inches;
-    rear = { box: item.box, past: past('possible') + moved, sure: past('sure') + rows.filter((r) => r.status === 'touch' || r.status === 'short').reduce((sum, r) => sum + r.short, 0) };
-    rear.status = rear.sure >= ROUNDING ? 'over' : rear.past >= ROUNDING ? 'measure' : 'ok';
+    const { item, deck, moved } = last, past = reach(item, 'rear') - item.box.rear_eaves_inches - deck.remaining_inches + moved;
+    rear = { box: item.box, past, status: past >= ROUNDING ? 'over' : 'ok' };
   }
   return { rows, rear, widest };
 }

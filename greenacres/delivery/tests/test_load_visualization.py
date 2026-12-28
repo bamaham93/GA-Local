@@ -45,6 +45,54 @@ class ShedLabelVisualizationTests(TestCase):
         box = result["decks"][0]["boxes"][0]
         self.assertEqual(box["shed_size"], "8 x 10 ft")
 
+    def _plan_reported_load(self, **clamps):
+        """The load whose roofs were drawn touching, with no gap at the eaves."""
+        sheds = [
+            self._create_shed(serial=serial, style=style, width=width, length=length, NED=ned)
+            for serial, style, width, length, ned in (
+                ("LS264173", Shed.Style.MONTEREY, "8", "8", True),
+                ("LS264175", Shed.Style.A_FRAME, "8", "10", False),
+                ("LS264174", Shed.Style.QUAKER, "10", "10", False),
+            )
+        ]
+        configs = {f"shed_{shed.pk}": clamps for shed in sheds} if clamps else {}
+        return build_load_visualization([], sheds, [], configs)["decks"][1]
+
+    def assert_gap_at_every_roof_edge(self, deck, clamp):
+        """Six inches clear from roof edge to roof edge, on top of any clamps."""
+        end = 0
+        for box in deck["boxes"]:
+            front = box["x"] * 12 - box["front_eaves_inches"]
+            self.assertAlmostEqual(front - end, 6 + clamp, msg=box["label"])
+            end = box["x"] * 12 + box["length"] * 12 + box["rear_eaves_inches"]
+        self.assertAlmostEqual(end, deck["used"] * 12)
+
+    def test_six_inches_are_kept_between_roof_edges_at_any_trim_level(self):
+        deck = self._plan_reported_load()
+        self.assertEqual([box["eaves_inches"] for box in deck["boxes"]], [14, 12, 12])
+        self.assert_gap_at_every_roof_edge(deck, clamp=0)
+        self.assertEqual(deck["remaining_inches"], 124)
+
+    def test_clamps_get_their_own_room_ahead_of_the_shed(self):
+        deck = self._plan_reported_load(clamps_required=True)
+        self.assert_gap_at_every_roof_edge(deck, clamp=6)
+        self.assertEqual(deck["remaining_inches"], 124 - 18)
+
+    def test_a_signature_hip_roof_has_eaves_all_around(self):
+        shed = self._create_shed(style=Shed.Style.PROVINCIAL)
+        deck = build_load_visualization([shed], [], [], {})["decks"][0]
+        self.assertEqual(deck["boxes"][0]["eaves_inches"], 14)
+
+    def test_clamps_push_the_last_shed_past_the_trailer(self):
+        shed = self._create_shed(length="42")
+        configs = {"_defaults": {"signature_eaves_per_side_inches": 1}}
+        fits = build_load_visualization([], [shed], [], configs)
+        self.assertEqual(fits["overhang_alerts"], [])
+        over = build_load_visualization(
+            [], [shed], [], {**configs, f"shed_{shed.pk}": {"clamps_required": True}}
+        )
+        self.assertEqual(over["overhang_alerts"][0]["overhang_inches"], 2)
+
 
 class LoadVisualizationTests(SimpleTestCase):
     def test_order_and_overhang_are_visible_without_moving_items(self):

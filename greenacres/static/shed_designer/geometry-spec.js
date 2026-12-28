@@ -4,6 +4,7 @@ export default {
   "floorHeight": 8.625,
   "roofThickness": 2.64,
   "overhang": 6,
+  "gableOverhang": { "signature": 4.3, "newengland": 6 },
   "porchDepth": 48,
   "trimBoard": 1.2,
   "rakeDrop": { "signature": 2.76, "newengland": 4.8 },

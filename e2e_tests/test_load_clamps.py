@@ -80,7 +80,7 @@ def test_suggestions_explain_themselves_and_change_nothing(review):
         "Clamps required. Shingle roof on the top deck"
     )
     expect(suggestion(page, wide)).to_contain_text("past each side of LS264172")
-    expect(suggestion(page, wide)).to_contain_text("lower deck 14' 4\" to spare")
+    expect(suggestion(page, wide)).to_contain_text("lower deck 13' 4\" to spare")
     expect(suggestion(page, narrow)).to_contain_text(
         "Review. Looks sheltered behind LS264171"
     )

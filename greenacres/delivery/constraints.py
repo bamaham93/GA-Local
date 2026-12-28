@@ -8,13 +8,15 @@ and can be easily adjusted as needed.
 # Shed-specific constraints
 NED_EAVES_INCHES = 7  # Per side (14" total for items with NED flag)
 
-# Not measured yet, so the planner allows none and Load Review says so. Set this once
-# Signature eaves are measured. One load can have its own figure in the meantime.
-SIGNATURE_EAVES_INCHES = None
+# Per side. Measured at 5.5 in from the nominal size to the edge of the shingles (Green
+# Acres, December 2026). Allowances are whole inches, so this rounds up.
+SIGNATURE_EAVES_INCHES = 6
 
 # Load item spacing requirements (in inches)
 CLAMP_LENGTH_INCHES = 6  # Space required for clamping apparatus
-MARGIN_BETWEEN_SHEDS_INCHES = 6  # Space between consecutive items on same deck
+# Clear space kept around every part of a shed: ahead, behind, above and below. One load
+# can plan a different gap, but Load Review flags anything smaller than this.
+MARGIN_BETWEEN_SHEDS_INCHES = 6
 
 # Deck height clearances measured from ground to deck surface, in inches.
 LOWER_DECK_HEIGHT_INCHES = 34

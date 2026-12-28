@@ -136,7 +136,7 @@ def _cargo(scene, box, x, deck_z, position):
     roof_band(x, length, roof)
     roof_band(x - front_eaves, front_eaves, roof)
     roof_band(x2, rear_eaves, roof)
-    roof_band(x2 + rear_eaves, clamp, "#dd6b20", "#9a6700")
+    roof_band(x - front_eaves - clamp, clamp, "#dd6b20", "#9a6700")
 
     lines = [(f"{position} · {box['label']}", True, 32)]
     if box["kind"] == "shed":
