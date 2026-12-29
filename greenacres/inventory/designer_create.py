@@ -127,7 +127,8 @@ def _mapped_rows(config, ned_trim_windows=0):
     """Option rows for a design.
 
     ``ned_trim_windows`` is how many trimmed windows of a Signature shed were
-    already ordered with New England trim; the rest get Miratec trim.
+    already ordered with New England trim. Miratec trim is added only to the
+    other trimmed windows of a style whose windows have no trim by default.
     """
     catalog = OptionCatalog(ShedOption.objects.all().order_by("pk"))
     rows = defaultdict(list)
@@ -161,6 +162,18 @@ def _mapped_rows(config, ned_trim_windows=0):
             )
             all_openings.append(opening)
 
+    if config.get("trimLevel") == "newengland":
+        ned_trim_windows = 0
+    ned_trim_windows = min(
+        ned_trim_windows,
+        sum(
+            o["type"].startswith("win") and bool(o.get("windowTrim"))
+            for o in all_openings
+        ),
+    )
+    for _ in range(ned_trim_windows):
+        add("ned_window_trim")
+
     def add_setting(field, value, *, count=1):
         candidates = [
             key
@@ -169,10 +182,10 @@ def _mapped_rows(config, ned_trim_windows=0):
         ]
         if field == "windowTrim":
             nonlocal ned_trim_windows
-            candidates = ["window_trim"]
             if ned_trim_windows > 0:
-                candidates = ["ned_window_trim"]
-                ned_trim_windows -= 1
+                ned_trim_windows -= 1  # Already added above.
+                return
+            candidates = ["window_trim"]
         elif field == "siding" and value == "lap":
             candidates = [
                 (

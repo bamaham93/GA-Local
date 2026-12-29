@@ -4,6 +4,7 @@ import { roofOf, isGarageStyle } from './geometry.js';
 // Roof shapes, garage styles and wall heights are in geometry-spec.js. Garage styles start with a garage door on the left gable.
 // wide: offered in double-wide sizes.
 // lowGarageDoor: walls are low enough that the garage door may be 6'6" instead of 7' (see minGarageHeight in openings.js).
+// windowTrimDefault: false when windows have no trim unless it is added as an option (see STYLES_WITHOUT_WINDOW_TRIM in designer_option_mapping.py).
 // doorsOnAnyWall: standard doors are made to fit under this style's lowest wall (see minDoorHeight in openings.js).
 
 const std = (id, name, extra = {}) => ({ id, name, profile: roofOf(id), ...(isGarageStyle(id) && { garage: true }), ...extra });

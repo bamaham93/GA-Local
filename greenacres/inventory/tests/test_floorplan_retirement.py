@@ -360,6 +360,30 @@ class FloorplanRetirementTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertTrue(shed.option_links.filter(pk=link.pk).exists())
 
+    def test_layout_save_accepts_included_signature_trim_with_old_miratec_row(self):
+        self.config["walls"]["front"][0]["windowTrim"] = True
+        shed = self.create(stage=Shed.Status.ORDERED)
+        # Older Signature orders list Miratec for the trim that is included.
+        trim = ShedOption.objects.create(name="Miratec Trim", code="SPOWT")
+        link = shed.option_links.create(option=trim, quantity=1)
+        token = self.binding(shed)["token"]
+        self.config["walls"]["front"][0]["x"] = -5
+        response = self.post("designer_layout", shed, token)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(shed.option_links.filter(pk=link.pk).exists())
+
+    def test_layout_correction_refuses_adding_mini_barn_trim(self):
+        ShedOption.objects.create(name="Miratec Trim", code="SPOWT")
+        self.config["style"] = "mini-barn"
+        self.config["walls"]["front"] = []
+        self.config["walls"]["right"] = [{"type": "win18x27", "x": 0}]
+        shed = self.create(Shed.Status.ORDERED)
+        token = self.binding(shed)["token"]
+        self.config["walls"]["right"][0]["windowTrim"] = True
+        response = self.post("designer_layout", shed, token)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("windowTrim", response.json()["error"])
+
     def test_layout_correction_refuses_shutter_changes(self):
         shed = self.create(Shed.Status.SOLD)
         token = self.binding(shed)["token"]

@@ -359,7 +359,7 @@ class DesignerUpdateTests(TestCase):
         response = self.update(shed, self.token(shed))
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(shed.option_links.get(option=ned_trim).quantity, 1)
-        self.assertEqual(shed.option_links.get(option=miratec).quantity, 1)
+        self.assertFalse(shed.option_links.filter(option=miratec).exists())
 
         self.config["trimLevel"] = "newengland"
         response = self.update(shed, self.token(shed))
@@ -367,6 +367,31 @@ class DesignerUpdateTests(TestCase):
         self.assertFalse(
             shed.option_links.filter(option__in=[miratec, ned_trim]).exists()
         )
+
+    def test_update_removes_miratec_added_by_default(self):
+        miratec = ShedOption.objects.create(name="Miratec Trim", code="SPOWT")
+        for window in self.config["walls"]["front"]:
+            window["windowTrim"] = True
+        shed = self.create_source()
+        shed.option_links.create(option=miratec, quantity=2)
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(shed.option_links.filter(option=miratec).exists())
+
+    def test_mini_barn_keeps_ned_trim_and_adds_miratec_to_other_windows(self):
+        miratec = ShedOption.objects.create(name="Miratec Trim", code="SPOWT")
+        ned_trim = ShedOption.objects.create(name="NED Trim", code="SONEDWT")
+        self.config["style"] = "mini-barn"
+        self.config["walls"]["right"] = [{"type": "win18x27", "x": x} for x in (-3, 3)]
+        self.config["walls"]["front"] = []
+        shed = self.create_source()
+        shed.option_links.create(option=ned_trim, quantity=1)
+        for window in self.config["walls"]["right"]:
+            window["windowTrim"] = True
+        response = self.update(shed, self.token(shed))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(shed.option_links.get(option=ned_trim).quantity, 1)
+        self.assertEqual(shed.option_links.get(option=miratec).quantity, 1)
 
     def test_inventory_opening_edit_uses_current_options_and_bound_fallback(self):
         shed = self.create_source()

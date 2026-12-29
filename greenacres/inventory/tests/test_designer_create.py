@@ -176,12 +176,43 @@ class DesignerCreateTests(TestCase):
             self.assertEqual(shed.door_location, Shed.DoorLocation.SIDE)
             self.assertEqual(
                 dict(shed.option_links.values_list("option__code", "quantity")),
-                {"SPODD5": 1, "SOW2436": 2, "SPOWT": 2, "SOVS": 1},
+                {"SPODD5": 1, "SOW2436": 2, "SOVS": 1},
             )
             self.assertFalse(
                 shed.option_links.filter(option__name__iexact="Window: 24x26").exists()
             )
             self.assertEqual(FloorplanPlacement.objects.filter(shed=shed).count(), 3)
+
+    def test_miratec_is_only_for_windows_without_default_trim(self):
+        from inventory.designer_import import STYLE_IDS
+
+        ShedOption.objects.create(name="Miratec Window Trim", code="SPOWT")
+        window = {"type": "win18x27", "x": 0}
+        for style in sorted(set(STYLE_IDS.values())):
+            for trimmed in (True, False):
+                with self.subTest(style=style, trimmed=trimmed):
+                    self.config.update(style=style)
+                    if style == "double-wide-garage":
+                        self.config.update(width=24, length=24)
+                    else:
+                        self.config.update(width=12, length=20)
+                    self.config["walls"] = {
+                        "front": [],
+                        "back": [],
+                        "left": [],
+                        "right": [{**window, "windowTrim": trimmed}],
+                    }
+                    response = self.create(Shed.Status.WISH_LIST)
+                    self.assertEqual(response.status_code, 201, response.content)
+                    shed = Shed.objects.get(pk=response.json()["shed_id"])
+                    self.assertEqual(
+                        shed.option_links.filter(option__code="SPOWT").exists(),
+                        style == "mini-barn" and trimmed,
+                    )
+                    self.assertEqual(
+                        shed.window_trim_color or "",
+                        shed.trim_color if trimmed else "",
+                    )
 
     def test_custom_swatches_save_as_custom(self):
         self.config["colors"] = {

@@ -44,6 +44,7 @@ from .designer_option_mapping import (
     opening_keys,
     option_mapping,
     setting_selections,
+    window_trim_included,
 )
 from .models import DesignerCreation, FloorplanPlacement, Shed
 
@@ -322,13 +323,17 @@ def _option_problem(shed, design):
         if key is not None:
             current[key] += assignment.quantity
     keys = {k for k, n in design.items() if n} | {k for k, n in current.items() if n}
+    trim_included = window_trim_included(
+        STYLE_IDS.get(shed.style), "newengland" if shed.NED else "signature"
+    )
 
     def differs(key):
         before, after = current.get(key, 0), design.get(key, 0)
         if isinstance(key, tuple):
             field, _ = key
-            # Deluxe includes window trim. Older sheds may still list it.
-            if field == "windowTrim" and shed.NED:
+            # Only some styles sell window trim as an option. Older sheds may
+            # still list it where it is included.
+            if field == "windowTrim" and trim_included:
                 return False
             # Legacy sheds can have a roof material with no roof option; the
             # roof itself is checked separately by _layout_problem.

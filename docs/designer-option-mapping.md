@@ -28,8 +28,11 @@ remain attached on Designer updates.
   consolidates it into "Window: 24x36", preserving shed quantities and floorplan
   placements. Incompatible per-shed metadata is retained on an uncoded, unmapped
   legacy record and logged for review rather than discarded.
-- Per-window trim: SPOWT (Miratec) on Signature sheds. Deluxe sheds include New
-  England window trim, so the Designer adds no trim option to them. SONEDWT is
+- Per-window trim: SPOWT (Miratec) only when trim is added to a window that has
+  none by default, currently the Mini Barn. Other Signature styles include
+  standard window trim and Deluxe sheds include New England window trim, so the
+  Designer adds no trim option to them. A Designer update removes an SPOWT row
+  from a shed whose style includes trim. SONEDWT is
   for New England trim on a Signature shed; it is added in CrossCut, and a
   Designer update keeps it. Shutters: SOVS (one pair per selected window).
 - Custom swatch colors: saved to CrossCut as Custom. The exact shade is kept in
