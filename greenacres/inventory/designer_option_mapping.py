@@ -28,13 +28,15 @@ for _kind in ("single", "double5", "double6"):
 # matching catalog row; don't translate fiberglass into a wood door.
 for _kind, _hangs in (
     ("single", ("slab", "ph76", "ph80")),
-    ("double5", ("slab",)),
+    ("double5", ("slab", "ph76")),
     ("double6", ("slab", "ph80")),
 ):
     for _lite in ("standard", "4lite", "6lite", "9lite", "11lite", "15lite"):
         if _lite == "15lite" and _kind == "double5":
             continue
         for _hung in _hangs:
+            if _kind == "double5" and _hung == "ph76" and _lite != "standard":
+                continue  # SOD5 is only sold without glass.
             _hang_label = {
                 "slab": "slab",
                 "ph76": "pre-hung 76 in",
@@ -74,7 +76,11 @@ SETTINGS = {
     "workbench": ("Workbench", "interior", "workbench"),
     "shutters": ("Shutters", "shutters", True),
     "window_trim": ("Miratec window trim", "windowTrim", True),
-    "ned_window_trim": ("New England window trim (Signature sheds)", "windowTrim", True),
+    "ned_window_trim": (
+        "New England window trim (Signature sheds)",
+        "windowTrim",
+        True,
+    ),
     "porch": ("Front porch", "porch", True),
     "build_on_site": ("Build on site", "buildOnSite", True),
     "gable_painted": ("Painted shed gable vent", "vents.gable", "painted"),
@@ -156,6 +162,7 @@ CODE_ALIASES = {
     "SPODD5": "double5",
     "SPODD6": "double6",
     "SOD36X76": "single.fiberglass.standard.ph76",
+    "SOD5": "double5.fiberglass.standard.ph76",
     "SOD6": "double6.fiberglass.standard.ph80",
     "SONED3": "ned.single",
     "SODDD5": "ned.double5",
