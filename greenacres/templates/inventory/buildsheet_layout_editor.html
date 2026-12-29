@@ -93,6 +93,7 @@
                         <option value="box">Box (rectangle)</option>
                         <option value="text">Text</option>
                         <option value="floorplan">Designer Floorplan</option>
+                        <option value="logo">Green Acres Logo</option>
                     </select>
                 </div>
                 <div class="mb-2" id="new-elem-text-row" style="display:none;">
@@ -146,6 +147,7 @@
                         <option value="box">Box (rectangle)</option>
                         <option value="text">Text</option>
                         <option value="floorplan">Designer Floorplan</option>
+                        <option value="logo">Green Acres Logo</option>
                     </select>
                 </div>
                 <div class="mb-2" id="props-text-row" style="display:none;">
@@ -332,6 +334,7 @@
         circle: { stroke: "rgba(220,53,69,0.85)",  fill: "rgba(220,53,69,0.12)",  label: "#a00"  },
         box:    { stroke: "rgba(13,110,253,0.85)",  fill: "rgba(13,110,253,0.10)", label: "#003"  },
         floorplan: { stroke: "#64748b", fill: "rgba(255,255,255,0.7)", label: "#334155" },
+        logo:   { stroke: "#006b4f", fill: "rgba(255,255,255,0.7)", label: "#006b4f" },
         text:   { stroke: "rgba(25,135,84,0.85)",   fill: "rgba(25,135,84,0.08)",  label: "#004"  },
     };
     function styleFor(type) { return TYPE_STYLE[type] || TYPE_STYLE.circle; }
@@ -603,7 +606,7 @@
         document.getElementById("props-type").value = elem.type || "circle";
         document.getElementById("props-text").value = elem.text || "";
         document.getElementById("props-text-row").style.display = elem.type === "text" ? "" : "none";
-        document.getElementById("props-options-row").style.display = ["text", "floorplan"].includes(elem.type) ? "none" : "";
+        document.getElementById("props-options-row").style.display = ["text", "floorplan", "logo"].includes(elem.type) ? "none" : "";
         setSelectedOptionIds("props-options", elem.shed_option_ids || []);
         styleButtons.forEach(button => {
             const key = button.dataset.styleKey;
@@ -622,7 +625,7 @@
         document.getElementById("props-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("props-options-row").style.display =
-            ["text", "floorplan"].includes(this.value) ? "none" : "";
+            ["text", "floorplan", "logo"].includes(this.value) ? "none" : "";
         showStyleRows(selectedName, this.value);
     });
 
@@ -648,7 +651,7 @@
         elem.h    = parseInt(document.getElementById("props-h").value, 10) || 10;
         assignOptionsToElement(
             selectedName,
-            ["text", "floorplan"].includes(elem.type) ? [] : selectedOptionIds("props-options")
+            ["text", "floorplan", "logo"].includes(elem.type) ? [] : selectedOptionIds("props-options")
         );
         refreshCanvas();
         setDirty();
@@ -673,18 +676,22 @@
         if (this.value === "floorplan") {
             document.getElementById("new-elem-w").value = 1000;
             document.getElementById("new-elem-h").value = 650;
+        } else if (this.value === "logo") {
+            document.getElementById("new-elem-w").value = 729;
+            document.getElementById("new-elem-h").value = 250;
         }
         document.getElementById("new-elem-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("new-elem-options").closest(".mb-2").style.display =
-            ["text", "floorplan"].includes(this.value) ? "none" : "";
+            ["text", "floorplan", "logo"].includes(this.value) ? "none" : "";
     });
 
     document.getElementById("btn-add-element").addEventListener("click", () => {
         const type = document.getElementById("new-elem-type").value;
-        const optionIds = ["text", "floorplan"].includes(type) ? [] : selectedOptionIds("new-elem-options");
+        const optionIds = ["text", "floorplan", "logo"].includes(type) ? [] : selectedOptionIds("new-elem-options");
         let name = document.getElementById("new-elem-name").value.trim();
         if (!name && type === "floorplan") name = "Designer Floorplan";
+        if (!name && type === "logo") name = "Green Acres Logo";
         if (!name && optionIds.length) name = generatedElementName(optionIds);
         if (!name) {
             showStatus("Choose at least one Shed option or enter a label.", "danger");
@@ -801,7 +808,12 @@
             label.style.fontStyle = elem.italic ? "italic" : "normal";
             label.style.textDecoration = elem.underline ? "underline" : "none";
         }
-        marker.appendChild(label);
+        if (elem.type === "logo") {
+            marker.style.background = `${s.fill} url("{% static 'shed_designer/logo.png' %}") center / contain no-repeat`;
+            marker.title = label.textContent;
+        } else {
+            marker.appendChild(label);
+        }
 
         // Resize handle (bottom-right corner)
         const handle = document.createElement("div");

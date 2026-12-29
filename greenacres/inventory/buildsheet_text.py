@@ -22,6 +22,8 @@ DYNAMIC_TEXT_FIELDS = (
     ("order_date", "Order date"),
     ("pickup_date", "Pickup date"),
     ("load_number", "Load number"),
+    ("reviewer_1_initials", "First reviewer initials"),
+    ("reviewer_2_initials", "Second reviewer initials"),
 )
 
 _DYNAMIC_TEXT_TOKENS = dict(DYNAMIC_TEXT_FIELDS)
@@ -87,6 +89,8 @@ def dynamic_text_values(shed) -> dict[str, str]:
         "order_date": "",
         "pickup_date": "",
         "load_number": "",
+        "reviewer_1_initials": getattr(shed, "reviewer_1_initials", ""),
+        "reviewer_2_initials": getattr(shed, "reviewer_2_initials", ""),
     }
 
     for field_name in ("order_date", "pickup_date"):

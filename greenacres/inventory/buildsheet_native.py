@@ -6,6 +6,7 @@ from reportlab.lib.colors import HexColor, black, white
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from .buildsheet_floorplan import draw_floorplan
+from .buildsheet_logo import draw_logo
 from .buildsheet_style import (
     LINE_WIDTH,
     MARK_WIDTH,
@@ -149,7 +150,9 @@ def validate_native(data):
     for raw in elements:
         if not isinstance(raw, dict):
             raise ValueError("Invalid layout element.")
-        kind = _choice(raw.get("type"), ("text", "box", "option", "table", "floorplan"))
+        kind = _choice(
+            raw.get("type"), ("text", "box", "option", "table", "floorplan", "logo")
+        )
         width = _number(raw.get("w"), 8, PAGE_WIDTH)
         height = _number(raw.get("h"), 8, PAGE_HEIGHT)
         element = {
@@ -159,7 +162,7 @@ def validate_native(data):
             "w": width,
             "h": height,
         }
-        if kind == "floorplan":
+        if kind in {"floorplan", "logo"}:
             normalized.append(element)
             continue
         element.update(style_values(raw))
@@ -399,6 +402,9 @@ def _draw_element(pdf, element, index, shed, selected, values):
         pdf.setLineWidth(STANDARD_WIDTHS[LINE_WIDTH])
         draw_floorplan(pdf, rect, shed)
         return
+    if kind == "logo":
+        draw_logo(pdf, rect)
+        return
     if kind == "table":
         _table(pdf, element, index, selected, rect, values)
         parts = {part: code for part, _, _, code, _ in custom_paints(shed)}
@@ -423,7 +429,12 @@ def _draw_element(pdf, element, index, shed, selected, values):
 
     label = substitute_dynamic_text(element["text"], values)
     if has_notes_token(element["text"]):
-        return draw_notes(pdf, label, rect, element, element["font_size"])
+        overflow = draw_notes(pdf, label, rect, element, element["font_size"])
+        if kind == "box" and not overflow:
+            # Drawn last because the notes clear their own background.
+            pdf.setStrokeColor(black)
+            pdf.rect(*rect, fill=0)
+        return overflow
     ink = black
     if kind == "box":
         filled = element["style"] == "filled"
