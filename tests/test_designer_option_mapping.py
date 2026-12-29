@@ -47,7 +47,11 @@ def option(name, code=None, designer_mapping=""):
         ("Renamed ramp", "SOR6", None),
         ("56-inch Painted Double Door", "SPODD54", None),
         ("3' Dutch Door", "SODD3", None),
-        ("5' Prehung Door W/o Window", "SOD5", None),
+        (
+            "5' Prehung Door W/o Window",
+            "SOD5",
+            "double5.fiberglass.standard.ph76",
+        ),
         ("24″ × 36″ Window", None, "win24x36"),
         ("5′ Double Doors", None, "double5"),
     ],

@@ -122,6 +122,22 @@ const prehung = { ...normalizeDoor({ type: 'single', finish: 'fiberglass', hung:
 assert.match(placementProblem(s, 'back', { ...prehung, x: -7 }), /too tall/);
 s.wallRaise = 6;
 assert.equal(placementProblem(s, 'back', { ...prehung, x: -7 }), '');
+// EBMS SOD5: the 5' pre-hung needs walls raised 6" in a side wall, or a dormer over it.
+const sod5 = { ...normalizeDoor({ type: 'double5', finish: 'fiberglass', hung: 'ph76' }), x: 0 };
+assert.equal(sod5.hung, 'ph76');
+assert.equal(normalizeDoor({ ...sod5, lite: '9lite' }).hung, 'slab');
+for (const trimLevel of ['signature', 'newengland']) {
+  const plain = { ...prepareImport(payload([], { style: 'cape-cod', width: 12, length: 20, trimLevel }), defaults), dormer: 'none' };
+  for (const wall of ['front', 'back']) {
+    assert.match(placementProblem(plain, wall, sod5), /too tall/);
+    assert.equal(placementProblem({ ...plain, wallRaise: 6 }, wall, sod5), '');
+  }
+  assert.equal(placementProblem(plain, 'left', sod5), '');
+  const dormered = { ...plain, dormer: 'transom' };
+  assert.equal(placementProblem(dormered, 'front', sod5), '');
+  assert.match(placementProblem(dormered, 'front', { ...sod5, x: 5 }), /too tall/);
+  assert.match(placementProblem(dormered, 'back', sod5), /too tall/);
+}
 // A Mini Barn never takes a door on its low side walls.
 s = prepareImport(payload([], { style: 'mini-barn' }), defaults);
 for (const wall of ['front', 'back']) for (const door of standardDoors) {

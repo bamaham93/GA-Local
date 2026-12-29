@@ -53,13 +53,26 @@ const HANG = {
   ph76: { name: 'Pre-hung 36" × 76"', h: PREHUNG_HEIGHT.ph76 },
   ph80: { name: 'Pre-hung 36" × 80"', h: PREHUNG_HEIGHT.ph80 },
 };
-/** Install options per door size: pre-hung singles are 36x76 or 36x80, 6' doubles 72x80. */
-export function hangOptions(type) {
+/** Install options per door size: pre-hung singles are 36x76 or 36x80, 5' doubles 60x76, 6' doubles 72x80.
+ * The 5' pre-hung (EBMS SOD5) is only sold without glass. */
+export function hangOptions(type, lite = 'standard') {
+  if (type === 'double5' && lite === 'standard') return [{ id: 'slab', name: 'Slab' }, { id: 'ph76', name: 'Pre-hung 60" × 76"' }];
   if (type === 'single') return ['slab', 'ph76', 'ph80'].map((id) => ({ id, name: HANG[id].name }));
   if (type === 'double6') return [{ id: 'slab', name: 'Slab' }, { id: 'ph80', name: 'Pre-hung 72" × 80"' }];
   return [{ id: 'slab', name: 'Slab' }];
 }
-export const liteOptions = (type) => DOOR_LITES.filter((l) => !l.only || l.only.includes(type));
+/** Fiberglass doors offered as their own "add" buttons. Glass design is picked on the door afterwards. */
+export const FIBERGLASS_DOORS = [
+  { id: 'fg-single', type: 'single', hung: 'slab', short: "3' Fiberglass" },
+  { id: 'fg-double5', type: 'double5', hung: 'slab', short: "5' Fiberglass" },
+  { id: 'fg-double6', type: 'double6', hung: 'slab', short: "6' Fiberglass" },
+  { id: 'ph-single76', type: 'single', hung: 'ph76', short: '36×76 Pre-hung' },
+  { id: 'ph-single80', type: 'single', hung: 'ph80', short: '36×80 Pre-hung' },
+  { id: 'ph-double5', type: 'double5', hung: 'ph76', short: '60×76 Pre-hung' },
+  { id: 'ph-double6', type: 'double6', hung: 'ph80', short: '72×80 Pre-hung' },
+];
+export const liteOptions = (type, hung = 'slab') => DOOR_LITES.filter((l) => (!l.only || l.only.includes(type))
+  && (type !== 'double5' || hung !== 'ph76' || l.id === 'standard'));
 export const isDoor = (type) => OPENING_TYPES[type]?.kind === 'door';
 export const isPrehung = (o) => isDoor(o.type) && o.finish === 'fiberglass' && o.hung && o.hung !== 'slab';
 
@@ -67,6 +80,21 @@ export const isPrehung = (o) => isDoor(o.type) && o.finish === 'fiberglass' && o
 export function doorHeight(o) {
   if (isPrehung(o)) return HANG[o.hung].h;
   return OPENING_TYPES[o.type].h;
+}
+
+/* EBMS SOD5, the 5' pre-hung: "Must raise walls 6\" for this to fit in side wall, or have a dormer".
+   That is a 7' wall: the standard 6'6" raised 6". */
+const DOUBLE5_PREHUNG_SIDE_WALL = 7;
+// Half widths of the dormers drawn in shed.js, centered on the front wall
+const dormerHalf = (dormer) => (dormer === 'reverse_gable' ? 2.7 : 4);
+
+/** Wall height (feet) a pre-hung door needs. `head` is the clearance above it, `s` the design. */
+export function prehungWallHeight(o, wall, s, head) {
+  const height = doorHeight(o) + head;
+  if (o.type !== 'double5' || !['front', 'back'].includes(wall)) return height;
+  const underDormer = wall === 'front' && s.dormer && s.dormer !== 'none'
+    && Math.abs(o.x) + OPENING_TYPES.double5.w / 2 <= dormerHalf(s.dormer) + 1e-6;
+  return underDormer ? 0 : Math.max(height, DOUBLE5_PREHUNG_SIDE_WALL);
 }
 
 /* Shortest a standard (not pre-hung) door is made to fit under a low wall. The 3D model draws doors as
@@ -89,7 +117,7 @@ export function normalizeDoor(o) {
   const d = { finish: 'wood', lite: 'standard', hung: 'slab', ...o };
   if (!DOOR_FINISHES.some((f) => f.id === d.finish)) d.finish = 'wood';
   if (!liteOptions(d.type).some((l) => l.id === d.lite)) d.lite = 'standard';
-  if (!hangOptions(d.type).some((h) => h.id === d.hung)) d.hung = 'slab';
+  if (!hangOptions(d.type, d.lite).some((h) => h.id === d.hung)) d.hung = 'slab';
   return d;
 }
 

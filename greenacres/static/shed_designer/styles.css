@@ -246,7 +246,7 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .switch-opt.locked { opacity: 0.45; cursor: not-allowed; }
 .tile-tag { display: block; font-size: 12px; line-height: 16px; color: var(--green); font-weight: 400; }
 .switch-opt.sel { background: var(--green); color: var(--white); }
-.wall-tabs + .g-label, .op-list + .g-label, .group .desc + .g-label { margin-top: 20px; }
+.wall-tabs + .g-label, .op-list + .g-label, .add-grid + .g-label, .group .desc + .g-label { margin-top: 20px; }
 .wall-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .wall-tab { height: 50px; border-radius: var(--radius); background: var(--tile-bg); border: 1px solid transparent; font-size: 15px; font-weight: 400; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .wall-tab small { font-size: 12px; line-height: 16px; font-weight: 300; color: var(--muted); }

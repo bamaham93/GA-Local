@@ -7,7 +7,7 @@ import { initDeliveryEstimate } from './delivery-estimate.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, isCustomColor, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, placementCandidates, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
-  DOOR_FINISHES, liteOptions, hangOptions, isDoor, isPrehung, doorHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
+  DOOR_FINISHES, FIBERGLASS_DOORS, liteOptions, hangOptions, isDoor, isPrehung, prehungWallHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
 import { DEFAULT_DESIGN as DEFAULT, designWalls, modelConfigOf } from './model-config.js';
 import { initReport } from './report.js';
@@ -138,7 +138,7 @@ function fitPrehungDoors(s) {
     const head = (wall === 'front' || wall === 'back') ? DOOR_HEAD_ROOM[level] : DOOR_HEAD_ROOM.signature;
     list.forEach((o, i) => {
       if (!isPrehung(o)) return;
-      const need = Math.max(0, (doorHeight(o) + head - wallH) * 12); // inches of raise needed
+      const need = Math.max(0, (prehungWallHeight(o, wall, s, head) - wallH) * 12); // inches of raise needed
       if (need > WALL_RAISES[WALL_RAISES.length - 1].id + 1e-6) tooTall.push([wall, i]);
       else needIn = Math.max(needIn, need);
     });
@@ -157,6 +157,17 @@ function fitPrehungDoors(s) {
   return note;
 }
 
+/** On an imported shed, removing a dormer or changing trim can leave a pre-hung door too tall. Raise the walls for it. */
+function keepPrehungDoors(s, before) {
+  if (!s.sourceImport) return '';
+  const current = s.wallRaise || 0;
+  for (const [wall, list] of Object.entries(s.walls)) list.forEach((o, i) => {
+    if (!isPrehung(o) || placementProblem({ ...before, walls: s.walls }, wall, o, i)) return;
+    s.wallRaise = raiseForDoor(s, wall, o, i) ?? s.wallRaise;
+  });
+  return (s.wallRaise || 0) > current ? raiseNote(s.wallRaise) : '';
+}
+
 function change(patch, quiet = false) {
   undoStack.push(structuredClone(state));
   if (undoStack.length > 50) undoStack.shift();
@@ -166,7 +177,7 @@ function change(patch, quiet = false) {
     state.dormer = 'none';
     toast('The previous dormer is unavailable on this style and was removed.');
   }
-  const note = fixChoices(state);
+  const note = fixChoices(state) || keepPrehungDoors(state, previous);
   if (note && !quiet) toast(note);
   if ('width' in patch || 'length' in patch || 'shutters' in patch || 'style' in patch || 'walls' in patch) {
     if (state.sourceImport) recheckImportedWalls(state);
@@ -284,7 +295,8 @@ function renderSections() {
         <button class="op-btn" data-move="1" data-idx="${i}" aria-label="Move right" title="Move right">›</button>
         <button class="op-btn del" data-remove="${i}" aria-label="Remove" title="Remove">×</button>
       </div>`).join('')}</div>` : '<p class="desc">No doors or windows on this wall yet.</p>'}
-      ${sideUnavailable ? '<p class="desc note">Mini Barns do not allow doors or windows on the side walls. Use either gable end.</p>' : `${label('Add to this wall')}<div class="add-grid">${Object.entries(OPENING_TYPES).filter(([id]) => id !== 'win18x36' || offers.win18x36).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>`}
+      ${sideUnavailable ? '<p class="desc note">Mini Barns do not allow doors or windows on the side walls. Use either gable end.</p>' : `${label('Add to this wall')}<div class="add-grid">${Object.entries(OPENING_TYPES).filter(([id]) => id !== 'win18x36' || offers.win18x36).map(([id, t]) => `<button class="add-btn" data-add="${id}" title="Add a ${esc(t.name)}">+ ${esc(t.short)}</button>`).join('')}</div>
+      ${label('Fiberglass & pre-hung doors')}<div class="add-grid">${FIBERGLASS_DOORS.map((d) => `<button class="add-btn" data-add-door="${d.id}" title="Add a ${esc(doorDetails({ ...d, finish: 'fiberglass', lite: 'standard' }))} door">+ ${esc(d.short)}</button>`).join('')}</div>`}
     </div>
     <p class="desc note">Choose trim and shutters separately for each window.</p>${garageOptions()}`;
 
@@ -499,6 +511,11 @@ $('#sections').addEventListener('click', (e) => {
   if (d.toggle) { open.has(d.toggle) ? open.delete(d.toggle) : open.add(d.toggle); refreshUI(); return; }
   if (d.wall) { selectedWall = d.wall; refreshUI(); return; }
   if (d.add) { addOpening(d.add); return; }
+  if (d.addDoor) {
+    const { type, hung } = FIBERGLASS_DOORS.find((door) => door.id === d.addDoor);
+    addOpening(type, { finish: 'fiberglass', hung });
+    return;
+  }
   if (d.move) { moveOpening(+d.idx, +d.move); return; }
   if (d.remove) {
     const list = state.walls[selectedWall].filter((_, i) => i !== +d.remove);
@@ -587,7 +604,7 @@ $('#sections').addEventListener('input', (e) => { if (e.target.id === 'notes') {
 function doorOptions(o, i) {
   const sel = (opt, list, cur, aria) => `<select class="door-sel" data-door-opt="${opt}" data-idx="${i}" aria-label="${aria}">${list.map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
   const fg = o.finish === 'fiberglass';
-  return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type), o.lite, 'Glass design') + sel('hung', hangOptions(o.type), o.hung, 'Slab or pre-hung') : ''}</span>`;
+  return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type, o.hung), o.lite, 'Glass design') + sel('hung', hangOptions(o.type, o.lite), o.hung, 'Slab or pre-hung') : ''}</span>`;
 }
 function windowOptionPicker(o, i) {
   const current = o.windowTrim ? (o.shutters ? 'both' : 'trim') : (o.shutters ? 'shutters' : 'none');
@@ -613,13 +630,36 @@ $('#sections').addEventListener('change', (e) => {
   if (custom) { change({ colors: { ...state.colors, [custom.dataset.customColor]: custom.value } }); return; }
   const s = e.target.closest('[data-door-opt]');
   if (!s) return;
-  const list = state.walls[selectedWall].map((o, k) => (k === +s.dataset.idx ? normalizeDoor({ ...o, [s.dataset.doorOpt]: s.value }) : o));
-  change({ walls: { ...state.walls, [selectedWall]: list } });
+  const i = +s.dataset.idx;
+  const door = normalizeDoor({ ...state.walls[selectedWall][i], [s.dataset.doorOpt]: s.value });
+  const patch = { walls: { ...state.walls, [selectedWall]: state.walls[selectedWall].map((o, k) => (k === i ? door : o)) } };
+  // An imported shed takes openings that don't fit off the wall, so make room for the chosen door first.
+  if (state.sourceImport && isPrehung(door)) {
+    const raise = raiseForDoor(state, selectedWall, door, i);
+    if (raise === null) { toast(placementProblem(state, selectedWall, door, i)); render(); return; }
+    raiseWalls(patch, raise);
+  }
+  change(patch);
 });
 /* ---------- Doors & windows on the selected wall ---------- */
 const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
 
-function addOpening(type) {
+/** Smallest wall raise (never below the current one) that lets a door go here, or null if none does. */
+function raiseForDoor(s, wall, door, ignore = -1) {
+  const raise = WALL_RAISES.find((r) => r.id >= (s.wallRaise || 0) && !placementProblem({ ...s, wallRaise: r.id }, wall, door, ignore));
+  return raise ? raise.id : null;
+}
+
+const raiseNote = (raise) => `Pre-hung doors need taller walls: wall raise set to ${raise}"`;
+
+/** Add a needed wall raise to a change and say so: the raise is a priced option. */
+function raiseWalls(patch, raise) {
+  if (raise <= (state.wallRaise || 0)) return;
+  patch.wallRaise = raise;
+  toast(raiseNote(raise));
+}
+
+function addOpening(type, doorChoice = {}) {
   if (styleOf(state.style).sideOpenings === false && ['front', 'back'].includes(selectedWall)) {
     toast('Mini Barns do not allow doors or windows on the side walls. Use either gable end.');
     return;
@@ -627,14 +667,25 @@ function addOpening(type) {
   const list = state.walls[selectedWall] || [];
   const len = wallLength(selectedWall, state.length, state.width);
   const windowOptions = isWindow(type) ? { windowTrim: styleOf(state.style).windowTrimDefault !== false, shutters: false } : {};
-  const suggestion = state.sourceImport ? suggestedPlacement(state, { opening: { type, ...windowOptions }, preferredWall: selectedWall }) : null;
-  const x = state.sourceImport ? (suggestion?.wall === selectedWall ? suggestion.x : null) : findSpot(list, { type, ...windowOptions }, len, state.shutters, 0, state.tightFitWalls?.includes(selectedWall));
+  const wanted = normalizeDoor({ type, ...windowOptions, ...doorChoice });
+  const prehung = isPrehung(wanted);
+  // Pre-hung doors have fixed heights, so look for a spot at each wall raise, smallest first.
+  const raises = prehung ? WALL_RAISES.map((r) => r.id).filter((r) => r >= (state.wallRaise || 0)) : [state.wallRaise];
+  let x = null;
+  if (state.sourceImport) {
+    for (const wallRaise of raises) {
+      const suggestion = suggestedPlacement({ ...state, wallRaise }, { opening: wanted, preferredWall: selectedWall });
+      if (suggestion?.wall === selectedWall) { x = suggestion.x; break; }
+    }
+  } else x = findSpot(list, wanted, len, state.shutters, 0, state.tightFitWalls?.includes(selectedWall));
   if (x === null) { toast(`No room with the current clearances for a ${OPENING_TYPES[type].name.toLowerCase()} on the ${wallLabel(selectedWall)}. Review trim/shutters or ask staff to review tight fit.`); return; }
-  const opening = normalizeDoor({ type, x, ...windowOptions });
+  const opening = { ...wanted, x };
   const candidateState = type === 'garage' ? { ...state, walls: { ...state.walls, [selectedWall]: [...list, opening] } } : state;
-  const problem = placementProblem(candidateState, selectedWall, opening, type === 'garage' ? list.length : -1);
+  const raise = prehung ? raiseForDoor(state, selectedWall, opening) : null;
+  const problem = raise === null ? placementProblem(candidateState, selectedWall, opening, type === 'garage' ? list.length : -1) : '';
   if (problem) { toast(problem); return; }
   const patch = { walls: { ...state.walls, [selectedWall]: [...list, opening] } };
+  if (prehung) raiseWalls(patch, raise);
   if (type === 'garage' && !hasGarage(state.walls)) {
     const before = currentWalls();
     const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });

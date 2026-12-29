@@ -2,7 +2,7 @@
 import { STYLES } from './data.js';
 import { heightAt as roofHeightAt, roofProfile } from './geometry.js';
 import { wallHeights, openingRules } from './settings.js';
-import { OPENING_TYPES, WALLS, fits, placementCandidates, wallLength, openingWidth, isWindow, minDoorHeight, minGarageHeight, normalizeDoor } from './openings.js';
+import { OPENING_TYPES, WALLS, fits, placementCandidates, wallLength, openingWidth, isWindow, minDoorHeight, isPrehung, prehungWallHeight, minGarageHeight, normalizeDoor } from './openings.js';
 
 const emptyWalls = () => Object.fromEntries(WALLS.map(({ id }) => [id, []]));
 const styleOf = s => STYLES.find(st => st.id === s.style);
@@ -36,7 +36,8 @@ export function placementProblem(s, wall, opening, ignore = -1) {
   const top = Math.min(heightAt(s, wall, opening.x - half), heightAt(s, wall, opening.x + half));
   const height = spec.kind === 'door' ? minDoorHeight(opening, style)
     : spec.kind === 'garage' ? minGarageHeight(style) : spec.h;
-  if (height + head > top + 1e-6) return 'The opening is too tall here. Use a taller wall, smaller opening or a position closer to the gable center.';
+  const needed = isPrehung(opening) ? prehungWallHeight(opening, wall, s, head) : height + head;
+  if (needed > top + 1e-6) return 'The opening is too tall here. Use a taller wall, smaller opening or a position closer to the gable center.';
   for (const [a, as, b, bs] of corners) {
     const ownSide = wall === a ? as : wall === b ? bs : null;
     if (ownSide === null) continue;
