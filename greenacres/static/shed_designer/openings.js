@@ -82,19 +82,20 @@ export function doorHeight(o) {
   return OPENING_TYPES[o.type].h;
 }
 
-/* EBMS SOD5, the 5' pre-hung: "Must raise walls 6\" for this to fit in side wall, or have a dormer".
-   That is a 7' wall: the standard 6'6" raised 6". */
-const DOUBLE5_PREHUNG_SIDE_WALL = 7;
+/* EBMS SOD36X76 and SOD5, the 76" pre-hungs: "Must raise walls 6\" for this to fit in side wall, or have a
+   dormer". That is a 7' wall: the standard 6'6" raised 6". */
+const PREHUNG76_SIDE_WALL = 7;
 // Half widths of the dormers drawn in shed.js, centered on the front wall
 const dormerHalf = (dormer) => (dormer === 'reverse_gable' ? 2.7 : 4);
 
-/** Wall height (feet) a pre-hung door needs. `head` is the clearance above it, `s` the design. */
-export function prehungWallHeight(o, wall, s, head) {
+/** Wall height (feet) a pre-hung door needs. `head` is the clearance above it, `s` the design.
+ * A door already recorded in CrossCut only has to fit, so it stays on the wall it was ordered for. */
+export function prehungWallHeight(o, wall, s, head, recorded = false) {
   const height = doorHeight(o) + head;
-  if (o.type !== 'double5' || !['front', 'back'].includes(wall)) return height;
+  if (recorded || o.hung !== 'ph76' || !['front', 'back'].includes(wall)) return height;
   const underDormer = wall === 'front' && s.dormer && s.dormer !== 'none'
-    && Math.abs(o.x) + OPENING_TYPES.double5.w / 2 <= dormerHalf(s.dormer) + 1e-6;
-  return underDormer ? 0 : Math.max(height, DOUBLE5_PREHUNG_SIDE_WALL);
+    && Math.abs(o.x) + OPENING_TYPES[o.type].w / 2 <= dormerHalf(s.dormer) + 1e-6;
+  return underDormer ? 0 : Math.max(height, PREHUNG76_SIDE_WALL);
 }
 
 /* Shortest a standard (not pre-hung) door is made to fit under a low wall. The 3D model draws doors as
