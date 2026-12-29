@@ -36,7 +36,7 @@ export function placementProblem(s, wall, opening, ignore = -1) {
   const top = Math.min(heightAt(s, wall, opening.x - half), heightAt(s, wall, opening.x + half));
   const height = spec.kind === 'door' ? minDoorHeight(opening, style)
     : spec.kind === 'garage' ? minGarageHeight(style) : spec.h;
-  const needed = isPrehung(opening) ? prehungWallHeight(opening, wall, s, head) : height + head;
+  const needed = isPrehung(opening) ? prehungWallHeight(opening, wall, s, head, !!(s.sourceImport && opening.assignment_id)) : height + head;
   if (needed > top + 1e-6) return 'The opening is too tall here. Use a taller wall, smaller opening or a position closer to the gable center.';
   for (const [a, as, b, bs] of corners) {
     const ownSide = wall === a ? as : wall === b ? bs : null;

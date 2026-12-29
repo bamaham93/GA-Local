@@ -131,7 +131,7 @@ def test_mini_barn_never_gets_a_door_too_tall_for_it(page, live_server):
 @pytest.mark.parametrize(
     "deluxe, hung, wall_raise",
     [
-        (False, "ph76", 0),
+        (False, "ph76", 6),
         (False, "ph80", 6),
         (True, "ph76", 6),
         (True, "ph80", 12),
@@ -252,3 +252,30 @@ def test_removing_the_dormer_raises_the_walls_and_keeps_the_door(page, live_serv
     assert not state["unplaced"]
     assert state["wallRaise"] == 6
     expect(page.locator("#toast")).to_contain_text('wall raise set to 6"')
+
+
+def test_recorded_36x76_door_stays_on_a_side_wall_with_a_reminder(page, live_server):
+    login(page, live_server)
+    pk = crosscut_shed("prehung", deluxe=False)
+
+    def swap():
+        from inventory.models import ShedOption, ShedOptionAssignment
+
+        ShedOptionAssignment.objects.filter(shed_id=pk).update(
+            option=ShedOption.objects.get(code="SOD36X76")
+        )
+
+    in_database(swap)
+    open_crosscut_shed(page, live_server, pk)
+    state = design_state(page)
+    assert [o["hung"] for o in state["walls"]["front"]] == ["ph76"]
+    assert not state.get("wallRaise")
+    expect(page.locator("#panel")).to_contain_text("Check the wall raise")
+
+    # Unrelated changes leave it alone.
+    open_wall(page, "back")
+    page.locator('[data-add="win18x27"]').click()
+    state = design_state(page)
+    assert [o["hung"] for o in state["walls"]["front"]] == ["ph76"]
+    assert not state["unplaced"]
+    assert not state.get("wallRaise")

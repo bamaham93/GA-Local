@@ -157,12 +157,15 @@ function fitPrehungDoors(s) {
   return note;
 }
 
+/** Check a door as if it were being added now, even when CrossCut already has it recorded. */
+const asNew = (o) => ({ ...o, assignment_id: undefined });
+
 /** On an imported shed, removing a dormer or changing trim can leave a pre-hung door too tall. Raise the walls for it. */
 function keepPrehungDoors(s, before) {
   if (!s.sourceImport) return '';
   const current = s.wallRaise || 0;
   for (const [wall, list] of Object.entries(s.walls)) list.forEach((o, i) => {
-    if (!isPrehung(o) || placementProblem({ ...before, walls: s.walls }, wall, o, i)) return;
+    if (!isPrehung(o) || placementProblem({ ...before, walls: s.walls }, wall, asNew(o), i)) return;
     s.wallRaise = raiseForDoor(s, wall, o, i) ?? s.wallRaise;
   });
   return (s.wallRaise || 0) > current ? raiseNote(s.wallRaise) : '';
@@ -289,6 +292,7 @@ function renderSections() {
       ${document.body.dataset.canManageColors === 'true' ? `<label class="desc"><input type="checkbox" data-tight-fit ${state.tightFitWalls?.includes(selectedWall) ? 'checked' : ''}> Review tight fit on this wall</label>` : ''}
       ${state.tightFitWalls?.includes(selectedWall) ? '<p class="desc note">Tight fit: nominal openings only. Trim, shutters and corner clearances need staff review before ordering. This is not construction approval.</p>' : ''}
       ${onWall.some((o, i) => placementProblem(state, selectedWall, o, i)) ? '<p class="desc note">Existing placements need review under the current rules. Edit their positions or options; they have been retained.</p>' : ''}
+      ${onWall.some((o, i) => isPrehung(o) && !placementProblem(state, selectedWall, o, i) && placementProblem(state, selectedWall, asNew(o), i)) ? '<p class="desc note">This pre-hung door needs walls raised 6" in a side wall, or a dormer over it. Check the wall raise before ordering.</p>' : ''}
       ${onWall.length ? `<div class="op-list">${onWall.map((o, i) => `<div class="op-row">
         <span class="op-name">${OPENING_TYPES[o.type].name}<small>${positionText(o.x)}</small><label class="desc">Inches from center<input class="field" type="number" step="any" data-opening-offset="${i}" aria-label="Opening ${i + 1} inches from center" value="${Number((o.x * 12).toFixed(6))}"></label>${isDoor(o.type) ? doorOptions(o, i) : isWindow(o.type) ? windowOptionPicker(o, i) : ''}</span>
         <button class="op-btn" data-move="-1" data-idx="${i}" aria-label="Move left" title="Move left">‹</button>
@@ -658,7 +662,7 @@ const wallLabel = (id) => WALLS.find((w) => w.id === id).name.toLowerCase();
 
 /** Smallest wall raise (never below the current one) that lets a door go here, or null if none does. */
 function raiseForDoor(s, wall, door, ignore = -1) {
-  const raise = WALL_RAISES.find((r) => r.id >= (s.wallRaise || 0) && !placementProblem({ ...s, wallRaise: r.id }, wall, door, ignore));
+  const raise = WALL_RAISES.find((r) => r.id >= (s.wallRaise || 0) && !placementProblem({ ...s, wallRaise: r.id }, wall, asNew(door), ignore));
   return raise ? raise.id : null;
 }
 

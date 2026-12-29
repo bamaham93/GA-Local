@@ -120,24 +120,32 @@ assert.equal(s.walls.back[0].type, 'double6');
 // Pre-hung doors have a fixed height, so they still need a taller wall or a raise.
 const prehung = { ...normalizeDoor({ type: 'single', finish: 'fiberglass', hung: 'ph76' }), x: 0 };
 assert.match(placementProblem(s, 'back', { ...prehung, x: -7 }), /too tall/);
-s.wallRaise = 6;
+s.wallRaise = 12;
 assert.equal(placementProblem(s, 'back', { ...prehung, x: -7 }), '');
-// EBMS SOD5: the 5' pre-hung needs walls raised 6" in a side wall, or a dormer over it.
+// EBMS SOD36X76 and SOD5: the 76" pre-hungs need walls raised 6" in a side wall, or a dormer over it.
 const sod5 = { ...normalizeDoor({ type: 'double5', finish: 'fiberglass', hung: 'ph76' }), x: 0 };
 assert.equal(sod5.hung, 'ph76');
+const sod36 = { ...prehung, x: 0 };
 assert.equal(normalizeDoor({ ...sod5, lite: '9lite' }).hung, 'slab');
-for (const trimLevel of ['signature', 'newengland']) {
+for (const door of [sod36, sod5]) for (const trimLevel of ['signature', 'newengland']) {
   const plain = { ...prepareImport(payload([], { style: 'cape-cod', width: 12, length: 20, trimLevel }), defaults), dormer: 'none' };
   for (const wall of ['front', 'back']) {
-    assert.match(placementProblem(plain, wall, sod5), /too tall/);
-    assert.equal(placementProblem({ ...plain, wallRaise: 6 }, wall, sod5), '');
+    assert.match(placementProblem(plain, wall, door), /too tall/);
+    assert.equal(placementProblem({ ...plain, wallRaise: 6 }, wall, door), '');
   }
-  assert.equal(placementProblem(plain, 'left', sod5), '');
+  assert.equal(placementProblem(plain, 'left', door), '');
   const dormered = { ...plain, dormer: 'transom' };
-  assert.equal(placementProblem(dormered, 'front', sod5), '');
-  assert.match(placementProblem(dormered, 'front', { ...sod5, x: 5 }), /too tall/);
-  assert.match(placementProblem(dormered, 'back', sod5), /too tall/);
+  assert.equal(placementProblem(dormered, 'front', door), '');
+  assert.match(placementProblem(dormered, 'front', { ...door, x: 5 }), /too tall/);
+  assert.match(placementProblem(dormered, 'back', door), /too tall/);
 }
+// A 36x76 already recorded on an unraised side wall stays there; the truck drawings use this too.
+const recorded = option(77, 'single', [{ wall: 'front', x: 0 }]);
+recorded.opening_details = { type: 'single', finish: 'fiberglass', lite: 'standard', hung: 'ph76' };
+s = prepareImport(payload([recorded], { style: 'cape-cod', width: 12, length: 20, trimLevel: 'signature' }), defaults);
+assert.equal(s.unplaced.length, 0);
+assert.equal(s.walls.front[0].hung, 'ph76');
+assert.match(placementProblem(s, 'front', { ...s.walls.front[0], assignment_id: undefined }, 0), /too tall/);
 // A Mini Barn never takes a door on its low side walls.
 s = prepareImport(payload([], { style: 'mini-barn' }), defaults);
 for (const wall of ['front', 'back']) for (const door of standardDoors) {
