@@ -108,7 +108,28 @@ async function handleFetch(request) {
     }
   }
 
-  // ----- Static assets -- cache-first, fall back to network -----
+  // ----- Our own scripts and styles -- network-first -----
+  // Their URLs do not change between deploys, so a cached copy could be out
+  // of date for good. `no-cache` makes the browser check its own copy too.
+  if (url.pathname.startsWith('/static/') && !url.pathname.startsWith('/static/vendor/')) {
+    try {
+      const networkResponse = await fetch(request, { cache: 'no-cache' });
+      if (networkResponse.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        cache.put(request, networkResponse.clone());
+      }
+      return networkResponse;
+    } catch (_err) {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+      return new Response('Asset unavailable offline', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+  }
+
+  // ----- Vendored libraries and icons -- cache-first, fall back to network -----
   const isStatic =
     url.pathname.startsWith('/static/') ||
     request.url.match(/\.(css|js|png|jpg|jpeg|gif|svg|ico|woff|woff2)$/);

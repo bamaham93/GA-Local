@@ -35,7 +35,7 @@ class BadPicture(Exception):
 
 
 def picture_frame(visualization):
-    """The part of the side view, in feet, that a side picture must show."""
+    """What the side and top pictures must show, in feet. Both cover the same length."""
     top, lower = visualization["decks"]
     boxes = [(deck, box) for deck in (top, lower) for box in deck["boxes"]]
     highest = max(
@@ -48,7 +48,13 @@ def picture_frame(visualization):
     farthest = max(
         top["length"] + lower["length"], top["used"], top["length"] + lower["used"]
     )
-    return {"x_from": -4, "x_to": farthest + 3, "height": highest + 3}
+    widest = max([8.5] + [float(box.get("width") or 8) for _, box in boxes])
+    return {
+        "x_from": -4,
+        "x_to": farthest + 3,
+        "height": highest + 3,
+        "half_width": widest / 2 + 2,  # room for door sizes outside the walls
+    }
 
 
 def load_drawing(load, visualization=None):

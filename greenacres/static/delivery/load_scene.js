@@ -384,12 +384,15 @@ export class LoadScene {
     this.renderer.forceContextLoss();
   }
 
-  /** A JPEG of the plan. `side` is a flat view from the driver's side covering drawing.frame, which the PDF
-   *  labels itself. `view` is from the passenger side, where doors and dormers face, with its own labels.
-   *  `email` is the same view with the T1 and L1 positions that the email's text uses. */
+  /** A JPEG of the plan. `side` (from the driver's side) and `top` (floorplans, as in Top view) are flat, cover
+   *  drawing.frame and are labeled by the PDF. `guide` is at an angle from the driver's side, as Load Review opens.
+   *  `email` is from the passenger side, with a title and the T1 and L1 positions that the email's text uses. */
   picture(name, { plan, frame, title }) {
     this.build(plan);
-    return name === 'side' ? this.sidePicture(frame) : this.viewPicture(plan, title, name === 'email');
+    this.showFloorplans(name === 'top');
+    if (name === 'side') return this.sidePicture(frame);
+    if (name === 'top') return this.topPicture(frame);
+    return name === 'email' ? this.viewPicture(plan, { title, codes: true }) : this.viewPicture(plan, { driver: true });
   }
 
   render(camera, width, height) {
@@ -409,11 +412,21 @@ export class LoadScene {
     return this.render(camera, width, Math.round(width * height / (to - from))).toDataURL('image/jpeg', 0.9);
   }
 
-  viewPicture(plan, title, codes) {
-    const width = 1600, margin = 40, header = 110, labels = 130;
+  topPicture({ x_from: from, x_to: to, half_width: half }) {
+    const width = 2000, camera = new THREE.OrthographicCamera((from - to) / 2, (to - from) / 2, half, -half, 1, 300);
+    camera.position.set((from + to) / 2, 100, 0);
+    camera.up.set(0, 0, -1); // passenger side at the top, as in Top view
+    // Print gable door sizes over the shading for the gap they sit in.
+    this.load.traverse((o) => { if (o.name === 'door-width') { o.renderOrder = 1; o.material.depthTest = false; } });
+    camera.lookAt((from + to) / 2, 0, 0);
+    return this.render(camera, width, Math.round(width * 2 * half / (to - from))).toDataURL('image/jpeg', 0.9);
+  }
+
+  viewPicture(plan, { title = '', codes = false, driver = false }) {
+    const width = 1600, margin = 40, header = title ? 110 : 10, labels = 130, near = driver ? 1 : -1;
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600);
     const box = new THREE.Box3().setFromObject(this.load), center = box.getCenter(new THREE.Vector3());
-    camera.position.copy(center).add(new THREE.Vector3(0.3, 0.32, -1).normalize().multiplyScalar(200));
+    camera.position.copy(center).add(new THREE.Vector3(...(driver ? VIEWS.reset.from : [0.3, 0.32, -1])).normalize().multiplyScalar(200));
     camera.lookAt(center);
     camera.updateMatrixWorld();
     // Fit the load itself, so the picture has no wasted space.
@@ -441,11 +454,14 @@ export class LoadScene {
       pen.strokeText(text, x, y); // keeps a label readable where it crosses a taller neighbor
       pen.fillText(text, x, y);
     };
-    write(title, margin, 20, 38, { bold: true });
-    write("Planned layout from the passenger side. For reference; the driver decides the final loading.", margin, 66, 24, { color: '#51626f' });
+    if (title) {
+      write(title, margin, 20, 38, { bold: true });
+      write("Planned layout from the passenger side. For reference; the driver decides the final loading.", margin, 66, 24, { color: '#51626f' });
+    }
     const [upper, lower] = plan.decks;
-    write('REAR', ...place(upper.length + lower.length, 1.5, -DECK_WIDTH / 2), 24, { bold: true, color: '#8b3c16', align: 'left' });
-    write('HITCH', width - margin, place(-2.5, 1, 0)[1] - 6, 24, { bold: true, color: '#8b3c16', align: 'right' });
+    const end = { bold: true, color: '#8b3c16' };
+    write('REAR', ...place(upper.length + lower.length, 1.5, near * DECK_WIDTH / 2), 24, { ...end, align: driver ? 'right' : 'left' });
+    write('HITCH', driver ? margin : width - margin, place(-2.5, 1, 0)[1] - 6, 24, { ...end, align: driver ? 'left' : 'right' });
     for (const [deck, start, prefix] of [[upper, 0, 'T'], [lower, upper.length, 'L']]) deck.boxes.forEach((box, i) => {
       const { height: tall, flat } = this.items.get(`${box.kind}-${box.id}`), middle = start + box.x + box.length / 2;
       const y = deck.height_inches / 12 + tall, [x] = place(middle, y, 0);

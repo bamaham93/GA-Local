@@ -26,6 +26,7 @@ PALETTE = {
     "shed part": "#A997CF",
 }
 INK = colors.HexColor("#243447")
+ESTIMATED_WEIGHT = "Est. 20,000 lbs"  # the same for every load; no weights are recorded
 
 
 def _measurement(inches):
@@ -99,6 +100,64 @@ def _draw_box_label(canvas, box, cx, cy, width, height, *, plate=False):
         top -= leading * vertical_scale
 
 
+def _feet_scale(visualization, width):
+    """Points per foot, shared by the side and top views so they line up."""
+    frame = picture_frame(visualization)
+    return min((width - 58) / frame["x_to"], 170 / max(frame["height"] - 3, 1))
+
+
+class TopView(Flowable):
+    """The browser's floorplan picture, under the side view at the same scale."""
+
+    def __init__(self, visualization, width, picture):
+        super().__init__()
+        self.data = visualization
+        self.picture = picture
+        self.width = width
+        self.frame = picture_frame(visualization)
+        self.scale = min(
+            _feet_scale(visualization, width), 250 / (2 * self.frame["half_width"])
+        )
+        self.depth = 2 * self.frame["half_width"] * self.scale
+        self.height = self.depth + 28
+
+    def draw(self):
+        c, scale, frame = self.canv, self.scale, self.frame
+        x0, y0 = 30, 14
+        length = (frame["x_to"] - frame["x_from"]) * scale
+        c.saveState()
+        outline = c.beginPath()
+        outline.rect(0, y0, self.width, self.depth)
+        c.clipPath(outline, stroke=0, fill=0)
+        c.drawImage(
+            ImageReader(BytesIO(self.picture)),
+            x0 + frame["x_from"] * scale,
+            y0,
+            length,
+            self.depth,
+        )
+        c.restoreState()
+        top, lower = self.data["decks"]
+        for deck, offset in ((top, 0), (lower, top["length"])):
+            for box in deck["boxes"]:
+                _draw_box_label(
+                    c,
+                    box,
+                    x0 + (offset + box["x"] + box["length"] / 2) * scale,
+                    y0 + self.depth / 2,
+                    box["length"] * scale * 0.8,
+                    float(box.get("width") or 8) * scale * 0.5,
+                    plate=True,
+                )
+        middle = x0 + (top["length"] + lower["length"]) / 2 * scale
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 8)
+        c.drawCentredString(middle, y0 + self.depth + 4, "PASSENGER SIDE")
+        c.drawCentredString(middle, 3, "DRIVER'S SIDE")
+        c.drawString(5, 3, "HITCH / FRONT")
+        c.drawRightString(x0 + (frame["x_to"] - 3) * scale, 3, "REAR")
+
+
 class SideElevation(Flowable):
     """Orthographic side view: one scale for horizontal and vertical feet."""
 
@@ -115,14 +174,7 @@ class SideElevation(Flowable):
         total = top["length"] + lower["length"]
         farthest = max(total, top["used"], top["length"] + lower["used"])
         boxes = [(deck, box) for deck in self.data["decks"] for box in deck["boxes"]]
-        highest = max(
-            [d["height_inches"] / 12 for d in self.data["decks"]]
-            + [
-                box.get("ground_height_inches", deck["height_inches"] + 43.2) / 12
-                for deck, box in boxes
-            ]
-        )
-        scale = min((self.width - 58) / max(farthest + 3, 1), 170 / max(highest, 1))
+        scale = _feet_scale(self.data, self.width)
         x0, y0 = 30, 36
 
         def point(x, z):
@@ -413,7 +465,9 @@ def build_loading_guide(
 ):
     """Return a seekable ReportLab PDF. Large manifests expand onto extra pages.
 
-    ``pictures`` holds the browser's ``side`` and ``view`` pictures of this same plan.
+    ``pictures`` holds the browser's ``guide``, ``side`` and ``top`` pictures of this
+    same plan. The first goes above the manifest, the others on a page of their own.
+    Without them the schematic side view goes above the manifest.
     """
     from django.utils import timezone
 
@@ -425,7 +479,7 @@ def build_loading_guide(
         bottomMargin=24,
         leftMargin=24,
         rightMargin=24,
-        title=f"Load {load.year}-{load.load_number} Loading Guide",
+        title=f"Load {load.year}-{load.load_number}",
     )
     small = ParagraphStyle(
         "Cell",
@@ -457,7 +511,7 @@ def build_loading_guide(
     high = visualization.get("highest_point")
     arrival_label = "Received" if load.received_date else "Est. delivery"
     story = [
-        para(f"Load {load.year}-{load.load_number}  |  Loading guide", title),
+        para(f"Load {load.year}-{load.load_number}", title),
         para(
             f"Nominal cargo: {length} ft long / {widest} ft wide  •  {arrival_label}: "
             f"{delivery.strftime('%b %d, %Y') if delivery else 'TBD'}",
@@ -472,39 +526,35 @@ def build_loading_guide(
             ),
             meta,
         ),
-        Spacer(1, 5),
-        SideElevation(
-            visualization,
-            doc.width - 12,
-            picture=pictures["side"] if pictures else None,
-        ),
-        para(
-            "Cargo listed front to rear within each deck. "
-            "Non-shed heights are schematic. P = painted; V = vinyl."
-            + (
-                " Driver's side shown. Drawn shed shapes are standard sizes; "
-                "the dashed line is the planned highest point."
-                if pictures
-                else ""
-            )
-        ),
+        para(f"Weight: {ESTIMATED_WEIGHT}", meta),
         Spacer(1, 5),
     ]
+    width = doc.width - 12
+    side = SideElevation(
+        visualization, width, picture=pictures["side"] if pictures else None
+    )
+    key = "Cargo listed front to rear within each deck. P = painted; V = vinyl."
+    if not pictures:
+        key += (
+            " Schematic drawing: the shed shapes were not drawn. "
+            "Non-shed heights are schematic."
+        )
+    notes = [para(key), Spacer(1, 5)]
     for alert in visualization["height_alerts"]:
-        story.append(
+        notes.append(
             para(
                 f"{alert['label']}: {alert['item_label']} — {alert['message']}", notice
             )
         )
     for alert in visualization["overhang_alerts"]:
-        story.append(
+        notes.append(
             para(
                 f"Overhang: {alert['item_label']} — {_measurement(alert['overhang_inches'])}",
                 notice,
             )
         )
     if visualization["unplaced"]:
-        story.append(para("Unplaced: " + ", ".join(visualization["unplaced"]), notice))
+        notes.append(para("Unplaced: " + ", ".join(visualization["unplaced"]), notice))
 
     headings = (
         "Location",
@@ -543,17 +593,28 @@ def build_loading_guide(
             ]
         )
     )
-    story.append(table)
     if pictures:
-        view = ImageReader(BytesIO(pictures["view"]))
-        across, down = view.getSize()
-        fitted = min((doc.width - 12) / across, 430 / down)
+        # Keep the manifest on the first page when it fits under a readable picture.
+        used = sum(part.wrap(doc.width, doc.height)[1] for part in [*story, *notes])
+        used += table.wrap(doc.width, doc.height)[1]
+        across, down = ImageReader(BytesIO(pictures["guide"])).getSize()
+        room = min(max(doc.height - 12 - used, 190), 330)
+        fitted = min(width / across, room / down)
+        drawing = Image(
+            BytesIO(pictures["guide"]), width=across * fitted, height=down * fitted
+        )
+        story += [drawing, *notes, table, PageBreak(), side]
         story += [
-            PageBreak(),
-            Image(
-                BytesIO(pictures["view"]), width=across * fitted, height=down * fitted
+            para(
+                "Side view from the driver's side. Drawn shed shapes are standard "
+                "sizes; the dashed line is the planned highest point. "
+                "Non-shed heights are schematic."
             ),
+            Spacer(1, 8),
+            TopView(visualization, width, pictures["top"]),
         ]
+    else:
+        story += [side, *notes, table]
     generated = timezone.localtime().strftime("%b %d, %Y %I:%M %p")
 
     def footer(canvas, document):

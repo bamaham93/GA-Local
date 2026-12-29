@@ -270,17 +270,18 @@ def test_the_real_view_survives_a_plan_refresh(review):
 
 def test_the_loading_guide_uses_the_real_sheds(review):
     page = review
-    with page.expect_request(re.compile("loading-guide.pdf")) as opened:
+    with page.expect_request(
+        lambda r: "loading-guide.pdf" in r.url and r.method == "POST"
+    ) as opened:
         page.get_by_role("link", name="Loading Guide PDF").click()
     sent = opened.value
-    assert sent.method == "POST"
     fields = {name: value[0] for name, value in parse_qs(sent.post_data).items()}
     response = page.context.request.post(
         sent.url, form=fields, headers={"Referer": sent.url}
     )
     assert response.headers["content-type"] == "application/pdf"
     pages = PdfReader(BytesIO(response.body())).pages
-    assert [len(pdf_page.images) for pdf_page in pages] == [1, 1]
+    assert [len(pdf_page.images) for pdf_page in pages] == [1, 2]
     text = pages[0].extract_text()
     assert "Dormer passenger" in text and "Gable door rear" in text
     # A plan that changed in the meantime is not printed with the old picture.
@@ -294,9 +295,26 @@ def test_the_loading_guide_uses_the_real_sheds(review):
 def test_the_loading_guide_still_opens_when_drawing_fails(review):
     page = review
     stop_drawing(page)
-    with page.expect_request(re.compile("loading-guide.pdf")) as opened:
+    with page.expect_request(re.compile(r"loading-guide.pdf\?schematic=1")) as opened:
         page.get_by_role("link", name="Loading Guide PDF").click()
     assert opened.value.method == "GET"
+
+
+def test_scripts_are_not_served_from_an_old_cache(review):
+    """An outdated drawing script once left the Loading Guide on the schematic."""
+    page = review
+    text = page.evaluate(
+        """async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+      }
+      const url = '/static/delivery/load_scene.js';
+      for (const name of await caches.keys()) await (await caches.open(name)).put(url, new Response('old copy'));
+      return (await fetch(url)).text();
+    }"""
+    )
+    assert "class LoadScene" in text
 
 
 @pytest.mark.parametrize("fails", [False, True])

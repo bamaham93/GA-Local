@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block section1 %}
+<div class="container py-4">
+  <h1>Load {{ load.year }}-{{ load.load_number }}</h1>
+  <p role="status">Drawing the sheds for the Loading Guide…</p>
+  <p>
+    <a href="{% url 'review_load' load.pk %}">Back to the load</a> ·
+    <a href="?schematic=1">Open it without the drawn sheds</a>
+  </p>
+  <form method="post" id="draw-loading-guide" action="{% url 'loading_guide_pdf' load.pk %}"
+        data-url="{% url 'load_shed_models' load.pk %}" data-schematic="?schematic=1" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="key"><input type="hidden" name="guide">
+    <input type="hidden" name="side"><input type="hidden" name="top">
+  </form>
+</div>
+<script type="module" src="{% static 'delivery/draw_loading_guide.js' %}"></script>
+{% endblock %}

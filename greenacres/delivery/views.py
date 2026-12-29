@@ -41,6 +41,7 @@ from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import (
@@ -393,9 +394,7 @@ def review_load(request, load_id):
     trailer_length = top_length + lower_length
     dates_form = TruckLoadDatesForm(instance=load)
     driver_form = (
-        TruckLoadDriverForm(load=load)
-        if can_manage_load(request.user)
-        else None
+        TruckLoadDriverForm(load=load) if can_manage_load(request.user) else None
     )
     next_logistics_lanes = (
         valid_next_lanes_for_load(load)
@@ -1080,7 +1079,11 @@ def load_shed_models(request, load_id):
 @login_required
 @require_http_methods(["GET", "POST"])
 def loading_guide_pdf(request, load_id):
-    """The printable guide. POST adds shed pictures drawn by the browser; saves nothing."""
+    """The printable guide. Saves nothing.
+
+    Only a browser can draw the sheds, so opening this address in one first shows a
+    page that draws them and posts them back here. ``?schematic=1`` skips that.
+    """
     from delivery.services.load_pictures import (
         BadPicture,
         StalePlan,
@@ -1091,6 +1094,14 @@ def loading_guide_pdf(request, load_id):
     from django.http import FileResponse
 
     load = get_object_or_404(TruckLoad, pk=load_id)
+    if (
+        request.method == "GET"
+        and "schematic" not in request.GET
+        and "text/html" in request.headers.get("Accept", "")
+    ):
+        response = render(request, "delivery/draw_loading_guide.html", {"load": load})
+        patch_vary_headers(response, ["Accept"])
+        return response
     *_, visualization = _build_review_plan(load)
     width, length = load_footprint(load)
     delivery = load.received_date or _dashboard_delivery_dates().get(load.pk)
@@ -1098,7 +1109,9 @@ def loading_guide_pdf(request, load_id):
     if request.method == "POST":
         key = load_drawing(load, visualization)["key"]
         try:
-            pictures = accept_pictures(load, request.POST, ("side", "view"), key=key)
+            pictures = accept_pictures(
+                load, request.POST, ("guide", "side", "top"), key=key
+            )
         except StalePlan:
             messages.warning(
                 request, "The load changed while its guide was drawn. Open it again."
