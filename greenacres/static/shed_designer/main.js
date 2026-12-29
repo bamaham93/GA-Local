@@ -317,7 +317,7 @@ function renderSections() {
 
   const details = `<div class="group">${specList()}</div>
     <div class="group">${label('Notes for our team')}<textarea class="notes" id="notes" placeholder="Anything else we should know?">${esc(state.notes)}</textarea></div>
-    ${document.body.dataset.reportUrl ? '<div class="group"><button class="link-btn" data-report>Download PDF report</button></div>' : ''}`;
+    ${document.body.dataset.reportUrl ? '<div class="group"><button class="btn btn-outline" style="padding:0 20px" data-sheet>Customer Sheet</button><p class="desc note">One page for the customer to take home.</p><button class="link-btn" data-report>Download PDF report</button></div>' : ''}`;
 
   $('#sections').innerHTML =
     section('size', 'Size', size) + section('style', 'Style', style) + section('doors', 'Doors &amp; Windows', doors) +
@@ -340,6 +340,18 @@ function specRows() {
     ['Flooring', nameOf(FLOORING, state.flooring)], ['Interior', state.interior.map((i) => nameOf(INTERIOR, i)).join(', ') || 'None'],
     ['Build on Site', state.buildOnSite ? 'Yes' : 'No'], ['Delivery ZIP', zip || 'Not entered'],
     ...(state.sourceImport ? [['CrossCut Shed', state.sourceImport.source.serial], ['Unplaced Features', (state.unplaced || []).map(i => `${i.name} #${i.index}`).join(', ') || 'None'], ['Imported Options', state.sourceImport.options.map(o => `${o.name} × ${o.quantity}${o.note ? ` (${o.note})` : ''}`).join('; ')]] : []),
+  ];
+}
+
+/** Details for the page a customer takes home: every chosen color, without staff notes on imported options. */
+function sheetRows() {
+  const imported = state.sourceImport?.options.map((o) => `${o.name}${o.quantity > 1 ? ` × ${o.quantity}` : ''}`).join('; ');
+  const openings = Object.values(state.walls).flat();
+  return [
+    ...specRows().filter(([k, v]) => !(k === 'Unplaced Features' && v === 'None') && !(k === 'Delivery ZIP' && !zip)).map(([k, v]) => [k, k === 'Imported Options' ? imported || 'None' : v]),
+    ['Trim Color', colorName('trim', state.colors.trim)],
+    ...(openings.some((o) => isDoor(o.type)) ? [['Door Color', colorName('door', state.colors.door)]] : []),
+    ...(openings.some((o) => o.shutters) ? [['Shutter Color', colorName('shutter', state.colors.shutter)]] : []),
   ];
 }
 /* Venting: gable vents (not on hip roofs), ridge vent and cupola (need a ridge: not on lean-to roofs) */
@@ -1234,7 +1246,7 @@ document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', 
 
 initReport({
   dialog, closeDialog, toast, esc,
-  getViewer: () => viewer, getRows: specRows, getState: () => state,
+  getViewer: () => viewer, getRows: specRows, getSheetRows: sheetRows, getState: () => state,
 });
 
 function downloadImage() {
