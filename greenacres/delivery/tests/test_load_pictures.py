@@ -31,6 +31,12 @@ def data_url(size=(400, 160), color="#335577", kind="JPEG", prefix=PREFIX):
     return prefix + base64.b64encode(output.getvalue()).decode()
 
 
+def guide_pictures():
+    # Different colors, because the PDF stores equal pictures once.
+    colors = {"guide": "#335577", "side": "#553377", "top": "#775533"}
+    return {name: data_url(color=color) for name, color in colors.items()}
+
+
 class ReadPictureTests(SimpleTestCase):
     def test_only_reasonable_jpegs_are_accepted(self):
         self.assertTrue(read_picture(data_url()).startswith(b"\xff\xd8"))
@@ -159,14 +165,38 @@ class LoadPictureTests(TestCase):
             pdf = PdfReader(BytesIO(b"".join(response.streaming_content)))
             return [len(page.images) for page in pdf.pages]
 
-        fields = {"key": self.key(), "side": data_url(), "view": data_url()}
+        fields = {"key": self.key()}
+        fields |= guide_pictures()
         self.assertEqual(pages(self.client.get(self.guide)), [0])
-        self.assertEqual(pages(self.client.post(self.guide, fields)), [1, 1])
+        self.assertEqual(pages(self.client.post(self.guide, fields)), [1, 2])
         self.assertEqual(
-            pages(self.client.post(self.guide, {**fields, "view": "bad"})), [0]
+            pages(self.client.post(self.guide, {**fields, "top": "bad"})), [0]
         )
         stale = self.client.post(self.guide, {**fields, "key": "old"})
         self.assertRedirects(stale, reverse("review_load", args=[self.load.pk]))
+
+    def test_opening_the_guide_in_a_browser_draws_the_sheds_first(self):
+        browser = {"accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+        page = self.client.get(self.guide, headers=browser)
+        self.assertContains(page, "draw_loading_guide.js")
+        self.assertIn("Accept", page["Vary"])
+        schematic = self.client.get(self.guide + "?schematic=1", headers=browser)
+        self.assertEqual(schematic["Content-Type"], "application/pdf")
+
+    def test_guide_pages_and_header(self):
+        fields = {"key": self.key()}
+        fields |= guide_pictures()
+        response = self.client.post(self.guide, fields)
+        pdf = PdfReader(BytesIO(b"".join(response.streaming_content)))
+        first, second = (page.extract_text() for page in pdf.pages)
+        self.assertIn("Load 2026-52", first)
+        self.assertIn("Weight: Est. 20,000 lbs", first)
+        self.assertNotIn("Loading guide", first + second)
+        self.assertEqual(pdf.metadata.title, "Load 2026-52")
+        self.assertIn("Lower deck", first)  # the manifest
+        self.assertNotIn("LOWER DECK", first)
+        self.assertIn("LOWER DECK", second)  # the side view
+        self.assertIn("PASSENGER SIDE", second)  # the top view
 
     def test_guide_says_how_each_shed_faces(self):
         response = self.client.get(self.guide)
