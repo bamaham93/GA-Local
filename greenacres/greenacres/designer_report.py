@@ -76,6 +76,8 @@ def _picture(upload):
 
 
 def _text(value):
+    # The built-in PDF fonts have no prime marks (as in "4′ Loft").
+    value = value.replace("′", "'").replace("″", '"')
     return escape(value).replace("\n", "<br/>")
 
 

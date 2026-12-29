@@ -28,12 +28,14 @@ from inventory import views
 
 from greenacres.designer import color_catalog, designer, submit_design
 from greenacres.designer_report import design_report
+from greenacres.designer_sheet import design_sheet
 
 urlpatterns = [
     path("designer/", designer, name="shed-designer"),
     path("designer/colors/", color_catalog, name="designer-colors"),
     path("designer/submit/", submit_design, name="designer-submit"),
     path("designer/report/", design_report, name="designer-report"),
+    path("designer/sheet/", design_sheet, name="designer-sheet"),
     path("", views.home, name="home"),
     # PWA endpoints — served at root level so the service worker scope is "/"
     path("sw.js", service_worker_view, name="service-worker"),
