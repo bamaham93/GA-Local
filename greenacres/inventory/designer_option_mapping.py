@@ -409,6 +409,16 @@ def opening_keys(opening, trim_level):
     return (kind,)
 
 
+# Styles whose windows have no trim unless it is added. Keep in step with
+# windowTrimDefault in static/shed_designer/data.js.
+STYLES_WITHOUT_WINDOW_TRIM = frozenset({"mini-barn"})
+
+
+def window_trim_included(style, trim_level):
+    """Whether the shed's windows come with trim, so it is not a paid option."""
+    return trim_level == "newengland" or style not in STYLES_WITHOUT_WINDOW_TRIM
+
+
 def setting_selections(config, openings):
     """Yield (field, value, quantity) for selected non-opening features."""
     dormer = config.get("dormer", "none")
@@ -421,10 +431,10 @@ def setting_selections(config, openings):
             raise ValueError("Dormers require New England Deluxe trim.")
         yield "dormer", dormer, 1
     garage_count = sum(o["type"] == "garage" for o in openings)
-    # Deluxe sheds include New England window trim, so it is never an option there.
+    # Trim is an option only where windows have none by default.
     flags = (
         ("shutters",)
-        if config.get("trimLevel") == "newengland"
+        if window_trim_included(config.get("style"), config.get("trimLevel"))
         else ("shutters", "windowTrim")
     )
     for opening in openings:

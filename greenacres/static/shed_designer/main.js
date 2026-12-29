@@ -751,7 +751,16 @@ function hasStandardLayout(s) {
 
 function styleDefaults(st) {
   const patch = { style: st.id };
-  if (state.sourceImport) return patch;
+  if (state.sourceImport) {
+    // Trim that comes with one style must not become a paid option on another.
+    const trim = st.windowTrimDefault !== false;
+    if (trim !== (styleOf(state.style).windowTrimDefault !== false)) {
+      const withTrim = (o) => isWindow(o.type) ? { ...o, windowTrim: trim } : o;
+      patch.walls = Object.fromEntries(Object.entries(state.walls).map(([wall, list]) => [wall, list.map(withTrim)]));
+      patch.unplaced = (state.unplaced || []).map((item) => ({ ...item, opening: withTrim(item.opening) }));
+    }
+    return patch;
+  }
   if (st.nedOnly && state.trimLevel !== 'newengland') {
     Object.assign(patch, { trimLevel: 'newengland', shutters: false });
     toast(`The ${st.name} comes with New England Deluxe trim`);

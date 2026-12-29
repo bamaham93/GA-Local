@@ -76,6 +76,7 @@ def test_create_from_customer_design(page, live_server, stage):
     for field in ("style", "colors", "walls", "width", "length"):
         assert reopened[field] == original[field]
 
+
 @pytest.mark.parametrize("stage", ["Wishlist", "To Order"])
 def test_authorized_staff_designer_create_works_without_secure_context_uuid(
     page, live_server, stage
@@ -162,3 +163,20 @@ def test_authorized_staff_designer_create_works_without_secure_context_uuid(
     assert [item["x"] for item in imported["walls"]["front"]] == [-4, 4]
     assert [item["shutters"] for item in imported["walls"]["front"]] == [True, False]
     assert [item["windowTrim"] for item in imported["walls"]["front"]] == [True, False]
+
+    # Standard trim must not turn into the paid Miratec option on a Mini Barn.
+    page.locator('[data-style="mini-barn"]').click()
+    page.wait_for_function(
+        "JSON.parse(atob(location.hash.slice(3))).style === 'mini-barn'"
+    )
+    switched = design_state(page)
+    windows = [
+        opening
+        for opening in [
+            *(item for wall in switched["walls"].values() for item in wall),
+            *(item["opening"] for item in switched["unplaced"]),
+        ]
+        if opening["type"].startswith("win")
+    ]
+    assert len(windows) == 2
+    assert not any(window["windowTrim"] for window in windows)
