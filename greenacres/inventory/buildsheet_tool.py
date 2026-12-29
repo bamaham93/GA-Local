@@ -9,6 +9,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from .buildsheet_logo import draw_logo
 from .buildsheet_native import draw_native_page, is_native
 from .buildsheet_style import (
     STROKE_KEY,
@@ -736,6 +737,8 @@ class Buildsheet:
             from .buildsheet_floorplan import draw_floorplan
 
             draw_floorplan(c, self.element_rect_bounds(elem), self.shed)
+        elif elem_type == "logo":
+            draw_logo(c, self.element_rect_bounds(elem))
         elif elem_type == "box":
             if not self.show_layout_bounds and not force:
                 return
@@ -849,7 +852,7 @@ class Buildsheet:
             if not isinstance(elem, dict):
                 continue
             elem_type = elem.get("type")
-            if elem_type in {"text", "floorplan"} or (
+            if elem_type in {"text", "floorplan", "logo"} or (
                 elem_type == "box" and self.show_layout_bounds
             ):
                 self.draw_element(c, elem)

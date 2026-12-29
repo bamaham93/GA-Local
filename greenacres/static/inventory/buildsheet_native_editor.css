@@ -50,3 +50,4 @@ button.buildsheet-cell { cursor: pointer; }
 .buildsheet-option-label { position: relative; }
 .buildsheet-option-default[data-mark="filled"] + .buildsheet-option-label { color: white; }
 .buildsheet-element.is-underlined, .buildsheet-element.is-underlined * { text-decoration: underline; }
+.buildsheet-logo { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
