@@ -17,7 +17,7 @@ def test_note_and_hand_drawn_sheet(review):  # noqa: F811
     page, (_, wide, _) = review
     in_database(lambda: Shed.objects.update(customer_code="GAGA"))
     load = page.url.split("/loads/")[1].split("/")[0]
-    page.get_by_role("link", name="Order readiness").click()
+    page.get_by_role("link", name="Order readiness", exact=True).click()
     section = page.locator("section", has_text="LS264171").last
     check = section.locator("li", has_text="Staff approval")
     check.get_by_text("Go ahead anyway").click()

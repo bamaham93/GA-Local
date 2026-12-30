@@ -4,7 +4,7 @@
   {% if load %}
     <p class="mb-2"><a href="{% url 'review_load' load.id %}">← Back to load review</a></p>
   {% else %}
-    {% with active_load_workspace_tab="orders" %}{% include "partials/load_workspace_tabs.html" %}{% endwith %}
+    {% with active_load_workspace_tab="readiness" %}{% include "partials/load_workspace_tabs.html" %}{% endwith %}
   {% endif %}
   <h1 class="h2 mb-1">{{ heading }}</h1>
   <p class="text-muted">{% if load %}The load and every shed on it.{% else %}Every shed in To Order.{% endif %} These checks do not stop ordering or printing. To continue with one open, say why.</p>
