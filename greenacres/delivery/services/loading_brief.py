@@ -208,6 +208,12 @@ def send_brief(load, *, actor, after, skip=(), one_offs=(), automatic=False):
     ]
     if not groups:
         raise ComposeError("There is no one to send this to.")
+    driver = driver_person(load)
+    if automatic and not any(
+        group.has_part(BRIEF_PART) and driver and driver.email in group.emails
+        for group in groups
+    ):
+        raise ComposeError("The Loading Brief PDF does not reach the driver.")
     key, cache = plan_state(load)[1], {}
     # Everything is made before anything is sent.
     messages = [

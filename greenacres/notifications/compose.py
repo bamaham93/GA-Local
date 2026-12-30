@@ -22,7 +22,7 @@ from .email_models import EmailSection, EmailTemplate, Person
 from .events import Event, RenderedMessage
 
 logger = logging.getLogger(__name__)
-MAX_KEY = 80  # NotificationDelivery.rule_key
+MAX_KEY = 255  # NotificationDelivery.rule_key
 
 
 class ComposeError(Exception):

@@ -1685,7 +1685,7 @@ class NotificationDelivery(models.Model):
     event_type = models.CharField(max_length=32, choices=EventType.choices)
     channel = models.CharField(max_length=16, choices=Channel.choices)
     rule_key = models.CharField(
-        max_length=80,
+        max_length=255,
         blank=True,
         default="",
         help_text="Notification rule that sent this. Blank for channels without rules.",
