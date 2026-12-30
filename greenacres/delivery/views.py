@@ -1079,7 +1079,7 @@ def load_shed_models(request, load_id):
 @login_required
 @require_http_methods(["GET", "POST"])
 def loading_guide_pdf(request, load_id):
-    """The printable guide. Saves nothing.
+    """The printable guide. Saves only its pictures, for the next Loading Brief.
 
     Only a browser can draw the sheds, so opening this address in one first shows a
     page that draws them and posts them back here. ``?schematic=1`` skips that.
@@ -1119,6 +1119,10 @@ def loading_guide_pdf(request, load_id):
             return redirect("review_load", load_id=load.pk)
         except BadPicture:
             pass  # the guide still has its schematic drawing
+        if pictures and can_manage_load(request.user):
+            from delivery.services.loading_brief import save_pictures
+
+            save_pictures(load, key, pictures)
     pdf = build_loading_guide(
         load, visualization, width, length, delivery, pictures=pictures
     )

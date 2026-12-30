@@ -50,7 +50,9 @@ Tests cannot reach live services: `conftest.py` blocks outgoing `requests` calls
 
 ## Not built yet
 
-Load-received emails (Phase 3), the template editor (4), a transactional outbox with a worker (5) and customer messages (6). Delivery is still synchronous.
+The email builder (Phase 4) is in [`email-builder.md`](email-builder.md).
+
+Load-received emails (Phase 3), a transactional outbox with a worker (5) and customer messages (6). Delivery is still synchronous.
 
 ## Load ordered email
 

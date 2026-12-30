@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2ef;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2ef" style="background-color:#eef2ef;">
+<tr><td align="center" style="padding:12px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:640px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1f2a24;">
+<tr><td bgcolor="#3a6e2e" style="background-color:#3a6e2e;color:#ffffff;padding:16px 20px;font-size:20px;line-height:27px;font-weight:bold;">{{ subject }}</td></tr>
+{% for block in blocks %}
+<tr><td style="padding:14px 20px 0;font-size:16px;line-height:24px;color:#1f2a24;">
+{% if block.heading %}<h2 style="margin:0 0 6px;font-size:18px;line-height:24px;color:#1f2a24;">{{ block.heading }}</h2>{% endif %}
+{% if block.text %}<div{% if block.strong %} style="border:2px solid #9a3412;padding:10px 12px;font-weight:bold;"{% endif %}>{{ block.text|linebreaksbr }}</div>{% endif %}
+{% for title, lines in block.rows.items %}<div style="padding:6px 0;border-top:1px solid #d9e0db;"><strong>{{ title|linebreaksbr }}</strong>{% for line in lines %}<br>{{ line|linebreaksbr }}{% endfor %}</div>
+{% endfor %}
+</td></tr>
+{% endfor %}
+{% if files %}<tr><td style="padding:14px 20px 0;font-size:15px;line-height:22px;color:#1f2a24;"><strong>Attached:</strong> {{ files|join:", " }}</td></tr>{% endif %}
+<tr><td style="padding:20px 20px 18px;font-size:13px;line-height:19px;color:#4b5a51;">Green Acres Outdoor Living</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>

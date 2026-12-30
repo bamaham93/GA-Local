@@ -17,7 +17,12 @@ from .order_packet_views import (
     shed_sheet_remove,
     shed_sheets,
 )
-from .order_release_views import load_order, load_release, load_release_pdf
+from .order_release_views import (
+    load_order,
+    load_order_retry,
+    load_release,
+    load_release_pdf,
+)
 from .order_views import load_order_readiness, order_readiness, order_verification
 from .views_search import search_sheds
 
@@ -44,12 +49,17 @@ urlpatterns = [
         name="load_release",
     ),
     path("order-releases/<int:pk>/order/", load_order, name="load_order"),
-    path("order-releases/<int:pk>/packet.pdf", load_release_pdf, name="load_release_pdf"),
+    path(
+        "order-releases/<int:pk>/emails/<int:delivery_id>/retry/",
+        load_order_retry,
+        name="load_order_retry",
+    ),
+    path(
+        "order-releases/<int:pk>/packet.pdf", load_release_pdf, name="load_release_pdf"
+    ),
     path("order-readiness/gaps/", order_gaps, name="order_gaps"),
     path("order-readiness/gaps/<int:pk>/", order_gap_edit, name="order_gap_edit"),
-    path(
-        "order-readiness/<str:subject>/<int:pk>/note/", order_note, name="order_note"
-    ),
+    path("order-readiness/<str:subject>/<int:pk>/note/", order_note, name="order_note"),
     path(
         "order-readiness/notes/<int:pk>/withdraw/",
         order_note_withdraw,
@@ -57,11 +67,11 @@ urlpatterns = [
     ),
     path("sheds/<int:shed_id>/sheets/", shed_sheets, name="shed_sheets"),
     path("sheds/sheets/<int:pk>/pdf/", shed_sheet_pdf, name="shed_sheet_pdf"),
-    path(
-        "sheds/sheets/<int:pk>/remove/", shed_sheet_remove, name="shed_sheet_remove"
-    ),
+    path("sheds/sheets/<int:pk>/remove/", shed_sheet_remove, name="shed_sheet_remove"),
     path("set-tags/audit/", set_tag_audit_views.audit, name="set_tag_audit"),
-    path("set-tags/audit/pdf/", set_tag_audit_views.audit_pdf, name="set_tag_audit_pdf"),
+    path(
+        "set-tags/audit/pdf/", set_tag_audit_views.audit_pdf, name="set_tag_audit_pdf"
+    ),
     path("set-tags/", set_tag_views.set_tag_list, name="set_tag_list"),
     path("set-tags/add/", set_tag_views.set_tag_edit, name="set_tag_add"),
     path("set-tags/<int:pk>/", set_tag_views.set_tag_detail, name="set_tag_detail"),

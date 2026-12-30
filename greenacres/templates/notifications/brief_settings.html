@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container py-4" style="max-width: 44rem;">
+  {% include "notifications/_tabs.html" %}
+  <h1 class="h2">Loading Brief timing</h1>
+  <p>This is for drivers who did not get the Loading Brief when the load was ordered.</p>
+  {% if not email_on %}<div class="alert alert-info">The Loading Brief email is off, so nothing can be sent yet. Turn it on under <a class="alert-link" href="{% url 'notifications:emails' %}">Emails</a>.</div>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <fieldset class="mb-3"><legend class="fs-6">When a brief is due</legend>
+      {% for choice in form.mode %}<div class="form-check">{{ choice.tag }} <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></div>{% endfor %}
+      {{ form.mode.errors }}</fieldset>
+    <div class="mb-3"><label class="form-label" for="{{ form.days_before.id_for_label }}">{{ form.days_before.label }}</label>{{ form.days_before }}
+      <div class="form-text">If that lands on a weekend, it is due the Friday before.</div>{{ form.days_before.errors }}</div>
+    <ul class="small text-muted">
+      <li>CrossCut checks every morning at 7:30 Eastern.</li>
+      <li>Only ordered loads with a pickup date and a driver with an email can be sent automatically. The rest show a reminder.</li>
+      <li>If the trailer plan changes after a driver got the brief, you get a reminder. An update never goes out by itself.</li>
+    </ul>
+    <button class="btn btn-success">Save</button>
+  </form>
+</div>
+{% endblock %}

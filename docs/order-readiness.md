@@ -64,7 +64,9 @@ A note covers the problem as it read at the time. If the problem changes, the ch
 - Sending again always needs a second yes. A double click sends once.
 - Dates follow your computer's time zone.
 
-**Setup, once:** in the admin, add the shop's address to **Shed orders: always send to**, then turn on **Order to shed manufacturer** under Notification rules. It starts turned off. Everyone on the email can see the other addresses.
+**With the email builder on** (see [`email-builder.md`](email-builder.md)), step 2 sends the shop, back office and transport their own emails together.
+
+**Setup for the older single email:** in the admin, add the shop's address to **Shed orders: always send to**, then turn on **Order to shed manufacturer** under Notification rules. It starts turned off. Everyone on the email can see the other addresses.
 
 **Where packets are kept:** `ORDER_PACKET_DIR`, normally `greenacres/order_packets/` on the server. Each is checked against its saved fingerprint before it is opened or sent. Nothing deletes them. They are **not in the emailed database backup**, which would outgrow its limit. A packet ordered by email is also in the sender's Sent mail.
 

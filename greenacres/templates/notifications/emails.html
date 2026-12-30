@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container py-4">
+  {% include "notifications/_tabs.html" %}
+  <h1 class="h2">Emails</h1>
+  <p class="text-muted">Each email goes out when something happens in CrossCut. Until you turn one on here, the older version of that email keeps working.</p>
+  <div class="list-group mb-4">
+    {% for row in rows %}
+    <a class="list-group-item list-group-item-action" href="{% url 'notifications:email_edit' row.email.pk %}">
+      <span class="d-flex flex-wrap justify-content-between gap-2">
+        <strong>{{ row.email.name }}</strong>
+        <span class="badge align-self-start {% if row.email.enabled %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if row.email.enabled %}On{% else %}Off{% endif %}</span>
+      </span>
+      <span class="d-block">{{ row.source.label|default:"No longer used" }}</span>
+      <span class="d-block small text-muted">Goes to: {% if row.source.direct_label %}{{ row.source.direct_label }}{% if row.email.categories.all %}, {% endif %}{% endif %}{% for category in row.email.categories.all %}{{ category.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% if not row.source.direct_label %}no one yet{% endif %}{% endfor %}</span>
+    </a>
+    {% empty %}<p>No emails yet.</p>{% endfor %}
+  </div>
+  <form method="post" action="{% url 'notifications:email_create' %}" class="border rounded p-3 bg-white">
+    {% csrf_token %}
+    <h2 class="h5">New email</h2>
+    <div class="row g-3 align-items-end">
+      <div class="col-md-4"><label class="form-label" for="new-name">Name</label><input class="form-control" id="new-name" name="name" maxlength="120" required></div>
+      <div class="col-md-3"><label class="form-label" for="new-event">Sent when</label>
+        <select class="form-select" id="new-event" name="event">{% for source in sources %}<option value="{{ source.event }}">{{ source.label }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label" for="new-copy">Start from</label>
+        <select class="form-select" id="new-copy" name="copy"><option value="">Blank</option>{% for row in rows %}<option value="{{ row.email.pk }}">{{ row.email.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-2"><button class="btn btn-success w-100">Create</button></div>
+    </div>
+    <div class="form-text">A copy is used only when both emails are sent at the same time.</div>
+  </form>
+</div>
+{% endblock %}

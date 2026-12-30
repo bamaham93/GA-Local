@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'notifications/email_builder.css' %}?v={{ static_asset_version|urlencode }}">{% endblock %}
+{% block section1 %}
+<div class="container-xxl py-4" id="email-builder">
+  {% include "notifications/_tabs.html" %}
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h1 class="h2 mb-1">{{ email.name }}</h1>
+      <p class="text-muted mb-0">{{ source.label }}. {{ source.description }}</p>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+      <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="email-enabled"><label class="form-check-label" for="email-enabled">Turned on</label></div>
+      <button type="button" class="btn btn-success" id="save-email">Save</button>
+    </div>
+  </div>
+  <div id="builder-status" role="status" class="mb-3"></div>
+
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="border rounded p-3 bg-white mb-3">
+        <div class="mb-3"><label class="form-label" for="email-name">Name</label><input class="form-control" id="email-name" maxlength="120"></div>
+        <div class="mb-3"><label class="form-label" for="email-subject">Subject</label><input class="form-control" id="email-subject" maxlength="200" data-fillable></div>
+        <fieldset><legend class="form-label fs-6 mb-1">Goes to</legend><div id="email-categories" class="d-flex flex-wrap gap-2"></div>
+          <div class="form-text" id="email-reach"></div></fieldset>
+      </div>
+      <h2 class="h5">Sections</h2>
+      <p class="small text-muted mb-2">Drag sections by their handle, or use the arrows. Drag new ones in from the list, or press Add.</p>
+      <ol id="sections" class="builder-sections" aria-label="Email sections"></ol>
+      <p id="no-sections" class="builder-empty">Drag a section here to start.</p>
+    </div>
+    <div class="col-lg-5"><div class="builder-side">
+      <section class="border rounded p-3 bg-white mb-3" aria-labelledby="add-heading">
+        <h2 class="h5" id="add-heading">Add a section</h2>
+        <div id="palette" class="builder-palette"></div>
+        <h3 class="h6 mt-3 mb-1">Fill-ins</h3>
+        <p class="small text-muted mb-2">Click in a text box, then press one to insert it.</p>
+        <div id="fill-ins" class="d-flex flex-wrap gap-1"></div>
+      </section>
+      <section class="border rounded p-3 bg-white" aria-labelledby="preview-heading">
+        <h2 class="h5" id="preview-heading">Preview</h2>
+        <label class="form-label" for="preview-as">What this person sees</label>
+        <select class="form-select mb-2" id="preview-as"></select>
+        <p class="mb-1" id="preview-subject"></p>
+        <p class="small mb-2" id="preview-files"></p>
+        <iframe id="preview-frame" title="Email preview" sandbox class="builder-preview"></iframe>
+        <p class="small text-muted mb-0">Uses your latest load or shed. Previews include unsaved changes.</p>
+      </section>
+    </div></div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mt-4 pt-3 border-top">
+    <form method="post" action="{% url 'notifications:email_test' email.pk %}" id="test-email">{% csrf_token %}
+      <button class="btn btn-outline-primary"{% if not test_address %} disabled{% endif %}>Send me a test</button>
+      <span class="small text-muted ms-1">{% if test_address %}Sends each version of the saved email to {{ test_address }} only.{% else %}Your account has no email address.{% endif %}</span></form>
+    <form method="post" action="{% url 'notifications:email_delete' email.pk %}" class="ms-auto">{% csrf_token %}
+      <details><summary class="btn btn-outline-danger">Delete this email</summary><p class="small my-2">This removes the layout. It cannot be undone.</p><button class="btn btn-danger btn-sm">Delete it</button></details></form>
+  </div>
+  <form id="builder-csrf" hidden>{% csrf_token %}</form>
+</div>
+{{ builder|json_script:"builder-data" }}
+<script type="module" src="{% static 'notifications/email_builder.js' %}?v={{ static_asset_version|urlencode }}"></script>
+{% endblock %}

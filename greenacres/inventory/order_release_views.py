@@ -18,16 +18,21 @@ from django.views.decorators.http import (
     require_POST,
 )
 from inventory.models import LoadRelease, TruckLoad
+from inventory.notification_events import LOAD_ORDER
 from inventory.order_views import can_note_load
 from inventory.services.order_release import (
     MAYBE_SENT,
     PacketMissing,
+    can_retry,
     contents_fingerprint,
+    copy_history,
     differences,
     load_contents,
     load_label,
     next_revision,
     open_problems,
+    order_by_builder,
+    order_data,
     order_history,
     order_message,
     order_release,
@@ -35,6 +40,16 @@ from inventory.services.order_release import (
     ordered_baseline,
     packet_bytes,
     release_load,
+    retry_copy,
+    shop_group,
+    uses_loading_brief,
+)
+from notifications.compose import (
+    ComposeError,
+    enabled_templates,
+    fingerprint,
+    panel,
+    parse_one_offs,
 )
 from notifications.dispatch import dedupe_addresses
 
@@ -67,6 +82,43 @@ class ReleaseForm(forms.Form):
 
 def _token(*parts):
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()
+
+
+def _seen(release, templates):
+    """What the send page showed: people, wording, the packet and the trailer plan."""
+    from delivery.services.loading_brief import plan_state
+
+    plan_key = plan_state(release.load)[1] if uses_loading_brief(templates) else ""
+    return fingerprint(templates, order_data(release), release.sha256, plan_key)
+
+
+def _builder_context(release, templates):
+    """The order step when a built email is turned on."""
+    from delivery.services.loading_brief import plan_state, saved_pictures
+
+    if not templates:
+        return {}
+    context = {"built": True, "copies": []}
+    copies = list(copy_history(release.load)[:20]) if release else []
+    for item in copies:
+        item.can_retry = can_retry(item) and f":{release.pk}:" in item.event_key
+        item.retried = any(
+            other.event_key.endswith(f":retry-{item.pk}") for other in copies
+        )
+    context["copies"] = copies
+    if release is None:
+        return context
+    data = panel(templates, order_data(release))
+    shop = shop_group([item["group"] for item in data["groups"]])
+    context |= {
+        "panel": data,
+        "shop_ready": shop is not None,
+        "seen": _seen(release, templates),
+    }
+    if uses_loading_brief(templates):
+        key = plan_state(release.load)[1]
+        context["draw_pictures"] = saved_pictures(release.load, key) is None
+    return context
 
 
 @login_required
@@ -145,6 +197,9 @@ def load_release(request, load_id):
             "replaces": replaces,
             "current": current,
             "releases": releases,
+            **_builder_context(
+                None if changed else current, enabled_templates(LOAD_ORDER)
+            ),
             "changed": changed,
             "changes": [
                 f"{row['serial']} ({status_by_shed[row['shed_id']].lower()})"
@@ -183,6 +238,7 @@ def load_order(request, pk):
     release = get_object_or_404(LoadRelease.objects.select_related("load"), pk=pk)
     load = release.load
     back = redirect("load_release", load_id=load.pk)
+    templates = enabled_templates(LOAD_ORDER)
     rule = order_rule()
     optional = rule.optional_recipients() if rule else []
     chosen = dedupe_addresses(request.POST.getlist("optional"))
@@ -200,6 +256,12 @@ def load_order(request, pk):
         return refuse(
             "The load changed after this packet was released. Release it again."
         )
+    if request.POST.get("after_delivery") != str(latest.pk if latest else 0):
+        return refuse("Someone else may have just sent this. Check the history.")
+    if again and request.POST.get("again") != "yes":
+        return refuse("Confirm that you want to send this load again.")
+    if templates:
+        return _order_with_builder(request, release, templates, latest, refuse, back)
     if rule is None or not rule.enabled:
         return refuse("This email is turned off.")
     allowed = {address.lower() for address in optional}
@@ -207,10 +269,6 @@ def load_order(request, pk):
         return refuse("Choose optional recipients from the list shown.")
     if not rule.recipients() and not chosen:
         return refuse("Choose at least one recipient.")
-    if request.POST.get("after_delivery") != str(latest.pk if latest else 0):
-        return refuse("Someone else may have just sent this. Check the history.")
-    if again and request.POST.get("again") != "yes":
-        return refuse("Confirm that you want to send this load again.")
     try:
         result = order_release(
             release,
@@ -234,6 +292,89 @@ def load_order(request, pk):
     else:
         messages.error(request, f"The load was not marked ordered. {result.message}")
     return back
+
+
+def _order_with_builder(request, release, templates, latest, refuse, back):
+    if request.POST.get("seen") != _seen(release, templates):
+        return refuse(
+            "The people, wording or trailer plan changed after you opened this page. "
+            "Check it again."
+        )
+    try:
+        results = order_by_builder(
+            release,
+            templates,
+            user=request.user,
+            after_delivery=latest.pk if latest else 0,
+            skip=request.POST.getlist("skip"),
+            one_offs=parse_one_offs(request.POST),
+        )
+    except PacketMissing:
+        return refuse("The saved packet is missing or damaged. Release it again.")
+    except ComposeError as error:
+        return refuse(str(error))
+    except Exception:  # raised only before the first email
+        logger.exception("Order emails for release %s could not be made", release.pk)
+        return refuse("The emails could not be made.")
+    shop, copies = results[0], results[1:]
+    if shop.duplicate:
+        messages.warning(
+            request, "That order was already handled. It was not sent twice."
+        )
+        return back
+    if not shop.accepted:
+        messages.error(
+            request,
+            f"The load was not marked ordered, and no other emails went out. {shop.message}",
+        )
+        return back
+    reached = dedupe_addresses(
+        address for item in results if item.accepted for address in item.targets
+    )
+    messages.success(
+        request, f"Ordered. Sent to {', '.join(reached)}. The load is marked ordered."
+    )
+    for item in copies:
+        if not item.accepted:
+            messages.warning(
+                request,
+                f"The shop has the order, but the email to {', '.join(item.targets)} "
+                f"did not go through. You can send it again below. {item.message}",
+            )
+    return back
+
+
+@login_required
+@require_POST
+def load_order_retry(request, pk, delivery_id):
+    """Send one failed copy of an order again. The shop is not emailed."""
+    if not can_note_load(request.user):
+        raise PermissionDenied
+    release = get_object_or_404(LoadRelease.objects.select_related("load"), pk=pk)
+    delivery = get_object_or_404(
+        copy_history(release.load),
+        pk=delivery_id,
+        event_key__startswith=f"load_order:{release.load_id}:{release.pk}:",
+    )
+    if not can_retry(delivery):
+        messages.warning(request, "That email already went out.")
+        return redirect("load_release", load_id=release.load_id)
+    try:
+        result = retry_copy(
+            release, enabled_templates(LOAD_ORDER), delivery, user=request.user
+        )
+    except PacketMissing:
+        messages.error(request, "The saved packet is missing. Nothing was sent.")
+    except ComposeError as error:
+        messages.error(request, f"{error} Nothing was sent.")
+    else:
+        if result.accepted:
+            messages.success(request, f"Sent to {', '.join(result.targets)}.")
+        elif result.duplicate:
+            messages.warning(request, "That was already sent again.")
+        else:
+            messages.error(request, result.message)
+    return redirect("load_release", load_id=release.load_id)
 
 
 @login_required

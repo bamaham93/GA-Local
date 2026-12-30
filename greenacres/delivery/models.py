@@ -420,3 +420,47 @@ class ClampDecision(models.Model):
 
     def __str__(self):
         return f"{self.shed_id} on load {self.load_id}: {self.get_choice_display()}"
+
+
+class LoadingBriefSettings(models.Model):
+    """One row. Staff change it on the Loading Brief settings page."""
+
+    class Mode(models.TextChoices):
+        REMIND = "remind", "Remind me, and I send it"
+        AUTO = "auto", "Send it automatically"
+
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.REMIND)
+    days_before = models.PositiveSmallIntegerField(
+        default=2, help_text="Days before pickup the Loading Brief is due."
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    @classmethod
+    def current(cls):
+        return cls.objects.first() or cls()
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+
+class LoadingBriefSend(models.Model):
+    """Who was sent a load's Loading Brief, and which trailer plan it showed."""
+
+    load = models.ForeignKey(
+        "inventory.TruckLoad", on_delete=models.CASCADE, related_name="brief_sends"
+    )
+    emails = models.JSONField(default=list)
+    plan_key = models.CharField(max_length=64)
+    automatic = models.BooleanField(default=False)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]

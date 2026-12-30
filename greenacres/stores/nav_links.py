@@ -74,6 +74,11 @@ NAV_LINKS: list[dict] = [
         "admin_or_management_only": True,
     },
     {
+        "label": "Emails and People",
+        "url_name": "notifications:emails",
+        "admin_or_management_only": True,
+    },
+    {
         "label": "Time Card Hours",
         "url_name": "management:time_card_hours",
         "management_only": True,

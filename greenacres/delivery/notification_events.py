@@ -47,3 +47,16 @@ register(
         },
     )
 )
+
+
+# Its email is built by staff (docs/email-builder.md), so it has no template here.
+register(
+    EventDefinition(
+        key="loading_brief",
+        label="Loading Brief for a driver",
+        description="A Loading Brief was sent by staff or by the morning check.",
+        log_label="CrossCut Loading Brief email",
+        noun="Loading Brief",
+        templates={},
+    )
+)

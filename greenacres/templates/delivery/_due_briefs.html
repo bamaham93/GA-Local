@@ -1,0 +1,11 @@
+{% if due %}
+<section class="alert alert-warning" aria-label="Loading Briefs due">
+  <strong>Loading Briefs due</strong>
+  <ul class="mb-0 ps-3">
+    {% for item in due %}
+      <li>{{ item.message }}{% if automatic and not item.problem and item.state == "none" %} It will go out automatically at the next morning check.{% endif %}
+        <a class="alert-link" href="{% url 'loading_brief' item.load.pk %}">Open</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

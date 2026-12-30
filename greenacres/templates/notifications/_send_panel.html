@@ -1,0 +1,28 @@
+{# Who gets what, on any page that sends a built email. Needs `panel`. #}
+{% for item in panel.groups %}
+<div class="border rounded p-2 mb-3" data-email-group>
+  <p class="fw-semibold mb-1">Email {{ forloop.counter }}</p>
+  {% for person in item.group.recipients %}
+  <div class="form-check"><input class="form-check-input" type="checkbox" data-keep value="{{ person.email }}" id="keep-{{ forloop.parentloop.counter }}-{{ forloop.counter }}" checked>
+    <label class="form-check-label text-break" for="keep-{{ forloop.parentloop.counter }}-{{ forloop.counter }}">{% if person.name %}{{ person.name }}, {% endif %}{{ person.email }}</label></div>
+  {% endfor %}
+  <p class="mb-1 mt-2"><strong>Subject:</strong> {{ item.message.subject }}</p>
+  <p class="mb-1"><strong>Attached:</strong> {{ item.files|join:", "|default:"nothing" }}</p>
+  <details><summary>Read this email</summary>
+    <iframe title="Email {{ forloop.counter }}" sandbox srcdoc="{{ item.html }}" class="w-100 border rounded bg-white mt-2" style="height: 24rem;"></iframe></details>
+</div>
+{% empty %}<p>No one is set to get this. Add people to its categories, or add someone below.</p>{% endfor %}
+<p class="small text-muted">People on the same email can see each other. Clear a box to leave someone out this time.</p>
+
+<div id="one-offs"></div>
+<div class="mb-3"><button type="button" class="btn btn-sm btn-outline-primary" id="add-one-off">Add someone just this once</button></div>
+<datalist id="known-people">{% for person in panel.people %}<option value="{{ person.name }} &lt;{{ person.email }}&gt;"></option>{% endfor %}</datalist>
+<template id="one-off-row">
+  <fieldset class="border rounded p-2 mb-2">
+    <legend class="fs-6 mb-1">One-time recipient</legend>
+    <label class="form-label mb-1">Pick a person or type an address <input class="form-control" data-name="who" list="known-people" autocomplete="off" required></label>
+    <div class="small mb-1">What they get:</div>
+    {% for section in panel.sections %}<div class="form-check"><label class="form-check-label"><input class="form-check-input" type="checkbox" data-name="section" value="{{ section.id }}"{% if section.everyone %} checked{% endif %}> {{ section.label }}</label></div>{% endfor %}
+    <button type="button" class="btn btn-sm btn-link px-0" data-remove>Remove</button>
+  </fieldset>
+</template>

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container py-4" style="max-width: 44rem;">
+  {% include "notifications/_tabs.html" %}
+  <h1 class="h2">{% if person %}Edit {{ person.name }}{% else %}Add a person{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form %}
+      {% if field.name == "categories" %}
+        <fieldset class="mb-3"><legend class="fs-6 form-label">Categories</legend>
+          {% for box in field %}<div class="form-check">{{ box.tag }} <label class="form-check-label" for="{{ box.id_for_label }}">{{ box.choice_label }}</label></div>{% endfor %}
+          <div class="form-text">{{ field.help_text }}</div></fieldset>
+      {% elif field.name == "active" %}
+        <div class="form-check mb-3">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+      {% else %}
+        <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}</div>
+      {% endif %}
+    {% endfor %}
+    <button class="btn btn-success">Save</button> <a class="btn btn-link" href="{% url 'notifications:people' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

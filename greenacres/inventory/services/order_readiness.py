@@ -14,6 +14,7 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from inventory.models import OrderNote, OrderVerification, Shed, ShedSheet
+from inventory.notification_events import LOAD_ORDER
 from inventory.services.order_documents import current_sheets
 from inventory.services.order_spec import (
     PLACED,
@@ -23,6 +24,8 @@ from inventory.services.order_spec import (
     preview_exceptions,
     spec_fingerprint,
 )
+from notifications.compose import enabled_templates
+from notifications.models import Person, PersonCategory
 
 from greenacres.designer_colors import PART_FIELDS
 
@@ -361,8 +364,17 @@ def load_readiness(load, visualization):
         if box["kind"] == "shed" and not box["clamps_reviewed"]
     ]
     recheck = [box["label"] for box in boxes if box.get("clamps_stale")]
-    rule = load_ordered_rule()
-    recipients = bool(rule and rule.enabled and rule.recipients())
+    if built := enabled_templates(LOAD_ORDER):
+        # The email builder sends everything at once, so ask about the shop.
+        recipients = Person.objects.filter(
+            active=True, categories__slug=PersonCategory.SHOP
+        ).exclude(email="")
+        recipients = recipients.exists()
+        nobody = "No one in the Shop category has an email. Add them under Emails and People."
+    else:
+        rule = load_ordered_rule()
+        recipients = bool(rule and rule.enabled and rule.recipients())
+        nobody = "No one is on the load-ordered list. An administrator can add people."
     checks = [
         Check(
             "plan",
@@ -394,13 +406,9 @@ def load_readiness(load, visualization):
         ),
         Check(
             "recipients",
-            "Load email recipients",
+            "Order email recipients" if built else "Load email recipients",
             READY if recipients else REVIEW,
-            (
-                "Set up."
-                if recipients
-                else "No one is on the load-ordered list. An administrator can add people."
-            ),
+            "Set up." if recipients else nobody,
         ),
     ]
     return Readiness(load, with_notes(checks, load=load))

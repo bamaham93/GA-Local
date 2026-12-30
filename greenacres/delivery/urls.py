@@ -2,6 +2,7 @@ from django.urls import path
 from inventory.views import add_extra_load_item
 
 from . import views
+from .brief_views import loading_brief, save_brief_pictures
 from .load_email_views import load_ordered_email
 
 urlpatterns = [
@@ -50,12 +51,20 @@ urlpatterns = [
     path("loads/create-next/", views.create_next_load, name="create_next_load"),
     path("loads/<int:load_id>/review/", views.review_load, name="review_load"),
     path(
-        "loads/<int:load_id>/shed-models/", views.load_shed_models, name="load_shed_models"
+        "loads/<int:load_id>/shed-models/",
+        views.load_shed_models,
+        name="load_shed_models",
     ),
     path(
         "loads/<int:load_id>/loading-guide.pdf",
         views.loading_guide_pdf,
         name="loading_guide_pdf",
+    ),
+    path("loads/<int:load_id>/loading-brief/", loading_brief, name="loading_brief"),
+    path(
+        "loads/<int:load_id>/loading-brief/pictures/",
+        save_brief_pictures,
+        name="save_brief_pictures",
     ),
     path(
         "loads/<int:load_id>/trailer/", views.set_load_trailer, name="set_load_trailer"
