@@ -282,6 +282,7 @@ def _cannot_enable(spec, names):
         (
             s.part,
             everyone if s.everyone else {names[pk].slug for pk in s.categories},
+            s.everyone,
         )
         for s in spec.sections
     ]

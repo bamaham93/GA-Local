@@ -137,6 +137,13 @@ def _latest_load():
     return loads.filter(shed__isnull=False).first() or loads.first()
 
 
+def _brief_check(sections, slugs):
+    # The driver is not in a category, so only sections for everyone reach them.
+    if any(part == "loading_brief" and everyone for part, _, everyone in sections):
+        return []
+    return ["The driver has to get the Loading Brief PDF. Set it to Everyone."]
+
+
 def _load_sample():
     load = _latest_load()
     return {"load": load} if load else None
@@ -152,6 +159,7 @@ register_source(
         sample=_load_sample,
         direct=lambda data: [p] if (p := driver_person(data["load"])) else [],
         direct_label="The load's driver",
+        check=_brief_check,
     )
 )
 
@@ -220,9 +228,8 @@ def _order_note(data):
 
 
 def _order_check(sections, slugs):
-    """``sections`` are (part, slugs it reaches)."""
     shop = PersonCategory.SHOP
-    if any(part == "buildsheets" and shop in reach for part, reach in sections):
+    if any(part == "buildsheets" and shop in reach for part, reach, _ in sections):
         return []
     return ["The Shop has to get the buildsheets, or the load cannot be ordered."]
 
