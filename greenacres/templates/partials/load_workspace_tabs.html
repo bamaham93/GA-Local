@@ -3,6 +3,9 @@
     <a class="nav-link {% if active_load_workspace_tab == 'orders' %}active{% endif %}"
        {% if active_load_workspace_tab == 'orders' %}aria-current="page"{% endif %}
        href="{% url 'wishlist' %}">Shed Orders</a>
+    <a class="nav-link {% if active_load_workspace_tab == 'readiness' %}active{% endif %}"
+       {% if active_load_workspace_tab == 'readiness' %}aria-current="page"{% endif %}
+       href="{% url 'order_readiness' %}">Order Readiness</a>
     <a class="nav-link {% if active_load_workspace_tab == 'contents' %}active{% endif %}"
        {% if active_load_workspace_tab == 'contents' %}aria-current="page"{% endif %}
        href="{% url 'loads' %}">Load Contents</a>

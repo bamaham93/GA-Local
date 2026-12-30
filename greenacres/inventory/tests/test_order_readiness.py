@@ -311,6 +311,30 @@ class DashboardTests(OrderBase):
         page = self.client.get(reverse("order_readiness") + "?show=open")
         self.assertNotContains(page, "Nothing missing.")
 
+    def test_order_readiness_is_a_tab_on_every_workspace_screen(self):
+        load = TruckLoad.objects.create(year=2026, load_number=9)
+        url = reverse("order_readiness")
+        screens = [
+            reverse("wishlist"),
+            reverse("loads"),
+            reverse("load_planning_dashboard"),
+            reverse("extra_load_items_dashboard"),
+            reverse("review_load", args=[load.pk]),
+        ]
+        for screen in screens:
+            with self.subTest(screen=screen):
+                self.assertContains(
+                    self.client.get(screen),
+                    f'<a class="nav-link" href="{url}">Order Readiness</a>',
+                    html=True,
+                )
+        self.assertContains(
+            self.client.get(url),
+            f'<a class="nav-link active" aria-current="page" href="{url}">'
+            "Order Readiness</a>",
+            html=True,
+        )
+
     def test_load_view_combines_the_load_and_its_sheds(self):
         load = TruckLoad.objects.create(year=2026, load_number=7)
         self.shed.load = load
