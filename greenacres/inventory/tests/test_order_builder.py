@@ -212,3 +212,42 @@ class OrderWithBuilder(ReleaseBase):
         self.load.refresh_from_db()
         self.assertFalse(self.load.ordered)
         self.assertFalse(self.client.get(self.url).context["history"])
+
+    def _failed_copy(self, release):
+        from django.core.mail.backends.locmem import EmailBackend
+
+        real = EmailBackend.send_messages
+
+        def fail_for_driver(backend, messages):
+            if HAUL in messages[0].to:
+                raise smtplib.SMTPRecipientsRefused({HAUL: (550, b"no")})
+            return real(backend, messages)
+
+        with patch(SMTP, autospec=True, side_effect=fail_for_driver):
+            self.order(release)
+        return NotificationDelivery.objects.get(status="failed")
+
+    def test_an_old_page_cannot_resend_outdated_buildsheets(self):
+        _, release = self.release()
+        failed = self._failed_copy(release)
+        retry = reverse("load_order_retry", args=[release.pk, failed.pk])
+        mail.outbox.clear()
+        self.first.trim_color = "Clay"
+        self.first.save()
+        response = self.client.post(retry, follow=True)
+        self.assertContains(response, "The load changed after this packet")
+        self.release(shop_note="Trim is Clay now")
+        response = self.client.post(retry, follow=True)
+        self.assertContains(response, "There is a newer release")
+        self.assertEqual(mail.outbox, [])
+
+    def test_a_failed_copy_of_a_long_email_can_be_sent_again(self):
+        for number in range(22):
+            self.template.sections.create(
+                pk=100000 + number, kind="text", text="More", position=20 + number
+            )
+        _, release = self.release()
+        failed = self._failed_copy(release)
+        self.assertGreater(len(failed.rule_key), 80)
+        self.client.post(reverse("load_order_retry", args=[release.pk, failed.pk]))
+        self.assertEqual(mail.outbox[-1].to, [HAUL])

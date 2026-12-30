@@ -58,7 +58,7 @@ class EmailSource:
     # People this event brings with it, such as the load's driver.
     direct: Callable[[dict], list] = lambda data: []
     direct_label: str = ""
-    # Checks before the email is turned on. Returns problems in plain words.
+    # Checks before the email is turned on. Each section is (part, slugs, everyone). Returns problems in plain words.
     check: Callable[[list, set], list[str]] = field(default=lambda sections, slugs: [])
 
 

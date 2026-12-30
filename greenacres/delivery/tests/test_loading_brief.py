@@ -201,3 +201,12 @@ class LoadingBriefs(TestCase):
         self.client.force_login(get_user_model().objects.create_user("seller"))
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.post(self.url).status_code, 403)
+
+    def test_automatic_needs_the_pdf_to_reach_the_driver(self):
+        self.automatic()
+        email = EmailTemplate.objects.get(event_type="loading_brief")
+        email.sections.filter(part="loading_brief").delete()
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "does not reach the driver"):
+                loading_briefs_due()
+        self.assertEqual(mail.outbox, [])

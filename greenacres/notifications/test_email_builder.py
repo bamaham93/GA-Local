@@ -155,7 +155,7 @@ class WhoGetsWhat(TestCase):
         for _ in range(40):
             section(self.email, "More")
         person("a@example.test", "sales")
-        self.assertLessEqual(len(rule_key("shed-sold", self.groups()[0])), 80)
+        self.assertLessEqual(len(rule_key("shed-sold", self.groups()[0])), 255)
 
 
 @override_settings(CROSSCUT_CREDENTIAL_ENCRYPTION_KEY=Fernet.generate_key().decode())
@@ -283,6 +283,18 @@ class BuilderPages(TestCase):
             "Shop has to get", self.post("email_save", state).content.decode()
         )
         self.assertEqual(enabled_templates("load_order"), [])
+
+    def test_the_brief_email_cannot_be_on_without_the_pdf_for_the_driver(self):
+        self.email = EmailTemplate.objects.get(event_type="loading_brief")
+        state = self.state() | {"enabled": True}
+        self.assertEqual(self.post("email_save", state).status_code, 200)
+        haul = category("transport").pk
+        state = self.state() | {"categories": [haul]}
+        for row in state["sections"]:
+            if row["part"] == "loading_brief":
+                row |= {"everyone": False, "categories": [haul]}
+        reply = self.post("email_save", state)
+        self.assertIn("driver has to get", reply.content.decode())
 
     def test_preview_shows_unsaved_changes_as_one_category(self):
         state = self.state()

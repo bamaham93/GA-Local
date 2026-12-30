@@ -356,6 +356,14 @@ def load_order_retry(request, pk, delivery_id):
         pk=delivery_id,
         event_key__startswith=f"load_order:{release.load_id}:{release.pk}:",
     )
+    problem = ""
+    if release.load.releases.first() != release:
+        problem = "There is a newer release for this load."
+    elif release.fingerprint != contents_fingerprint(load_contents(release.load)):
+        problem = "The load changed after this packet was released. Release it again."
+    if problem:
+        messages.error(request, f"{problem} Nothing was sent.")
+        return redirect("load_release", load_id=release.load_id)
     if not can_retry(delivery):
         messages.warning(request, "That email already went out.")
         return redirect("load_release", load_id=release.load_id)
