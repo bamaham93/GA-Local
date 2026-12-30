@@ -1,0 +1,7 @@
+<nav aria-label="Emails and people" class="mb-4">
+  <div class="nav nav-tabs">
+    <a class="nav-link {% if tab == 'emails' %}active{% endif %}" {% if tab == 'emails' %}aria-current="page"{% endif %} href="{% url 'notifications:emails' %}">Emails</a>
+    <a class="nav-link {% if tab == 'people' %}active{% endif %}" {% if tab == 'people' %}aria-current="page"{% endif %} href="{% url 'notifications:people' %}">People</a>
+    <a class="nav-link {% if tab == 'brief' %}active{% endif %}" {% if tab == 'brief' %}aria-current="page"{% endif %} href="{% url 'notifications:brief_settings' %}">Loading Brief timing</a>
+  </div>
+</nav>

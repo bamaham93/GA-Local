@@ -82,8 +82,7 @@ _REGISTRY: dict[str, EventDefinition] = {}
 
 
 def register(definition: EventDefinition) -> EventDefinition:
-    if not definition.templates:
-        raise ValueError(f"Event {definition.key} needs at least one template.")
+    """An event without templates is sent only by emails staff build."""
     if definition.key in _REGISTRY and _REGISTRY[definition.key] is not definition:
         raise ValueError(f"Event {definition.key} is already registered.")
     _REGISTRY[definition.key] = definition
@@ -98,7 +97,10 @@ def get_event(key: str) -> EventDefinition:
 
 
 def event_choices() -> list[tuple[str, str]]:
-    return sorted((item.key, item.label) for item in _REGISTRY.values())
+    """Events a rule can use."""
+    return sorted(
+        (item.key, item.label) for item in _REGISTRY.values() if item.templates
+    )
 
 
 def template_choices() -> list[tuple[str, str]]:

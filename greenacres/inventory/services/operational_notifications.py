@@ -6,23 +6,23 @@ import logging
 from urllib.parse import quote
 
 import requests
+from accounts.services import resolve_operational_smtp_sender
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
-
-from accounts.services import resolve_operational_smtp_sender
 from inventory.models import (
     NotificationDelivery,
     Shed,
     build_sold_email_context,
     build_sold_email_text,
 )
+from inventory.notification_events import SHED_SOLD
 from inventory.services.operational_email import (
     record_operational_email_attempt,
     send_operational_email,
 )
-from inventory.notification_events import SHED_SOLD
+from notifications.compose import send_for_event
 from notifications.dispatch import (
     dedupe_addresses,
     dispatch_event,
@@ -365,8 +365,9 @@ def send_sold_shed_native_email(
         return {"attempted": False, "accepted": False, "message": ""}
 
     _notify_sold_shed_email_mirror(event_key, shed)
+    event = _sold_shed_event(event_key, shed, user=user)
     return _sold_email_outcome(
-        dispatch_event(_sold_shed_event(event_key, shed, user=user))
+        dispatch_event(event) + send_for_event(event, prefix="shed-sold")
     )
 
 

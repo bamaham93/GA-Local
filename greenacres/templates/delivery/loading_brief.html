@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% load static person %}
+{% block section1 %}
+<div class="container py-4" style="max-width: 52rem;">
+  <p class="mb-2"><a href="{% url 'review_load' load.id %}">← Load review</a></p>
+  <h1 class="h2">Loading Brief: {{ label }}</h1>
+  <p><strong>Pickup:</strong> {{ load.pickup_date|date:"F j, Y"|default:"not set" }}<br>
+    <strong>Driver:</strong> {{ load.driver.display_name|default:"not set" }}
+    {% if load.driver and not person.email %}has no email yet. <a href="{% if person %}{% url 'notifications:person_edit' person.pk %}{% else %}{% url 'notifications:person_create' %}?driver={{ load.driver_id }}{% endif %}">Add it</a>
+    {% elif status == "current" %}<span class="badge text-bg-success">Has the current brief</span>
+    {% elif status == "changed" %}<span class="badge text-bg-warning">The trailer plan changed since they got it</span>
+    {% elif load.driver %}<span class="badge text-bg-secondary">Not sent yet</span>{% endif %}</p>
+  <p><a href="{% url 'loading_guide_pdf' load.id %}" target="_blank" rel="noopener noreferrer">Open the Loading Guide</a></p>
+  {% if panel is None %}
+    <div class="alert alert-info">The Loading Brief email is turned off. Turn it on under <a class="alert-link" href="{% url 'notifications:emails' %}">Emails and People</a>.</div>
+  {% else %}
+  <form method="post" id="send-built-email">
+    {% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="after" value="{{ latest }}">
+    {% if draw_pictures %}<p id="brief-picture-status" class="small text-muted" role="status" data-models="{% url 'load_shed_models' load.id %}" data-save="{% url 'save_brief_pictures' load.id %}"></p>{% endif %}
+    {% include "notifications/_send_panel.html" %}
+    {% if maybe_sent %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="again" value="yes" id="again" required><label class="form-check-label" for="again">This was sent, or may have been. Send it again.</label></div>{% endif %}
+    <button class="btn btn-success" data-send>Send Loading Brief</button>
+  </form>
+  <script type="module" src="{% static 'notifications/send_panel.js' %}"></script>
+  {% endif %}
+  {% include "notifications/_history.html" with heading="History" %}
+</div>
+{% endblock %}

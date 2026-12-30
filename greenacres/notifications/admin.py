@@ -5,6 +5,8 @@ from .events import event_choices, template_choices
 from .models import (
     Notification,
     NotificationRule,
+    Person,
+    PersonCategory,
     RecipientList,
     RecipientListMember,
 )
@@ -73,7 +75,7 @@ class NotificationRuleAdmin(admin.ModelAdmin):
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
     """Admin interface for Notifications."""
-    
+
     list_display = [
         "id",
         "message_preview",
@@ -101,24 +103,59 @@ class NotificationAdmin(admin.ModelAdmin):
         "object_id",
     ]
     date_hierarchy = "created_at"
-    
+
     def message_preview(self, obj):
         """Show first 60 chars of message."""
         return obj.message[:60] + ("..." if len(obj.message) > 60 else "")
+
     message_preview.short_description = "Message"
-    
+
     actions = ["mark_dismissed", "mark_undismissed"]
-    
+
     def mark_dismissed(self, request, queryset):
         """Bulk dismiss notifications."""
         count = queryset.filter(dismissed=False).count()
         for notification in queryset.filter(dismissed=False):
             notification.dismiss()
         self.message_user(request, f"Dismissed {count} notification(s).")
+
     mark_dismissed.short_description = "Dismiss selected notifications"
-    
+
     def mark_undismissed(self, request, queryset):
         """Bulk un-dismiss notifications."""
         count = queryset.update(dismissed=False, dismissed_at=None)
         self.message_user(request, f"Un-dismissed {count} notification(s).")
+
     mark_undismissed.short_description = "Un-dismiss selected notifications"
+
+
+@admin.register(PersonCategory)
+class PersonCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "position")
+    prepopulated_fields = {"slug": ("name",)}
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else self.prepopulated_fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("slug",) if obj else ()
+
+    def has_delete_permission(self, request, obj=None):
+        # Ordering a load needs the Shop category.
+        if obj is not None and obj.slug == PersonCategory.SHOP:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+
+@admin.register(Person)
+class PersonAdmin(admin.ModelAdmin):
+    list_display = ("name", "email", "active", "driver")
+    list_filter = ("active", "categories")
+    search_fields = ("name", "email")
+    filter_horizontal = ("categories",)
+    readonly_fields = ("source",)

@@ -1,3 +1,4 @@
+{% load loading_briefs %}
 <nav aria-label="Shed orders and loads workspace" class="mb-4">
   <div class="nav nav-tabs">
     <a class="nav-link {% if active_load_workspace_tab == 'orders' %}active{% endif %}"
@@ -17,3 +18,4 @@
        href="{% url 'extra_load_items_dashboard' %}">Extra Load Items</a>
   </div>
 </nav>
+{% due_loading_briefs %}

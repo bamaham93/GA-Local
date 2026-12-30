@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block section1 %}
+<div class="container py-4">
+  {% include "notifications/_tabs.html" %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h2 mb-0">People</h1><a class="btn btn-success" href="{% url 'notifications:person_create' %}">Add a person</a>
+  </div>
+  {% if unsorted %}<div class="alert alert-info">{{ unsorted }} {{ unsorted|pluralize:"person is,people are" }} not in a category. They only get one-off emails, or a Loading Brief for a load they haul. <a class="alert-link" href="?category=none">Show them</a></div>{% endif %}
+  <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter by category">
+    <a class="btn btn-sm {% if not chosen %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="?">Everyone</a>
+    {% for category in categories %}<a class="btn btn-sm {% if chosen == category.pk|stringformat:'s' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="?category={{ category.pk }}">{{ category.name }} ({{ category.count }})</a>{% endfor %}
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle bg-white">
+      <thead><tr><th>Name</th><th>Email</th><th>Categories</th><th>Driver</th><th><span class="visually-hidden">Edit</span></th></tr></thead>
+      <tbody>
+      {% for person in people %}<tr>
+        <td>{{ person.name }}{% if not person.active %} <span class="badge text-bg-secondary">Off</span>{% endif %}{% if person.source %}<div class="small text-muted">From: {{ person.source }}</div>{% endif %}</td>
+        <td class="text-break">{{ person.email|default:"No email yet" }}</td>
+        <td>{% for category in person.categories.all %}<span class="badge text-bg-light border">{{ category.name }}</span> {% empty %}<span class="text-muted">None</span>{% endfor %}</td>
+        <td>{{ person.driver.display_name|default:"" }}</td>
+        <td><a href="{% url 'notifications:person_edit' person.pk %}" aria-label="Edit {{ person.name }}">Edit</a></td>
+      </tr>{% empty %}<tr><td colspan="5">No one here.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{% url 'notifications:category_create' %}" class="d-flex flex-wrap gap-2 align-items-end border-top pt-3">
+    {% csrf_token %}<div><label class="form-label" for="category-name">New category</label><input class="form-control" id="category-name" name="name" maxlength="80" required></div>
+    <button class="btn btn-outline-primary">Add category</button>
+  </form>
+</div>
+{% endblock %}

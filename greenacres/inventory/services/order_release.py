@@ -38,7 +38,17 @@ from inventory.services.order_readiness import (
     shed_readiness,
 )
 from inventory.services.order_spec import spec_fingerprint
+from notifications.compose import (
+    ComposeError,
+    Group,
+    Recipient,
+    plan,
+    render_message,
+    rule_key,
+    send_group,
+)
 from notifications.dispatch import deliver
+from notifications.email_models import PersonCategory
 from notifications.events import Attachment, Event, RenderedMessage
 from notifications.models import NotificationRule
 from pypdf import PdfReader
@@ -133,10 +143,20 @@ def order_rule():
     )
 
 
-def order_history(load):
+def _order_emails(load):
     return NotificationDelivery.objects.filter(
         event_type=LOAD_ORDER, event_key__startswith=f"load_order:{load.pk}:"
     ).select_related("actor")
+
+
+def order_history(load):
+    """The shop's emails only. These decide what the shop may be working from."""
+    return _order_emails(load).filter(rule_key=LOAD_ORDER_RULE)
+
+
+def copy_history(load):
+    """Everyone else's emails about the same orders."""
+    return _order_emails(load).exclude(rule_key=LOAD_ORDER_RULE)
 
 
 def ordered_baseline(load):
@@ -391,15 +411,136 @@ def order_release(release, *, user, rule, optional, after_delivery):
         event, rule, extra_recipients=optional, message=order_message(release)
     )
     if result.accepted:
-        with transaction.atomic():
-            LoadRelease.objects.filter(pk=release.pk).update(
-                ordered_at=timezone.now(), ordered_by=user
-            )
-            today = timezone.localdate()
-            # A revision keeps the load's first order date. Sheds added since get today's.
-            Shed.objects.filter(
-                Q(load=load) | Q(contained_in_shed__load=load), order_date__isnull=True
-            ).update(order_date=today)
-            first = load.order_date if load.ordered else None
-            mark_load_ordered(load, ordered_date=first or today, user=user)
+        _mark_ordered(release, user)
+    return result
+
+
+def _mark_ordered(release, user):
+    load = release.load
+    with transaction.atomic():
+        LoadRelease.objects.filter(pk=release.pk).update(
+            ordered_at=timezone.now(), ordered_by=user
+        )
+        today = timezone.localdate()
+        # A revision keeps the load's first order date. Sheds added since get today's.
+        Shed.objects.filter(
+            Q(load=load) | Q(contained_in_shed__load=load), order_date__isnull=True
+        ).update(order_date=today)
+        first = load.order_date if load.ordered else None
+        mark_load_ordered(load, ordered_date=first or today, user=user)
+
+
+# --- Orders sent with the email builder (docs/email-builder.md) ---
+
+BUILDSHEETS = "buildsheets"
+
+
+def order_data(release):
+    return {"load": release.load, "release": release}
+
+
+def shop_group(groups):
+    """The email that places the order: buildsheets, to the most people at the shop."""
+    slug = PersonCategory.SHOP
+    able = [g for g in groups if g.has_part(BUILDSHEETS) and g.includes(slug)]
+    return max(
+        able,
+        key=lambda g: (sum(slug in p.categories for p in g.recipients), g.key),
+        default=None,
+    )
+
+
+def uses_loading_brief(templates):
+    from delivery.services.loading_brief import BRIEF_PART
+
+    return any(s.part == BRIEF_PART for t in templates for s in t.sections)
+
+
+def _audit(release):
+    return {
+        "load_id": release.load_id,
+        "load": f"{release.load.year}-{release.load.load_number}",
+        "release": release.number,
+        "sha256": release.sha256,
+    }
+
+
+def order_by_builder(release, templates, *, user, after_delivery, skip=(), one_offs=()):
+    """Email everyone their part of the order. The shop goes first and decides.
+
+    Unless the mail server accepts the shop's email, nothing else is sent and the load
+    is not marked. After that, one failed copy never undoes the order.
+    """
+    from delivery.services.loading_brief import plan_state, record_brief
+
+    load, data, cache = release.load, order_data(release), {}
+    groups = plan(templates, data, skip=skip, one_offs=one_offs)
+    shop = shop_group(groups)
+    if shop is None:
+        raise ComposeError(
+            "No one in the Shop category is set to get the buildsheets, so this "
+            "would not reach the shop."
+        )
+    groups.sort(key=lambda group: group is not shop)
+    # Everything is made before anything is sent.
+    messages = [
+        render_message(g.template, g.sections, data, cache=cache) for g in groups
+    ]
+    key = plan_state(load)[1] if uses_loading_brief(templates) else ""
+    results = []
+    for group, message in zip(groups, messages):
+        result = send_group(
+            group,
+            message,
+            event_type=LOAD_ORDER,
+            event_key=f"load_order:{load.pk}:{release.pk}:{after_delivery}",
+            slug=(
+                LOAD_ORDER_RULE if group is shop else rule_key(LOAD_ORDER_RULE, group)
+            ),
+            actor=user,
+            audit=_audit(release),
+        )
+        results.append(result)
+        if not result.duplicate:
+            record_brief(load, group, result, key)
+        if group is shop:
+            if not result.accepted:
+                break
+            _mark_ordered(release, user)
+    return results
+
+
+def can_retry(delivery):
+    return delivery.status in (Status.FAILED, Status.UNCERTAIN, Status.SENDING)
+
+
+def retry_copy(release, templates, delivery, *, user):
+    """Send one failed copy again, to the same people with the same sections."""
+    from delivery.services.loading_brief import plan_state, record_brief
+
+    _, _, wanted = delivery.rule_key.partition(":")
+    template_id, _, ids = wanted.partition(":")
+    template = next((t for t in templates if str(t.id) == template_id), None)
+    by_id = {str(s.id): s for s in template.sections} if template else {}
+    if not ids or any(value not in by_id for value in ids.split(".")):
+        raise ComposeError(
+            "The email was edited after this was sent. Order again and pick only "
+            "the people who missed it."
+        )
+    sections = tuple(by_id[value] for value in ids.split("."))
+    group = Group(template, sections, [Recipient(a) for a in delivery.recipients])
+    message = render_message(template, sections, order_data(release))
+    key = plan_state(release.load)[1] if uses_loading_brief([template]) else ""
+    result = send_group(
+        group,
+        message,
+        event_type=LOAD_ORDER,
+        # One key for each failed row, so a double click sends one copy.
+        event_key=f"load_order:{release.load_id}:{release.pk}:retry-{delivery.pk}",
+        slug=delivery.rule_key,
+        actor=user,
+        audit=_audit(release),
+    )
+    if not result.duplicate:
+        record_brief(release.load, group, result, key)
     return result

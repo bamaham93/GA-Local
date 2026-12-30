@@ -1666,6 +1666,7 @@ class NotificationDelivery(models.Model):
         SET_TAG_SOLD = "set_tag_sold", _("Set Tag / Set Invoice sold")
         LOAD_ORDERED = "load_ordered", _("Load ordered")
         LOAD_ORDER = "load_order", _("Order sent to shed manufacturer")
+        LOADING_BRIEF = "loading_brief", _("Loading Brief for a driver")
 
     class Channel(models.TextChoices):
         EMAIL = "email", _("Email")

@@ -89,6 +89,16 @@ APPROVED_JOBS: dict[str, ApprovedJob] = {
             sends_messages=True,
         ),
         ApprovedJob(
+            task="delivery.tasks.loading_briefs_due",
+            label="Loading Briefs due",
+            description=(
+                "Finds ordered loads picking up soon whose driver does not have the "
+                "current Loading Brief. Shows a reminder, or emails the brief if "
+                "automatic sending is turned on in Loading Brief settings."
+            ),
+            sends_messages=True,
+        ),
+        ApprovedJob(
             task="maintenance.tasks.email_db_backup",
             label="Database backup email",
             description=(

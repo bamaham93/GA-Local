@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load person %}
+{% load static person %}
 {% block section1 %}
 <div class="container-xl py-4">
   <p class="mb-2"><a href="{% url 'load_order_readiness' load.id %}">← Order readiness</a> · <a href="{% url 'review_load' load.id %}">Load review</a></p>
@@ -48,7 +48,19 @@
         {% else %}
           {% if wrong_date %}<div class="alert alert-info py-2">The sheets say {{ current.order_date|date:"F j, Y" }}. Release again to print today's date.</div>{% endif %}
           {% if manufacturers|length > 1 %}<div class="alert alert-warning py-2">This load has sheds from {{ manufacturers|join:" and " }}. The whole packet goes to everyone below.</div>{% endif %}
-          {% if not email_on %}<p>This email is turned off. An administrator can add the shop's address under Recipient lists and turn on <strong>Order to shed manufacturer</strong> under Notification rules.</p>
+          {% if built %}
+          <form method="post" action="{% url 'load_order' current.pk %}" id="send-built-email">
+            {% csrf_token %}<input type="hidden" name="after_delivery" value="{{ latest_id }}"><input type="hidden" name="seen" value="{{ seen }}">
+            {% if draw_pictures %}<p id="brief-picture-status" class="small text-muted" role="status" data-models="{% url 'load_shed_models' load.id %}" data-save="{% url 'save_brief_pictures' load.id %}"></p>{% endif %}
+            {% include "notifications/_send_panel.html" %}
+            {% if not shop_ready %}<div class="alert alert-warning py-2">No one in the Shop category is set to get the buildsheets, so the load cannot be ordered by email yet. Fix that under <a class="alert-link" href="{% url 'notifications:people' %}">Emails and People</a>.</div>{% endif %}
+            {% if load.ordered or maybe_sent %}<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="again" value="yes" id="again" required>
+              <label class="form-check-label" for="again">{% if maybe_sent %}This load's order was sent, or may have been. Send this one too.{% else %}This load is already marked ordered. Send this to the shop anyway.{% endif %}</label></div>{% endif %}
+            {% if shop_ready %}<button class="btn btn-success" data-send>Order this load</button>{% endif %}
+            <p class="small text-muted mt-2 mb-0">Sends all of these. The shop goes first. If the shop's email fails, nothing else is sent and nothing is marked.</p>
+          </form>
+          <script type="module" src="{% static 'notifications/send_panel.js' %}"></script>
+          {% elif not email_on %}<p>This email is turned off. An administrator can add the shop's address under Recipient lists and turn on <strong>Order to shed manufacturer</strong> under Notification rules.</p>
           {% elif not always and not optional %}<p>No one is on the list yet. An administrator can add the shop's address under Recipient lists.</p>
           {% else %}
           <form method="post" action="{% url 'load_order' current.pk %}">
@@ -66,7 +78,11 @@
         {% endif %}
         <p class="border-top pt-2 mt-3 mb-0 small">Ordering another way? {% if current %}Use the released packet, then press{% else %}Press{% endif %} <a href="{% url 'review_load' load.id %}">Mark Load Ordered</a> on Load Review as usual.</p>
       </div>
-      {% if history %}<h2 class="h5 mt-4">Emails</h2>
+      {% if copies %}<h2 class="h5 mt-4">Other emails for this order</h2>
+      {% for item in copies %}<div class="border-top py-2 small"><strong>{% if item.status == 'sending' %}Started, outcome unknown{% else %}{{ item.get_status_display }}{% endif %}</strong> · {{ item.updated_at|date:"M j, Y" }}
+        <div class="text-break">{{ item.recipients|join:", " }}</div>{% if item.error %}<div class="text-danger">{{ item.error }}</div>{% endif %}
+        {% if item.can_retry and not item.retried and current %}<form method="post" action="{% url 'load_order_retry' current.pk item.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary mt-1">Send this one again</button></form>{% endif %}</div>{% endfor %}{% endif %}
+      {% if history %}<h2 class="h5 mt-4">{% if copies %}Emails to the shop{% else %}Emails{% endif %}</h2>
       {% for item in history %}<div class="border-top py-2 small"><strong>{% if item.status == 'sending' %}Started, outcome unknown{% else %}{{ item.get_status_display }}{% endif %}</strong> · {{ item.updated_at|date:"M j, Y" }}{% if item.actor %} · {{ item.actor|person }}{% endif %}
         <div>{{ item.recipients|join:", " }}</div>{% if item.error %}<div class="text-danger">{{ item.error }}</div>{% endif %}</div>{% endfor %}{% endif %}
       {% if releases %}<h2 class="h5 mt-4">Releases</h2>
