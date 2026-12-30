@@ -627,3 +627,21 @@ class CreateNextLoadViewTests(TestCase):
         resp = self.client.get(reverse("load_planning_dashboard"))
         self.assertContains(resp, reverse("create_next_load"))
         self.assertContains(resp, "Add Next Load")
+
+    def test_button_names_the_load_it_will_create(self):
+        from django.utils import timezone
+
+        year = timezone.now().year
+        TruckLoad.objects.create(year=year, load_number=7)
+        resp = self.client.get(reverse("load_planning_dashboard"))
+        self.assertContains(resp, f"Add Next Load ({year}-8)")
+        self.assertContains(resp, f'name="expected_load" value="{year}-8"')
+
+    def test_second_submission_does_not_create_another_load(self):
+        from django.utils import timezone
+
+        confirmed = {"expected_load": f"{timezone.now().year}-1"}
+        self.client.post(reverse("create_next_load"), confirmed)
+        resp = self.client.post(reverse("create_next_load"), confirmed, follow=True)
+        self.assertEqual(TruckLoad.objects.count(), 1)
+        self.assertContains(resp, "No load was added")
