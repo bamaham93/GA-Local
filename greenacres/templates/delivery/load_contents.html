@@ -116,7 +116,7 @@
               ✅ Received: {{ load.received_date|date:"F j, Y" }}
             </div>
           {% else %}
-            <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3">
+            <form method="post" action="{% url 'receive_load' load.id %}" class="mb-3" {% include "delivery/includes/receive_confirm.html" %}>
               {% csrf_token %}
             {% include "delivery/includes/extra_receipt.html" %}
               <button type="submit" class="btn btn-soft-info btn-sm w-100">

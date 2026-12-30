@@ -1631,6 +1631,7 @@ def load_planning_dashboard(request):
             "loads_with_meta": loads_with_meta,
             "scope": scope,
             "summary": summary,
+            "next_load": "{}-{}".format(*next_load_key()),
             "title": "Load Planning Dashboard",
         },
     )
@@ -1975,6 +1976,13 @@ def load_planning_calendar_events(request):
     return JsonResponse({"events": events})
 
 
+def next_load_key():
+    """Year and number the next load of the current year would get."""
+    year = timezone.now().year
+    highest = TruckLoad.objects.filter(year=year).aggregate(Max("load_number"))
+    return year, (highest["load_number__max"] or 0) + 1
+
+
 @login_required
 @require_POST
 def create_next_load(request):
@@ -1984,9 +1992,17 @@ def create_next_load(request):
     Determines the highest existing load_number for the current year and
     creates a new load at number + 1 (starting at 1 if none exist).
     The new load has no pickup date so the user can set it from the dashboard.
+    The dashboard sends the load the user confirmed; if that is no longer the
+    next one (a double click or a page left open), nothing is created.
     """
-    current_year = timezone.now().year
-    result = TruckLoad.objects.filter(year=current_year).aggregate(Max("load_number"))
-    next_number = (result["load_number__max"] or 0) + 1
-    TruckLoad.objects.create(year=current_year, load_number=next_number)
+    year, number = next_load_key()
+    expected = request.POST.get("expected_load")
+    if expected and expected != f"{year}-{number}":
+        messages.warning(
+            request,
+            f"No load was added. The next load is now {year}-{number}, "
+            f"not {expected}. Check the list before adding another.",
+        )
+        return redirect("load_planning_dashboard")
+    TruckLoad.objects.create(year=year, load_number=number)
     return redirect("load_planning_dashboard")
