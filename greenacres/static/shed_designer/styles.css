@@ -370,3 +370,9 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 #floorplan-items input { width: 5.5rem; }
 #floorplan-items .fp-problem { margin: .2rem 0 0; color: #9a3412; }
 #floorplan-items .fp-problem:empty { display: none; }
+.scenery { position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%); z-index: 2; display: grid; gap: 8px; width: 250px; max-width: calc(100% - 24px); background: white; border-radius: 14px; padding: 14px; font-size: 14px; box-shadow: 0 4px 18px rgba(0, 0, 0, .16); }
+@media (max-width: 999px) { .scenery { bottom: 78px; } }
+.scenery[hidden] { display: none; }
+.scenery label { font-weight: 600; }
+.scenery select { width: 100%; height: 40px; padding: 0 10px; border: 1px solid #c9ccd1; border-radius: 8px; background: white; font: inherit; }
+.scenery .scenery-pictures { display: flex; align-items: center; gap: 8px; font-weight: 400; }

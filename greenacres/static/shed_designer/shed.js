@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { SIGHT, setHaze } from './backdrops.js';
 import { fasciaDrop, rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
@@ -1194,6 +1195,15 @@ function roofMaterial(cfg, T) {
 /* ---------- Viewer ----------
  * Frames are drawn only when something changed: call invalidate() after changing anything visible.
  * Camera moves, animations, resizes and new designs already do. */
+/** A copy no wider than `most`. Leaves and grass make big files, and emailed pictures are limited to 8 MB. */
+function within(canvas, most) {
+  if (canvas.width <= most) return canvas;
+  const copy = document.createElement('canvas');
+  copy.width = most; copy.height = Math.round(canvas.height * most / canvas.width);
+  copy.getContext('2d').drawImage(canvas, 0, 0, copy.width, copy.height);
+  return copy;
+}
+
 export class ShedViewer {
   constructor(container) {
     this.container = container;
@@ -1220,6 +1230,9 @@ export class ShedViewer {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.12 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
     this.scene.add(ground);
+    this.ground = ground;
+    this.backdrop = null;
+    this.backdropInPictures = false; // pictures, PDFs and emails are plain unless someone asks
 
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.enableDamping = true;
@@ -1319,6 +1332,30 @@ export class ShedViewer {
     }
     this.retired = [];
   }
+
+  /** Surroundings from backdrops.js, or null for the plain background. */
+  setBackdrop(backdrop) {
+    this.backdrop?.dispose();
+    this.backdrop = backdrop;
+    if (backdrop) this.scene.add(backdrop.group);
+    this.showBackdrop();
+    this.invalidate();
+  }
+
+  showBackdrop(on = true) {
+    const { backdrop, camera } = this, shown = !!backdrop && on && this.mode === '3d';
+    if (backdrop) backdrop.group.visible = shown;
+    this.ground.visible = !shown; // the lawn takes the shadow instead
+    setHaze(this.scene, shown ? backdrop : null, camera.position.distanceTo(this.controls.target));
+    const far = shown ? SIGHT : 600;
+    if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+    if (!shown || !this.cfg) return;
+    backdrop.clear(this.cfg.length + (this.cfg.porch ? 8 : 0), this.cfg.width);
+    backdrop.update(camera, this.controls.target);
+  }
+
+  /** Drop the backdrop while the page prints. */
+  setPrinting(on) { this.printing = on; if (this.shed) this.draw(); }
 
   setDoorSwings(show) {
     this.showDoorSwings = show;
@@ -1429,7 +1466,15 @@ export class ShedViewer {
     return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, visible: p.z < 1 };
   }
 
-  snapshot() { this.renderer.render(this.scene, this.camera); return this.renderer.domElement.toDataURL('image/png'); }
+  /** The picture that is saved, emailed or put in a PDF. The screen keeps its own backdrop. */
+  snapshot() {
+    this.showBackdrop(this.backdropInPictures);
+    this.renderer.render(this.scene, this.camera);
+    const canvas = this.renderer.domElement;
+    const picture = (this.backdrop?.group.visible ? within(canvas, 2000) : canvas).toDataURL('image/png');
+    if (this.backdrop && !this.backdropInPictures) this.draw();
+    return picture;
+  }
 
   tick(t) {
     if (this.anim) {
@@ -1450,6 +1495,7 @@ export class ShedViewer {
   }
 
   draw() {
+    this.showBackdrop(!this.printing || this.backdropInPictures);
     this.renderer.render(this.scene, this.camera);
     this.freeRetired();
     if (this.onFrame) this.onFrame();

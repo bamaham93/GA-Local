@@ -5,6 +5,7 @@
 // the driver's left. Zero z is the middle of the trailer.
 import * as THREE from '../shed_designer/vendor/three.module.min.js';
 import { OrbitControls } from '../shed_designer/vendor/OrbitControls.js';
+import { SIGHT, setHaze } from '../shed_designer/backdrops.js';
 import { useCatalog } from '../shed_designer/colors.js';
 import { heightAt } from '../shed_designer/geometry.js';
 import { buildPlan } from '../shed_designer/plan.js';
@@ -64,6 +65,7 @@ export class LoadScene {
     });
     this.tags = document.createElement('div');
     this.watcher = new ResizeObserver(() => this.resize());
+    this.backdrop = null; // on screen only: picture() draws the plan for the PDF and email without one
     this.sheds = new Map();
     this.stacked = false;
     this.floorplan = false; // the top view shows the Designer's floorplans in place of the sheds
@@ -80,6 +82,30 @@ export class LoadScene {
       if (!same || JSON.stringify(sheds[id]) !== JSON.stringify(this.facts[id])) this.sheds.delete(id);
     }
     this.facts = sheds;
+  }
+
+  /** Surroundings from backdrops.js, or null for the plain background. */
+  setBackdrop(backdrop) {
+    this.backdrop?.dispose();
+    this.backdrop = backdrop;
+    if (backdrop) this.scene.add(backdrop.group);
+    this.invalidate();
+  }
+
+  /** Drop the backdrop while the page prints. */
+  setPrinting(on) { this.printing = on; if (this.load && this.container) this.draw(); }
+
+  /** The flat views stand far outside the yard and are for measuring, and from below there is only the ground. */
+  showBackdrop(distance) {
+    const { backdrop, camera } = this;
+    const shown = !!backdrop && !this.printing && camera.fov === LENS && camera.position.y > 1;
+    if (backdrop) backdrop.group.visible = shown;
+    setHaze(this.scene, shown ? backdrop : null, distance);
+    this.tags.classList.toggle('in-yard', shown);
+    if (!shown) return false;
+    backdrop.group.position.x = this.loadLength / 2;
+    backdrop.update(camera, this.controls.target);
+    return true;
   }
 
   /** The drawn shed for an ID, built on first use, or { reason } when it can only be a box. */
@@ -155,7 +181,7 @@ export class LoadScene {
         keep('gap-behind', rear, box.margin_inches, gap, data.minimum_gap_inches / 12);
       });
     }
-    const total = upper.length + lower.length;
+    const total = this.loadLength = upper.length + lower.length;
     this.tag('Hitch', [-5, 0.5, 0], { faces: [-1, 0, 0], hideAt: -0.8 });
     this.tag('Rear', [total + 2, 0.5, 0], { faces: [1, 0, 0], hideAt: -0.8 });
     this.tag("Driver's side", [total / 2, 0, DECK_WIDTH / 2 + 5], { faces: [0, 0, 1] });
@@ -357,6 +383,7 @@ export class LoadScene {
     // Keep the depth range close around the load. The flat lens stands a long way back.
     this.camera.near = Math.max(0.5, distance - 120);
     this.camera.far = distance + 120;
+    if (this.showBackdrop(distance)) this.camera.far = SIGHT;
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
     const width = this.container.clientWidth, height = this.container.clientHeight, placed = [];
