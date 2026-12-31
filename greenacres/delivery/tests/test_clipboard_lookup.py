@@ -206,6 +206,18 @@ class MatchingTests(LookupCase):
             ],
         )
 
+    def test_load_lists_a_split_shed_whose_part_rides_inside_another(self):
+        host = self.shed()
+        split = self.shed("LS274010", load=None)
+        part = ShedShipmentPart.objects.create(
+            shed=split, part_name="Left", width="10", length="12"
+        )
+        part.contained_in_sheds.add(host)
+        match = self.find("LS274010").match
+        self.assertEqual(match.shipments[0].load, self.load)
+        items = self.find("2027-3").match.items
+        self.assertEqual([item["label"] for item in items], ["LS274001", "LS274010"])
+
     def test_wildcards_are_plain_text(self):
         self.shed()
         for text in ("LS27400_", "LS%", "LS274"):

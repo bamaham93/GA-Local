@@ -333,7 +333,9 @@ def _find_loads(query, allowed):
 def _sheds():
     return Shed.objects.select_related(
         "load", "contained_in_shed__load", "po_shipping_link", "store"
-    ).prefetch_related("shipment_parts__load", "shipment_parts__contained_in_sheds")
+    ).prefetch_related(
+        "shipment_parts__load", "shipment_parts__contained_in_sheds__load"
+    )
 
 
 def _structures():
@@ -351,7 +353,11 @@ def _extra_items():
 def _cargo(load, allowed):
     """(sheds, structures, extra items) on this truck, including what rides inside."""
     inside = Q(load__isnull=True, contained_in_shed__load=load)
-    sheds = _sheds().filter(Q(load=load) | inside | Q(shipment_parts__load=load))
+    parts = Q(shipment_parts__load=load) | Q(
+        shipment_parts__load__isnull=True,
+        shipment_parts__contained_in_sheds__load=load,
+    )
+    sheds = _sheds().filter(Q(load=load) | inside | parts)
     structures = _structures().filter(Q(load=load) | inside)
     extras = _extra_items().filter(
         Q(load=load) | Q(load__isnull=True, contained_in_sheds__load=load),
