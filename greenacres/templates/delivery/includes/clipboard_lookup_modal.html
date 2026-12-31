@@ -1,0 +1,26 @@
+{# Opened by the navbar button. static/js/clipboard_lookup.js reads and copies. #}
+<div class="modal fade" id="clipboard-lookup-modal" tabindex="-1" aria-labelledby="clipboard-lookup-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title fs-5 fw-semibold" id="clipboard-lookup-title">Clipboard Lookup</div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="clipboard-lookup-form" method="post" action="{% url 'clipboard_lookup' %}"
+              hx-post="{% url 'clipboard_lookup' %}" hx-target="#clipboard-lookup-result"
+              hx-swap="innerHTML" hx-sync="this:replace" autocomplete="off" novalidate>
+          {% csrf_token %}
+          <label class="form-label" for="clipboard-lookup-input">Serial, customer ID, PO, invoice, Set Tag or load number</label>
+          <div class="input-group">
+            <input class="form-control" id="clipboard-lookup-input" name="clipboard_text" type="text"
+                   autocapitalize="off" spellcheck="false" aria-describedby="clipboard-lookup-status">
+            <button class="btn btn-primary" type="submit">Lookup</button>
+          </div>
+        </form>
+        <p class="form-text" id="clipboard-lookup-status" role="status"></p>
+        <div id="clipboard-lookup-result"></div>
+      </div>
+    </div>
+  </div>
+</div>

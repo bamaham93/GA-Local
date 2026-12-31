@@ -1,0 +1,86 @@
+<div data-clipboard-result="{{ result.state }}">
+{% if result.state == "empty" %}
+  <p class="alert alert-warning mb-0" role="alert">Nothing to look up. Paste or type an identifier first.</p>
+{% elif result.state == "invalid" %}
+  <p class="alert alert-warning mb-0" role="alert">That does not look like one identifier. Paste a single serial, customer ID, PO, invoice, Set Tag or load number.</p>
+{% elif result.state == "none" %}
+  <p class="alert alert-warning mb-0" role="alert">No record you can view matches <strong>{{ result.query }}</strong> exactly. It may not be recorded in CrossCut.</p>
+{% elif result.state == "ambiguous" %}
+  <p role="status"><strong>{{ result.total }} records match {{ result.query }}.</strong> Choose one:</p>
+  <form class="list-group" hx-post="{% url 'clipboard_lookup' %}" hx-target="#clipboard-lookup-result" hx-sync="#clipboard-lookup-form:replace">
+    {% csrf_token %}
+    <input type="hidden" name="clipboard_text" value="{{ result.query }}">
+    {% for match in result.candidates %}
+    <button type="submit" class="list-group-item list-group-item-action" name="match" value="{{ match.key }}" data-clipboard-candidate>
+      <span class="d-flex flex-wrap justify-content-between gap-2">
+        <strong>{{ match.title }}</strong>
+        <small class="text-body-secondary">{{ match.type_label }} · matched on {{ match.matched_on|join:", " }}</small>
+      </span>
+      <small class="d-block">{{ match.summary }}</small>
+    </button>
+    {% endfor %}
+  </form>
+  {% if result.hidden_count %}
+  <p class="form-text">{{ result.hidden_count }} more not shown. Look up a serial or PO number, or <a href="{% url 'search_sheds' %}?q={{ result.query|urlencode }}">search for all of them</a>.</p>
+  {% endif %}
+{% elif result.state == "matched" %}
+  {% with match=result.match %}
+  {% if result.chosen %}
+  <form class="mb-2" hx-post="{% url 'clipboard_lookup' %}" hx-target="#clipboard-lookup-result" hx-sync="#clipboard-lookup-form:replace">
+    {% csrf_token %}
+    <input type="hidden" name="clipboard_text" value="{{ result.query }}">
+    <button type="submit" class="btn btn-sm btn-link px-0">Back to all matches</button>
+  </form>
+  {% endif %}
+  <div role="status">
+    <small class="text-body-secondary">{{ match.type_label }} · matched on {{ match.matched_on|join:", " }}</small>
+    <h3 class="fs-5 mb-1"><a href="{{ match.url }}">{{ match.title }}</a></h3>
+    <p class="mb-2">{{ match.description }}{% if match.status %} · {{ match.status }}{% endif %}{% if match.store %} · {{ match.store }}{% endif %}</p>
+  </div>
+
+  <div class="card card-body bg-body-tertiary mb-3">
+    <label class="form-label fw-semibold" for="clipboard-lookup-format">Text to paste</label>
+    <select class="form-select mb-2" id="clipboard-lookup-format">
+      {% for output in match.outputs %}
+      <option value="{{ output.slug }}" data-text="{{ output.text }}">{{ output.label }}</option>
+      {% endfor %}
+    </select>
+    <textarea class="form-control mb-2" id="clipboard-lookup-output" rows="3" readonly aria-label="Text to paste">{{ match.outputs.0.text }}</textarea>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button type="button" class="btn btn-primary" id="clipboard-lookup-copy">Copy</button>
+      <span id="clipboard-lookup-copy-status" role="status">Or select the text and press Ctrl+C (Cmd+C on Mac).</span>
+    </div>
+  </div>
+
+  <dl class="row mb-2">
+    {% for slug, label, value in match.identifiers %}
+    <dt class="col-sm-4">{{ label }}</dt><dd class="col-sm-8">{{ value }}</dd>
+    {% endfor %}
+    {% for label, value in match.notes %}
+    <dt class="col-sm-4">{{ label }}</dt><dd class="col-sm-8">{{ value }}</dd>
+    {% endfor %}
+  </dl>
+  {% for shipment in match.shipments %}
+  <div class="border-top pt-2">
+    {% if shipment.name %}<strong>{{ shipment.name }}</strong>{% endif %}
+    <dl class="row mb-2">
+      <dt class="col-sm-4">Truck load</dt>
+      <dd class="col-sm-8">{% if shipment.load_url %}<a href="{{ shipment.load_url }}">{{ shipment.load_label }}</a>{% else %}{{ shipment.load_label }}{% endif %}</dd>
+      <dt class="col-sm-4">{{ shipment.pickup_label }}</dt><dd class="col-sm-8">{{ shipment.pickup_text }}</dd>
+      <dt class="col-sm-4">{{ shipment.arrival.label }}</dt><dd class="col-sm-8">{{ shipment.arrival.text }}</dd>
+    </dl>
+  </div>
+  {% empty %}
+  <p class="border-top pt-2">No truck load is recorded for this record.</p>
+  {% endfor %}
+  {% if match.items %}
+  <h4 class="fs-6 border-top pt-2">On this load</h4>
+  <ul class="list-unstyled mb-0">
+    {% for item in match.items %}
+    <li><a href="{{ item.url }}">{{ item.label }}</a> · {{ item.type }}{% if item.customer %} · Customer {{ item.customer }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endwith %}
+{% endif %}
+</div>

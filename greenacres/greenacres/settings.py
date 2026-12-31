@@ -584,6 +584,7 @@ def _sentry_release():
 
 if SENTRY_DSN:
     import sentry_sdk
+    from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
@@ -597,6 +598,9 @@ if SENTRY_DSN:
         # actionable.
         send_default_pii=False,
         include_local_variables=False,
+        # Sentry still attaches posted form fields to an error, so name the one
+        # that holds whatever was on someone's clipboard.
+        event_scrubber=EventScrubber(denylist=[*DEFAULT_DENYLIST, "clipboard_text"]),
         # Errors only.  Tracing on a Raspberry Pi running two gunicorn workers
         # costs more than the spans are worth, and spans bill separately.
         traces_sample_rate=0.0,

@@ -3,9 +3,11 @@ from inventory.views import add_extra_load_item
 
 from . import views
 from .brief_views import loading_brief, save_brief_pictures
+from .clipboard_views import clipboard_lookup
 from .load_email_views import load_ordered_email
 
 urlpatterns = [
+    path("clipboard-lookup/", clipboard_lookup, name="clipboard_lookup"),
     path(
         "extra-load-items/actions/", views.extra_item_action, name="extra_item_action"
     ),
