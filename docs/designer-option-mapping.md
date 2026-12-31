@@ -16,7 +16,8 @@ introduced duplicate codes, while allowing existing duplicates to be reviewed.
 Unmapped inventory-only products
 remain attached on Designer updates.
 
-- Standard painted doors: SPOD3, SPODD5, SPODD6; Deluxe wood doors: SONED3,
+- Standard painted doors: SPOD3, SPODD5, SPODD6, and SPOD8 or SPODD8 for the 8' double
+  door (wood only; a Deluxe shed uses it too unless an option is mapped to the Deluxe one); Deluxe wood doors: SONED3,
   SODDD5, SONEDDD6.
 - Pre-hung fiberglass doors without glass: SOD36X76 (36×76), SOD5 (60×76),
   SOD6 (72×80). EBMS says SOD36X76 and SOD5 need walls raised 6" to fit in a

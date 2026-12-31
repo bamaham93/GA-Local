@@ -7,6 +7,9 @@ name aliases. Never infer a product from a partial name or an arbitrary database
 import re
 from collections import defaultdict
 
+# Shed doors, as opposed to garage doors. Sizes are in geometry-spec.js.
+DOOR_KINDS = ("single", "double5", "double6", "double8")
+
 OPENINGS = {
     "win18x36": ("18 × 36 window", {"type": "win18x36"}),
     "win18x27": ("18 × 27 window", {"type": "win18x27"}),
@@ -16,11 +19,12 @@ OPENINGS = {
     "single": ("3 ft single door", {"type": "single"}),
     "double5": ("5 ft double door", {"type": "double5"}),
     "double6": ("6 ft double door", {"type": "double6"}),
+    "double8": ("8 ft double door", {"type": "double8"}),
     "garage": ("9 × 7 standard garage door", {"type": "garage"}),
 }
 
 # Deluxe wood doors have different EBMS products from standard doors.
-for _kind in ("single", "double5", "double6"):
+for _kind in DOOR_KINDS:
     _label, _spec = OPENINGS[_kind]
     OPENINGS[f"ned.{_kind}"] = (f"Deluxe {_label}", _spec)
 
@@ -161,6 +165,8 @@ CODE_ALIASES = {
     "SPOD3": "single",
     "SPODD5": "double5",
     "SPODD6": "double6",
+    "SPOD8": "double8",
+    "SPODD8": "double8",  # the same door, written like the 5 ft and 6 ft codes
     "SOD36X76": "single.fiberglass.standard.ph76",
     "SOD5": "double5.fiberglass.standard.ph76",
     "SOD6": "double6.fiberglass.standard.ph80",
@@ -243,15 +249,20 @@ _NAME_ALIASES = {
     "3ft painted door": "single",
     "5ft painted door": "double5",
     "6ft painted door": "double6",
+    "8ft painted door": "double8",
     "5ft double door": "double5",
     "5ft standard double door": "double5",
     "5ft painted double door": "double5",
     "6ft double door": "double6",
     "6ft standard double door": "double6",
     "6ft painted double door": "double6",
+    "8ft double door": "double8",
+    "8ft standard double door": "double8",
+    "8ft painted double door": "double8",
     "3ft deluxe door": "ned.single",
     "5ft deluxe double door": "ned.double5",
     "6ft deluxe double door": "ned.double6",
+    "8ft deluxe double door": "ned.double8",
     "9x7 garage door": "garage",
     "9x7 overhead door": "garage",
     "ridge vent": "ridge_vent",
@@ -387,13 +398,11 @@ def opening_keys(opening, trim_level):
         "win24x36",
         "win30x36",
         "win24x47",
-        "single",
-        "double5",
-        "double6",
+        *DOOR_KINDS,
         "garage",
     ):
         raise ValueError("Choose a recognized door or window.")
-    if kind in ("single", "double5", "double6"):
+    if kind in DOOR_KINDS:
         finish = opening.get("finish", "wood")
         lite = opening.get("lite", "standard")
         hung = opening.get("hung", "slab")

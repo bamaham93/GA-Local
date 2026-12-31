@@ -58,6 +58,7 @@ export default {
     "single": { "kind": "door", "width": 36, "height": 72 },
     "double5": { "kind": "door", "width": 60, "height": 72 },
     "double6": { "kind": "door", "width": 72, "height": 72 },
+    "double8": { "kind": "door", "width": 96, "height": 72 },
     "garage": { "kind": "garage", "width": 108, "height": 84 }
   },
   "prehungDoors": { "ph76": 76, "ph80": 80 }

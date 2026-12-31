@@ -18,6 +18,7 @@ from greenacres.designer_colors import crosscut_color
 
 from .designer_import import STYLE_IDS, inventory_signature, shed_preview
 from .designer_option_mapping import (
+    DOOR_KINDS,
     SETTINGS,
     OptionCatalog,
     opening_keys,
@@ -233,9 +234,7 @@ def _forms(config, stage, store, *, ned_trim_windows=0):
     door_walls = {
         wall
         for wall, openings in config["walls"].items()
-        if any(
-            o["type"] in {"single", "double5", "double6", "garage"} for o in openings
-        )
+        if any(o["type"] == "garage" or o["type"] in DOOR_KINDS for o in openings)
     }
     side = bool(door_walls & {"front", "back"})
     gable = bool(door_walls & {"left", "right"})

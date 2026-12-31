@@ -570,3 +570,25 @@ class DesignerCreateTests(TestCase):
         self.assertEqual(reverse_gable.code, "LOCAL")
         self.assertFalse(ShedOption.objects.filter(code="SOD").exists())
         self.assertEqual(ShedOption.objects.filter(code="SOFD").count(), 1)
+
+    def test_eight_foot_door_is_saved_with_its_option_and_floorplan(self):
+        door = ShedOption.objects.create(
+            name="8' Double Door",
+            code="SPOD8",
+            is_locatable=True,
+            floorplan_width_ft=8,
+            floorplan_depth_ft="0.50",
+        )
+        self.config["walls"]["back"].append({"type": "double8", "x": 0})
+        response = self.create(Shed.Status.TO_ORDER)
+        self.assertEqual(response.status_code, 201, response.content)
+        shed = Shed.objects.get(pk=response.json()["shed_id"])
+        self.assertEqual(shed.door_location, Shed.DoorLocation.SIDE)
+        self.assertEqual(shed.option_links.get(option=door).quantity, 1)
+        self.assertTrue(
+            FloorplanPlacement.objects.filter(
+                shed=shed, option_assignment__option=door
+            ).exists()
+        )
+        reopened = self.client.get(reverse("designer_open", args=[shed.pk]))
+        self.assertEqual(reopened.context["designer_saved_state"], self.config)

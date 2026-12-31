@@ -23,6 +23,10 @@ def option(name, code=None, designer_mapping=""):
         ("3' Painted Door", "SPOD3", "single"),
         ("5' Painted Door", "SPODD5", "double5"),
         ("6' Painted Door", "SPODD6", "double6"),
+        ("8' Double Door", "SPOD8", "double8"),
+        ("8' Double Door", "SPODD8", "double8"),
+        ("8' Double Door", None, "double8"),
+        ("8' Deluxe Double Door", None, "ned.double8"),
         ("5' Deluxe Double Door", "SODDD5", "ned.double5"),
         ("Window: 24x26", "SOW2436", "win24x36"),
         ("Renamed window product", "SOW2436", "win24x36"),
@@ -138,3 +142,16 @@ def test_dormer_trim_rule_is_shared_and_can_be_relaxed(monkeypatch):
     monkeypatch.setattr(mapping, "DORMERS_REQUIRE_DELUXE", False)
     assert not mapping.designer_offers([])["requireDeluxe"]
     assert list(mapping.setting_selections(design, [])) == [("dormer", "country", 1)]
+
+
+def test_eight_foot_double_door_is_wood_only():
+    door = {"type": "double8"}
+    assert opening_keys(door, "signature") == ("double8",)
+    assert opening_keys(door, "newengland") == ("ned.double8", "double8")
+    with pytest.raises(ValueError, match="fiberglass"):
+        opening_keys({**door, "finish": "fiberglass"}, "signature")
+
+    # A Deluxe shed falls back to the standard option until a Deluxe one exists.
+    standard = option("8' Double Door", "SPOD8")
+    catalog = OptionCatalog([standard])
+    assert catalog.resolve(*opening_keys(door, "newengland")) is standard
