@@ -213,7 +213,7 @@ for (const st of STYLES) {
 for (const id of ['quaker', 'monterey', 'studio']) for (const trimLevel of ['signature', 'newengland']) {
   const { front, back } = wallHeights(id, false, 12);
   const { profile } = STYLES.find(st => st.id === id);
-  for (const type of ['single', 'double5', 'double6']) for (const finish of ['wood', 'fiberglass']) for (const wall of ['front', 'back', 'left', 'right']) {
+  for (const type of ['single', 'double5', 'double6', 'double8']) for (const finish of openings.finishOptions(type).map(f => f.id)) for (const wall of ['front', 'back', 'left', 'right']) {
     const door = openings.normalizeDoor({ type, finish, x: 0 });
     const shed = buildShed({...cfg, style: profile, width: 12, trimLevel, wallFront: front, wallBack: back, walls: {[wall]: [door]}});
     const parts = [];
@@ -227,3 +227,19 @@ for (const id of ['quaker', 'monterey', 'studio']) for (const trimLevel of ['sig
     assert(top <= wallTop + 1e-6, `${label}: door top ${top * 12} is above the wall ${wallTop * 12}`);
   }
 }
+
+// The 8' double door is 8' between the jack studs, with the trim outside that, like the 5' and 6' doors.
+for (const [type, feet] of [['double5', 5], ['double6', 6], ['double8', 8]]) for (const trimLevel of ['signature', 'newengland']) {
+  const shed = buildShed({ ...cfg, length: 20, trimLevel, walls: { front: [openings.normalizeDoor({ type, x: 0 })] } });
+  const parts = [];
+  shed.traverse(m => { if (m.userData.wall === 'front' && m.geometry?.type === 'BoxGeometry') parts.push(m); });
+  const slab = parts[0].geometry.parameters.width;
+  const outside = Math.max(...parts.filter(m => !m.rotation.z).map(m => Math.abs(m.position.x) + m.geometry.parameters.width / 2));
+  assert.equal(slab, feet, `${type} ${trimLevel} opening`);
+  assert(Math.abs(outside - (feet / 2 + 2.5 / 12)) < 1e-6, `${type} ${trimLevel} trim starts at the opening`);
+}
+// It only comes in wood, even in a design that says otherwise, and needs a wall that can hold it.
+assert.deepEqual(openings.normalizeDoor({ type: 'double8', finish: 'fiberglass', lite: '9lite', hung: 'ph80', x: 0 }),
+  { type: 'double8', finish: 'wood', lite: 'standard', hung: 'slab', x: 0 });
+assert.equal(openings.findSpot([], { type: 'double8' }, 8, false), null);
+assert.notEqual(openings.findSpot([], { type: 'double8' }, 10, false), null);

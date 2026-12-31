@@ -7,7 +7,7 @@ import { initDeliveryEstimate } from './delivery-estimate.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, isCustomColor, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, placementCandidates, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
-  DOOR_FINISHES, FIBERGLASS_DOORS, liteOptions, hangOptions, isDoor, isPrehung, prehungWallHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
+  finishOptions, FIBERGLASS_DOORS, liteOptions, hangOptions, isDoor, isPrehung, prehungWallHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
   miniBarnDefaultWalls, miniBarnWallsForSize, isMiniBarnDefaultWalls } from './openings.js';
 import { DEFAULT_DESIGN as DEFAULT, designWalls, modelConfigOf } from './model-config.js';
 import { initReport } from './report.js';
@@ -620,7 +620,9 @@ $('#sections').addEventListener('input', (e) => { if (e.target.id === 'notes') {
 function doorOptions(o, i) {
   const sel = (opt, list, cur, aria) => `<select class="door-sel" data-door-opt="${opt}" data-idx="${i}" aria-label="${aria}">${list.map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
   const fg = o.finish === 'fiberglass';
-  return `<span class="door-opts">${sel('finish', DOOR_FINISHES, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type, o.hung), o.lite, 'Glass design') + sel('hung', hangOptions(o.type, o.lite), o.hung, 'Slab or pre-hung') : ''}</span>`;
+  const finishes = finishOptions(o.type);
+  if (finishes.length < 2) return '';
+  return `<span class="door-opts">${sel('finish', finishes, o.finish, 'Door material')}${fg ? sel('lite', liteOptions(o.type, o.hung), o.lite, 'Glass design') + sel('hung', hangOptions(o.type, o.lite), o.hung, 'Slab or pre-hung') : ''}</span>`;
 }
 function windowOptionPicker(o, i) {
   const current = o.windowTrim ? (o.shutters ? 'both' : 'trim') : (o.shutters ? 'shutters' : 'none');

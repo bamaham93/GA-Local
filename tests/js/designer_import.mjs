@@ -94,7 +94,7 @@ console.log('Designer import placement checks passed');
 const { STYLES, sizesFor } = await import('../../greenacres/static/shed_designer/data.js');
 const { WALLS, wallLength, openingWidth, normalizeDoor } = await import('../../greenacres/static/shed_designer/openings.js');
 const { saveSettings, resetSettings } = await import('../../greenacres/static/shed_designer/settings.js');
-const standardDoors = ['single', 'double5', 'double6'].map(type => normalizeDoor({ type }));
+const standardDoors = ['single', 'double5', 'double6', 'double8'].map(type => normalizeDoor({ type }));
 standardDoors.push(normalizeDoor({ type: 'single', finish: 'fiberglass', hung: 'slab' }));
 const checkDoorsOnEveryWall = (id) => {
   for (const [width, length] of sizesFor(STYLES.find(st => st.id === id))) for (const trimLevel of ['signature', 'newengland']) {

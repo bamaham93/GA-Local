@@ -17,6 +17,7 @@ export const OPENING_TYPES = {
   single: { ...OPENING_SIZE.single, name: 'Single Door', short: 'Single Door', leaves: 1 },
   double5: { ...OPENING_SIZE.double5, name: "5' Double Door", short: "5' Double Door", leaves: 2 },
   double6: { ...OPENING_SIZE.double6, name: "6' Double Door", short: "6' Double Door", leaves: 2 },
+  double8: { ...OPENING_SIZE.double8, name: "8' Double Door", short: "8' Double Door", leaves: 2, woodOnly: true },
   garage: { ...OPENING_SIZE.garage, name: 'Garage Door', short: 'Garage Door' },
 };
 export const DEFAULT_WINDOW = 'win18x27';
@@ -40,6 +41,8 @@ export const DOOR_FINISHES = [
   { id: 'wood', name: 'Wood' },
   { id: 'fiberglass', name: 'Fiberglass' },
 ];
+/** Materials a door comes in. The 8' double is only made as a wood door. */
+export const finishOptions = (type) => DOOR_FINISHES.filter((f) => f.id === 'wood' || !OPENING_TYPES[type]?.woodOnly);
 export const DOOR_LITES = [
   { id: 'standard', name: 'Standard (6-panel)' },
   { id: '4lite', name: '4-Lite' },
@@ -116,7 +119,7 @@ export const minGarageHeight = (style) => (style.lowGarageDoor ? 6.5 : OPENING_T
 export function normalizeDoor(o) {
   if (!isDoor(o.type)) return o;
   const d = { finish: 'wood', lite: 'standard', hung: 'slab', ...o };
-  if (!DOOR_FINISHES.some((f) => f.id === d.finish)) d.finish = 'wood';
+  if (!finishOptions(d.type).some((f) => f.id === d.finish)) Object.assign(d, { finish: 'wood', lite: 'standard', hung: 'slab' });
   if (!liteOptions(d.type).some((l) => l.id === d.lite)) d.lite = 'standard';
   if (!hangOptions(d.type, d.lite).some((h) => h.id === d.hung)) d.hung = 'slab';
   return d;
