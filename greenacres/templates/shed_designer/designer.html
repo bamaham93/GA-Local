@@ -13,6 +13,7 @@
   <link rel="modulepreload" href="{% static 'shed_designer/geometry-spec.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/plan.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/backdrops.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/site.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/OrbitControls.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/three.module.min.js' %}">
 </head>
@@ -49,9 +50,12 @@
     <section class="viewer" id="viewer" aria-label="3D view of your building">
       <div class="stage" id="stage"></div>
       <div class="dims" id="dims" hidden></div>
+      <svg class="site-guide" id="siteGuide" aria-hidden="true" hidden></svg>
+      <div class="site-reference" id="siteReference" hidden>Wall shown for reference only · Our store does not install retaining walls.</div>
       <div class="view-toggle" role="tablist" aria-label="View">
         <button role="tab" class="vt-btn on" data-view="3d" aria-selected="true">3D</button>
         <button role="tab" class="vt-btn" data-view="top" aria-selected="false">Top View</button>
+        <button role="tab" class="vt-btn" data-view="site" aria-selected="false">Site</button>
       </div>
       <div class="quick-bar">
         <button class="qa" data-action="ar" aria-label="View in your space" data-icon="cube"></button>
@@ -65,6 +69,7 @@
         <label class="scenery-pictures"><input type="checkbox" id="sceneryPictures"> Include in pictures and PDFs</label>
       </div>
       <div class="toolbar" role="toolbar" aria-label="View controls">
+        <button class="tool tool-site" data-tool="site" aria-label="Site view" title="Site view" data-icon="slope"></button>
         <button class="tool" data-tool="reset" aria-label="Reset view" title="Reset view" data-icon="resetView"></button>
         <button class="tool" data-tool="image" aria-label="Download image" title="Download image" data-icon="image"></button>
         <button class="tool" data-tool="left" aria-label="Rotate left" title="Rotate left" data-icon="rotL"></button>
@@ -79,6 +84,33 @@
     </section>
 
     <aside class="panel" id="panel" aria-label="Design options">
+      <section class="site-panel" id="sitePanel" aria-labelledby="siteHeading" hidden>
+        <h2 id="siteHeading"></h2>
+        <p class="desc" id="siteCaption" aria-live="polite"></p>
+        <div class="site-stages" role="group" aria-label="Stage">
+          <button type="button" data-site-stage="yard">Original yard</button>
+          <button type="button" data-site-stage="cut">Cutaway</button>
+          <button type="button" data-site-stage="done">Finished</button>
+        </div>
+        <label for="siteDrop">Vertical drop <output id="siteReading" for="siteDrop"></output></label>
+        <input id="siteDrop" type="range" min="0" max="36">
+        <div class="site-presets" role="group" aria-label="Common drops">
+          <button type="button" data-site-drop="12">12″</button>
+          <button type="button" data-site-drop="16">16″</button>
+          <button type="button" data-site-drop="20">20″</button>
+        </div>
+        <label for="siteSlope">The yard falls</label>
+        <select id="siteSlope"></select>
+        <p class="desc" id="siteGrade"></p>
+        <label><input type="checkbox" id="siteShed"> Show shed</label>
+        <label><input type="checkbox" id="siteMeasure"> Show measurements</label>
+        <label><input type="checkbox" id="siteWall"> Retaining wall reference</label>
+        <button type="button" class="btn btn-outline" id="siteDetail" hidden>Inspect wall cutaway</button>
+        <p class="desc" id="siteWallNote" hidden>Ask a qualified contractor to assess the site and design the wall. This model is for discussion only.</p>
+        <p class="site-notice" id="siteNotice" aria-live="polite"></p>
+        <button type="button" class="link" id="siteSide">Side view</button>
+        <p class="desc">Illustration only. Actual grading, pad dimensions and stone depth depend on the site. If a wall is needed, arrange it separately before scheduling site preparation.</p>
+      </section>
       <div class="summary">
         <h1 class="title" id="title"><b>Painted A-Frame</b> (10×16)</h1>
         <div class="actions">

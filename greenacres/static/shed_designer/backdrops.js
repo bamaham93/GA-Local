@@ -1,4 +1,4 @@
-// Optional surroundings for the 3D viewers: backyards for sheds and site prep, and a shipping yard for loads.
+// Optional surroundings for the 3D viewers: backyards for the Designer, and a shipping yard for loads.
 //
 // Everything is drawn by code, so there are no picture files to license or download. Units are feet, y is up.
 // A backdrop adds no lights and never touches the building, so siding and roof colors look the same with or
@@ -39,7 +39,6 @@ export function plainWhilePrinting(plain, restore) {
 const randomizer = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const mix = (a, b, t) => a + (b - a) * t;
 const rgb = (color, light = 1) => `rgb(${color.map((v) => Math.round(Math.max(0, Math.min(255, v * light)))).join()})`;
-const flat = () => 0;
 
 function paint(width, height, draw, { tile = false } = {}) {
   const canvas = document.createElement('canvas');
@@ -54,15 +53,20 @@ function paint(width, height, draw, { tile = false } = {}) {
 
 /** Many small colored parts gathered into one mesh, so a fence of 400 boards is a single draw call. */
 class Parts {
-  constructor() { this.position = []; this.normal = []; this.color = []; this.uv = []; }
+  constructor() { this.position = []; this.normal = []; this.color = []; this.uv = []; this.stand = []; }
 
-  add(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] } = {}) {
+  add(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], upright = false } = {}) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size)));
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(1, 1, 1)));
     const shade = new THREE.Color(color);
     for (const name of ['position', 'normal', 'uv']) for (const v of g.attributes[name].array) this[name].push(v);
-    for (let i = 0; i < g.attributes.position.count; i++) this.color.push(shade.r, shade.g, shade.b);
+    const { position } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      this.color.push(shade.r, shade.g, shade.b);
+      // Where each corner meets the ground. Trees move as one piece, and fences and beds follow the slope.
+      this.stand.push(upright ? at[0] : position.getX(i), upright ? at[2] : position.getZ(i));
+    }
     g.dispose();
     return this;
   }
@@ -72,7 +76,9 @@ class Parts {
   mesh(material) {
     const g = new THREE.BufferGeometry();
     for (const [name, n] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(this[name], n));
-    return new THREE.Mesh(g, material);
+    const mesh = new THREE.Mesh(g, material);
+    mesh.userData.level = { height: this.position.filter((_, i) => i % 3 === 1), stand: this.stand };
+    return mesh;
   }
 }
 
@@ -130,11 +136,11 @@ function foliage(palette) {
 }
 
 const PINE = 3, SHRUB = 4;
-/** An upright card for picture `n`, turned to face the middle of the scene (or straight ahead). */
-function card(parts, n, x, z, width, height, ground, light = 1, facing = Math.atan2(-x, -z)) {
+/** An upright card for picture `n`, turned to face the middle of the scene. */
+function card(parts, n, x, z, width, height, light = 1) {
   const plane = new THREE.PlaneGeometry(width, height), uv = plane.attributes.uv, inset = 0.004;
   for (let i = 0; i < uv.count; i++) uv.setX(i, (n + mix(inset, 1 - inset, uv.getX(i))) / 5);
-  parts.add(plane, new THREE.Color(light, light, light), { at: [x, ground(x, z) + height / 2 - 0.25, z], turn: [0, facing, 0] });
+  parts.add(plane, new THREE.Color(light, light, light), { at: [x, height / 2 - 0.25, z], turn: [0, Math.atan2(-x, -z), 0], upright: true });
 }
 
 /* ---------- Sky and ground ---------- */
@@ -178,7 +184,7 @@ function skyDome(look) {
 }
 
 /** Seamless speckled ground: thousands of short strokes for grass, or grit for pavement. */
-function groundTexture({ base, strokes, length, marks = [] }) {
+export function groundTexture({ base, strokes, length, marks = [] }) {
   const random = randomizer(7), size = 1024;
   return paint(size, size, (g) => {
     g.fillStyle = rgb(base); g.fillRect(0, 0, size, size);
@@ -238,43 +244,39 @@ function grassBlades(color, count = 9000, reach = 42) {
   }
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  mesh.userData.clear = (length, width) => {
+  /** Stand the blades on the ground, except where `bare(x, z)` says there is a floor or gravel. */
+  mesh.userData.plant = (bare, ground) => {
     const place = new THREE.Object3D();
     let n = 0;
     for (const [x, z, turn, size, light] of spots) {
-      if (Math.abs(x) < length / 2 + 0.3 && Math.abs(z) < width / 2 + 0.3) continue;
-      place.position.set(x, -0.02, z); place.rotation.y = turn; place.scale.setScalar(size); place.updateMatrix();
+      if (bare(x, z)) continue;
+      place.position.set(x, ground(x, z) - 0.02, z); place.rotation.y = turn; place.scale.setScalar(size); place.updateMatrix();
       mesh.setMatrixAt(n, place.matrix);
       mesh.setColorAt(n++, shade.setRGB(...color.map((v) => Math.min(1, v * light / 255)), THREE.SRGBColorSpace));
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
   };
-  mesh.userData.clear(16, 10);
   return mesh;
 }
 
 /* ---------- Things that stand in a yard ---------- */
 /** Cedar privacy fence from one point to another, with every board its own shade. */
-function privacyFence(parts, [x1, z1], [x2, z2], ground, random) {
+function privacyFence(parts, [x1, z1], [x2, z2], random) {
   const length = Math.hypot(x2 - x1, z2 - z1), turn = [0, -Math.atan2(z2 - z1, x2 - x1), 0], count = Math.round(length / 0.5);
-  const at = (feet, y) => {
-    const x = mix(x1, x2, feet / length), z = mix(z1, z2, feet / length);
-    return [x, ground(x, z) + y, z];
-  };
+  const at = (feet, y) => [mix(x1, x2, feet / length), y, mix(z1, z2, feet / length)];
   for (let i = 0; i < count; i++) {
     const shade = new THREE.Color('#a98a66').multiplyScalar(0.8 + random() * 0.34);
     parts.box(0.46, 5.9 + random() * 0.05, 0.07, shade, at((i + 0.5) * length / count, 3), turn);
   }
-  const rise = Math.atan2(ground(x2, z2) - ground(x1, z1), length);
-  parts.box(length, 0.12, 0.34, '#8f7253', at(length / 2, 6), [0, turn[1], rise]);
+  parts.box(length, 0.12, 0.34, '#8f7253', at(length / 2, 6), turn);
   parts.box(0.36, 6.5, 0.36, '#8f7253', at(0, 3.2), turn).box(0.46, 0.12, 0.46, '#7d6347', at(0, 6.5), turn);
 }
 
-function railFence(parts, [x1, z1], [x2, z2], ground, random) {
+function railFence(parts, [x1, z1], [x2, z2], random) {
   const length = Math.hypot(x2 - x1, z2 - z1), a = -Math.atan2(z2 - z1, x2 - x1), x = (x1 + x2) / 2, z = (z1 + z2) / 2;
-  parts.box(0.45, 4.2, 0.45, '#857868', [x1, ground(x1, z1) + 2.1, z1], [0, a, 0]);
-  for (const y of [1.1, 2.3, 3.5]) parts.box(length, 0.3, 0.2, new THREE.Color('#968977').multiplyScalar(0.85 + random() * 0.25), [x, ground(x, z) + y, z], [0, a, (random() - 0.5) * 0.02]);
+  parts.box(0.45, 4.2, 0.45, '#857868', [x1, 2.1, z1], [0, a, 0]);
+  for (const y of [1.1, 2.3, 3.5]) parts.box(length, 0.3, 0.2, new THREE.Color('#968977').multiplyScalar(0.85 + random() * 0.25), [x, y, z], [0, a, (random() - 0.5) * 0.02]);
 }
 
 /** Adirondack chairs around a stone fire pit. */
@@ -292,9 +294,9 @@ function firePit(parts, x, z, random) {
   }
 }
 
-function flowerBed(parts, plants, x, z, length, ground, random) {
+function flowerBed(parts, plants, x, z, length, random) {
   parts.box(length, 0.5, 3, '#6b5039', [x, 0.05, z]).box(length + 0.4, 0.55, 0.3, '#8f8a80', [x, 0.2, z + 1.6]);
-  for (let i = 0; i < length / 3; i++) card(plants, SHRUB, x - length / 2 + 1.5 + i * 3, z + random() * 0.8, 4.4, 3.2 + random() * 0.8, ground, 0.95 + random() * 0.15);
+  for (let i = 0; i < length / 3; i++) card(plants, SHRUB, x - length / 2 + 1.5 + i * 3, z + random() * 0.8, 4.4, 3.2 + random() * 0.8, 0.95 + random() * 0.15);
 }
 
 /* ---------- Backdrops ---------- */
@@ -349,7 +351,7 @@ export class Backdrop {
     const spots = Array.from({ length: trees }, (_, i) => ({ a: (i + random() * 0.8) / trees * Math.PI * 2, r: mix(near, far, random()) }));
     for (const { a, r } of spots.sort((one, two) => two.r - one.r)) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r, pine = random() < pines, tall = pine ? 34 + random() * 16 : 28 + random() * 14;
-      card(this.side(x, z).plants, pine ? PINE : Math.floor(random() * 3), x, z, tall * (pine ? 0.8 : 1), tall, flat, 0.86 + random() * 0.22);
+      card(this.side(x, z).plants, pine ? PINE : Math.floor(random() * 3), x, z, tall * (pine ? 0.8 : 1), tall, 0.86 + random() * 0.22);
     }
   }
 
@@ -366,23 +368,25 @@ export class Backdrop {
 
   backyard(id, look, random) {
     const leaves = look.fall ? [[[196, 104, 40], 900, 4], [[172, 62, 38], 500, 4], [[212, 160, 60], 700, 4]] : [];
-    this.group.add(groundPlane(groundTexture({ base: look.grass, strokes: 60000, length: 11, marks: leaves }), 14));
+    this.ground = groundPlane(groundTexture({ base: look.grass, strokes: 60000, length: 11, marks: leaves }), 14);
+    this.lawn = new THREE.MeshLambertMaterial({ map: this.ground.material.map, side: THREE.DoubleSide }); // for a sloping yard
+    this.group.add(this.ground);
     this.group.add(this.blades = grassBlades(look.grass.map((v) => v * 1.04)));
     this.forest(look, random);
     if (id === 'fenced') {
-      this.around(48, 44, 8, (side, from, to) => privacyFence(side.solid, from, to, flat, random));
-      for (const [x, z, length] of [[4, -41.5, 24], [-28, 41.5, 18], [30, 41.5, 18]]) flowerBed(this.side(x, z).solid, this.side(x, z).plants, x, z, length, flat, random);
+      this.around(48, 44, 8, (side, from, to) => privacyFence(side.solid, from, to, random));
+      for (const [x, z, length] of [[4, -41.5, 24], [-28, 41.5, 18], [30, 41.5, 18]]) flowerBed(this.side(x, z).solid, this.side(x, z).plants, x, z, length, random);
       firePit(this.side(34, -30).solid, 34, -30, random);
     } else if (id === 'country') {
-      this.around(64, 58, 10, (side, from, to) => railFence(side.solid, from, to, flat, random));
+      this.around(64, 58, 10, (side, from, to) => railFence(side.solid, from, to, random));
       for (const [x, z] of [[-60, -112], [-20, -130], [66, -98], [112, 20], [-104, 60], [30, 120]]) {
         this.side(x, z).solid.add(new THREE.CylinderGeometry(2.6, 2.6, 5, 20), '#c2a868', { at: [x, 2.6, z], turn: [Math.PI / 2, 0, random() * 3] });
       }
-      for (let i = 0; i < 16; i++) { const a = random() * 6.283, r = 70 + random() * 14; card(this.side(Math.cos(a), Math.sin(a)).plants, SHRUB, Math.cos(a) * r, Math.sin(a) * r, 9, 6, flat); }
+      for (let i = 0; i < 16; i++) { const a = random() * 6.283, r = 70 + random() * 14; card(this.side(Math.cos(a), Math.sin(a)).plants, SHRUB, Math.cos(a) * r, Math.sin(a) * r, 9, 6); }
     } else {
       for (let i = 0; i < 46; i++) { // undergrowth
         const a = (i + random()) / 46 * 6.283, r = look.near - 4 + random() * 14, x = Math.cos(a) * r, z = Math.sin(a) * r;
-        card(this.side(x, z).plants, SHRUB, x, z, 8 + random() * 5, 4 + random() * 3, flat, 0.75 + random() * 0.2);
+        card(this.side(x, z).plants, SHRUB, x, z, 8 + random() * 5, 4 + random() * 3, 0.75 + random() * 0.2);
       }
     }
   }
@@ -468,12 +472,24 @@ export class Backdrop {
     }
   }
 
-  /** Keep grass out of a building this size. */
-  clear(length, width) {
-    const key = `${length}|${width}`;
-    if (key === this.cleared) return;
-    this.cleared = key;
-    this.blades?.userData.clear(length, width);
+  /**
+   * Fit the yard to what stands in it. `key` names the arrangement, so nothing is redone when it hasn't changed.
+   * bare(x, z): no grass here. ground(x, z): height of sloping ground, drawn by site.js instead of the level lawn.
+   * cut: the direction a cutaway faces, where the ground is taken away.
+   */
+  settle(key, { bare, ground = null, cut = null }) {
+    if (key === this.settled) return;
+    this.settled = key;
+    this.cut = cut;
+    if (this.ground) this.ground.visible = !ground;
+    const height = ground ?? (() => 0);
+    this.blades?.userData.plant(bare, height);
+    for (const { geometry, userData: { level } } of this.props) {
+      const { position } = geometry.attributes;
+      for (let i = 0; i < position.count; i++) position.setY(i, level.height[i] + height(level.stand[i * 2], level.stand[i * 2 + 1]));
+      position.needsUpdate = true;
+      geometry.computeBoundingSphere();
+    }
   }
 
   /** Leave out whatever stands between the camera and the building. */
@@ -483,12 +499,13 @@ export class Backdrop {
     const x = camera.position.x - target.x, z = camera.position.z - target.z, flatDistance = Math.hypot(x, z) || 1;
     for (const prop of this.props) {
       const { toward } = prop.userData;
-      prop.visible = (toward.x * x + toward.z * z) / flatDistance < 0.45;
+      prop.visible = (toward.x * x + toward.z * z) / flatDistance < 0.45 && !(this.cut && toward.dot(this.cut) > 0);
     }
   }
 
   dispose() {
     this.group.removeFromParent();
+    this.lawn?.dispose();
     this.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); o.dispose?.(); } });
   }
 }
@@ -500,20 +517,4 @@ export function setHaze(scene, backdrop, distance) {
   scene.fog.color.copy(backdrop.fog);
   scene.fog.near = distance + 60;
   scene.fog.far = distance + 700;
-}
-
-/** A fence, shrubs and trees behind the site prep model, standing on its sloping lawn. `ground` gives height at x. */
-export function slopeYard(ground, { back = -15, reach = 56 } = {}) {
-  const random = randomizer(29), solid = new Parts(), plants = new Parts(), group = new THREE.Group(), at = (x) => ground(x);
-  for (let x = -reach; x < reach; x += 8) privacyFence(solid, [x, back], [x + 8, back], at, random);
-  for (let i = 0; i < 26; i++) {
-    const x = -reach + 4 + (i + random() * 0.7) * (reach * 2 - 8) / 26, tall = 20 + random() * 10;
-    card(plants, random() < 0.12 ? PINE : Math.floor(random() * 3), x, back - 5 - random() * 12, tall, tall, at, 0.86 + random() * 0.2, 0);
-  }
-  for (const x of [-34, -30, -26, -13, -9.5, 13, 17, 30, 34]) card(plants, SHRUB, x, back + 1.6 + random(), 5, 3.4 + random(), at, 1, 0);
-  slopeYard.leaves ??= new THREE.MeshBasicMaterial({ map: foliage(GREEN), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide });
-  slopeYard.wood ??= new THREE.MeshLambertMaterial({ vertexColors: true });
-  group.add(solid.mesh(slopeYard.wood), plants.mesh(slopeYard.leaves));
-  group.name = 'backdrop';
-  return group;
 }

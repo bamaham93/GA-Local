@@ -155,7 +155,8 @@ FIXED_COST_ITEMS = [
 
 
 def site_prep(request):
-    return render(request, "pos/site_prep.html")
+    """The slope tool is now the Designer's Site view. Old links and bookmarks still work."""
+    return redirect(f"{reverse('shed-designer')}?view=site")
 
 
 def dashboard(request):

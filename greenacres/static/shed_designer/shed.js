@@ -4,6 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { buildPlan } from './plan.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { SIGHT, setHaze } from './backdrops.js';
+import { DEFAULT_SITE, buildSite, disposeSite, workedGround, yardHeight } from './site.js';
 import { fasciaDrop, rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
 import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
 
@@ -1232,6 +1233,8 @@ export class ShedViewer {
     this.scene.add(ground);
     this.ground = ground;
     this.backdrop = null;
+    this.siteOptions = { ...DEFAULT_SITE };
+    this.site = null; // the yard and gravel pad, in the Site view
     this.backdropInPictures = false; // pictures, PDFs and emails are plain unless someone asks
 
     this.controls = new OrbitControls(this.camera, renderer.domElement);
@@ -1309,6 +1312,7 @@ export class ShedViewer {
       this.scene.add(next);
       this.renderer.shadowMap.needsUpdate = true;
     }
+    this.showSite();
     this.invalidate();
   }
 
@@ -1333,24 +1337,78 @@ export class ShedViewer {
     this.retired = [];
   }
 
+  /** Change the yard's slope, stage and so on: see DEFAULT_SITE. */
+  setSite(changes, reframe = false) {
+    this.siteOptions = { ...this.siteOptions, ...changes };
+    if (this.mode !== 'site' || !this.shed) return;
+    this.showSite();
+    if (reframe) this.resetView(false);
+    this.invalidate();
+  }
+
+  /** The floor the pad is made for. A porch is on the left end, and stands on the gravel too. */
+  get floor() {
+    const { L, W, porch } = this.model.userData;
+    return { length: L + porch, width: W, offset: -porch / 2 };
+  }
+
+  showSite() {
+    const on = this.mode === 'site';
+    if (this.model) this.model.visible = !on || (this.siteOptions.shed && this.siteOptions.stage === 'done');
+    const key = on ? JSON.stringify([this.floor, this.siteOptions]) : null;
+    if (key === this.siteKey) return;
+    this.siteKey = key;
+    this.site?.removeFromParent();
+    disposeSite(this.site);
+    this.site = null;
+    if (on) {
+      this.site = buildSite(this.floor, this.siteOptions);
+      this.site.position.x = this.floor.offset;
+      this.scene.add(this.site);
+    }
+    // A cutaway is looked at from its open side
+    const facing = this.siteFacing(), cut = on && this.siteOptions.stage === 'cut';
+    const middle = Math.atan2(facing.x, facing.z), reach = 80 * DEG;
+    this.controls.minAzimuthAngle = cut ? middle - reach : -Infinity;
+    this.controls.maxAzimuthAngle = cut ? middle + reach : Infinity;
+    if (cut) this.spin = false;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Which way the open side of a cutaway faces. */
+  siteFacing() {
+    const turn = this.site?.userData.shape.turn ?? 0;
+    return new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn));
+  }
+
   /** Surroundings from backdrops.js, or null for the plain background. */
   setBackdrop(backdrop) {
     this.backdrop?.dispose();
     this.backdrop = backdrop;
     if (backdrop) this.scene.add(backdrop.group);
+    if (this.site) this.resetView(false);
     this.showBackdrop();
     this.invalidate();
   }
 
   showBackdrop(on = true) {
-    const { backdrop, camera } = this, shown = !!backdrop && on && this.mode === '3d';
+    const { backdrop, camera } = this, shown = !!backdrop && on && this.mode !== 'top';
     if (backdrop) backdrop.group.visible = shown;
-    this.ground.visible = !shown; // the lawn takes the shadow instead
+    this.ground.visible = !shown && !this.site; // a lawn takes the shadow instead
+    this.site?.userData.setPlain(!shown);
     setHaze(this.scene, shown ? backdrop : null, camera.position.distanceTo(this.controls.target));
     const far = shown ? SIGHT : 600;
     if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
     if (!shown || !this.cfg) return;
-    backdrop.clear(this.cfg.length + (this.cfg.porch ? 8 : 0), this.cfg.width);
+    const { length, width, offset } = this.floor;
+    if (this.site) {
+      const { shape } = this.site.userData;
+      this.site.userData.setLawn(backdrop.lawn);
+      backdrop.settle(this.siteKey, {
+        bare: workedGround(shape, this.siteOptions, offset), ground: yardHeight(shape, offset),
+        cut: this.siteOptions.stage === 'cut' ? this.siteFacing() : null,
+      });
+    } else backdrop.settle(`${length}|${width}`, { bare: (x, z) => Math.abs(x - offset) < length / 2 + 0.3 && Math.abs(z) < width / 2 + 0.3 });
     backdrop.update(camera, this.controls.target);
   }
 
@@ -1377,12 +1435,27 @@ export class ShedViewer {
   bounds() {
     this.shed.updateMatrixWorld(true);
     const bounds = new THREE.Box3();
+    if (this.site) {
+      const { shape: { a, b, native }, block } = this.site.userData, across = Math.abs(this.siteFacing().z) > 0.5;
+      if (this.siteOptions.detail) return this.wallDetail();
+      const [along, wide] = this.backdrop && !this.wholeBlock ? [a + 1, b + 1] : [block.x, block.z]; // the whole block on a plain background
+      const [x, z] = across ? [along, wide] : [wide, along], { offset } = this.floor;
+      bounds.min.set(offset - x, native(along), -z);
+      bounds.max.set(offset + x, native(-along), z);
+    }
     this.shed.traverseVisible((o) => {
       if (!o.geometry) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       bounds.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
     });
     return bounds;
+  }
+
+  /** Around the cut end of the retaining wall. */
+  wallDetail() {
+    this.site.updateMatrixWorld(true);
+    const { a, native } = this.site.userData.shape, low = Math.min(native(a), -1) - 0.6;
+    return new THREE.Box3().setFromPoints([[a - 2, low, -1], [a + 1.4, 0.6, 0]].map((p) => new THREE.Vector3(...p).applyMatrix4(this.site.matrixWorld)));
   }
 
   /* Distance that makes the building fill the frame like the original */
@@ -1406,6 +1479,11 @@ export class ShedViewer {
 
   viewDir(mode = this.mode) {
     if (mode === 'top') return new THREE.Vector3(0, 1, 0.0001).normalize();
+    if (this.site) { // higher than the 3D view, to see over the pad
+      const cut = this.siteOptions.stage === 'cut', facing = cut ? this.siteFacing() : new THREE.Vector3(0, 0, 1);
+      const swing = this.siteLevel ? 0 : cut ? 0.3 : -VIEW_AZIMUTH, rise = this.siteLevel ? 0.02 : cut ? 0.28 : 0.34;
+      return (this.siteLevel ? this.siteFacing() : facing).applyAxisAngle(new THREE.Vector3(0, 1, 0), swing).multiplyScalar(Math.cos(rise)).setY(Math.sin(rise));
+    }
     return new THREE.Vector3(-Math.sin(VIEW_AZIMUTH) * Math.cos(VIEW_ELEVATION), Math.sin(VIEW_ELEVATION), Math.cos(VIEW_AZIMUTH) * Math.cos(VIEW_ELEVATION));
   }
 
@@ -1427,6 +1505,7 @@ export class ShedViewer {
     if (!this.cfg) return;
     this.mode = mode;
     this.spin = false;
+    this.siteLevel = false;
     this.controls.enableRotate = mode !== 'top';
     this.show();
     this.resetView(false);
@@ -1452,7 +1531,7 @@ export class ShedViewer {
 
   /** Which wall (front, back, left, right) is under the pointer, if any. */
   pick(e) {
-    if (!this.shed) return null;
+    if (!this.shed?.visible) return null;
     const r = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(v, this.camera);
@@ -1466,12 +1545,25 @@ export class ShedViewer {
     return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, visible: p.z < 1 };
   }
 
+  /** Straight on, to compare the slope with a level line. */
+  sideView() { this.siteLevel = true; this.resetView(false); this.siteLevel = false; }
+
   /** The picture that is saved, emailed or put in a PDF. The screen keeps its own backdrop. */
   snapshot() {
+    const { camera, controls: { target } } = this, position = camera.position.clone();
+    if (this.site && this.backdrop && !this.backdropInPictures && !this.siteOptions.detail) {
+      // The plain block of ground is wider than the view of the yard, so stand back by as much as it needs
+      const away = position.clone().sub(target), dir = away.clone().normalize(), near = this.fitDistance(dir, target);
+      this.wholeBlock = true;
+      camera.position.copy(target).addScaledVector(away, this.fitDistance(dir, target) / near);
+      this.wholeBlock = false;
+      camera.updateMatrixWorld();
+    }
     this.showBackdrop(this.backdropInPictures);
     this.renderer.render(this.scene, this.camera);
     const canvas = this.renderer.domElement;
     const picture = (this.backdrop?.group.visible ? within(canvas, 2000) : canvas).toDataURL('image/png');
+    camera.position.copy(position);
     if (this.backdrop && !this.backdropInPictures) this.draw();
     return picture;
   }
