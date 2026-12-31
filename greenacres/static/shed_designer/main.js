@@ -4,7 +4,7 @@ import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource,
 import { STYLES } from './data.js';
 import { initSourceSave } from './source-save.js';
 import { initDeliveryEstimate } from './delivery-estimate.js';
-import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
+import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls, shortenedDoors } from './import-placement.js';
 import { PARTS, AVAILABILITY, SIDING_MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, loadCatalog, getCatalog, saveCatalog, recoverCatalog, exportCatalog, catalogSource, availableColors, colorNameOf, colorValueOf, colorIdOf, isCustomColor, clean } from './colors.js';
 import { OPENING_TYPES, WALLS, wallLength, placementCandidates, findSpot, fitWalls, defaultWalls, hasGarage, positionText, isWindow, migrateType,
   DOOR_FINISHES, FIBERGLASS_DOORS, liteOptions, hangOptions, isDoor, isPrehung, prehungWallHeight, normalizeDoor, doorDetails, DOOR_HEAD_ROOM,
@@ -285,6 +285,7 @@ function renderSections() {
   const sideUnavailable = styleOf(state.style).sideOpenings === false && ['front', 'back'].includes(selectedWall);
   const countText = (n) => (n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty');
   const doors = `<p class="desc">Click a wall on the 3D model, or pick one below, then add, move or remove its doors and windows.</p>
+    ${shortenedDoors(state).length ? `<div class="short-doors" role="status"><strong>Shortened doors: confirm the height before ordering</strong>${shortenedDoors(state).map((door) => `<p data-short-door>${esc(shortDoorText(door))}</p>`).join('')}</div>` : ''}
     <div class="group">
       ${label('Wall:', wallName(selectedWall))}
       <div class="wall-tabs" role="tablist">${WALLS.map((w) => `<button class="wall-tab${w.id === selectedWall ? ' sel' : ''}" data-wall="${w.id}" role="tab" aria-selected="${w.id === selectedWall}">${w.name}<small>${countText((state.walls[w.id] || []).length)}</small></button>`).join('')}</div>
@@ -333,6 +334,7 @@ function specRows() {
   const st = styleOf(state.style);
   return [
     ['Style', st.name],
+    ...(shortenedDoors(state).length ? [['Shortened doors, confirm height', shortenedDoors(state).map(({ wallName, opening, inches }) => `${wallName} ${OPENING_TYPES[opening.type].name}, ${inches}" tall`).join('; ')]] : []),
     ...((state.tightFitWalls || []).length ? [['Tight fit review required', state.tightFitWalls.map(w => WALLS.find(({ id }) => id === w)?.name).join(', ')]] : []), ['Size', `${state.width}' × ${state.length}'`], ['Siding', state.sidingMaterial === 'vinyl' ? 'Vinyl lap siding' : 'Painted ' + nameOf(SIDING, state.siding)],
     ['Siding Color', colorName('siding', state.colors.siding)], ['Trim Level', nameOf(TRIM_LEVELS, state.trimLevel)], ['Porch', nameOf(PORCH, state.porch)],
     ['Wall Raise', nameOf(WALL_RAISES, state.wallRaise)], ['Wall Height', wallText(currentWalls())], ['Roofing', nameOf(ROOFS, state.roof)], ['Roof Color', colorName('roof', state.colors.roof)],
@@ -346,6 +348,8 @@ function specRows() {
     ...(state.sourceImport ? [['CrossCut Shed', state.sourceImport.source.serial], ['Unplaced Features', (state.unplaced || []).map(i => `${i.name} #${i.index}`).join(', ') || 'None'], ['Imported Options', state.sourceImport.options.map(o => `${o.name} × ${o.quantity}${o.note ? ` (${o.note})` : ''}`).join('; ')]] : []),
   ];
 }
+
+const shortDoorText = ({ wallName, opening, inches, standard }) => `${wallName}: this ${OPENING_TYPES[opening.type].name.toLowerCase()} is made ${inches}" tall instead of ${standard}" to fit under the wall.`;
 
 /** Details for the page a customer takes home: every chosen color, without staff notes on imported options. */
 function sheetRows() {
@@ -655,6 +659,11 @@ $('#sections').addEventListener('change', (e) => {
     if (raise === null) { toast(placementProblem(state, selectedWall, door, i)); render(); return; }
     raiseWalls(patch, raise);
   }
+  // Going from a shortened wood door to fiberglass, which can't be cut down
+  if (s.dataset.doorOpt === 'finish' && !isPrehung(door)) {
+    const problem = placementProblem(state, selectedWall, asNew(door), i);
+    if (problem.includes('too tall')) { toast(problem); render(); return; }
+  }
   change(patch);
 });
 /* ---------- Doors & windows on the selected wall ---------- */
@@ -702,6 +711,8 @@ function addOpening(type, doorChoice = {}) {
   if (problem) { toast(problem); return; }
   const patch = { walls: { ...state.walls, [selectedWall]: [...list, opening] } };
   if (prehung) raiseWalls(patch, raise);
+  const short = shortenedDoors({ ...state, ...patch }).find((door) => door.opening === opening);
+  if (short) toast(`Door shortened to ${short.inches}" to fit under this wall. Confirm the height before ordering.`);
   if (type === 'garage' && !hasGarage(state.walls)) {
     const before = currentWalls();
     const after = currentWalls({ ...state, walls: { ...state.walls, front: [...(state.walls.front || []), { type: 'garage', x: 0 }] } });
@@ -1053,7 +1064,7 @@ let toastTimer;
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(2400, msg.length * 55)); // longer messages stay up long enough to read
 }
 
 function openDesignSubmission(action) {

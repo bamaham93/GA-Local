@@ -209,6 +209,26 @@ for (const st of STYLES) {
   }
 }
 
+// The height in the warning is the height drawn, on every wall of every style, at the usual and at lower walls.
+const { woodDoorHeight } = await import('../../greenacres/static/shed_designer/import-placement.js');
+const { getSettings, saveSettings: keep, resetSettings: undo } = await import('../../greenacres/static/shed_designer/settings.js');
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+for (const cutBy of [0, 2, 9]) for (const st of STYLES.filter(x => x.id !== 'mini-barn' && !x.garage)) for (const trimLevel of ['signature', 'newengland']) {
+  await undo();
+  const usual = wallHeights(st.id, false, 12);
+  if (cutBy) keep({ ...getSettings(), styleWalls: { [st.id]: { front: usual.front - cutBy / 12, back: usual.back - cutBy / 12 } } });
+  const { front, back } = wallHeights(st.id, false, 12);
+  for (const wall of ['front', 'back', 'left', 'right']) for (const type of ['single', 'double6']) for (const x of [0, 1.5]) {
+    const door = openings.normalizeDoor({ type, x });
+    const shed = buildShed({ ...cfg, style: st.profile, width: 12, trimLevel, wallFront: front, wallBack: back, walls: { [wall]: [door] } });
+    let slab;
+    shed.traverse(m => { if (!slab && m.userData.wall === wall && m.geometry?.type === 'BoxGeometry') slab = m; });
+    const expected = woodDoorHeight({ style: st.id, width: 12, length: cfg.length, trimLevel, wallRaise: 0, walls: { [wall]: [door] } }, wall, door);
+    assert(Math.abs(slab.geometry.parameters.height - expected) < 0.02, `${st.id} ${trimLevel} ${wall} ${type} -${cutBy}": drawn ${slab.geometry.parameters.height * 12}, warned ${expected * 12}`);
+  }
+}
+await undo();
+
 // Standard doors are drawn between 66 inches and full height, with their trim under the wall, on every Quaker, Monterey and Studio wall.
 for (const id of ['quaker', 'monterey', 'studio']) for (const trimLevel of ['signature', 'newengland']) {
   const { front, back } = wallHeights(id, false, 12);
