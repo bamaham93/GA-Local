@@ -1545,8 +1545,8 @@ def _apply_date_window(qs, filters, field_names: list[str]):
     return qs.filter(query)
 
 
-def _load_search_query(value: str) -> Q:
-    """Match only recognizable load labels, never digits embedded in another identifier."""
+def parse_load_label(value: str) -> tuple[int | None, int] | None:
+    """Read "2027-3", "2027 Load #3" or "Load 3" as (year or None, load number)."""
     year_and_number = re.fullmatch(
         r"(?:(?:truck\s+)?load\s*#?\s*)?"
         r"(?P<year>\d{4})\s*"
@@ -1556,10 +1556,7 @@ def _load_search_query(value: str) -> Q:
         flags=re.IGNORECASE,
     )
     if year_and_number:
-        return Q(
-            load__year=int(year_and_number.group("year")),
-            load__load_number=int(year_and_number.group("number")),
-        )
+        return int(year_and_number.group("year")), int(year_and_number.group("number"))
 
     number_only = re.fullmatch(
         r"(?:truck\s+)?load(?:\s*#\s*|\s+)(?P<number>\d+)",
@@ -1567,9 +1564,18 @@ def _load_search_query(value: str) -> Q:
         flags=re.IGNORECASE,
     )
     if number_only:
-        return Q(load__load_number=int(number_only.group("number")))
+        return None, int(number_only.group("number"))
+    return None
 
-    return Q(pk__in=[])
+
+def _load_search_query(value: str) -> Q:
+    """Match only recognizable load labels, never digits embedded in another identifier."""
+    label = parse_load_label(value)
+    if label is None:
+        return Q(pk__in=[])
+    year, number = label
+    query = Q(load__load_number=number)
+    return query if year is None else query & Q(load__year=year)
 
 
 def _parse_filters(params) -> dict:

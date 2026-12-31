@@ -10,7 +10,7 @@
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
       <span class="navbar-toggler-icon"></span>
     </button>
-    <div class="collapse navbar-collapse" id="navbarNav">
+    <div class="collapse navbar-collapse flex-lg-wrap" id="navbarNav">
       <ul class="navbar-nav">
         <li class="nav-item dropdown d-flex align-items-center">
           <a class="nav-link" href="{% url 'pos:dashboard' %}">POS</a>
@@ -152,6 +152,12 @@
           </ul>
         </li>
       </ul>
+
+      {% if user.is_authenticated %}
+      <button type="button" class="btn btn-outline-secondary text-nowrap me-2 my-1" id="clipboard-lookup-open"
+              aria-haspopup="dialog" aria-controls="clipboard-lookup-modal"
+              title="Look up a copied serial, customer ID, PO, invoice or load">Clipboard Lookup</button>
+      {% endif %}
 
       <!-- Search Form -->
       <form class="d-flex me-3" role="search" method="get" action="{% url 'search_sheds' %}">

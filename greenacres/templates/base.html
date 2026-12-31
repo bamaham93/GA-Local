@@ -35,6 +35,7 @@
 {% endif %}
 
 {% include 'navbar.html' %}
+{% if user.is_authenticated %}{% include 'delivery/includes/clipboard_lookup_modal.html' %}{% endif %}
 {% include 'operations/process_strip.html' %}
 
 {% if messages %}
@@ -74,6 +75,7 @@
 <script src="{% static 'vendor/bootstrap-5.3.3/bootstrap.bundle.min.js' %}"></script>
 <script src="{% static 'vendor/htmx-1.9.12/htmx.min.js' %}"></script>
 <script src="{% static 'js/autosave.js' %}?v={{ static_asset_version|urlencode }}"></script>
+{% if user.is_authenticated %}<script src="{% static 'js/clipboard_lookup.js' %}?v={{ static_asset_version|urlencode }}"></script>{% endif %}
 <script src="{% static 'js/bootstrap_tooltips.js' %}"></script>
 <script src="{% static 'js/flapper_counters.js' %}"></script>
 <script src="{% static 'js/mobile_tables.js' %}"></script>
