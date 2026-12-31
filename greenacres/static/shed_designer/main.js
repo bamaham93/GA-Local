@@ -2,6 +2,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, OPENING_RULES, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
+import { BACKYARDS, Backdrop, PLAIN, backdropChoice, plainWhilePrinting } from './backdrops.js';
 import { initSourceSave } from './source-save.js';
 import { initDeliveryEstimate } from './delivery-estimate.js';
 import { prepareImport, placementProblem, suggestedPlacement, recheckImportedWalls } from './import-placement.js';
@@ -1253,6 +1254,7 @@ createPanel?.addEventListener('click', async event => {
 let viewer = null;
 function setViewToggle(mode) {
   $('.plan-options').hidden = mode !== 'top';
+  if (mode === 'top') toggleScenery(false);
   document.querySelectorAll('.vt-btn').forEach((b) => { const on = b.dataset.view === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', () => { setViewToggle(b.dataset.view); viewer?.setMode(b.dataset.view); }));
@@ -1270,6 +1272,33 @@ function downloadImage() {
   a.click();
 }
 
+/* ---------- Background: a backyard on screen, plain in pictures and PDFs unless asked for ---------- */
+const scenery = backdropChoice('shed.backdrop', BACKYARDS.map((b) => b.id));
+const sceneryPanel = $('#scenery'), sceneryTool = $('[data-tool="scenery"]');
+$('#sceneryChoice').innerHTML = [...BACKYARDS, { id: PLAIN, name: 'Plain' }].map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+function toggleScenery(open = sceneryPanel.hidden) {
+  sceneryPanel.hidden = !open;
+  sceneryTool.classList.toggle('on', open);
+  sceneryTool.setAttribute('aria-expanded', open);
+}
+function applyScenery() {
+  $('#sceneryChoice').value = scenery.id;
+  $('#sceneryPictures').checked = scenery.pictures;
+  $('#sceneryPictures').disabled = scenery.id === PLAIN;
+  if (!viewer) return;
+  viewer.backdropInPictures = scenery.pictures;
+  if ((viewer.backdrop?.id ?? PLAIN) === scenery.id) return;
+  try {
+    viewer.setBackdrop(scenery.id === PLAIN ? null : new Backdrop(scenery.id));
+  } catch (err) {
+    console.warn('Background unavailable', err);
+    viewer.setBackdrop(null); // the shed matters more than its surroundings
+  }
+}
+$('#sceneryChoice').addEventListener('change', (e) => { scenery.set({ id: e.target.value }); applyScenery(); if (viewer && viewer.mode !== '3d') { setViewToggle('3d'); viewer.setMode('3d'); } });
+$('#sceneryPictures').addEventListener('change', (e) => { scenery.set({ pictures: e.target.checked }); applyScenery(); });
+plainWhilePrinting(() => viewer?.setPrinting(true), () => viewer?.setPrinting(false));
+
 let showDims = false;
 $('#doorSwings').addEventListener('change', (e) => viewer?.setDoorSwings(e.target.checked));
 $('.toolbar').addEventListener('click', (e) => {
@@ -1286,6 +1315,7 @@ $('.toolbar').addEventListener('click', (e) => {
       if (undoStack.length) { state = undoStack.pop(); render(); } else toast('Nothing to undo');
       break;
     case 'spin': viewer.spin = !viewer.spin; b.classList.toggle('on', viewer.spin); break;
+    case 'scenery': if (viewer.mode !== '3d') { setViewToggle('3d'); viewer.setMode('3d'); } toggleScenery(); break;
     case 'dims': showDims = !showDims; b.classList.toggle('on', showDims); $('#dims').hidden = !showDims; viewer.invalidate(); break;
   }
 });
@@ -1296,6 +1326,7 @@ async function startViewer() {
     const THREE = await import('./vendor/three.module.min.js');
     viewer = new ShedViewer($('#stage'));
     viewer.setDesign(modelConfig(), true);
+    applyScenery();
     viewer.onPick = selectWallFromModel;
     lastShapeKey = `${state.style}|${state.width}|${state.length}|${state.porch}`;
     const dims = $('#dims');

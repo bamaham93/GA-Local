@@ -209,3 +209,6 @@ h3 {
   font-size: 14px;
   font-weight: 600;
 }
+#stage.scenic {
+  background: linear-gradient(#8fb9dc, #dfe9ea 70%);
+}

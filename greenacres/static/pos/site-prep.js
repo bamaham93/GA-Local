@@ -1,16 +1,28 @@
 import * as T from "../shed_designer/vendor/three.module.min.js";
 import { OrbitControls } from "../shed_designer/vendor/OrbitControls.js";
+import {
+  PLAIN,
+  backdropChoice,
+  plainWhilePrinting,
+  slopeYard,
+} from "../shed_designer/backdrops.js";
 
 const $ = (s) => document.querySelector(s);
 const stage = $("#stage"),
   canvas = $("canvas"),
   overlay = $("svg");
 const scene = new T.Scene(),
-  model = new T.Group();
+  model = new T.Group(),
+  yard = new T.Group();
 const camera = new T.OrthographicCamera(-15, 15, 10, -10, 0.1, 150);
 let renderer;
 try {
-  renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    preserveDrawingBuffer: true, // so the plain picture drawn for printing is the one printed
+  });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -34,11 +46,12 @@ Object.assign(light.shadow.camera, {
   far: 70,
 });
 light.shadow.normalBias = 0.025;
-scene.add(model, light, new T.HemisphereLight(0xf4faff, 0xf6dfbf, 1.65));
+scene.add(model, yard, light, new T.HemisphereLight(0xf4faff, 0xf6dfbf, 1.65));
 
 let wall = false,
   detail = false,
   mode = "done",
+  printing = false,
   half,
   inches,
   showShed;
@@ -74,10 +87,11 @@ const turf = surface("#8caa55", 2),
   dirt = surface("#966443", 2);
 const stone = surface("#999ea3", 4),
   fill = surface("#ca8b53", 3);
+let into = model;
 function mesh(geometry, material) {
   const m = new T.Mesh(geometry, material);
   m.castShadow = m.receiveShadow = true;
-  model.add(m);
+  into.add(m);
   return m;
 }
 function face(points, mat) {
@@ -150,6 +164,34 @@ function ground() {
     if (a >= 0) strip(a, b, -6, front, native, grade, fill);
     if (a >= -h - 1 && b <= h + 1) strip(a, b, -6, front, grade, pad, stone);
   }
+}
+// The same slope carried on behind and beside the model, with a fence and trees.
+const backdrop = backdropChoice("site-prep.backdrop", ["yard"]);
+function surroundings() {
+  yard.traverse((o) => o.geometry?.dispose());
+  yard.clear();
+  if (backdrop.id === PLAIN || !half) return;
+  const reach = 56,
+    end = half + 3,
+    front = mode === "cut" ? 0 : 8;
+  const under = (x) => Math.min(-3.4, slope(x) - 1.5);
+  into = yard;
+  strip(-reach, reach, -44, -8, under, slope, dirt, turf);
+  strip(-reach, -end, -8, front, under, slope, dirt, turf);
+  strip(end, reach, -8, front, under, slope, dirt, turf);
+  into = model;
+  yard.add(slopeYard(slope, { reach }));
+}
+function showYard() {
+  const away = camera.position.clone().sub(controls.target).normalize();
+  // From behind or below, the fence and lawn would hide the pad.
+  yard.visible =
+    yard.children.length > 0 &&
+    !detail &&
+    !printing &&
+    away.z > 0.5 &&
+    away.y > -0.01;
+  stage.classList.toggle("scenic", yard.visible);
 }
 function retainingWall() {
   const front = mode === "cut" ? 0 : 6;
@@ -275,6 +317,7 @@ function building() {
 }
 function draw() {
   if (!renderer || !half) return;
+  showYard();
   renderer.render(scene, camera);
   overlay.replaceChildren();
   if (!detail && !$("#guide").checked) return;
@@ -420,6 +463,7 @@ function rebuild(reset = false) {
   ground();
   if (wall && mode !== "yard") retainingWall();
   if (showShed) building();
+  surroundings();
   if (reset || detail) view();
   resize();
 }
@@ -445,6 +489,16 @@ $("#side").onclick = () => {
 };
 $("#shed").onchange = () => rebuild(true);
 $("#guide").onchange = draw;
+$("#backyard").checked = backdrop.id !== PLAIN;
+$("#backyard").onchange = () => {
+  backdrop.set({ id: $("#backyard").checked ? "yard" : PLAIN });
+  rebuild();
+};
+const print = (on) => () => {
+  printing = on;
+  draw();
+};
+plainWhilePrinting(print(true), print(false));
 $("#drop").oninput = $("#run").onchange = () => rebuild();
 for (const btn of document.querySelectorAll("[data-mode]"))
   btn.onclick = () => {

@@ -1,7 +1,9 @@
 // Load Review draws the real sheds. The schematic is one click away, and comes back by itself if drawing fails.
+import { SHIPPING_YARD, PLAIN, Backdrop, backdropChoice, plainWhilePrinting } from '../shed_designer/backdrops.js';
 import { factsFor } from './load_shed.js';
 
 const STORE = 'load.view.v2'; // v1 was from when the schematic was the default
+const yard = backdropChoice('load.backdrop', [SHIPPING_YARD]);
 let scene = null;
 
 const remembered = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
@@ -21,11 +23,22 @@ function show(view) {
   document.getElementById('load-real-view').hidden = !real;
   document.getElementById('load-real-comparison').hidden = !real;
   for (const name of ['front', 'passenger']) document.getElementById('load-view-' + name).hidden = !real;
+  document.getElementById('load-yard-option').hidden = !real;
   document.querySelectorAll('[data-load-view]').forEach((button) => {
     const on = button.dataset.loadView === view;
     button.classList.toggle('active', on);
     button.setAttribute('aria-pressed', on);
   });
+}
+
+function dress() {
+  if (!scene || (scene.backdrop?.id ?? PLAIN) === yard.id) return;
+  try {
+    scene.setBackdrop(yard.id === PLAIN ? null : new Backdrop(yard.id));
+  } catch (error) {
+    console.warn('Shipping yard unavailable', error);
+    scene.setBackdrop(null); // the load matters more than its surroundings
+  }
 }
 
 async function openReal() {
@@ -41,6 +54,7 @@ async function openReal() {
     if (current.hidden) { status(''); return; }
     scene.attach(current, document.getElementById('load-real-comparison'), plan(),
       { clamps: !!document.querySelector('[data-clamp-suggestion]') });
+    dress();
     status('');
   } catch (error) {
     console.error(error);
@@ -64,6 +78,9 @@ function setUp() {
       if (!document.getElementById('load-real-view').hidden) scene?.look(name);
     });
   }
+  const box = document.getElementById('load-yard');
+  box.checked = yard.id === SHIPPING_YARD;
+  box.addEventListener('change', () => { yard.set({ id: box.checked ? SHIPPING_YARD : PLAIN }); dress(); });
   // Both drawings share one selection. The schematic owns it and fills in the details below the drawing.
   document.getElementById('load-visualization').addEventListener('click', (event) => {
     scene?.select(event.target.closest?.('[data-item]')?.dataset.item);
@@ -71,5 +88,6 @@ function setUp() {
   if (remembered() !== 'schematic') openReal();
 }
 
+plainWhilePrinting(() => scene?.setPrinting(true), () => scene?.setPrinting(false));
 document.addEventListener('load-visualization:ready', setUp);
 setUp();

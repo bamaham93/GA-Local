@@ -12,6 +12,7 @@
   <link rel="modulepreload" href="{% static 'shed_designer/geometry.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/geometry-spec.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/plan.js' %}">
+  <link rel="modulepreload" href="{% static 'shed_designer/backdrops.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/OrbitControls.js' %}">
   <link rel="modulepreload" href="{% static 'shed_designer/vendor/three.module.min.js' %}">
 </head>
@@ -58,6 +59,11 @@
         <button class="qa" data-action="planner" aria-label="Space planner" data-icon="layout"></button>
       </div>
       <label class="plan-options" hidden><input type="checkbox" id="doorSwings"> Show door swings</label>
+      <div class="scenery" id="scenery" hidden>
+        <label for="sceneryChoice">Background</label>
+        <select id="sceneryChoice"></select>
+        <label class="scenery-pictures"><input type="checkbox" id="sceneryPictures"> Include in pictures and PDFs</label>
+      </div>
       <div class="toolbar" role="toolbar" aria-label="View controls">
         <button class="tool" data-tool="reset" aria-label="Reset view" title="Reset view" data-icon="resetView"></button>
         <button class="tool" data-tool="image" aria-label="Download image" title="Download image" data-icon="image"></button>
@@ -68,6 +74,7 @@
         <button class="tool" data-tool="undo" aria-label="Undo" title="Undo" data-icon="undo"></button>
         <button class="tool" data-tool="spin" aria-label="Spin" title="Spin" data-icon="refresh"></button>
         <button class="tool" data-tool="dims" aria-label="Show dimensions" title="Show dimensions" data-icon="ruler"></button>
+        <button class="tool" data-tool="scenery" aria-label="Background" aria-expanded="false" aria-controls="scenery" title="Background" data-icon="tree"></button>
       </div>
     </section>
 
