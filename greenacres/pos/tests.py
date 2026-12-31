@@ -744,5 +744,6 @@ class SitePrepViewerTests(TestCase):
         for name in ("dashboard", "delivery_calculator"):
             self.assertContains(self.client.get(reverse("pos:" + name)), url)
         response = self.client.get(url)
-        self.assertContains(response, "site-prep.js")
-        self.assertContains(response, "Retaining wall")
+        designer = reverse("shed-designer")
+        self.assertRedirects(response, f"{designer}?view=site")
+        self.assertContains(self.client.get(designer), "Retaining wall")

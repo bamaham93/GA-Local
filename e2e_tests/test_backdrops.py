@@ -1,4 +1,4 @@
-"""Backyards and the shipping yard: on by default on screen, plain in everything saved or printed."""
+"""Backgrounds: on by default on screen, plain in everything saved or printed."""
 
 import base64
 from io import BytesIO
@@ -7,7 +7,6 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from .designer_helpers import designer_session_cookie
 from .test_load_real_view import review  # noqa: F401 - used as a fixture
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
@@ -126,26 +125,6 @@ def test_shipping_yard_on_load_review(review):  # noqa: F811
     assert on_screen(page, canvas) == plain
     page.get_by_role("button", name="Schematic").click()
     expect(yard).to_be_hidden()
-
-
-def test_site_prep_backyard(page, live_server):
-    session = designer_session_cookie("site-prep-yard", staff=True)
-    page.context.add_cookies(
-        [{"name": "sessionid", "value": session, "url": live_server.url}]
-    )
-    page.goto(f"{live_server.url}/pos/site-prep/")
-    stage = page.locator("#stage")
-    yard = page.get_by_label("Show backyard")
-    expect(yard).to_be_checked()
-    expect(stage).to_have_class("scenic")
-    page.evaluate("dispatchEvent(new Event('beforeprint'))")
-    expect(stage).not_to_have_class("scenic")
-    page.evaluate("dispatchEvent(new Event('afterprint'))")
-    expect(stage).to_have_class("scenic")
-    yard.uncheck()
-    expect(stage).not_to_have_class("scenic")
-    page.reload()
-    expect(yard).not_to_be_checked()
 
 
 def test_pictures_with_a_backdrop_fit_the_email_limit(browser, live_server):

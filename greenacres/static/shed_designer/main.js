@@ -2,6 +2,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { CATEGORIES, DEFAULT_STYLE, SIDING, TRIM_LEVELS, PORCH, WALL_RAISES, ROOFS, sizesFor, INTERIOR, FLOORING, GARAGE_STYLES, GARAGE_PANELS, GARAGE_WINDOWS, GARAGE_COLORS, GABLE_VENTS, CUPOLAS } from './data.js';
 import { loadSettings, getSettings, saveSettings, resetSettings, settingsSource, wallHeights, feetText, wallText, OPENING_RULES, clean as cleanSettings } from './settings.js';
 import { STYLES } from './data.js';
+import { initSitePanel } from './site-panel.js';
 import { BACKYARDS, Backdrop, PLAIN, backdropChoice, plainWhilePrinting } from './backdrops.js';
 import { initSourceSave } from './source-save.js';
 import { initDeliveryEstimate } from './delivery-estimate.js';
@@ -1255,6 +1256,7 @@ let viewer = null;
 function setViewToggle(mode) {
   $('.plan-options').hidden = mode !== 'top';
   if (mode === 'top') toggleScenery(false);
+  sitePanel.show(mode === 'site');
   document.querySelectorAll('.vt-btn').forEach((b) => { const on = b.dataset.view === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 document.querySelectorAll('.vt-btn').forEach((b) => b.addEventListener('click', () => { setViewToggle(b.dataset.view); viewer?.setMode(b.dataset.view); }));
@@ -1295,9 +1297,11 @@ function applyScenery() {
     viewer.setBackdrop(null); // the shed matters more than its surroundings
   }
 }
-$('#sceneryChoice').addEventListener('change', (e) => { scenery.set({ id: e.target.value }); applyScenery(); if (viewer && viewer.mode !== '3d') { setViewToggle('3d'); viewer.setMode('3d'); } });
+$('#sceneryChoice').addEventListener('change', (e) => { scenery.set({ id: e.target.value }); applyScenery(); if (viewer && viewer.mode === 'top') { setViewToggle('3d'); viewer.setMode('3d'); } });
 $('#sceneryPictures').addEventListener('change', (e) => { scenery.set({ pictures: e.target.checked }); applyScenery(); });
 plainWhilePrinting(() => viewer?.setPrinting(true), () => viewer?.setPrinting(false));
+
+const sitePanel = initSitePanel(() => viewer);
 
 let showDims = false;
 $('#doorSwings').addEventListener('change', (e) => viewer?.setDoorSwings(e.target.checked));
@@ -1315,7 +1319,8 @@ $('.toolbar').addEventListener('click', (e) => {
       if (undoStack.length) { state = undoStack.pop(); render(); } else toast('Nothing to undo');
       break;
     case 'spin': viewer.spin = !viewer.spin; b.classList.toggle('on', viewer.spin); break;
-    case 'scenery': if (viewer.mode !== '3d') { setViewToggle('3d'); viewer.setMode('3d'); } toggleScenery(); break;
+    case 'site': { const next = viewer.mode === 'site' ? '3d' : 'site'; setViewToggle(next); viewer.setMode(next); break; }
+    case 'scenery': if (viewer.mode === 'top') { setViewToggle('3d'); viewer.setMode('3d'); } toggleScenery(); break;
     case 'dims': showDims = !showDims; b.classList.toggle('on', showDims); $('#dims').hidden = !showDims; viewer.invalidate(); break;
   }
 });
@@ -1330,7 +1335,9 @@ async function startViewer() {
     viewer.onPick = selectWallFromModel;
     lastShapeKey = `${state.style}|${state.width}|${state.length}|${state.porch}`;
     const dims = $('#dims');
+    if (new URLSearchParams(location.search).get('view') === 'site') { setViewToggle('site'); viewer.setMode('site'); }
     viewer.onFrame = () => {
+      sitePanel.measure();
       if (!showDims || !viewer.shed) return;
       const { L, W } = viewer.shed.userData;
       const pts = [
