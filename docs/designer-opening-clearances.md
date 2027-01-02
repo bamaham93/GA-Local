@@ -35,6 +35,17 @@ corner review in the editor and in the Details/PDF/email summary. This flag is
 saved with the design and retained by layout-only saves and fallback imports.
 It is not factory or construction approval.
 
+## Door height
+
+Signature and Deluxe wood doors are built for the shed, so on a low wall they are made
+shorter than 72" to fit, down to 60" (`SHORTEST_WOOD_DOOR` in `openings.js`). The Designer
+says so when the door is added, lists every shortened door under Doors & Windows, and adds
+**Shortened doors, confirm height** to the Details, PDF and email summary. Mini Barn doors
+always follow the gable and are not listed.
+
+Fiberglass doors, slab or pre-hung, come in fixed sizes and are never cut down. A slab needs
+a wall that clears its full 72". One already recorded in CrossCut stays on its wall.
+
 A resize or option change that cannot retain every normal-design opening is
 rejected, preserving the previous design. Existing invalid saved placements stay
 visible with a review warning. Imports retain their existing unplaced-feature

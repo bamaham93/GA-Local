@@ -99,7 +99,7 @@ standardDoors.push(normalizeDoor({ type: 'single', finish: 'fiberglass', hung: '
 const checkDoorsOnEveryWall = (id) => {
   for (const [width, length] of sizesFor(STYLES.find(st => st.id === id))) for (const trimLevel of ['signature', 'newengland']) {
     const t = prepareImport(payload([], { style: id, width, length, trimLevel }), defaults);
-    for (const { id: wall } of WALLS) for (const door of standardDoors) {
+    for (const { id: wall } of WALLS) for (const door of standardDoors.filter(d => d.finish === 'wood')) {
       const len = wallLength(wall, length, width), reach = len / 2 - 0.4 - openingWidth(door, len, false) / 2;
       if (reach < 0) continue;
       for (const x of [-reach, 0, reach]) {
@@ -155,10 +155,42 @@ for (const wall of ['front', 'back']) for (const door of standardDoors) {
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 saveSettings({ styleWalls: { monterey: { front: 6, back: 7 }, 'a-frame': { front: 6, back: 6 } } });
 checkDoorsOnEveryWall('monterey');
-// Other styles keep their full-height standard doors.
-s = prepareImport(payload([]), defaults);
-assert.match(placementProblem(s, 'back', { ...standardDoors[0], x: 0 }), /too tall/);
 await resetSettings();
+
+// Wood doors are made shorter to fit any wall, with a warning. Fiberglass doors come in fixed sizes.
+const { shortenedDoors } = await import('../../greenacres/static/shed_designer/import-placement.js');
+const slab = normalizeDoor({ type: 'single', finish: 'fiberglass', hung: 'slab' });
+const classic = (inches, trimLevel) => {
+  saveSettings({ styleWalls: { classic: { front: inches / 12, back: inches / 12 } } });
+  return prepareImport(payload([], { style: 'classic', width: 12, length: 20, trimLevel }), defaults);
+};
+for (const [inches, trimLevel, made] of [[78, 'newengland', null], [77, 'newengland', 71], [76, 'newengland', 70], [69, 'newengland', 63], [78, 'signature', null], [69, 'signature', 64.5]]) {
+  for (const wall of ['front', 'back']) for (const door of standardDoors.filter(d => d.finish === 'wood')) {
+    const t = classic(inches, trimLevel), label = `${inches}" ${trimLevel} ${wall} ${door.type}`;
+    assert.equal(placementProblem(t, wall, { ...door, x: 0 }), '', label);
+    t.walls[wall] = [{ ...door, x: 0 }];
+    assert.deepEqual(shortenedDoors(t).map(d => [d.wall, d.inches, d.standard]), made ? [[wall, made, 72]] : [], label);
+  }
+}
+let low = classic(76, 'newengland');
+assert.match(placementProblem(low, 'front', { ...slab, x: 0 }), /fiberglass slab door is too tall.*can't be cut down/);
+low.walls.front = [{ ...slab, x: 0 }];
+assert.deepEqual(shortenedDoors(low), []);
+assert.equal(placementProblem({ ...low, wallRaise: 6, walls: walls() }, 'front', { ...slab, x: 0 }), '');
+// There is still a limit: nobody gets a door under 5' without asking.
+assert.match(placementProblem(classic(60, 'signature'), 'front', { ...standardDoors[0], x: 0 }), /too tall/);
+await resetSettings();
+// A Quaker's 6' back wall takes a shorter wood door but not a new fiberglass slab. One already ordered stays put.
+s = prepareImport(payload([], { style: 'quaker', width: 10, length: 16 }), defaults);
+assert.match(placementProblem(s, 'back', { ...slab, x: 0 }), /too tall/);
+const orderedSlab = option(78, 'single', [{ wall: 'back', x: 0 }]);
+orderedSlab.opening_details = { type: 'single', finish: 'fiberglass', lite: 'standard', hung: 'slab' };
+s = prepareImport(payload([orderedSlab], { style: 'quaker', width: 10, length: 16 }), defaults);
+assert.equal(s.walls.back.length, 1);
+// Mini Barn doors always follow the gable, so there is nothing to warn about.
+s = prepareImport(payload([], { style: 'mini-barn' }), defaults);
+s.walls.left = [{ ...standardDoors[0], x: 0 }];
+assert.deepEqual(shortenedDoors(s), []);
 
 // Exact option mapping restores fiberglass details and accessory variants rather
 // than resetting them to standard wood doors and generic lofts.

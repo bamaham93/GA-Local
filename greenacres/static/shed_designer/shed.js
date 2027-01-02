@@ -6,7 +6,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { SIGHT, setHaze } from './backdrops.js';
 import { DEFAULT_SITE, buildSite, disposeSite, workedGround, yardHeight } from './site.js';
 import { fasciaDrop, rakeDrop, shedGeometry, skidOffsets, heightAt, openingSpan, WINDOW_SILL_HEIGHT, RIDGE_VENT_HEIGHT, CUPOLA_SIZE } from './geometry.js';
-import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, DOOR_HEAD_ROOM } from './openings.js';
+import { OPENING_TYPES, wallLength, hasShutters, shutterWidth, doorHeight, isPrehung, woodDoorRoom, DOOR_HEAD_ROOM } from './openings.js';
 
 const DEG = Math.PI / 180;
 const VIEW_AZIMUTH = 47 * DEG;   // camera swings from the front wall toward the left gable end
@@ -351,7 +351,7 @@ export function buildShed(cfg) {
         const fRoom = wallTop - base - (underSoffit ? headRoom : 2.5 / 12); // keep the head casing under the wall top
         addFiberglassDoor(og, cfg, trim, o, base, 0.03, Math.max(3, Math.min(doorHeight(o), isPrehung(o) ? doorHeight(o) : fRoom)));
       }
-      else addDoor(og, cfg, trim, o.x, base, 0.03, o.type, T, Math.max(3, Math.min(spec.h, room)), ne);
+      else addDoor(og, cfg, trim, o.x, base, 0.03, o.type, T, Math.max(3, Math.min(spec.h, wallTop - base - woodDoorRoom(underSoffit))), ne);
     }
     og.traverse((m) => { m.userData.wall = wall; });
     g.add(og);

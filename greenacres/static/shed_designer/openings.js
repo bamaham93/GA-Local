@@ -101,15 +101,19 @@ export function prehungWallHeight(o, wall, s, head, recorded = false) {
   return underDormer ? 0 : Math.max(height, PREHUNG76_SIDE_WALL);
 }
 
-/* Shortest a standard (not pre-hung) door is made to fit under a low wall. The 3D model draws doors as
-   tall as the wall allows, which on the 6' back wall of a Quaker or Studio is 66" to 70" depending on trim and finish. */
-const SHORTEST_DOOR = 66 / 12;
+/* Signature and Deluxe wood doors are built for the shed, so they are made shorter to fit under a low wall.
+   This is as short as the Designer goes without someone asking. */
+const SHORTEST_WOOD_DOOR = 60 / 12;
+/** Room a wood door leaves above it (feet): under the soffit of a Deluxe long wall, or under the top of any other wall. */
+export const woodDoorRoom = (underSoffit) => (underSoffit ? 0.47 : 0.35);
+export const isWoodDoor = (o) => isDoor(o.type) && o.finish !== 'fiberglass';
 
-/** Door height (feet) a wall has to clear: less than doorHeight on styles that take a door on any wall. */
-export function minDoorHeight(o, style) {
+/** Shortest a door can be on a wall (feet). Fiberglass doors, slab or pre-hung, come in fixed sizes and can't be
+ * cut down. One already recorded in CrossCut stays on the wall it was ordered for. */
+export function minDoorHeight(o, style, recorded = false) {
   if (isPrehung(o)) return doorHeight(o);
   if (style.id === 'mini-barn') return 4.5; // follows the gable cut, as in the standard Mini Barn model
-  return style.doorsOnAnyWall ? SHORTEST_DOOR : doorHeight(o);
+  return isWoodDoor(o) || recorded ? SHORTEST_WOOD_DOOR : doorHeight(o);
 }
 
 /** Garage door height (feet) a wall has to clear. The Classic Garage isn't in the catalog; 6'6" is the door the catalog lists for the Cape Cod Garage with the same 6'4" walls. */
