@@ -11,12 +11,7 @@ from reportlab.pdfgen import canvas
 
 from .buildsheet_logo import draw_logo
 from .buildsheet_native import draw_native_page, is_native
-from .buildsheet_style import (
-    STROKE_KEY,
-    TEXT_STYLE_KEYS,
-    draw_underline,
-    font_name,
-)
+from .buildsheet_style import STROKE_KEY, TEXT_STYLE_KEYS, draw_underline, font_name
 from .buildsheet_text import render_dynamic_text
 from .custom_paint import (
     buildsheet_notes,
@@ -26,9 +21,13 @@ from .custom_paint import (
     has_notes_token,
     overflow_notes_pages,
 )
-from .models import Shed
+from .models import Shed, WindowGridColor
 
 logger = logging.getLogger(__name__)
+
+WINDOW_GRID_ELEMENTS = {
+    value: f"Window Grid: {label}" for value, label in WindowGridColor.choices
+}
 
 # NOTE: These coordinate dictionaries are in ORIGINAL scale (2478x3228)
 # They will be translated to letter size (612x792) by the Buildsheet class
@@ -464,8 +463,10 @@ class Buildsheet:
         if layout:
             merged = self.default_layout_elements()
             self._uses_direct_option_selection = any(
-                isinstance(elem, dict) and "shed_option_ids" in elem
-                for elem in (layout.layout_data or {}).values()
+                name not in WINDOW_GRID_ELEMENTS.values()
+                and isinstance(elem, dict)
+                and "shed_option_ids" in elem
+                for name, elem in (layout.layout_data or {}).items()
             )
             if layout.layout_data:
                 for name, elem in layout.layout_data.items():
@@ -846,7 +847,7 @@ class Buildsheet:
         if self.show_layout_bounds:
             self.draw_color_layout_bounds(c)
         for name, elem in self._effective_elements.items():
-            if name == "attr_notes":
+            if name == "attr_notes" or name in WINDOW_GRID_ELEMENTS.values():
                 continue
             if name.startswith("attr_color_column_") or name.startswith(
                 "attr_color_row_"
@@ -1186,6 +1187,9 @@ class Buildsheet:
 
         # Shed Style Selection
         self.circle_option(c, shed.style)
+        grid_element = WINDOW_GRID_ELEMENTS.get(shed.window_grid_color)
+        if grid_element and grid_element in (self._effective_elements or {}):
+            self.circle_option(c, grid_element)
         if shed.roofing_color != Shed.RoofingColor.CUSTOM:
             self.circle_option(c, shed.roofing_color)
 

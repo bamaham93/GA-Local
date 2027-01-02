@@ -142,6 +142,7 @@ def _base_line(shed, geometry):
     details.append(f"Trim color: {color_name(shed, 'trim_color') or 'NOT SET'}")
     for label, name in (
         ("Window trim color", "window_trim_color"),
+        ("Window grid color", "window_grid_color"),
         ("Shutter color", "shutter_color"),
     ):
         if value := color_name(shed, name):
@@ -264,6 +265,8 @@ def spec_fingerprint(shed):
         for suffix in ("code", "name")
     )
     facts = {name: getattr(shed, name) or "" for name in names}
+    if shed.window_grid_color:
+        facts["window_grid_color"] = shed.window_grid_color
     options = [
         [
             item.option_id,

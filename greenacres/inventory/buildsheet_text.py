@@ -81,7 +81,7 @@ def dynamic_text_values(shed) -> dict[str, str]:
         "trim_color": _display_value(shed, "trim_color"),
         "window_trim_color": _display_value(shed, "window_trim_color"),
         "window_box_color": "",
-        "window_grid_color": "",
+        "window_grid_color": _display_value(shed, "window_grid_color"),
         "shutter_color": _display_value(shed, "shutter_color"),
         "door_color": _display_value(shed, "door_color"),
         "roofing_color": _display_value(shed, "roofing_color"),
@@ -106,9 +106,12 @@ def dynamic_text_values(shed) -> dict[str, str]:
     values["window_box_color"] = _assignment_display_value(
         window_box_assignment, "color"
     )
-    values["window_grid_color"] = _assignment_display_value(
-        window_box_assignment, "window_grid_color"
-    )
+    # Older layouts used the Window Box option's grid metadata. Keep that
+    # fallback for existing records; the explicit shed-level value wins.
+    if not values["window_grid_color"]:
+        values["window_grid_color"] = _assignment_display_value(
+            window_box_assignment, "window_grid_color"
+        )
 
     return values
 
