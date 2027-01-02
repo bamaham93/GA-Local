@@ -146,3 +146,53 @@ def test_custom_paint_editor_preview_and_overflow(page, live_server, tmp_path):
     text = "\n".join(p.extract_text() for p in pages)
     assert "OVERFLOW" in text
     assert "END OF INSTRUCTIONS" in text
+
+
+def test_add_shed_modal_custom_paint_visibility(page, live_server):
+    from django.urls import reverse
+
+    session = designer_session_cookie("custom-paint-add", staff=True)
+    page.context.add_cookies(
+        [{"name": "sessionid", "value": session, "url": live_server.url}]
+    )
+    page.goto(live_server.url + reverse("wishlist"))
+    page.locator('[data-bs-target="#addShedModal"]').first.click()
+    modal = page.locator("#addShedModal")
+    expect(modal).to_be_visible()
+    expect(modal.locator("#id_window_grid_color")).to_be_visible()
+    expect(modal.locator("#id_roofing_custom_paint_code")).to_have_count(0)
+    for part in ("siding", "trim", "window_trim", "shutter", "door"):
+        color = modal.locator(f"#id_{part}_color")
+        code = modal.locator(f"#id_{part}_custom_paint_code")
+        name = modal.locator(f"#id_{part}_custom_paint_name")
+        expect(code).to_be_hidden()
+        expect(code).to_be_disabled()
+        color.select_option("custom")
+        expect(code).to_be_visible()
+        expect(name).to_be_visible()
+        code.fill("Example")
+        color.select_option("Whi")
+        expect(code).to_be_hidden()
+        expect(code).to_be_disabled()
+        color.select_option("custom")
+        expect(code).to_have_value("Example")
+        color.select_option("Whi")
+    modal.locator("#id_window_grid_color").select_option("Brown")
+    expect(modal.locator("#id_window_trim_color")).to_have_value("Whi")
+
+
+def test_overlay_grid_color_circle_can_be_placed_and_saved(page, live_server):
+    from .test_buildsheet_logo import open_editor
+
+    saved = open_editor(page, live_server, {})
+    page.select_option("#new-elem-type", "Window Grid: Brown")
+    expect(page.locator("#new-elem-options")).to_be_hidden()
+    page.fill("#new-elem-x", "1200")
+    page.click("#btn-add-element")
+    marker = page.locator('.layout-element[data-name="Window Grid: Brown"]')
+    expect(marker).to_be_visible()
+    expect(page.locator("#props-type")).to_be_disabled()
+    page.click("#btn-save")
+    page.click("#btn-confirm-save")
+    expect(page.locator("#save-status")).to_contain_text("saved")
+    assert saved()["Window Grid: Brown"]["type"] == "circle"

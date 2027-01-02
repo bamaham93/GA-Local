@@ -82,6 +82,9 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
             "reviewed_at_1",
             "reviewed_at_2",
             "options",  # through M2M
+            # Legacy roof metadata remains stored but is not editable as paint.
+            "roofing_custom_paint_code",
+            "roofing_custom_paint_name",
             "sale_type",  # captured by the order and sale workflows
         ]
         widgets = {
@@ -95,6 +98,7 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
             "siding_color": forms.Select(attrs={"class": "form-control"}),
             "trim_color": forms.Select(attrs={"class": "form-control"}),
             "window_trim_color": forms.Select(attrs={"class": "form-control"}),
+            "window_grid_color": forms.Select(attrs={"class": "form-control"}),
             "shutter_color": forms.Select(attrs={"class": "form-control"}),
             "door_color": forms.Select(attrs={"class": "form-control"}),
             "roofing_color": forms.Select(attrs={"class": "form-control"}),
@@ -115,18 +119,24 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
         super().__init__(*args, **kwargs)
         from .custom_paint import PAINT_COMPONENTS
 
-        for part, label, _ in PAINT_COMPONENTS:
+        paint_components = [item for item in PAINT_COMPONENTS if item[0] != "roofing"]
+        for part, label, _ in paint_components:
             for suffix in ("code", "name"):
                 name = f"{part}_custom_paint_{suffix}"
                 self.fields[name] = forms.CharField(
                     required=False,
                     strip=False,
                     label=f"{label} custom paint color {suffix}",
-                    widget=forms.TextInput(attrs={"class": "form-control"}),
+                    widget=forms.TextInput(
+                        attrs={
+                            "class": "form-control",
+                            "data-custom-paint-for": self[f"{part}_color"].html_name,
+                        }
+                    ),
                 )
         custom_names = {
             f"{part}_custom_paint_{suffix}"
-            for part, _, _ in PAINT_COMPONENTS
+            for part, _, _ in paint_components
             for suffix in ("code", "name")
         }
         ordered = []
@@ -134,7 +144,7 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
             if name in custom_names:
                 continue
             ordered.append(name)
-            if name in {f"{part}_color" for part, _, _ in PAINT_COMPONENTS}:
+            if name in {f"{part}_color" for part, _, _ in paint_components}:
                 part = name.removesuffix("_color")
                 ordered.extend(
                     [f"{part}_custom_paint_code", f"{part}_custom_paint_name"]
@@ -149,6 +159,15 @@ class ShedForm(ActiveManufacturerFormMixin, ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+
+        # A hidden or stale posted paint identification must not attach to a
+        # standard color. Roof metadata is excluded from this form altogether.
+        from .custom_paint import PAINT_COMPONENTS
+
+        for part, _, _ in PAINT_COMPONENTS:
+            if part != "roofing" and cleaned_data.get(f"{part}_color") != "custom":
+                for suffix in ("code", "name"):
+                    cleaned_data[f"{part}_custom_paint_{suffix}"] = ""
 
         # Validate color selections against siding type
         siding_painted = cleaned_data.get("siding_painted", True)

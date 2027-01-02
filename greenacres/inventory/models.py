@@ -434,7 +434,15 @@ class HistoricalInventoryItem(models.Model):
         return self.serial_number
 
 
+class WindowGridColor(models.TextChoices):
+    WHITE = "Whi", _("White")
+    BROWN = "Brown", _("Brown")
+    BLACK = "Black", _("Black")
+
+
 class Shed(LifecycleModelMixin, models.Model):
+    WindowGridColor = WindowGridColor
+
     # === Choices as enums ====================================================
     class Width(models.TextChoices):
         W6 = "6", "6"
@@ -606,6 +614,13 @@ class Shed(LifecycleModelMixin, models.Model):
         blank=True,
         null=True,
         help_text="Window trim color. Leave blank for no window trim (default for Mini Barns).",
+    )
+    window_grid_color = models.CharField(
+        max_length=10,
+        choices=WindowGridColor.choices,
+        blank=True,
+        default="",
+        help_text="Window grid color, separate from window trim.",
     )
     shutter_color = models.CharField(
         max_length=10, choices=Color.choices, blank=True, null=True
@@ -812,6 +827,7 @@ class Shed(LifecycleModelMixin, models.Model):
             for suffix in ("code", "name")
         ]
         names += [f"{part}_color" for part, _, _ in PAINT_COMPONENTS]
+        names.append("window_grid_color")
         if any(self.has_changed(name) for name in names):
             self.reviewed_by_1 = self.reviewed_by_2 = None
             self.reviewed_at_1 = self.reviewed_at_2 = None
@@ -1920,10 +1936,7 @@ class ShedOptionAssignment(models.Model):
     One (shed, option) pair is unique.
     """
 
-    class WindowGridColor(models.TextChoices):
-        WHITE = "Whi", _("White")
-        BROWN = "Brown", _("Brown")
-        BLACK = "Black", _("Black")
+    WindowGridColor = WindowGridColor
 
     shed = models.ForeignKey(
         "inventory.Shed", on_delete=models.CASCADE, related_name="option_links"

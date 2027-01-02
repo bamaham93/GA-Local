@@ -188,6 +188,7 @@ class ShedSerializer(serializers.ModelSerializer):
             "lp_smart_siding",
             "siding_color",
             "trim_color",
+            "window_grid_color",
             "shutter_color",
             "door_color",
             "roofing_color",

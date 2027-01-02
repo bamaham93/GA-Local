@@ -27,9 +27,13 @@ from typing import Any, Iterable
 from django.contrib.auth.models import User
 from django.db.models import Q
 from django.utils import timezone
-
-from inventory.models import (ExtraLoadItem, ShadeStructure, Shed,
-                              ShedShipmentPart, TruckLoad)
+from inventory.models import (
+    ExtraLoadItem,
+    ShadeStructure,
+    Shed,
+    ShedShipmentPart,
+    TruckLoad,
+)
 from stores.helpers import get_default_store, is_management
 from stores.models import Store
 
@@ -163,6 +167,7 @@ def _shed(shed: Shed) -> dict:
         "siding_color": _label(shed.get_siding_color_display()),
         "trim_color": _label(shed.get_trim_color_display()),
         "window_trim_color": _label(shed.get_window_trim_color_display()),
+        "window_grid_color": _label(shed.get_window_grid_color_display()),
         "shutter_color": _label(shed.get_shutter_color_display()),
         "door_color": _label(shed.get_door_color_display()),
         "roofing_color": _label(shed.get_roofing_color_display()),

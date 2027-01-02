@@ -41,6 +41,7 @@ RULE_FIELDS = (
     "shutter_color",
     "door_color",
     "window_trim_color",
+    "window_grid_color",
     "roofing_color",
     "door_location",
 )

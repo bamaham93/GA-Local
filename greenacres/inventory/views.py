@@ -33,7 +33,11 @@ from .buildsheet_native import (
 )
 from .buildsheet_style import STANDARD_WIDTHS, style_values
 from .buildsheet_text import dynamic_text_editor_fields
-from .buildsheet_tool import Buildsheet, legacy_element_key_for_option
+from .buildsheet_tool import (
+    WINDOW_GRID_ELEMENTS,
+    Buildsheet,
+    legacy_element_key_for_option,
+)
 from .forms import (
     ExtraLoadItemForm,
     POShippingPdfImportForm,
@@ -1512,10 +1516,7 @@ def checklist_panel_toggle(request, target_type, object_id, template_item_id):
 
 @login_required()
 def filled_form(request, shed_id):
-    from inventory.services.order_documents import (
-        crosscut_buildsheet,
-        final_buildsheet,
-    )
+    from inventory.services.order_documents import crosscut_buildsheet, final_buildsheet
 
     shed = get_object_or_404(Shed, pk=shed_id)
     # Every buildsheet link prints what the shop should build from, so a sheet
@@ -2085,6 +2086,10 @@ def _validate_layout_option_selections(layout_data: dict) -> str | None:
     option_elements = {}
     for element_name, elem in layout_data.items():
         option_ids = elem.get("shed_option_ids", [])
+        if element_name in WINDOW_GRID_ELEMENTS.values() and (
+            elem.get("type") != "circle" or option_ids
+        ):
+            return "Window grid marks must be circles without shed option assignments."
         if option_ids and elem.get("type") == "text":
             return "Text elements cannot be linked to shed options."
         for option_id in option_ids:
@@ -2303,6 +2308,7 @@ def buildsheet_layout_editor(request, pk):
             "target_height": Buildsheet.TARGET_HEIGHT,
             "title": f"Edit Layout: {layout.name}",
             "bg_url": bg_url,
+            "window_grid_elements": list(WINDOW_GRID_ELEMENTS.values()),
             "pdf_url": pdf_url,
             "dev_mode": request.GET.get("dev") == "1",
         },

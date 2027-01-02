@@ -270,6 +270,8 @@
     <a href="{% url 'designer_open' shed.id %}" target="_blank" rel="noopener" data-designer-saved>Open saved version</a>
     <button type="button" data-designer-cancel>Cancel</button>
   </dialog>
+  {# Sync disabled paint inputs before Designer captures the form's clean state. #}
+  <script src="{% static 'inventory/custom_paint_fields.js' %}" defer></script>
   <script src="{% static 'inventory/designer_launch.js' %}" defer></script>
 
   {% include 'inventory/partials/copy_shed_to_order_modal.html' %}

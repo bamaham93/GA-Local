@@ -90,6 +90,9 @@
                     <label class="form-label form-label-sm">Type</label>
                     <select id="new-elem-type" class="form-select form-select-sm">
                         <option value="circle">Circle (ellipse)</option>
+                        {% for name in window_grid_elements %}
+                            <option value="{{ name }}">{{ name }} (circle)</option>
+                        {% endfor %}
                         <option value="box">Box (rectangle)</option>
                         <option value="text">Text</option>
                         <option value="floorplan">Designer Floorplan</option>
@@ -607,9 +610,11 @@
         document.getElementById("props-panel").style.display = "";
         document.getElementById("props-name").textContent = elementLabel(name, elem);
         document.getElementById("props-type").value = elem.type || "circle";
+        const gridMark = name.startsWith("Window Grid: ");
+        document.getElementById("props-type").disabled = gridMark;
         document.getElementById("props-text").value = elem.text || "";
         document.getElementById("props-text-row").style.display = elem.type === "text" ? "" : "none";
-        document.getElementById("props-options-row").style.display = ["text", "floorplan", "dormer", "logo"].includes(elem.type) ? "none" : "";
+        document.getElementById("props-options-row").style.display = (gridMark || ["text", "floorplan", "dormer", "logo"].includes(elem.type)) ? "none" : "";
         setSelectedOptionIds("props-options", elem.shed_option_ids || []);
         styleButtons.forEach(button => {
             const key = button.dataset.styleKey;
@@ -628,7 +633,7 @@
         document.getElementById("props-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("props-options-row").style.display =
-            ["text", "floorplan", "dormer", "logo"].includes(this.value) ? "none" : "";
+            (["text", "floorplan", "dormer", "logo"].includes(this.value) || selectedName?.startsWith("Window Grid: ")) ? "none" : "";
         showStyleRows(selectedName, this.value);
     });
 
@@ -654,7 +659,7 @@
         elem.h    = parseInt(document.getElementById("props-h").value, 10) || 10;
         assignOptionsToElement(
             selectedName,
-            ["text", "floorplan", "dormer", "logo"].includes(elem.type) ? [] : selectedOptionIds("props-options")
+            (selectedName.startsWith("Window Grid: ") || ["text", "floorplan", "dormer", "logo"].includes(elem.type)) ? [] : selectedOptionIds("props-options")
         );
         refreshCanvas();
         setDirty();
@@ -689,13 +694,15 @@
         document.getElementById("new-elem-text-row").style.display =
             this.value === "text" ? "" : "none";
         document.getElementById("new-elem-options").closest(".mb-2").style.display =
-            ["text", "floorplan", "dormer", "logo"].includes(this.value) ? "none" : "";
+            (["text", "floorplan", "dormer", "logo"].includes(this.value) || this.value.startsWith("Window Grid: ")) ? "none" : "";
     });
 
     document.getElementById("btn-add-element").addEventListener("click", () => {
-        const type = document.getElementById("new-elem-type").value;
-        const optionIds = ["text", "floorplan", "dormer", "logo"].includes(type) ? [] : selectedOptionIds("new-elem-options");
-        let name = document.getElementById("new-elem-name").value.trim();
+        const selectedType = document.getElementById("new-elem-type").value;
+        const gridMark = selectedType.startsWith("Window Grid: ");
+        const type = gridMark ? "circle" : selectedType;
+        const optionIds = gridMark || ["text", "floorplan", "dormer", "logo"].includes(type) ? [] : selectedOptionIds("new-elem-options");
+        let name = gridMark ? selectedType : document.getElementById("new-elem-name").value.trim();
         if (!name && type === "floorplan") name = "Designer Floorplan";
         if (!name && type === "dormer") name = "Dormer Detail";
         if (!name && type === "logo") name = "Green Acres Logo";
