@@ -1,6 +1,7 @@
 # file: inventory/tests/test_views.py
 import json
 from datetime import date
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from accounts.models import UserEmailCredential
@@ -644,7 +645,8 @@ class CopyShedToOrderViewTests(TestCase):
             note="Centered",
         )
 
-    def test_copy_shed_to_order_creates_new_shed_with_options(self):
+    @patch("inventory.models.timezone.localdate", return_value=date(2026, 6, 1))
+    def test_copy_shed_to_order_creates_new_shed_with_options(self, _localdate):
         resp = self.client.post(
             reverse("copy_shed_to_order", args=[self.shed.pk]),
             {"customer_code": "  cust9  "},
