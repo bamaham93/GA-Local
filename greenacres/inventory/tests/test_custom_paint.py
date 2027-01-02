@@ -276,6 +276,16 @@ def test_real_edit_view_paint_labels_and_exact_save(shed, client):
     assert response.status_code == 200
     soup = BeautifulSoup(response.content, "html.parser")
     assert soup.select_one("#shedEditForm") is not None
+    # Deferred scripts execute in document order: hidden paint inputs must
+    # be disabled before Designer takes its initial FormData snapshot.
+    scripts = [tag["src"] for tag in soup.select("script[src]")]
+    paint_script = next(
+        i for i, src in enumerate(scripts) if "custom_paint_fields.js" in src
+    )
+    launch_script = next(
+        i for i, src in enumerate(scripts) if "designer_launch.js" in src
+    )
+    assert paint_script < launch_script
     for part, label in (("siding", "Siding"), ("trim", "Trim")):
         for suffix in ("code", "name"):
             field_id = f"id_{part}_custom_paint_{suffix}"
