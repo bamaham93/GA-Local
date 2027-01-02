@@ -737,6 +737,10 @@ class Buildsheet:
             from .buildsheet_floorplan import draw_floorplan
 
             draw_floorplan(c, self.element_rect_bounds(elem), self.shed)
+        elif elem_type == "dormer":
+            from .buildsheet_dormer import draw_dormer
+
+            draw_dormer(c, self.element_rect_bounds(elem), self.shed)
         elif elem_type == "logo":
             draw_logo(c, self.element_rect_bounds(elem))
         elif elem_type == "box":
@@ -852,7 +856,7 @@ class Buildsheet:
             if not isinstance(elem, dict):
                 continue
             elem_type = elem.get("type")
-            if elem_type in {"text", "floorplan", "logo"} or (
+            if elem_type in {"text", "floorplan", "dormer", "logo"} or (
                 elem_type == "box" and self.show_layout_bounds
             ):
                 self.draw_element(c, elem)

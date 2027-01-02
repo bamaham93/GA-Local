@@ -5,6 +5,7 @@ from math import isfinite
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from .buildsheet_dormer import draw_dormer
 from .buildsheet_floorplan import draw_floorplan
 from .buildsheet_logo import draw_logo
 from .buildsheet_style import (
@@ -151,7 +152,8 @@ def validate_native(data):
         if not isinstance(raw, dict):
             raise ValueError("Invalid layout element.")
         kind = _choice(
-            raw.get("type"), ("text", "box", "option", "table", "floorplan", "logo")
+            raw.get("type"),
+            ("text", "box", "option", "table", "floorplan", "dormer", "logo"),
         )
         width = _number(raw.get("w"), 8, PAGE_WIDTH)
         height = _number(raw.get("h"), 8, PAGE_HEIGHT)
@@ -162,7 +164,7 @@ def validate_native(data):
             "w": width,
             "h": height,
         }
-        if kind in {"floorplan", "logo"}:
+        if kind in {"floorplan", "dormer", "logo"}:
             normalized.append(element)
             continue
         element.update(style_values(raw))
@@ -401,6 +403,9 @@ def _draw_element(pdf, element, index, shed, selected, values):
         # The floorplan keeps its own linework.
         pdf.setLineWidth(STANDARD_WIDTHS[LINE_WIDTH])
         draw_floorplan(pdf, rect, shed)
+        return
+    if kind == "dormer":
+        draw_dormer(pdf, rect, shed)
         return
     if kind == "logo":
         draw_logo(pdf, rect)

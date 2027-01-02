@@ -18,9 +18,9 @@
     const width = 612;
     const height = 792;
     const marks = [["circle", "Circle"], ["filled", "Filled box"], ["outline", "Box outline"]];
-    const names = { text: "Text", box: "Box", option: "Option", table: "Table", floorplan: "Floorplan", logo: "Green Acres Logo" };
+    const names = { text: "Text", box: "Box", option: "Option", table: "Table", floorplan: "Floorplan", dormer: "Dormer Detail", logo: "Green Acres Logo" };
     // Elements that hold a drawing instead of text.
-    const drawings = ["floorplan", "logo"];
+    const drawings = ["floorplan", "dormer", "logo"];
     let selected = elements.length ? 0 : -1;
     let cellKey = "";
     let dirty = false;
@@ -148,6 +148,10 @@
                 drawing.innerHTML = '<path d="M5 95V5H155V95H105 M55 95H5" fill="none" stroke="black" stroke-width="1.5"/><path d="M22 92H42V98H22Z M118 92H138V98H118Z M55 91V99 M105 91V99" fill="white" stroke="black" stroke-width="1"/>';
                 drawing.setAttribute("aria-label", "Sample floorplan");
                 el.append(drawing);
+            } else if (element.type === "dormer") {
+                el.style.border = "1px dashed #64748b";
+                el.classList.add("buildsheet-dormer-placeholder");
+                el.textContent = "Dormer Detail";
             } else if (element.type === "logo") {
                 const logo = node("img", "buildsheet-logo");
                 logo.src = byId("native-buildsheet").dataset.logoUrl;
@@ -407,12 +411,14 @@
         properties.replaceChildren();
         const element = elements[selected];
         if (!element) {
-            properties.append(node("p", "text-muted mb-0", "Add text, a box, an option, a table, a floorplan, or the logo to start."));
+            properties.append(node("p", "text-muted mb-0", "Add text, a box, an option, a table, a floorplan, a dormer detail, or the logo to start."));
             return;
         }
         geometryInputs(properties, element);
         if (element.type === "floorplan") {
             properties.append(node("p", "form-text", "Saved Designer features automatically fit this box. Preview PDF with a shed serial to see its actual layout."));
+        } else if (element.type === "dormer") {
+            properties.append(node("p", "form-text", "The saved shed dormer automatically fits this box. Preview with a shed serial to see its actual selection; the area is blank if no dormer is assigned."));
         } else if (element.type === "logo") {
             properties.append(node("p", "form-text", "The logo fits inside this box and keeps its proportions."));
         } else {
@@ -495,6 +501,9 @@
                 w: table ? 290 : type === "box" ? 140 : 75, h: table ? 120 : type === "box" ? 26 : 20 };
             if (type === "floorplan") {
                 Object.assign(element, {w: 260, h: 170});
+                delete element.text;
+            } else if (type === "dormer") {
+                Object.assign(element, {w: 180, h: 100});
                 delete element.text;
             } else if (type === "logo") {
                 Object.assign(element, {w: 180, h: 61});
